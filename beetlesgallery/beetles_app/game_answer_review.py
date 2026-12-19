@@ -633,8 +633,8 @@ def _images(answer, item, shown=None, return_others=False):
     """
     The photos as they were shown, for Back, each with its thumbnail (shown first in the whole-photo view, #601), the
     crops the feed showed it with ("small", "large"; so Back draws them from the crops the page has already, not from
-    the whole photos) and, for one photo or a pair, the specimen's other photos once the player has unlocked them, so
-    the whole photo opened from the review goes through them all.
+    the whole photos) and each specimen's other photos once the player has unlocked them, so the whole photo opened
+    from the review goes through them all.
     """
     if shown is None:
         shown = _shown(answer, item)
@@ -644,10 +644,9 @@ def _images(answer, item, shown=None, return_others=False):
             image.update({size: game_crops.crop_url(answer.round_id, answer.index, i, roi, size)
                           for size in game_crops.SIZES})
     empty_others = [[] for _ in shown]
-    if answer.mode in ("odd", "select"):   # a grid shows each beetle on its own
-        return (out, empty_others) if return_others else out
-    others = [game.specimen_photos(r) if r is not None else [] for r in shown]
-    if any(others) and game_levels.SPECIMEN_PHOTOS in game_levels.for_player(answer.player)["perks"]:
+    by_roi = game.specimen_photos_bulk(shown)
+    others = [by_roi.get(r.id, []) if r is not None else [] for r in shown]
+    if any(others) and game.has_specimen_photos(answer.player):
         for image, more in zip(out, others):
             if image is not None and more:
                 image["photos"] = [dict(photo(m, user=answer.player), aspect=m.aspect or "") for m in more]

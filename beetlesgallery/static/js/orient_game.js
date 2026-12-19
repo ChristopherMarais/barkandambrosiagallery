@@ -21,6 +21,11 @@
   const lightboxFrame = lightboxDlg ? lightboxDlg.querySelector("[data-og-lb-frame]") : null;
   const lightboxImg = document.getElementById("og-lightbox-img");
   const lightboxReset = lightboxDlg ? lightboxDlg.querySelector("[data-og-lb-reset]") : null;
+  const lightboxCount = document.getElementById("og-lightbox-count");
+  const lightboxPrev = document.getElementById("og-lb-prev");
+  const lightboxNext = document.getElementById("og-lb-next");
+  const lightboxLightToggle = document.getElementById("og-lb-light-toggle");
+  const lightboxLightPanel = document.getElementById("og-lb-light-panel");
   const infoDlg = document.getElementById("og-info-dialog");
   const prevDlg = document.getElementById("og-previous-dialog");
   const prevBody = document.getElementById("og-previous-body");
@@ -67,6 +72,10 @@
   let reviewStageZoom = null;
   let reviewIndex = -1;
   let savedLiveLight = null;
+  let lbGallery = [];
+  let lbIndex = 0;
+  let lbRowId = "";
+  let lbFromReview = false;
   const history = [];
   const decoded = new Map();
 
@@ -212,14 +221,19 @@
     const filter = brightness === 100 && contrast === 100
       ? "none"
       : `brightness(${brightness}%) contrast(${contrast}%)`;
+    const isAdjusted = brightness !== 100 || contrast !== 100;
     shell.style.setProperty("--og-photo-filter", filter);
     const root = activeRoot();
     const btn = root ? root.querySelector("[data-og-light-toggle]") : null;
-    if (btn) btn.classList.toggle("is-on", brightness !== 100 || contrast !== 100);
-    const bEl = root ? root.querySelector("[data-og-brightness]") : null;
-    const cEl = root ? root.querySelector("[data-og-contrast]") : null;
-    if (bEl && Number(bEl.value) !== brightness) bEl.value = String(brightness);
-    if (cEl && Number(cEl.value) !== contrast) cEl.value = String(contrast);
+    if (btn) btn.classList.toggle("is-on", isAdjusted);
+    if (lightboxLightToggle) lightboxLightToggle.classList.toggle("is-on", isAdjusted);
+    [root, lightboxLightPanel].forEach((scope) => {
+      if (!scope || typeof scope.querySelector !== "function") return;
+      const bEl = scope.querySelector("[data-og-brightness]");
+      const cEl = scope.querySelector("[data-og-contrast]");
+      if (bEl && Number(bEl.value) !== brightness) bEl.value = String(brightness);
+      if (cEl && Number(cEl.value) !== contrast) cEl.value = String(contrast);
+    });
   }
 
   function resetLighting() {
@@ -297,6 +311,7 @@
     }
 
     frame.addEventListener("dblclick", (e) => {
+      if (e.target && e.target.closest && e.target.closest("button")) return;
       e.preventDefault();
       if (scale > 1.1) reset();
       else zoomAt(2.4, e.clientX, e.clientY);
@@ -309,6 +324,7 @@
     }, { passive: false });
 
     frame.addEventListener("pointerdown", (e) => {
+      if (e.target && e.target.closest && e.target.closest("button")) return;
       if (e.button !== 0 && e.pointerType === "mouse") return;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       try { frame.setPointerCapture(e.pointerId); } catch (_err) { /* ignore */ }
@@ -422,6 +438,11 @@
     if (!q) return;
     if (q.crop_small) decodeImage(q.crop_small);
     if (q.crop_large) decodeImage(q.crop_large);
+    if (Array.isArray(q.extra_photos)) {
+      q.extra_photos.forEach((ep) => {
+        if (ep && ep.small) decodeImage(ep.small);
+      });
+    }
   }
 
   function updateChip(chip) {
@@ -707,6 +728,8 @@
       st.dataset.ogPhase = "review";
       const lightPanel = st.querySelector("#og-light-panel");
       if (lightPanel) lightPanel.id = "og-review-light-panel";
+      const extraScript = st.querySelector("#og-card-extra-photos");
+      if (extraScript) extraScript.id = "og-review-extra-photos";
       const lightToggle = st.querySelector("[data-og-light-toggle]");
       if (lightToggle) lightToggle.setAttribute("aria-controls", "og-review-light-panel");
       st.querySelectorAll("[autofocus]").forEach((el) => el.removeAttribute("autofocus"));
@@ -946,8 +969,12 @@
         advanceToNext(nextBtn);
         return;
       }
+      if (e.target.closest("[data-og-more-photos]")) {
+        openLightbox(0, e.target.closest(".og-stage"));
+        return;
+      }
       if (e.target.closest("[data-og-expand]")) {
-        openLightbox();
+        openLightbox(0, e.target.closest(".og-stage"));
         return;
       }
       if (e.target.closest("[data-og-flag-open]")) {
@@ -991,8 +1018,12 @@
         exitReview();
         return;
       }
+      if (e.target.closest("[data-og-more-photos]")) {
+        openLightbox(0, e.target.closest(".og-stage"));
+        return;
+      }
       if (e.target.closest("[data-og-expand]")) {
-        openLightbox();
+        openLightbox(0, e.target.closest(".og-stage"));
         return;
       }
       if (e.target.closest("[data-og-flag-open]")) {
@@ -1019,6 +1050,10 @@
   }
   if (prevDlg) {
     prevDlg.addEventListener("click", (e) => {
+      if (e.target.closest("[data-og-more-photos]") || e.target.closest("[data-og-expand]")) {
+        openLightbox(0, e.target.closest(".og-stage"));
+        return;
+      }
       if (e.target === prevDlg || e.target.closest("[data-og-previous-close]")) {
         closePreviousDialog();
       }
@@ -1027,8 +1062,38 @@
   // Lightbox modal
   if (lightboxDlg && lightboxImg) {
     lightboxDlg.addEventListener("click", (e) => {
+      if (e.target.closest("[data-og-lb-prev]")) {
+        stepLightbox(-1);
+        return;
+      }
+      if (e.target.closest("[data-og-lb-next]")) {
+        stepLightbox(1);
+        return;
+      }
+      if (e.target.closest("[data-og-lb-flag]")) {
+        flagActiveLightboxPhoto();
+        return;
+      }
+      if (e.target.closest("[data-og-lb-light-toggle]")) {
+        toggleLightboxLightingPanel();
+        return;
+      }
+      if (e.target.closest("[data-og-light-reset]")) {
+        resetLighting();
+        return;
+      }
       if (e.target === lightboxDlg || e.target.closest("[data-og-lightbox-close]")) {
+        toggleLightboxLightingPanel(false);
         lightboxDlg.close();
+      }
+    });
+    lightboxDlg.addEventListener("input", (e) => {
+      if (e.target.matches("[data-og-brightness]")) {
+        brightness = Number(e.target.value) || 100;
+        applyFilter();
+      } else if (e.target.matches("[data-og-contrast]")) {
+        contrast = Number(e.target.value) || 100;
+        applyFilter();
       }
     });
   }
@@ -1063,24 +1128,117 @@
     return Math.max(1, cols);
   }
 
-  function openLightbox() {
-    const st = currentStage();
-    if (!st || !lightboxDlg || !lightboxImg) return;
-    lightboxImg.src = st.dataset.cropLarge || st.dataset.cropSmall || "";
+  function readStageExtraPhotos(stage) {
+    if (!stage || typeof stage.querySelector !== "function") return [];
+    const holder = stage.querySelector("[data-og-extra-photos-json]");
+    const scriptEl = holder ? (holder.querySelector("script") || holder) : null;
+    if (!scriptEl || !scriptEl.textContent) return [];
+    try {
+      const parsed = JSON.parse(scriptEl.textContent);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_err) {
+      return [];
+    }
+  }
+
+  function buildStageGallery(stage) {
+    const primary = {
+      photo: 0,
+      small: (stage && stage.dataset && stage.dataset.cropSmall) || "",
+      large: (stage && stage.dataset && (stage.dataset.cropLarge || stage.dataset.cropSmall)) || "",
+    };
+    const extras = readStageExtraPhotos(stage)
+      .map((ep) => ({
+        photo: Number(ep && ep.photo) || 0,
+        small: (ep && ep.small) || "",
+        large: (ep && (ep.large || ep.small)) || "",
+      }))
+      .filter((ep) => ep.photo > 0 && (ep.large || ep.small));
+    return [primary, ...extras];
+  }
+
+  function formatGalleryLabel(idx, total) {
+    if (total <= 1) return "";
+    if (idx === 0) return `Photo in question (1 / ${total})`;
+    return `Other view of same specimen (${idx + 1} / ${total})`;
+  }
+
+  function renderLightboxPhoto() {
+    const item = lbGallery[lbIndex] || lbGallery[0];
+    if (!item || !lightboxImg) return;
+    const total = lbGallery.length;
+    lightboxImg.src = item.large || item.small || "";
+    lightboxImg.alt = lbIndex === 0 ? "Beetle photo in question" : "Other view of same specimen";
     if (lbZoom) lbZoom.reset();
+    const label = formatGalleryLabel(lbIndex, total);
+    if (lightboxCount) {
+      lightboxCount.textContent = label;
+      lightboxCount.hidden = !label;
+      lightboxCount.classList.toggle("is-primary", lbIndex === 0 && total > 1);
+    }
+    const hasMany = total > 1;
+    if (lightboxPrev) lightboxPrev.hidden = !hasMany;
+    if (lightboxNext) lightboxNext.hidden = !hasMany;
+  }
+
+  function stepLightbox(delta) {
+    if (lbGallery.length <= 1) return;
+    lbIndex = (lbIndex + delta + lbGallery.length) % lbGallery.length;
+    renderLightboxPhoto();
+  }
+
+  function toggleLightboxLightingPanel(forceState) {
+    if (!lightboxLightPanel || !lightboxLightToggle) return false;
+    const shouldOpen = typeof forceState === "boolean" ? forceState : lightboxLightPanel.hidden;
+    lightboxLightPanel.hidden = !shouldOpen;
+    lightboxLightToggle.setAttribute("aria-expanded", shouldOpen ? "true" : "false");
+    return true;
+  }
+
+  function openLightbox(startIndex, sourceStage) {
+    const st = sourceStage || currentStage();
+    if (!st || !lightboxDlg || !lightboxImg) return;
+    lbGallery = buildStageGallery(st);
+    lbRowId = (st.dataset && st.dataset.rowId) || currentRowId();
+    lbFromReview = Boolean(reviewEl && typeof reviewEl.contains === "function" && reviewEl.contains(st)) || isReviewing();
+    const desired = typeof startIndex === "number" ? startIndex : 0;
+    lbIndex = Math.max(0, Math.min(lbGallery.length - 1, desired));
+    renderLightboxPhoto();
+    lbGallery.forEach((p) => {
+      if (p.large) decodeImage(p.large);
+    });
+    toggleLightboxLightingPanel(false);
+    applyFilter();
     if (!lightboxDlg.open) lightboxDlg.showModal();
   }
 
-  function openReportDialog() {
-    const rowId = currentRowId();
+  function flagActiveLightboxPhoto() {
+    const active = lbGallery[lbIndex] || lbGallery[0];
+    const photoIdx = active ? (Number(active.photo) || 0) : 0;
+    const targetRowId = lbRowId || currentRowId();
+    const fromRev = lbFromReview;
+    toggleLightboxLightingPanel(false);
+    if (lightboxDlg && lightboxDlg.open) lightboxDlg.close();
+    openReportDialog({ rowId: targetRowId, photo: photoIdx, wasReviewing: fromRev });
+  }
+
+  function openReportDialog(opts) {
+    const options = opts || {};
+    const rowId = options.rowId || currentRowId();
+    const photoIdx = Number(options.photo) || 0;
     if (!rowId || !REPORT_URL || !window.FlagRoiModal) return;
-    const wasReviewing = isReviewing();
+    const wasReviewing = typeof options.wasReviewing === "boolean" ? options.wasReviewing : isReviewing();
+    const payload = photoIdx > 0 ? { id: rowId, photo: photoIdx } : { id: rowId };
     window.FlagRoiModal.open({
       url: REPORT_URL,
-      payload: { id: rowId },
+      payload,
       contentType: "form",
       includeWrongName: false,
       onSuccess: (data) => {
+        if (photoIdx > 0) {
+          showToast({ title: "Other photo flagged", text: "Sent to curators for review.", kind: "notice", icon: "fi-rr-flag" });
+          return;
+        }
         if (wasReviewing || !(data && data.card)) {
           const entry = history.find((item) => item.id === String(rowId));
           if (entry) entry.flagged = true;
@@ -1185,6 +1343,11 @@
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      if (lightboxDlg && lightboxDlg.open && lightboxLightPanel && !lightboxLightPanel.hidden) {
+        e.preventDefault();
+        toggleLightboxLightingPanel(false);
+        return;
+      }
       const openDialog = document.querySelector("dialog[open]");
       if (openDialog) {
         e.preventDefault();
@@ -1231,15 +1394,24 @@
     }
 
     if (lightboxDlg && lightboxDlg.open) {
-      if (isKey("photo", key)) {
+      if (isKey("left", key)) {
         e.preventDefault();
-        if (!e.repeat) lightboxDlg.close();
-      } else if (isKey("report", key)) {
+        stepLightbox(-1);
+      } else if (isKey("right", key)) {
+        e.preventDefault();
+        stepLightbox(1);
+      } else if (isKey("light", key)) {
+        e.preventDefault();
+        if (!e.repeat) toggleLightboxLightingPanel();
+      } else if (isKey("photo", key)) {
         e.preventDefault();
         if (!e.repeat) {
+          toggleLightboxLightingPanel(false);
           lightboxDlg.close();
-          openReportDialog();
         }
+      } else if (isKey("report", key)) {
+        e.preventDefault();
+        if (!e.repeat) flagActiveLightboxPhoto();
       }
       return;
     }

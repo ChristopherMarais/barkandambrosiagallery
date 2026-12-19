@@ -1,7 +1,10 @@
 {# Shared Morphology interactive dialogs (Inspect lightbox, Flag photo, Morphology terms, Previous round) for solo and All modes. #}
 <dialog id="mg-lightbox" class="mg-dialog mg-lightbox" data-testid="mg-lightbox" data-report-image-url="{% url 'morph_game_report_image' %}" aria-labelledby="mg-lightbox-title">
   <div class="mg-dialog-head">
-    <h2 id="mg-lightbox-title">Inspect specimen</h2>
+    <div class="mg-lightbox-head-copy">
+      <h2 id="mg-lightbox-title">Inspect specimen</h2>
+      <span id="mg-lightbox-count" class="mg-lightbox-count" data-testid="mg-gallery-count" hidden></span>
+    </div>
     <button type="button" id="mg-lightbox-close" class="mg-dialog-close hit-area" aria-label="Close">
       <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
     </button>
@@ -9,6 +12,12 @@
   <div class="mg-lightbox-body" data-mg="lightbox-wrap">
     <button type="button" id="mg-lightbox-reset" class="mg-reset-zoom hit-area" data-mg="reset-zoom" hidden>
       <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
+    </button>
+    <button type="button" id="mg-lightbox-prev" class="mg-lb-nav mg-lb-prev hit-area" data-mg="lb-prev" data-testid="mg-lb-prev" hidden aria-label="Previous photo of this specimen" title="Previous photo (A or Left Arrow)">
+      <i class="fi fi-rr-angle-left" aria-hidden="true"></i>
+    </button>
+    <button type="button" id="mg-lightbox-next" class="mg-lb-nav mg-lb-next hit-area" data-mg="lb-next" data-testid="mg-lb-next" hidden aria-label="Next photo of this specimen" title="Next photo (D or Right Arrow)">
+      <i class="fi fi-rr-angle-right" aria-hidden="true"></i>
     </button>
     <div id="mg-lightbox-viewport" class="mg-lightbox-viewport">
       <div id="mg-lightbox-canvas" class="mg-lightbox-canvas">
