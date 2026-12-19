@@ -56,7 +56,7 @@
   <h1 class="page-title">{% if is_self %}Your expertise{% else %}{{ player.username|player_name }}&rsquo;s expertise{% endif %}</h1>
 
   {# The expert rule with the live settings (#539): the same for both kinds, on naming or on telling apart. #}
-  <section class="mb-4 p-3 border border-gray-200 rounded-xl text-sm text-gray-700" data-testid="expertise-rule">
+  <section class="mb-4 p-3 bg-gray-50 rounded-xl text-sm text-gray-700" data-testid="expertise-rule">
     <h2 class="font-semibold text-gray-900 mb-1.5">What it takes</h2>
     <ul class="space-y-1 mb-1.5">
       <li class="flex items-center gap-2"><span class="tree-dot mark-expert" aria-hidden="true"></span><span><strong>Naming expert</strong>: names a taxon&rsquo;s beetles in Naming and Find Them All.</span></li>
@@ -84,7 +84,7 @@
   </div>
 
   {% if literature_in or complete_in %}
-  <section class="mb-6 p-3 border border-gray-200 rounded-xl text-sm" data-testid="expertise-literature">
+  <section class="mb-6 text-sm" data-testid="expertise-literature">
     {% if complete_in %}
     <h2 class="font-semibold text-gray-900 mb-1.5">Complete expert in</h2>
     <ul class="flex flex-wrap gap-2 mb-3" data-testid="expertise-complete">
@@ -100,7 +100,7 @@
   </section>
   {% endif %}
 
-  <div class="flex flex-wrap items-center gap-2 px-4 py-3 mb-3 bg-gray-100 border border-gray-300 rounded-xl" data-testid="expertise-root">
+  <div class="flex flex-wrap items-center gap-2 px-4 py-3 mb-3 bg-gray-100 rounded-xl" data-testid="expertise-root">
     {% include "beetles/includes/expertise_marks.html" with n=tree.root %}<span class="tree-name text-sm font-semibold uppercase tracking-wider text-gray-800">Subfamilies</span>
     <span class="text-xs text-gray-500">overall</span>
     {% include "beetles/includes/expertise_counts.html" with n=tree.root %}
@@ -108,7 +108,7 @@
 
   <div class="space-y-2 pl-3 border-l-2 border-gray-200" id="tree">
     {% for sub in tree.subfamilies %}
-    <details class="group border border-gray-200 rounded-xl bg-white" {% if sub.tribes %}open{% endif %}>
+    <details class="group bg-gray-50 rounded-xl" {% if sub.tribes %}open{% endif %}>
       <summary class="flex flex-wrap items-center gap-2 p-3">
         {% include "beetles/includes/expertise_marks.html" with n=sub %}<span class="tree-name {% if sub.status == 'expert' %}font-bold {% endif %}text-gray-900">{{ sub.name }}</span>
         <span class="text-xs text-gray-500">subfamily</span>

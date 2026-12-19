@@ -10,7 +10,7 @@
     <i class="fi fi-rr-route"></i> Show me around the game
   </a>
 
-  <section class="mt-4 mb-8 p-5 bg-white border border-gray-200 rounded-2xl" data-testid="quick-start">
+  <section class="mt-4 mb-8 p-5 bg-gray-50 rounded-2xl" data-testid="quick-start">
     <h2 class="text-lg font-semibold text-gray-900 mb-3">In 30 seconds</h2>
     <ol class="text-sm text-gray-700 list-decimal pl-5 space-y-1.5">
       <li>Tap <strong>Play</strong>. Modes progress from beginner to expert: <strong>Aspect</strong> (spot dorsal, lateral, or frontal views), <strong>Similarity</strong> (how related are two beetles?), <strong>{{ morph_locate_name }}</strong> (pin anatomical landmarks), <strong>Odd One Out</strong> (which beetle doesn't belong?),{% if source_on %} <strong>Fact Check</strong> (verify published literature),{% endif %} <strong>Find Them All</strong> (select every beetle of one group), <strong>{{ morph_pair_name }}</strong> (compare photos for a morphological trait), and <strong>Naming</strong> (name it). Switch modes anytime from the bar inside Play.</li>
@@ -72,14 +72,14 @@
   {% if areas.game_admin %}
   <p class="text-sm text-gray-500 mb-3"><a href="{% url 'game_scoring' %}" class="underline hover:text-gray-900" data-testid="how-scoring-link">See the full numbers, balance checks and settings</a></p>
   {% endif %}
-  <div class="space-y-3">
-    <section class="bg-gray-50 border border-gray-200 rounded-2xl scroll-mt-16" id="known" data-testid="how-known">
+  <div class="border-t border-gray-200">
+    <section class="border-b border-gray-200 scroll-mt-16" id="known" data-testid="how-known">
       <details class="group">
-      <summary class="flex cursor-pointer list-none items-center justify-between gap-3 p-5 [&::-webkit-details-marker]:hidden">
+      <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-4 [&::-webkit-details-marker]:hidden">
         <h2 class="text-lg font-semibold text-gray-900">1. Beetles we already know</h2>
         <i class="fi fi-rr-angle-small-down text-xl text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true"></i>
       </summary>
-      <div class="px-5 pb-5">
+      <div class="pb-4">
       <p class="text-sm text-gray-600 mb-3">Some beetles in the feed have an expert-checked name. You never know which ones, so treat every beetle as if it counts.</p>
       <ul class="text-sm text-gray-600 list-disc pl-5 space-y-2">
         <li><strong class="text-gray-900">Naming</strong>: each rank you get correct earns points, and Naming pays the most. A wrong rank costs more than a correct one earns, so name a rank only when you&rsquo;re at least {{ confidence }}% sure.</li>
@@ -93,13 +93,13 @@
       </details>
     </section>
 
-    <section class="bg-gray-50 border border-gray-200 rounded-2xl scroll-mt-16" id="unchecked">
+    <section class="border-b border-gray-200 scroll-mt-16" id="unchecked">
       <details class="group">
-      <summary class="flex cursor-pointer list-none items-center justify-between gap-3 p-5 [&::-webkit-details-marker]:hidden">
+      <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-4 [&::-webkit-details-marker]:hidden">
         <h2 class="text-lg font-semibold text-gray-900">2. Beetles nobody has checked yet</h2>
         <i class="fi fi-rr-angle-small-down text-xl text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true"></i>
       </summary>
-      <div class="px-5 pb-5">
+      <div class="pb-4">
       <p class="text-sm text-gray-600 mb-2">Here there is no correct answer to compare with yet, so you earn points by <strong>agreeing with strong players</strong>:</p>
       <ul class="text-sm text-gray-600 list-disc pl-5 space-y-1">
         <li>The more players stronger than you (or <strong>Naming experts</strong>, or the <strong>AI</strong>) agree with you, the more you earn, up to {{ cap }}% of what the same answer would earn on a known beetle. Agreeing with weaker players earns very little, as in a chess (Elo) rating, where beating a stronger player counts for more.</li>
@@ -111,38 +111,38 @@
       </details>
     </section>
 
-    <section class="bg-gray-50 border border-gray-200 rounded-2xl scroll-mt-16" id="rescoring">
+    <section class="border-b border-gray-200 scroll-mt-16" id="rescoring">
       <details class="group">
-      <summary class="flex cursor-pointer list-none items-center justify-between gap-3 p-5 [&::-webkit-details-marker]:hidden">
+      <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-4 [&::-webkit-details-marker]:hidden">
         <h2 class="text-lg font-semibold text-gray-900">3. Scores keep up with the truth</h2>
         <i class="fi fi-rr-angle-small-down text-xl text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true"></i>
       </summary>
-      <div class="px-5 pb-5">
+      <div class="pb-4">
       <p class="text-sm text-gray-600">When a curator later checks a beetle you answered, your answer is scored again against the real name, up or down, and it counts towards your accuracy and expertise. You'll see it at the top of the game home under <strong>Reviewed by curators</strong> (and any time in <a href="{% url 'game_history' %}?tab=checked" class="underline">History</a>), with the photo and the real name. Points from agreement move as more people answer, whenever anyone finishes playing and every night.</p>
       </div>
       </details>
     </section>
 
-    <section class="bg-gray-50 border border-gray-200 rounded-2xl scroll-mt-16" id="mistakes">
+    <section class="border-b border-gray-200 scroll-mt-16" id="mistakes">
       <details class="group">
-      <summary class="flex cursor-pointer list-none items-center justify-between gap-3 p-5 [&::-webkit-details-marker]:hidden">
+      <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-4 [&::-webkit-details-marker]:hidden">
         <h2 class="text-lg font-semibold text-gray-900">4. Learning from mistakes</h2>
         <i class="fi fi-rr-angle-small-down text-xl text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true"></i>
       </summary>
-      <div class="px-5 pb-5">
+      <div class="pb-4">
       <p class="text-sm text-gray-600">A known beetle you got wrong comes back, first in an easier game, marked &ldquo;Seen before&rdquo;. Getting it correct then earns half points. Second tries help your score but not your accuracy, which only counts the first time you see a beetle.</p>
       <p class="mt-2 text-sm text-gray-600" data-testid="how-seen-again">After each answer you see every beetle&rsquo;s names. Those beetles come back too, usually in another game, so you learn them by playing. The rule of 3: a beetle comes back 3 minutes after you first see it, then 3 hours, 3 days, 3 weeks and 3 months after each time you see it. Repeat answers earn half points and don&rsquo;t count towards your accuracy or expertise: those only count beetles you name unseen. Once you haven&rsquo;t seen a beetle for {{ recall_days }} day{{ recall_days|pluralize }}, naming it counts again.</p>
       </div>
       </details>
     </section>
 
-    <section class="bg-gray-50 border border-gray-200 rounded-2xl scroll-mt-16" id="not-sure">
+    <section class="border-b border-gray-200 scroll-mt-16" id="not-sure">
       <details class="group">
-      <summary class="flex cursor-pointer list-none items-center justify-between gap-3 p-5 [&::-webkit-details-marker]:hidden">
+      <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-4 [&::-webkit-details-marker]:hidden">
         <h2 class="text-lg font-semibold text-gray-900">5. Not sure?</h2>
         <i class="fi fi-rr-angle-small-down text-xl text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true"></i>
       </summary>
-      <div class="px-5 pb-5">
+      <div class="pb-4">
       <p class="text-sm text-gray-600">Skipping or answering &ldquo;Not sure&rdquo; costs a tiny {{ unsure }} points, much less than a wrong guess. Your score never drops below zero.</p>
       </div>
       </details>
@@ -150,14 +150,14 @@
   </div>
 
   <h2 class="text-xl font-semibold text-gray-900 mt-10 mb-3">Levels, experts and your labels</h2>
-  <div class="space-y-3">
-    <section class="bg-gray-50 border border-gray-200 rounded-2xl scroll-mt-16" id="levels">
+  <div class="border-t border-gray-200">
+    <section class="border-b border-gray-200 scroll-mt-16" id="levels">
       <details class="group">
-      <summary class="flex cursor-pointer list-none items-center justify-between gap-3 p-5 [&::-webkit-details-marker]:hidden">
+      <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-4 [&::-webkit-details-marker]:hidden">
         <h2 class="text-lg font-semibold text-gray-900">Levels</h2>
         <i class="fi fi-rr-angle-small-down text-xl text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true"></i>
       </summary>
-      <div class="px-5 pb-5">
+      <div class="pb-4">
       <p class="text-sm text-gray-600 mb-3">A level needs enough points <em>and</em> enough accuracy across checked answers. Accuracy can go down as well as up, so a level is kept only while your answers stay accurate.</p>
       <div class="table-scroll"><table class="text-sm w-full"><thead class="text-xs uppercase tracking-wider text-gray-500"><tr><th class="text-left py-1 pr-3">Level</th><th class="text-right py-1 pr-3">Points</th><th class="text-right py-1 pr-3">Accuracy</th><th class="text-right py-1">Checks</th></tr></thead><tbody>
         {% for l in levels %}<tr class="border-t border-gray-200"><td class="py-1.5 pr-3 text-gray-900"><span class="inline-flex items-center gap-2">{% include "beetles/includes/game_level_badge.html" with level=l.level name=l.name %}{{ l.name }}</span>{% if l.perks %}<div class="text-xs text-gray-500">Unlocks: {% for p in l.perks %}{{ p.title|lower }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}</td><td class="py-1 pr-3 text-right tabular-nums">{{ l.points|digit_groups }}</td><td class="py-1 pr-3 text-right tabular-nums">{% if l.accuracy %}{% widthratio l.accuracy 1 100 %}%{% else %}&mdash;{% endif %}</td><td class="py-1 text-right tabular-nums">{% if l.min_checks %}{{ l.min_checks|digit_groups }}+{% else %}&mdash;{% endif %}</td></tr>{% endfor %}
@@ -167,13 +167,13 @@
       </details>
     </section>
 
-    <section class="bg-gray-50 border border-gray-200 rounded-2xl scroll-mt-16" id="labels">
+    <section class="border-b border-gray-200 scroll-mt-16" id="labels">
       <details class="group">
-      <summary class="flex cursor-pointer list-none items-center justify-between gap-3 p-5 [&::-webkit-details-marker]:hidden">
+      <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-4 [&::-webkit-details-marker]:hidden">
         <h2 class="text-lg font-semibold text-gray-900">Where your labels go</h2>
         <i class="fi fi-rr-angle-small-down text-xl text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true"></i>
       </summary>
-      <div class="px-5 pb-5">
+      <div class="pb-4">
       <ul class="text-sm text-gray-600 list-disc pl-5 space-y-1">
         <li>From level {{ proposal_level }}, your names for beetles nobody has checked yet go to the curators as <strong>suggestions</strong>. Curators decide.</li>
         <li>Only <strong>Naming experts</strong> have their labels written to the database without review. You become one by proving yourself on <strong>beetles curators have already checked</strong>, in that exact taxon, in Naming and Find Them All: {{ per_species }} images each of at least {% widthratio children_share 1 100 %}% of its members (a genus&rsquo;s species, a tribe&rsquo;s genera, a subfamily&rsquo;s tribes), with at least {% widthratio trust_accuracy 1 100 %}% correct. Small taxa need few answers, large ones many. You must also be among the most accurate players overall.</li>
@@ -187,13 +187,13 @@
       </details>
     </section>
 
-    <section class="bg-gray-50 border border-gray-200 rounded-2xl scroll-mt-16" id="leaderboard">
+    <section class="border-b border-gray-200 scroll-mt-16" id="leaderboard">
       <details class="group">
-      <summary class="flex cursor-pointer list-none items-center justify-between gap-3 p-5 [&::-webkit-details-marker]:hidden">
+      <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-4 [&::-webkit-details-marker]:hidden">
         <h2 class="text-lg font-semibold text-gray-900">Leaderboard</h2>
         <i class="fi fi-rr-angle-small-down text-xl text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true"></i>
       </summary>
-      <div class="px-5 pb-5">
+      <div class="pb-4">
       <p class="text-sm text-gray-600">The <a href="{% url 'game_leaderboard' %}" class="underline">leaderboard</a> ranks players by score, accuracy or beetles seen: this week (it starts again every Monday), this month, or all time. Only the board's points start again; your level, expertise and badges never reset, and each week's top three are kept on their profiles. Tap a name to see that player. The specialists board ranks players inside one subfamily, tribe or genus.</p>
       </div>
       </details>
@@ -203,7 +203,7 @@
   </div>
 
   <h2 class="text-xl font-semibold text-gray-900 mt-10 mb-3 scroll-mt-16" id="faq">Quick answers</h2>
-  <section class="p-5 bg-gray-50 border border-gray-200 rounded-2xl" data-testid="how-faq">
+  <section class="p-5 bg-gray-50 rounded-2xl" data-testid="how-faq">
     <dl class="text-sm text-gray-600 space-y-3">
       <div><dt class="font-semibold text-gray-900">Do I lose points if I flag a photo?</dt>
         <dd>No. It goes to the curators and you get the next beetle.</dd></div>

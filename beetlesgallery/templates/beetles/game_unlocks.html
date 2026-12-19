@@ -39,7 +39,7 @@
   </dialog>
 
   <!-- Where you are -->
-  <div class="p-4 bg-gray-50 border border-gray-200 rounded-2xl mb-5">
+  <div class="p-4 bg-gray-50 rounded-2xl mb-5">
     <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
       {% include "beetles/includes/game_level_badge.html" with level=info.level name=info.name size="lg" %}
       <span class="text-xl font-bold text-gray-900">{{ info.name }}</span>
@@ -67,7 +67,7 @@
     ({% if info.next.points_needed %}{{ info.next.points_needed|digit_groups }} pts to go{% endif %}{% if info.next.points_needed and info.next.accuracy_short %} &middot; {% elif info.next.points_needed and info.next.checks_short %} &middot; {% endif %}{% if info.next.accuracy_short %}{% widthratio info.next.accuracy_needed 1 100 %}% accuracy needed{% endif %}{% if info.next.accuracy_short and info.next.checks_short %} &middot; {% endif %}{% if info.next.checks_short %}{{ info.next.checks_needed|digit_groups }} more check{{ info.next.checks_needed|pluralize }}{% if not info.next.accuracy_short %} needed{% endif %}{% endif %}{% if not info.next.points_needed and not info.next.accuracy_short and not info.next.checks_short %}almost there{% endif %})
   </p>
   {% endif %}
-  <ol class="border border-gray-200 rounded-2xl divide-y divide-gray-100 mb-5">
+  <ol class="border-t border-b border-gray-200 divide-y divide-gray-100 mb-5">
     {% for row in ladder %}
     <li class="px-4 py-3 flex items-center gap-3 {% if row.level == info.level %}bg-gray-100{% endif %} {% if row.level > info.level %}text-gray-500{% endif %}">
       {% if row.level > info.level %}{% include "beetles/includes/game_level_badge.html" with level=row.level name=row.name locked=True size="lg" %}{% else %}{% include "beetles/includes/game_level_badge.html" with level=row.level name=row.name size="lg" %}{% endif %}
@@ -86,7 +86,7 @@
   </ol>
 
   <!-- Focus (also on the game screen, Morphology, and Fact Check) -->
-  <div class="p-4 bg-white border border-gray-200 rounded-2xl mb-5">
+  <div class="p-4 bg-gray-50 rounded-2xl mb-5">
     <h2 class="text-base font-semibold text-gray-900 mb-1">Focus</h2>
     <p class="text-xs text-gray-500 mb-3">Applies to beetle games{% if morph_on and source_on %}, Morphology, and Fact Check{% elif morph_on %} and Morphology{% elif source_on %} and Fact Check{% endif %}. Aspect always shows all specimens.</p>
     {% if error %}<p class="text-sm text-red-700 mb-2" role="alert">{{ error }}</p>{% endif %}

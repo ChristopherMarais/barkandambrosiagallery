@@ -118,7 +118,7 @@
       <div class="flex flex-col items-center justify-center p-3 bg-gray-50 rounded-2xl"><div class="text-2xl font-bold text-gray-900">{{ r.streak }}</div><div class="text-xs text-gray-500">day streak</div></div>
     </div>
     {% for b in r.badges %}
-    <div class="flex items-center gap-3 mt-2 p-3 border border-gray-300 rounded-2xl text-left">
+    <div class="flex items-center gap-3 mt-2 p-3 bg-gray-50 rounded-2xl text-left">
       <i class="fi {{ b.icon }} text-2xl scale-{{ b.tier }}"></i>
       <div><div class="text-sm font-semibold text-gray-900">New badge: {{ b.name }}</div><div class="text-xs text-gray-500">{{ b.how }}</div></div>
     </div>
@@ -204,7 +204,7 @@
   </div>
 
   {% if proposals_notice %}
-  <p class="mb-5 px-4 py-3 text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-2xl" data-testid="proposals-banner">
+  <p class="mb-5 px-4 py-3 text-sm text-gray-700 bg-gray-50 rounded-2xl" data-testid="proposals-banner">
     <i class="fi fi-rr-check-circle"></i> Your labels now go to the curators. <a href="{% url 'game_unlocks' %}?new=labels#labels" class="underline">More</a>
   </p>
   {% endif %}
@@ -232,9 +232,9 @@
     <div class="text-center" data-testid="share-qr">
       <details class="group" data-testid="share-qr-toggle">
         <summary class="btn-secondary w-full list-none cursor-pointer [&::-webkit-details-marker]:hidden"><i class="fi fi-rr-user-add"></i> Invite others to play</summary>
-        <div class="mt-3 p-5 bg-white border border-gray-200 rounded-2xl">
+        <div class="mt-3 p-5 bg-gray-50 rounded-2xl">
           <p class="text-sm text-gray-500 mb-4">Let them scan this to join.</p>
-          <div id="share-qr" class="inline-block p-3 bg-white rounded-xl border border-gray-100" data-url="{{ share_url }}" style="width: 272px; height: 272px"></div>
+          <div id="share-qr" class="inline-block p-3 bg-white rounded-xl" data-url="{{ share_url }}" style="width: 272px; height: 272px"></div>
           <p class="mt-3 text-xs text-gray-500 break-all">{{ share_url }}</p>
         </div>
       </details>
