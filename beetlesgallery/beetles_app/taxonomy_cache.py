@@ -883,7 +883,7 @@ def get_species_panel_data(species_id):
     from .models import Taxon
 
     media_ver, facts_ver, taxa_ver = get_versions()
-    cache_key = f"taxonomy:sp_panel:v2:{taxa_ver}:{media_ver}:{facts_ver}:{species_id}"
+    cache_key = f"taxonomy:sp_panel:v3:{taxa_ver}:{media_ver}:{facts_ver}:{species_id}"
     try:
         cached = cache.get(cache_key)
         if cached is not None:
@@ -965,7 +965,7 @@ def get_group_panel_data(rank, name):
 
     media_ver, facts_ver, taxa_ver = get_versions()
     norm_name = (name or "").strip().casefold()
-    cache_key = f"taxonomy:grp_panel:v2:{taxa_ver}:{media_ver}:{facts_ver}:{rank}:{norm_name}"
+    cache_key = f"taxonomy:grp_panel:v3:{taxa_ver}:{media_ver}:{facts_ver}:{rank}:{norm_name}"
     try:
         cached = cache.get(cache_key)
         if cached is not None:

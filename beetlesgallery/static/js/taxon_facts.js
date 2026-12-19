@@ -330,7 +330,12 @@
   function load(url, id, stay) {
     var box = dialog(), body = box.querySelector(".kg-dialog-body"), mine = ++latest;
     body.inert = true;   // the fact that is still shown must not take a click meant for the next one
-    setDialogHeader(box, isEditMode() ? (id ? "Edit fact" : "Add a fact") : "Fact details", isEditMode() ? "fi-rr-edit" : "fi-rr-document");
+    var isShared = typeof url === "string" && url.indexOf("/shared/") !== -1;
+    setDialogHeader(
+      box,
+      isShared ? "Fact sources" : (isEditMode() ? (id ? "Edit fact" : "Add a fact") : "Fact details"),
+      isShared ? "fi-rr-document" : (isEditMode() ? "fi-rr-edit" : "fi-rr-document")
+    );
     if (!box.open) { body.innerHTML = '<div class="inline-flex items-center gap-2 py-2 text-sm text-gray-600"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Loading</span></div>'; box.showModal(); }
     beginTabLoad();
     fetch(inMode(url), {
@@ -812,6 +817,7 @@
   });
 
   document.addEventListener("click", function (e) {
+    if (!e.target || typeof e.target.closest !== "function") return;
     // Open / close / paginate lazy-loaded Publications modal
     var pubsOpen = e.target.closest("[data-kg-pubs-open]");
     if (pubsOpen) {
@@ -970,7 +976,7 @@
     var flagBtn = e.target.closest("[data-fact-flag]");
     if (flagBtn) { openFact(flagBtn.dataset.factFlag, false, true); return; }
     var fact = e.target.closest("[data-fact]");
-    if (fact) { openFact(fact.dataset.fact); return; }
+    if (fact) { openFact(fact.getAttribute("data-fact") || fact.dataset.fact); return; }
     var question = e.target.closest("[data-kg-question]");
     if (question) {
       var why = document.getElementById("kg-why");
@@ -990,7 +996,7 @@
     if (form) {
       e.preventDefault();
       e.stopPropagation();   // do not toggle an enclosing <details> summary when clicking "+ Add"
-      load(form.dataset.kgLoad, "");
+      load(form.getAttribute("data-kg-load") || form.dataset.kgLoad, "");
       return;
     }
     var every = e.target.closest("[data-kg-every]");
@@ -1293,6 +1299,10 @@
       return Boolean(target && target.closest && target.closest(".kg-map-controls"));
     }
 
+    function isCountryTarget(target) {
+      return Boolean(target && target.closest && target.closest("[data-fact], [data-kg-load]"));
+    }
+
     function restoreFocusIfControlDisabled() {
       var active = document.activeElement;
       if (active && active.disabled && isInControls(active) && viewport.contains(active)) {
@@ -1414,7 +1424,7 @@
     }, { passive: false });
 
     viewport.addEventListener("dblclick", function (e) {
-      if (isInControls(e.target)) return;
+      if (isInControls(e.target) || isCountryTarget(e.target)) return;
       e.preventDefault();
       if (state.zoom >= MAP_MAX_ZOOM - 1e-2) {
         applyState(clampMapView(MAP_MIN_ZOOM, 0, 0));
@@ -1487,7 +1497,8 @@
       if (!isZoomed()) return;
 
       if (!drag.moved) {
-        if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) <= MAP_DRAG_THRESHOLD) return;
+        var threshold = e.pointerType === "touch" ? 8 : MAP_DRAG_THRESHOLD;
+        if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) <= threshold) return;
         drag.moved = true;
         viewport.setAttribute("data-dragging", "1");
         try { viewport.setPointerCapture(e.pointerId); } catch (err) {}

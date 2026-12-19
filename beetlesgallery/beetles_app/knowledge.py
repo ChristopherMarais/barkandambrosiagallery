@@ -1297,6 +1297,51 @@ def glance(
         continents = list(known.get("continents", []))
         high_conf_countries = known.get("high_conf_countries", len(countries)) if continents else 0
 
+    live_country_facts = {}
+    if not rank and have_facts:
+        for f in facts_by_section.get(S.PLACES, ()):
+            if f.predicate != "occurs_in":
+                continue
+            c_code = (f.target or "").partition(":")[2].split("-")[0]
+            if not c_code:
+                continue
+            cand = ((f.target or "").startswith("country:"), f.works or 0, f.fact_id)
+            if c_code not in live_country_facts or cand > live_country_facts[c_code]:
+                live_country_facts[c_code] = cand
+
+    group_shared_url = ""
+    if rank in RANKS:
+        raw_subj = getattr(taxon, "subject", "") or ""
+        group_name = raw_subj.partition(":")[2] if ":" in raw_subj else (getattr(taxon, "name", "") or "")
+        if group_name:
+            group_shared_url = reverse("group_shared", args=[rank, group_name])
+
+    map_countries = []
+    for code, (fact, name, n, *_) in countries.items():
+        if rank:
+            country_fact = fact or ""
+            country_link = (
+                f"{group_shared_url}?{urlencode({'kind': 'places', 'level': 'country', 'value': name, 'code': code})}"
+                if group_shared_url and (name or code)
+                else ""
+            )
+        else:
+            country_fact = fact
+            if have_facts and (not country_fact or country_fact not in facts_by_id):
+                fallback = live_country_facts.get(code)
+                if fallback:
+                    country_fact = fallback[2]
+            country_link = ""
+        map_countries.append({
+            "code": code,
+            "name": name,
+            "fact": country_fact,
+            "link": country_link,
+            "species": n if rank else 0,
+            # four greys for a group: one species, ..., as many as anywhere
+            "look": f"shade-{1 + round(3 * math.log(n) / math.log(most)) if most > 1 else 4}" if rank else n or "recorded",
+        })
+
     return {
         "length": length_text,
         "length_fact_id": length_fact.fact_id if length_fact is not None else "",
@@ -1309,10 +1354,7 @@ def glance(
         "continents": continents,
         "high_conf_countries": high_conf_countries,
         "n_countries": len(countries),
-        "countries": [{"code": code, "name": name, "fact": fact, "species": n if rank else 0,
-                       # four greys for a group: one species, ..., as many as anywhere
-                       "look": f"shade-{1 + round(3 * math.log(n) / math.log(most)) if most > 1 else 4}" if rank else n or "recorded"}
-                      for code, (fact, name, n, *_) in countries.items()],
+        "countries": map_countries,
         "any_introduced": "introduced" in status, "any_few": "few" in status,
     }
 
@@ -1803,9 +1845,10 @@ def _verify_and_enrich_unanimous_shared(
         shared_data["parts"] = new_parts
 
 
-def sharing(rank, name, kind, level, value, character="", sex=""):
-    """The species and deduplicated supporting sources behind one unanimous higher-taxon fact.
+def sharing(rank, name, kind, level, value, character="", sex="", code=""):
+    """The species and deduplicated supporting sources behind a higher-taxon shared fact or country map record.
     Excludes unsourced and contested/conflicted daughter facts."""
+    code = (code or "").strip().upper()
     names = {
         species_subject(i): n
         for i, n in Taxon.objects.filter(**{rank: name}).values_list("valid_species_id", "scientific_name")
@@ -1817,14 +1860,20 @@ def sharing(rank, name, kind, level, value, character="", sex=""):
     matching_fact_ids = set()
     if kind == "places":
         few_by_subj = {}
+        few_codes_by_subj = {}
         for subject, box in KnowledgeTaxon.objects.filter(pk__in=names).values_list("subject", "glance"):
+            box_countries = (box or {}).get("countries", {})
             few_by_subj[subject] = {
-                one[1] for one in (box or {}).get("countries", {}).values() if len(one) >= 3 and one[2] == "few"
+                one[1] for one in box_countries.values() if len(one) >= 3 and one[2] == "few"
+            }
+            few_codes_by_subj[subject] = {
+                c.upper() for c, one in box_countries.items() if len(one) >= 3 and one[2] == "few"
             }
             if place_steps(box):
                 others.add(subject)
-        live_places = list(facts_of(all_daughters, predicate="occurs_in"))
-        contested_ids, _, _, _, _, _ = _daughter_conflict_state(all_daughters, live_places)
+        direct_group = f"{rank}:{name}"
+        live_places = list(facts_of(all_daughters + [direct_group], predicate="occurs_in"))
+        contested_ids, _, _, _, _, _ = _daughter_conflict_state(all_daughters + [direct_group], live_places)
         zero_ids = [f.pk for f in live_places if not f.works]
         zero_sourced = (
             set(KnowledgeEvidence.objects.filter(fact_id__in=zero_ids, supports=True).values_list("fact_id", flat=True))
@@ -1834,17 +1883,26 @@ def sharing(rank, name, kind, level, value, character="", sex=""):
         blocked_subjs = set()
         for fact in by_support(live_places):
             continent = "Ocean islands" if fact.region == OCEAN else fact.region
-            matched = (level == "country" and fact.group == value) or (level == "continent" and continent == value)
+            f_code = (fact.target or "").partition(":")[2].split("-")[0].upper()
+            matched = (
+                (level == "country" and ((code and f_code == code) or (value and fact.group == value)))
+                or (level == "continent" and continent == value)
+            )
             if not matched:
                 continue
             if fact.pk in contested_ids:
                 blocked_subjs.add(fact.subject)
                 continue
-            if fact.subject not in names:
-                continue
             if (fact.works or 0) <= 0 and fact.pk not in zero_sourced:
                 continue
-            if fact.group and fact.group in few_by_subj.get(fact.subject, ()):
+            if fact.subject == direct_group:
+                matching_fact_ids.add(fact.pk)
+                continue
+            if fact.subject not in names:
+                continue
+            if (fact.group and fact.group in few_by_subj.get(fact.subject, ())) or (
+                f_code and f_code in few_codes_by_subj.get(fact.subject, ())
+            ):
                 continue
             has.setdefault(fact.subject, fact.pk)
             matching_fact_ids.add(fact.pk)
