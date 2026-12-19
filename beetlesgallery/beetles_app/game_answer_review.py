@@ -27,7 +27,7 @@ from . import game, game_crops, game_feedback, game_levels, game_scoring, image_
 from .game import RANKS, game_setting
 from .models import AnswerPoints, Beetles, GameAnswer, ModelPrediction
 from .predictions import best_predictions, rank_tips
-from .templatetags.beetle_tags import digit_groups_text
+from .templatetags.beetle_tags import format_points_pts, format_signed_points
 
 # How the points were made, for the player: anything not listed has no points to show yet ("pending")
 BASIS = {AnswerPoints.Basis.TRUTH: "truth", AnswerPoints.Basis.CONSENSUS: "agreement"}
@@ -616,7 +616,9 @@ def _points(row, basis, losses):
     What the answer earned (without the point for taking part, given apart), how ("truth", "agreement", "pending",
     "skip" or "held"), and on a validated beetle what it missed.
     """
-    return {"earned": _earned(row), "basis": basis, "lost": losses["lost"] if losses else None,
+    earned = _earned(row)
+    return {"earned": earned, "text": format_points_pts(earned), "basis": basis,
+            "lost": losses["lost"] if losses else None,
             "participation": _dp((row.detail or {}).get("participation", 0.0)) if row else 0.0}
 
 
@@ -691,9 +693,7 @@ def _dp(value):
 
 def _signed(value):
     """Points as players read them: +45, +12.6, −8.4 (a real minus sign), 0; digits grouped in threes."""
-    value = _dp(value)
-    text = digit_groups_text(abs(value), 0 if value == int(value) else 1)
-    return ("+" if value > 0 else "−" if value < 0 else "") + text
+    return format_signed_points(value)
 
 
 def _headline(out):

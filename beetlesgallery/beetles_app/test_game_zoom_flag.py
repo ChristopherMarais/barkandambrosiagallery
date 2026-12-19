@@ -81,7 +81,7 @@ class FlagTests(ZoomFlagCase):
         self.assertIn(".report-chip { position: absolute; left: 0.375rem; bottom: 0.375rem;", page)
         # icon-only, the detail page's Flag style (#play-flag); its name is still there for a screen reader
         self.assertIn('report.innerHTML = \'<i class="fi fi-rr-flag"></i><span class="sr-only">Flag</span>\';', page)
-        self.assertIn('aria-label="Flag this photo"', page)
+        self.assertIn('aria-label="Flag photo"', page)
         self.assertNotIn("<span>Report</span>", page)
         self.assertNotIn("Report this", page)
 

@@ -55,9 +55,10 @@
   #photos canvas, #lightbox-img { filter: var(--photo-filter, none); }
   /* bottom right of the photo area, as in the whole-photo view: the bottom left of each photo is its Flag */
   #light-btn { position: absolute; right: 0.375rem; bottom: 0.375rem; z-index: 3; display: inline-flex; align-items: center; gap: 0.3rem;
-               height: 1.875rem; padding: 0 0.7rem; border-radius: 9999px; background: #fff; border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0,0,0,.15);
-               color: #374151; font-size: 0.75rem; font-weight: 600; }
-  #light-btn.on { border-color: #4b5563; color: #111827; }
+               height: 2rem; padding: 0 0.65rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+               color: #374151; font-size: 0.75rem; font-weight: 600; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease; }
+  #light-btn:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
+  #light-btn.on { border-color: #4b5563; background: #f3f4f6; color: #111827; }
   #light-btn.hidden { display: none; }
   #light-panel { position: absolute; right: 0.375rem; bottom: 2.75rem; z-index: 4; width: min(18rem, calc(100% - 1rem)); padding: 0.75rem;
                  background: #fff; border: 1px solid #d1d5db; border-radius: 0.75rem; box-shadow: 0 8px 24px rgba(0,0,0,.15); }
@@ -185,7 +186,7 @@
     #game.has-kbd #exit { gap: 0.375rem; padding: 0 0.625rem 0 0.375rem; }
     #game.has-kbd #exit .kbd { margin-left: 0; }
   }
-  #exit:hover { border-color: #6b7280; }
+  #exit:hover { border-color: #6b7280; background: #f9fafb; }
   /* Rounder photos */
   #photos .cell { border-radius: 1rem; }
   /* A and B side by side: the letters at the top corners that face each other, Flag at the bottom left of each.
@@ -241,7 +242,21 @@
      the corner, clearly inside the tile on its white circle (#play-expand: it used to read as floating above the
      corner, outside the tile). */
   .zoom-chip { position: absolute; right: 0.5rem; top: 0.5rem; z-index: 3; display: inline-flex; align-items: center; justify-content: center;
-               width: 1.875rem; height: 1.875rem; border-radius: 9999px; background: #fff; border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0,0,0,.15); color: #374151; font-size: 0.75rem; }
+               width: 2rem; height: 2rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); color: #374151; font-size: 0.75rem;
+               transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease; }
+  .zoom-chip:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
+  .reset-zoom-chip { position: absolute; right: 2.875rem; top: 0.5rem; z-index: 5; display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem;
+                     height: 2rem; padding: 0 0.65rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+                     color: #374151; font-size: 0.75rem; font-weight: 600; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease; }
+  .reset-zoom-chip:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
+  .reset-zoom-chip[hidden] { display: none; }
+  #game[data-mode="pair"] #photos .cell .reset-zoom-chip { right: 0.5rem; top: 0.5rem; }
+  #game[data-mode="pair"] #photos .cell:nth-child(1) .reset-zoom-chip { right: auto; left: 0.5rem; }
+  #previous-photos .cell .reset-zoom-chip { right: 0.5rem; top: 0.5rem; }
+  #lb-reset-zoom { right: 0.5rem; top: 0.5rem; z-index: 5; }
+  #lb-light { height: 2rem; padding: 0 0.65rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); color: #374151; font-size: 0.75rem; font-weight: 600; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
+  #lb-light:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
+  #lb-light.on { border-color: #4b5563; background: #f3f4f6; color: #111827; }
   #odd.hidden, #select.hidden { display: none; }
   /* The question in a band above the images, not a line below the grid (#play-prompt) */
   #odd, #select { position: absolute; left: 0; right: 0; top: 0; z-index: 2; display: flex; align-items: center;
@@ -351,15 +366,18 @@
   :is(#game, #lightbox, #recap) :is(button:not(:disabled), .rank-row):active, :is(#game, #lightbox, #recap) :is(button, .rank-row).pressed { filter: brightness(0.9); }
   .icon-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 2.75rem; height: 2.75rem; border-radius: 0.75rem; color: #374151; }
   .icon-btn:active { background: #f3f4f6; }
-  #open-help { border: 0; background: transparent; box-shadow: none; border-radius: 9999px; color: #4b5563; transition: background-color 0.15s, color 0.15s; }
+  #open-help { width: 2.25rem; height: 2.25rem; min-width: 2.25rem; border: 0; background: transparent; box-shadow: none; border-radius: 9999px; color: #4b5563; transition: background-color 0.15s, color 0.15s; }
   #open-help:hover, #open-help:focus-visible { background: #f3f4f6; color: #111827; }
+  #progress-btn { width: 2.25rem; height: 2.25rem; min-width: 2.25rem; border: 1px solid #d1d5db; border-radius: 0.5rem; background: #fff; color: #374151; transition: background-color 0.15s, border-color 0.15s, color 0.15s; }
+  #progress-btn:hover { background: #f9fafb; border-color: #9ca3af; color: #111827; }
   /* Flag a bad photo: always on the photo itself, bottom left, so nobody has to hunt for it. The same icon-button
      look as the detail page's Flag (#play-flag: it used to be a pale pill with small text, easy to miss on the
      photo): a solid 40px circle, gray-700 icon, no label (its name is in the aria-label and title). */
   .report-chip { position: absolute; left: 0.375rem; bottom: 0.375rem; z-index: 3; display: inline-flex; align-items: center; justify-content: center;
-                 width: 2.5rem; height: 2.5rem; border-radius: 9999px; background: #fff; border: 1px solid #d1d5db;
-                 box-shadow: 0 1px 4px rgba(0,0,0,.2); color: #374151; font-size: 1.0625rem; }
-  .report-chip:hover { border-color: #6b7280; color: #111827; }
+                 width: 2.5rem; height: 2.5rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db;
+                 box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); color: #374151; font-size: 1.0625rem;
+                 transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease; }
+  .report-chip:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
   /* Keyboard hints: only on a computer (see HAS_KEYBOARD) */
   .kbd { display: none; align-items: center; justify-content: center; min-width: 1.25rem; height: 1.25rem; padding: 0 0.3rem; margin-left: 0.4rem; border: 1px solid currentColor; border-radius: 0.3rem;
          font-size: 0.625rem; font-weight: 600; line-height: 1; opacity: 0.55; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
@@ -381,6 +399,10 @@
   #review.hidden { display: none; }
   #panel.reviewing :is(#ranks, #ladder, #orient-panel, #rank-lock) { display: none; }
   .rv-head { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9375rem; font-weight: 600; color: #111827; }
+  .rv-points { flex: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; padding: 0.2rem 0.625rem; border-radius: 9999px; background: #f3f4f6; color: #374151; font-size: 0.8125rem; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rv-points.is-gain { background: #dcfce7; color: #166534; }
+  .rv-points.is-loss { background: #fee2e2; color: #991b1b; }
+  .rv-points:empty { display: none; }
   /* the headline's dot (#569), on the site's scale: red not correct, orange partly, green correct, grey not known yet */
   .rv-verdict { flex: none; width: 0.625rem; height: 0.625rem; border-radius: 9999px; background: #9ca3af; }
   .rv-verdict.wrong { background: #ef4444; }
@@ -497,9 +519,10 @@
   /* With a mouse, pointing at a photo clears what is drawn over it, in play as on the review (#569): the marks and
      tags go, the buttons dim but stay where they are and light up again under the pointer. Touch is unchanged. */
   @media (hover: hover) {
-    .cell > :is(.rv-marks, .rv-num, .rv-badge, .ab-tag, .flag-badge, .more-chip, .report-chip, .zoom-chip) { transition: opacity .15s; }
+    .cell > :is(.rv-marks, .rv-num, .rv-badge, .ab-tag, .flag-badge, .more-chip, .report-chip, .zoom-chip, .reset-zoom-chip) { transition: opacity .15s; }
     .cell:hover > :is(.rv-marks, .rv-num, .rv-badge, .ab-tag, .flag-badge) { opacity: 0; }
-    .cell:hover > :is(.more-chip, .report-chip, .zoom-chip):not(:hover) { opacity: 0.25; }
+    .cell:hover > :is(.more-chip, .report-chip, .zoom-chip, .reset-zoom-chip):not(:hover):not(:focus-visible) { opacity: 0.25; }
+    #photo-area:has(.cell:hover) > #light-btn:not(:hover):not(:focus-visible):not(.on) { opacity: 0.25; }
     #photos > .peers-tag { transition: opacity .15s; }
     #photos:has(.cell:hover) > .peers-tag { opacity: 0; }
   }
@@ -608,6 +631,7 @@
   #lightbox-box { border-radius: 0.5rem; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.7), inset 0 0 0 1px rgba(0,0,0,.7), 0 0 0 9999px rgba(0,0,0,.35); }
   .more-chip { position: absolute; right: 0.375rem; top: 0.375rem; z-index: 2; display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem;
                border-radius: 9999px; background: rgba(17,24,39,.78); color: #fff; font-size: 0.75rem; font-weight: 600; }
+  #game[data-mode="classify"] #photos .more-chip { right: auto; left: 0.5rem; top: 0.5rem; }
   @media (max-width: 639px) { .more-chip .more-word { display: none; } }
   .more-chip.locked { background: rgba(255,255,255,.92); color: #6b7280; border: 1px solid #d1d5db; }
   .lb-nav { position: absolute; top: 50%; transform: translateY(-50%); padding: 0.75rem; color: #fff; font-size: 1.5rem; }
@@ -700,7 +724,9 @@
 
   /* Compact phone polish (360px to 479px): keep header chips, toolbar controls, and action bar overflow-free */
   #toolbar { min-width: 0; }
-  #focus-btn { min-width: 0; }
+  #focus-btn { min-width: 0; background: #fff; transition: background-color 0.15s, border-color 0.15s, color 0.15s; }
+  #focus-btn:hover { background: #f9fafb; border-color: #9ca3af; color: #111827; }
+  #focus-btn.is-active { background: #f3f4f6; border-color: #6b7280; color: #111827; }
   @media (max-width: 479px) {
     #game > header { gap: 0.25rem; }
     #chip { padding: 0 0.5rem; font-size: 0.6875rem; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -768,7 +794,7 @@
   <!-- Header: leave any time; your score is on the game home, not here. Exit is icon-only, the mode name keeps the
        room it needs, and the combo/level details that used to crowd this row now live behind one tap-to-open chip
        (#play-header), so they never squeeze the mode name down to a single letter. -->
-  <header class="relative flex items-center gap-1 px-2 h-14 border-b border-gray-200 bg-white">
+  <header class="relative flex items-center gap-1.5 px-2 h-14 border-b border-gray-200 bg-white">
     <button type="button" id="exit" class="inline-flex items-center justify-center" aria-label="Exit the game">
       <i class="fi fi-rr-cross-small text-lg"></i><span class="sr-only">Exit</span><kbd class="kbd">Esc</kbd>
     </button>
@@ -777,13 +803,13 @@
       <div id="focus-line" class="hidden text-[11px] text-gray-500 truncate"></div>
     </div>
     <span id="chip" class="hidden items-center justify-center gap-1 px-2.5 h-8 rounded-full bg-gray-100 text-xs font-semibold leading-none text-gray-600 tabular-nums" title="Today's beetles and your daily goal">
-      <i class="fi fi-rr-bullseye" id="chip-flame"></i><span id="chip-text"></span><i class="fi fi-rr-check hidden" id="chip-check" aria-hidden="true" data-testid="chip-check"></i>
+      <i class="fi fi-rr-flame" id="chip-flame"></i><span id="chip-text"></span><i class="fi fi-rr-check hidden" id="chip-check" aria-hidden="true" data-testid="chip-check"></i>
     </span>
     <button type="button" id="progress-btn" class="hidden icon-btn" aria-haspopup="true" aria-expanded="false" aria-controls="progress-pop" title="Session stats, unlocks &amp; badges" data-testid="progress-btn">
-      <i class="fi fi-rr-stats text-lg"></i>
+      <i class="fi fi-rr-stats text-base leading-none"></i>
       <span id="progress-dot" class="hidden" aria-hidden="true" data-testid="progress-dot"></span>
     </button>
-    <button type="button" id="open-help" class="icon-btn" aria-label="How to play" title="How to play and shortcuts (?)" data-testid="open-help"><i class="fi fi-rr-info text-lg"></i></button>
+    <button type="button" id="open-help" class="icon-btn" aria-label="How to play" title="How to play and shortcuts (?)" data-testid="open-help"><i class="fi fi-rr-info text-base leading-none"></i></button>
   </header>
   <div id="progress-pop" class="hidden absolute right-2 top-14 z-10 flex flex-col gap-2.5 p-3 rounded-xl border border-gray-200 bg-white shadow-lg" role="group" aria-label="Session stats, unlocks and badges" data-testid="progress-pop">
     <div class="pp-level-box">
@@ -855,7 +881,7 @@
         <p id="select-prompt" class="text-base font-semibold text-gray-900"></p>
       </div>
       <div id="photos"></div>
-      <button type="button" id="light-btn" class="hidden" aria-expanded="false" aria-controls="light-panel" title="Adjust photo brightness and contrast (L)"><i class="fi fi-rr-brightness"></i><span>Lighting</span></button>
+      <button type="button" id="light-btn" class="hidden" aria-expanded="false" aria-controls="light-panel" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)"><i class="fi fi-rr-brightness"></i><span>Lighting</span></button>
       <div id="light-panel" class="hidden" role="group" aria-label="Photo brightness and contrast">
         <label><span>Brightness</span><input type="range" id="light-brightness" min="50" max="250" step="5" value="100" aria-label="Brightness"></label>
         <label><span>Contrast</span><input type="range" id="light-contrast" min="50" max="200" step="5" value="100" aria-label="Contrast"></label>
@@ -1040,11 +1066,13 @@
         <div id="lightbox-box" class="absolute pointer-events-none"></div>
       </div>
     </div>
+    <!-- Reset zoom when zoomed in: top-right corner -->
+    <button type="button" id="lb-reset-zoom" class="reset-zoom-chip" data-testid="lb-reset-zoom" aria-label="Reset zoom" title="Reset zoom" hidden><i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span></button>
     <!-- Flag a photo that looks wrong: bottom left of the photo, the same corner as on the photos in play -->
-    <button type="button" id="report-cog" class="report-chip" aria-label="Flag this photo" title="Flag a bad photo"><i class="fi fi-rr-flag"></i><span class="sr-only">Flag</span></button>
+    <button type="button" id="report-cog" class="report-chip" aria-label="Flag photo" title="Flag photo (R)"><i class="fi fi-rr-flag"></i><span class="sr-only">Flag</span></button>
   </div>
   <div id="lb-names" class="hidden"></div>
-  <button type="button" id="lb-light" class="hidden absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-gray-900 text-sm font-semibold shadow-lg" aria-label="Lighting" data-testid="lightbox-lighting"><i class="fi fi-rr-brightness"></i><span>Lighting</span></button>
+  <button type="button" id="lb-light" class="hidden absolute bottom-3 right-3 inline-flex items-center gap-1.5" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)" data-testid="lightbox-lighting"><i class="fi fi-rr-brightness"></i><span>Lighting</span></button>
   <button type="button" id="lb-prev" class="lb-nav hidden" aria-label="Previous photo of this beetle"><i class="fi fi-rr-angle-left"></i></button>
   <button type="button" id="lb-next" class="lb-nav hidden" aria-label="Next photo of this beetle"><i class="fi fi-rr-angle-right"></i></button>
   <div id="lb-count" class="hidden" data-testid="gallery-count"></div>
@@ -1215,6 +1243,7 @@
       raf = 0;
       canvas.style.transform = z > 1 ? `translate3d(${tx}px, ${ty}px, 0) scale(${z})` : "";
       frame.classList.toggle("zoomed", z > 1);
+      frame.dispatchEvent(new CustomEvent("zoomchange", { detail: z > 1 }));
       if (z > 1 && onZoom) { const zoomed = onZoom; onZoom = null; zoomed(); }
     };
     // Keep the photo covering the frame, then draw on the next frame. ``animate``: a short ease, for the
@@ -1332,6 +1361,7 @@
     const changed = b !== 100 || c !== 100;
     document.documentElement.style.setProperty("--photo-filter", changed ? `brightness(${b}%) contrast(${c}%)` : "none");
     $("light-btn").classList.toggle("on", changed);
+    if ($("lb-light")) $("lb-light").classList.toggle("on", changed);
   }
   function resetLight() {
     $("light-brightness").value = 100;
@@ -1456,7 +1486,12 @@
   let galleryAt = 0;
   let photoShown = 0;       // the whole photo asked for last: a slower one that arrives after it is dropped
   // The whole photo zooms like the crops (scroll, pinch, double-click, drag); a single tap closes it
+  const lbResetBtn = $("lb-reset-zoom");
   const lbZoom = makeZoomable($("lb-frame"), $("lb-zoom"), () => { $("lightbox").classList.add("hidden"); toggleLight(false); });
+  if (lbResetBtn) {
+    $("lb-frame").addEventListener("zoomchange", (e) => { lbResetBtn.hidden = !e.detail; });
+    lbResetBtn.addEventListener("click", (e) => { e.stopPropagation(); lbZoom.reset(); });
+  }
   $("lb-frame").addEventListener("click", (e) => e.stopPropagation());
   // A beetle's whole photos (#601): this one first, then the specimen's other photos once they are unlocked
   function galleryOf(im) {
@@ -2370,7 +2405,7 @@
     const head = node("div", "rv-head");
     const dot = node("span", "rv-verdict " + (r.verdict === "right" ? "right" : r.verdict === "wrong" ? "wrong" : r.verdict === "partly" ? "partly" : ""));
     if (r.verdict === "partly" && r.verdict_color) dot.style.background = r.verdict_color;
-    head.append(dot, node("span", "", r.headline || "Recorded"), node("span", "ml-auto text-sm font-bold tabular-nums", r.points_text || ""));
+    head.append(dot, node("span", "", r.headline || "Recorded"), pointsPill(r.points_text || "", r.points));
     rv.append(head);
     if (r.detail) rv.append(node("p", "rv-line", r.detail));
     const meta = [];
@@ -2464,7 +2499,7 @@
     dot.setAttribute("aria-hidden", "true");
     head.append(dot, node("span", "", r.headline || "Recorded"));
     if (r.points_text) {
-      head.append(node("span", "ml-auto text-sm font-bold tabular-nums", r.points_text));
+      head.append(pointsPill(r.points_text, r.points));
     }
     rv.append(head);
     if (r.detail) rv.append(node("p", "rv-line", r.detail));
@@ -2730,6 +2765,7 @@
     $("focus-btn").classList.toggle("text-gray-400", !anyFocus);
     $("focus-btn").classList.toggle("text-gray-700", anyFocus);
     $("focus-btn").classList.toggle("border-gray-600", !!p.focus);
+    $("focus-btn").classList.toggle("is-active", !!p.focus);
   }
   async function savePrefs(body) {
     switching(true);   // the old game fades out at once, before the server has answered
@@ -3060,12 +3096,35 @@
         zoom.type = "button";
         zoom.className = "zoom-chip";
         zoom.dataset.testid = "whole-photo";
-        zoom.setAttribute("aria-label", "See the whole photo");
+        zoom.setAttribute("aria-label", "Inspect specimen");
+        zoom.title = "Inspect specimen (Q)";
         zoom.innerHTML = '<i class="fi fi-rr-expand"></i>';
         zoom.addEventListener("click", (e) => { e.stopPropagation(); openTile(i); });
         cell.appendChild(zoom);
       } else {
-        makeZoomable(frame, canvas, () => openLightbox(im.url, im.box, i));
+        const resetZoom = document.createElement("button");
+        resetZoom.type = "button";
+        resetZoom.className = "reset-zoom-chip";
+        resetZoom.dataset.testid = "reset-zoom-chip";
+        resetZoom.setAttribute("aria-label", "Reset zoom");
+        resetZoom.title = "Reset zoom";
+        resetZoom.hidden = true;
+        resetZoom.innerHTML = '<i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>';
+        const ctrl = makeZoomable(frame, canvas, () => openLightbox(im.url, im.box, i));
+        frame.addEventListener("zoomchange", (e) => { resetZoom.hidden = !e.detail; });
+        resetZoom.addEventListener("click", (e) => { e.stopPropagation(); ctrl.reset(); });
+        cell.appendChild(resetZoom);
+        if (MODE !== "pair") {
+          const zoom = document.createElement("button");
+          zoom.type = "button";
+          zoom.className = "zoom-chip";
+          zoom.dataset.testid = "whole-photo";
+          zoom.setAttribute("aria-label", "Inspect specimen");
+          zoom.title = "Inspect specimen (Q)";
+          zoom.innerHTML = '<i class="fi fi-rr-expand"></i>';
+          zoom.addEventListener("click", (e) => { e.stopPropagation(); openLightbox(im.url, im.box, i); });
+          cell.appendChild(zoom);
+        }
       }
       cell.appendChild(frame);
       if (im.more) {   // on a grid tile it shows while the pointer is on the tile, or on the tile last tapped (r7)
@@ -3105,8 +3164,8 @@
       report.className = "report-chip";
       report.id = "report-chip-" + i;
       report.dataset.testid = "report-chip";
-      report.setAttribute("aria-label", "Flag this photo");
-      report.title = "Flag a bad photo";
+      report.setAttribute("aria-label", "Flag photo");
+      report.title = "Flag photo (R)";
       report.innerHTML = '<i class="fi fi-rr-flag"></i><span class="sr-only">Flag</span>';
       report.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -3389,7 +3448,21 @@
     return el;
   }
   const taxonName = (name, rank) => node(rank === "genus" || rank === "species" ? "em" : "span", "", name);
-  const pts = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + digitGroupsText(Math.abs(n), Number.isInteger(n) ? 0 : 1) + " pts";
+  const pts = (n) => {
+    const raw = Number(n) || 0;
+    const abs = Math.round(Math.abs(raw) * 10) / 10;
+    if (abs === 0) return "0 pts";
+    return (raw > 0 ? "+" : "−") + digitGroupsText(abs, Number.isInteger(abs) ? 0 : 1) + " pts";
+  };
+  function pointsPill(text, amount) {
+    const num = Number(amount);
+    const tone = Number.isFinite(num)
+      ? (num > 0 ? " is-gain" : num < 0 ? " is-loss" : "")
+      : (text && text.startsWith("+") ? " is-gain" : text && text.startsWith("−") ? " is-loss" : "");
+    const el = node("span", "rv-points" + tone, text || "");
+    el.dataset.testid = "rv-points";
+    return el;
+  }
   function tick(ok, yes, no) {   // green tick, red cross, or nothing when it can't be said
     if (ok !== true && ok !== false) return null;
     const i = node("i", ok ? "fi fi-rr-check rv-yes" : "fi fi-rr-cross-small rv-no");
@@ -3499,7 +3572,12 @@
       }
     }
     dot.setAttribute("aria-hidden", "true");
-    const head = node("p", "rv-head", dot, node("span", "", r.headline));
+    const rawHeadline = String(r.headline || "");
+    const ptsMatch = rawHeadline.match(/^(.*?)\s*·\s*([+−]?[0-9\u202f.,]+ pts(?: so far)?)$/);
+    const headTitle = ptsMatch ? ptsMatch[1] : rawHeadline;
+    const headPts = ptsMatch ? ptsMatch[2] : "";
+    const earned = r.points && r.points.earned !== undefined ? r.points.earned : null;
+    const head = node("p", "rv-head", dot, node("span", "", headTitle), headPts ? pointsPill(headPts, earned) : null);
     // Under the headline at most one short line of what matters (#569): the names are on the photos, the points on
     // the tiles, and the rings and dots need no legend
     const line = r.classify ? classifyLine(r.classify) : r.pair ? pairLine(r.pair) : r.grid ? parts(r.grid.note || []) : [];
@@ -3829,7 +3907,8 @@
       const whole = node("button", "zoom-chip rv-whole", node("i", "fi fi-rr-expand"));
       whole.type = "button";
       whole.dataset.testid = "review-whole-photo";
-      whole.setAttribute("aria-label", "See the whole photo");
+      whole.setAttribute("aria-label", "Inspect specimen");
+      whole.title = "Inspect specimen (Q)";
       whole.addEventListener("click", (e) => { e.stopPropagation(); openReviewPhoto(c); });
       c.appendChild(whole);
     }
@@ -3945,7 +4024,18 @@
     const sharpen = () => loaded && loaded.then((got) => {   // the sharp crop, over the small one
       if (got.cut && im.large) loadImage(im.large).then((big) => { if (canvas.isConnected) drawCrop(canvas, big, im.box, true); }).catch(() => {});
     }).catch(() => {});
-    makeZoomable(frame, canvas, () => openReviewPhoto(c), false, sharpOnZoom ? sharpen : null);
+    const resetZoom = document.createElement("button");
+    resetZoom.type = "button";
+    resetZoom.className = "reset-zoom-chip";
+    resetZoom.dataset.testid = "reset-zoom-chip";
+    resetZoom.setAttribute("aria-label", "Reset zoom");
+    resetZoom.title = "Reset zoom";
+    resetZoom.hidden = true;
+    resetZoom.innerHTML = '<i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>';
+    const ctrl = makeZoomable(frame, canvas, () => openReviewPhoto(c), false, sharpOnZoom ? sharpen : null);
+    frame.addEventListener("zoomchange", (e) => { resetZoom.hidden = !e.detail; });
+    resetZoom.addEventListener("click", (e) => { e.stopPropagation(); ctrl.reset(); });
+    c.appendChild(resetZoom);
     if (n === 2) c.appendChild(node("span", "rv-marks", node("span", "rv-num", i === 0 ? "Image A" : "Image B")));
     if (loaded) loaded.then((got) => {
       if (!canvas.isConnected) return;   // Back closed, or another beetle's

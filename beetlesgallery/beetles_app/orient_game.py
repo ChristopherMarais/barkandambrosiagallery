@@ -18,6 +18,7 @@ from . import orient_game_rules as rules
 from . import roi_reports
 from .knowledge_people import Refused
 from .models import Beetles, OrientGameAnswer, OrientGamePlayer, OrientReview, PlayerSkill
+from .templatetags.beetle_tags import format_points_pts
 
 AVAIL_CACHE_KEY = "orient_game:available:v1"
 AVAIL_CACHE_SECONDS = 300
@@ -441,7 +442,7 @@ def result(row):
             expected_key = verdict_obj.aspect
     expected_label = rules.orientation_label(expected_key)
     bonus = orient_game_scores.point_values()["consensus_bonus"]
-    bonus_text = f"+{bonus:g} pts"
+    bonus_text = format_points_pts(bonus)
 
     verdict = rules.answer_verdict(row.choice, expected_key, row.kind)
     overlap = (
@@ -452,7 +453,7 @@ def result(row):
     verdict_color = rules.partly_verdict_color(overlap) if verdict == "partly" else ""
 
     if verdict == "unclear":
-        headline = "Marked as unclear"
+        headline = "Recorded · Unclear"
         detail = (
             f"Recorded aspect: {expected_label}. No points lost."
             if expected_label
@@ -460,10 +461,10 @@ def result(row):
         )
     elif verdict == "right":
         if row.kind == OrientGameAnswer.Kind.OPEN:
-            headline = f"Consensus match: {choice_label}"
-            detail = f"Your vote matches community consensus ({bonus_text} consensus bonus included)."
+            headline = f"Correct · {choice_label}"
+            detail = f"Your pick matches community consensus ({bonus_text} consensus bonus included)."
         else:
-            headline = f"Correct: {choice_label}"
+            headline = f"Correct · {choice_label}"
             detail = (
                 "Matches the recorded non-beetle label."
                 if expected_key == "label"
@@ -475,18 +476,18 @@ def result(row):
         if c_views and t_views:
             matched = len(c_views & t_views)
             total_views = len(c_views | t_views)
-            headline = f"Partly right · {matched} of {total_views} view{'s' if total_views != 1 else ''} matched"
+            headline = f"Partly correct · {matched} of {total_views} view{'s' if total_views != 1 else ''} matched"
         else:
-            headline = "Partly right"
+            headline = "Partly correct"
         if row.kind == OrientGameAnswer.Kind.OPEN:
             detail = f"Partial overlap with community consensus ({expected_label}). Partial consensus bonus included."
         else:
             detail = f"Recorded as {expected_label}. Partial credit awarded for overlapping aspect."
     elif verdict == "wrong":
-        headline = f"Recorded as {expected_label}"
-        detail = f"You chose {choice_label}."
+        headline = f"Not quite · {expected_label}"
+        detail = f"You picked {choice_label}."
     else:
-        headline = f"Vote recorded: {choice_label}"
+        headline = f"Recorded · {choice_label}"
         if verdict_obj and verdict_obj.answers > 1:
             pct = round(verdict_obj.support * 100)
             detail = (
@@ -500,7 +501,7 @@ def result(row):
     species_name = taxon.scientific_name if (taxon and taxon.scientific_name) else ""
 
     pts = round(float(row.points or 0.0), 2)
-    pts_text = f"+{pts:g} pts" if pts > 0 else (f"{pts:g} pts" if pts < 0 else "0 pts")
+    pts_text = format_points_pts(pts)
 
     return {
         "id": row.pk,
