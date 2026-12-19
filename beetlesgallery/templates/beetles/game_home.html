@@ -36,6 +36,10 @@
     box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
     overflow: hidden;
   }
+  #game-info-dialog {
+    width: min(48rem, calc(100vw - 1.5rem));
+    max-height: min(88vh, 52rem);
+  }
   #game-info-dialog[open],
   #last-session-losses-dialog[open] { display: flex; flex-direction: column; }
   #game-info-dialog::backdrop,
@@ -75,27 +79,9 @@
       </button>
     </div>
     <div class="game-info-body">
-      <dl class="game-info-list">
-        <div>
-          <dt>Play &amp; game modes</dt>
-          <dd>Click <strong>Play</strong> to start a session across Aspect, Similarity, {% if morph_locate_card %}{{ morph_locate_card.name|default:"Morphology Map" }}, {% endif %}Odd One Out, {% if source_card %}Fact Check, {% endif %}Find Them All, {% if morph_pair_card %}{{ morph_pair_card.name|default:"Morphology Picker" }}, {% endif %}and Naming. Switch modes anytime from the bar inside Play.</dd>
-        </div>
-        <div>
-          <dt>Answer only as far as you&rsquo;re sure</dt>
-          <dd>Wrong guesses cost more than stopping at a broader rank, and skipping costs little or nothing. There is no timer. Keys and references are welcome.</dd>
-        </div>
-        <div>
-          <dt>Levels, unlocks &amp; badges</dt>
-          <dd>Build points and accuracy to level up, unlock new modes and taxon Focus, and earn badges on the <strong>Unlocks</strong> tab.</dd>
-        </div>
-        <div>
-          <dt>Expertise &amp; curator review</dt>
-          <dd>Track Naming, Distinction, and Literature expertise per taxon on the <strong>Expertise</strong> tab, and view your performance and rankings under <strong>Statistics</strong>. Your answers on validated beetles count toward every taxon the beetle belongs to, and setting a <a href="{% url 'game_unlocks' %}" class="underline hover:text-gray-900">focus</a> helps light up a taxon faster.</dd>
-        </div>
-      </dl>
+      {{ game_how_modal_html }}
     </div>
-    <div class="game-info-foot">
-      <a href="{% url 'game_how' %}" data-testid="game-how-full-link" class="text-sm text-gray-600 underline hover:text-gray-900">Full rules &amp; walkthrough</a>
+    <div class="game-info-foot" style="justify-content: flex-end;">
       <button type="button" class="btn-secondary" data-game-info-close>Close</button>
     </div>
   </dialog>

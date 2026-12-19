@@ -23,11 +23,12 @@ from django.db.models import Count, F, Max, Q, Sum
 from django.db.models.functions import Lower
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from . import fact_game, game, game_board, game_checked, game_discoveries, game_feedback, game_mode_stats, game_queue, game_levels, game_rewards, game_scoring, game_tips, game_trust, morph_game
+from . import fact_game, fact_game_scores, game, game_board, game_checked, game_discoveries, game_feedback, game_mode_stats, game_queue, game_levels, game_rewards, game_scoring, game_tips, game_trust, morph_game
 from . import game_answer_review, game_applied, game_crops, game_history_rounds, image_previews
 from . import game_grid_ladder, game_grow, game_warm
 from . import game_taxa as taxa_tree
@@ -327,6 +328,7 @@ def game_home(request):
         "share_url": (request.build_absolute_uri(reverse("game_home")) if settings.DEBUG
                       else settings.SITE_URL.rstrip("/") + reverse("game_home")),
         "discussions": discussions_url(),
+        "game_how_modal_html": _render_game_how_modal(request),
     })
 
 
@@ -697,15 +699,19 @@ def _weight_label(weight):
     return int(weight) if float(weight).is_integer() else weight
 
 
-@area_required(GAME_PLAY)
-def game_how(request):
-    """How the game works and how it is scored, in plain words."""
-    return render(request, "beetles/game_how.html", {
+def _game_how_context():
+    """Shared live-settings context for 'How the game works' (standalone page and info button modals)."""
+    lit_min_checked, lit_min_judged, lit_min_accuracy = fact_game_scores.lit_expert_thresholds()
+    return {
         "discussions": discussions_url(), "levels": game_levels.table(), "goal_floor": game_rewards.daily_goal(),
         "proposal_level": game_levels.proposal_level(),
         "min_experts": game.game_setting("GAME_AUTO_APPLY_MIN_EXPERTS", 2),
         "per_species": game_trust.per_species(), "children_share": game_trust.children_share(),
         "trust_accuracy": game_trust.min_accuracy(),
+        "min_judged": int(game.game_setting("GAME_TRUST_MIN_JUDGED", 10)),
+        "lit_min_checked": lit_min_checked,
+        "lit_min_judged": lit_min_judged,
+        "lit_min_accuracy": lit_min_accuracy,
         # the short version for players (#618 how-dup); the point tables are on the Scoring page
         "confidence": round(game_scoring.confidence() * 100),
         "cap": int(game.game_setting("GAME_POINTS_CONSENSUS_CAP", 0.6) * 100),
@@ -722,7 +728,21 @@ def game_how(request):
         "recall_days": _weight_label(game.game_setting("GAME_EXPERTISE_RECALL_DAYS", 30)),
         "orient_on": orient_game.available(),
         "morph_on": morph_game.available(),
-    })
+    }
+
+
+def _render_game_how_modal(request):
+    """Render the full 'How the game works' content for embedding inside an info button modal."""
+    ctx = _game_how_context()
+    ctx["game_how_base"] = "beetles/includes/game_how_bare.html"
+    ctx["in_modal"] = True
+    return render_to_string("beetles/game_how.html", ctx, request=request)
+
+
+@area_required(GAME_PLAY)
+def game_how(request):
+    """How the game works and how it is scored, in plain words."""
+    return render(request, "beetles/game_how.html", _game_how_context())
 
 
 @area_required(GAME_PLAY)

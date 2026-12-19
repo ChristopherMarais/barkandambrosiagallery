@@ -186,8 +186,9 @@ class TreeTests(ExpertCase):
         self.assertIn('linear-gradient(90deg, #ef4444 0%, #f97316 33%, #facc15 66%, #22c55e 100%)', self.page)
         self.assertIn('data-testid="legend-good"', self.page)
         self.assertNotIn('data-testid="legend-good"><span class="tree-dot mark-good">', self.page)
-        # and the page above it says how to become each
-        self.assertIn("Distinction expert", text_of(self.page[:self.page.index('data-testid="expertise-legend"')]))
+        # the legend names the three roles concisely right above the colour key
+        legend_roles = text_of(self.page[self.page.index('data-testid="expertise-legend"'):self.page.index('data-testid="expertise-key"')])
+        self.assertIn("Distinction expert: tells them apart in Similarity and Odd One Out.", legend_roles)
 
     def test_the_profile_lists_both_kinds(self):
         page = self.client.get(reverse("game_profile", args=[self.p.id])).content.decode()

@@ -91,16 +91,11 @@ class TemplateVisualPolishStaticTests(SimpleTestCase):
         self.assertIn('data-testid="last-session-dismiss"', home)
         self.assertIn("data-last-session-dismiss", home)
         self.assertEqual(home.count('data-testid="last-session"'), 1)
-        # Updated modal copy with full mode ladder (easiest to hardest) and zero prose em-dashes
+        # Info dialog embeds the full "How the game works" content directly (no separate stub link)
         modal = home[home.index('id="game-info-dialog"'):home.index("</dialog>")]
-        for mode in (
-            "Aspect", "Similarity", "morph_locate_card", "Odd One Out",
-            "Fact Check", "Find Them All", "morph_pair_card", "Naming",
-        ):
-            self.assertIn(mode, modal)
+        self.assertIn("{{ game_how_modal_html }}", modal)
+        self.assertNotIn('data-testid="game-how-full-link"', modal)
         self.assertNotIn("literature questions", modal)
-        self.assertNotIn("&mdash;", modal)
-        self.assertIn("There is no timer. Keys and references are welcome.", modal)
         # Also zero prose em-dash in last-session losses dialog
         losses_dlg = home[home.index('id="last-session-losses-dialog"'):home.index("</dialog>", home.index('id="last-session-losses-dialog"'))]
         self.assertNotIn("&mdash;", losses_dlg)
@@ -205,8 +200,12 @@ class LeaderboardAndReportViewTests(ScoringCase):
         self.assertIn('class="space-y-2 pl-3 border-l-2 border-gray-200" id="tree"', html)
         self.assertIn('data-testid="no-checks">No checks yet</span>', html)
         self.assertNotIn("&ndash;", html[html.index('data-testid="expertise-root"'):])
-        self.assertIn("Naming or Distinction expert, in a taxon:", html)
+        self.assertNotIn('data-testid="expertise-rule"', html)
+        self.assertNotIn('data-testid="expertise-why"', html)
         self.assertNotIn("Either one, in a taxon:", html)
+        home_html = self.client.get(reverse("game_home")).content.decode()
+        modal = home_html[home_html.index('id="game-info-dialog"'):home_html.index("</dialog>")]
+        self.assertIn("Naming or Distinction expert, in a taxon:", modal)
 
     def test_home_streak_and_goal_match_weight_when_both_zero(self):
         html = self.client.get(reverse("game_home")).content.decode()

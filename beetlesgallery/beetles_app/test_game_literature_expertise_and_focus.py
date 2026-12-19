@@ -114,8 +114,12 @@ class LiteratureExpertiseTreeTests(ReadingCase):
 
     @override_settings(GAME_LIT_EXPERT_MIN_CHECKED=15, GAME_LIT_EXPERT_MIN_JUDGED=8, GAME_TRUST_MIN_ACCURACY=0.85)
     def test_what_it_takes_shows_live_literature_thresholds(self):
-        words = text_of(self.client.get(reverse("game_expertise")).content.decode())
-        self.assertIn("Literature expert, in a taxon: proven reader with at least 85% on 8 or more reading checks and 15 or more sources checked.", words)
+        expertise_words = text_of(self.client.get(reverse("game_expertise")).content.decode())
+        self.assertNotIn("Literature expert, in a taxon:", expertise_words)
+        for url in (reverse("game_how"), reverse("game_home")):
+            with self.subTest(url=url):
+                words = text_of(self.client.get(url).content.decode())
+                self.assertIn("Literature expert, in a taxon: proven reader with at least 85% on 8 or more reading checks and 15 or more sources checked.", words)
 
 
 class LiteratureFocusTests(ReadingCase):
