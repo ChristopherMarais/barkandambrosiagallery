@@ -249,6 +249,24 @@ class MinimalInstructionsAboveActionsTests(SimpleTestCase):
                 "Pick the closest point",
             ),
             (
+                "locate_pin_review_eight_points",
+                {
+                    "format": "check_photo",
+                    "id": 14,
+                    "is_pin_review": True,
+                    "review_max_picks": 2,
+                    "body_part": "pronotum",
+                    "crop_small": "/media/s.jpg",
+                    "crop_large": "/media/l.jpg",
+                    "photo": {"small": "/media/s.jpg", "large": "/media/l.jpg"},
+                    "review_pins": [
+                        {"slot": idx, "label": str(idx + 1), "x": 0.2 + 0.08 * idx, "y": 0.4}
+                        for idx in range(8)
+                    ],
+                },
+                "Pick 1 or 2 points",
+            ),
+            (
                 "locate_spotlight_mcq",
                 {
                     "format": "check_photo",

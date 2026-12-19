@@ -373,26 +373,78 @@
         updateAnswerButton(form);
     }
 
+    function getReviewMaxPicks(form) {
+        var hiddenPick = form ? form.querySelector("input[data-mg='review-pick']") : null;
+        var raw = hiddenPick ? parseInt(hiddenPick.getAttribute("data-max-picks") || "1", 10) : 1;
+        return isFinite(raw) && raw > 1 ? raw : 1;
+    }
+
+    function readReviewSlots(form) {
+        var hiddenPick = form ? form.querySelector("input[data-mg='review-pick']") : null;
+        if (!hiddenPick || !hiddenPick.value) {
+            return [];
+        }
+        var raw = String(hiddenPick.value).trim();
+        if (raw.indexOf("pin_slot:") === 0) {
+            raw = raw.slice(9);
+        }
+        var seen = {};
+        var out = [];
+        raw.split(",").forEach(function (part) {
+            var tok = part.trim();
+            if (/^\d+$/.test(tok) && !seen[tok]) {
+                seen[tok] = true;
+                out.push(tok);
+            }
+        });
+        return out;
+    }
+
     function selectReviewPin(form, slot) {
         if (!form || slot === null || slot === undefined || slot === "") {
             return false;
         }
         var targetSlot = String(slot);
-        var matched = false;
-        form.querySelectorAll("[data-mg='review-pin'], [data-mg='review-choice']").forEach(function (el) {
-            var isThis = String(el.getAttribute("data-slot")) === targetSlot;
-            if (isThis) {
-                matched = true;
+        var allEls = form.querySelectorAll("[data-mg='review-pin'], [data-mg='review-choice']");
+        var exists = false;
+        allEls.forEach(function (el) {
+            if (String(el.getAttribute("data-slot")) === targetSlot) {
+                exists = true;
             }
-            el.classList.toggle("is-selected", isThis);
-            el.setAttribute("aria-pressed", isThis ? "true" : "false");
         });
-        if (!matched) {
+        if (!exists) {
             return false;
         }
+        var maxPicks = getReviewMaxPicks(form);
+        var chosen = readReviewSlots(form);
+        var pos = chosen.indexOf(targetSlot);
+        if (maxPicks <= 1) {
+            chosen = [targetSlot];
+        } else if (pos !== -1) {
+            chosen.splice(pos, 1);
+        } else if (chosen.length < maxPicks) {
+            chosen.push(targetSlot);
+            chosen.sort(function (a, b) { return parseInt(a, 10) - parseInt(b, 10); });
+        } else {
+            return false;
+        }
+        var atMax = maxPicks > 1 && chosen.length >= maxPicks;
+        allEls.forEach(function (el) {
+            var s = String(el.getAttribute("data-slot"));
+            var isOn = chosen.indexOf(s) !== -1;
+            var isDisabled = atMax && !isOn;
+            el.classList.toggle("is-selected", isOn);
+            el.classList.toggle("is-disabled", isDisabled);
+            el.setAttribute("aria-pressed", isOn ? "true" : "false");
+            if (isDisabled) {
+                el.setAttribute("aria-disabled", "true");
+            } else {
+                el.removeAttribute("aria-disabled");
+            }
+        });
         var hiddenPick = form.querySelector("input[data-mg='review-pick']");
         if (hiddenPick) {
-            hiddenPick.value = "pin_slot:" + targetSlot;
+            hiddenPick.value = chosen.length ? ("pin_slot:" + chosen.join(",")) : "";
         }
         updateAnswerButton(form);
         return true;
@@ -919,15 +971,22 @@
         }
         var reviewChoices = Array.prototype.slice.call(answerForm.querySelectorAll("[data-mg='review-choice']"));
         if (reviewChoices.length) {
-            var curRev = -1;
-            for (var rIdx = 0; rIdx < reviewChoices.length; rIdx += 1) {
-                if (reviewChoices[rIdx].classList.contains("is-selected")) {
-                    curRev = rIdx;
-                    break;
+            var multiReview = getReviewMaxPicks(answerForm) > 1;
+            var curRev = multiReview ? reviewChoices.indexOf(document.activeElement) : -1;
+            if (curRev === -1) {
+                for (var rIdx = 0; rIdx < reviewChoices.length; rIdx += 1) {
+                    if (reviewChoices[rIdx].classList.contains("is-selected")) {
+                        curRev = rIdx;
+                        break;
+                    }
                 }
             }
             var revStep = dir === "left" ? -1 : dir === "right" ? 1 : dir === "up" ? -2 : 2;
             var nextRev = curRev === -1 ? 0 : (curRev + revStep + reviewChoices.length) % reviewChoices.length;
+            if (multiReview) {
+                reviewChoices[nextRev].focus();
+                return true;
+            }
             var nextSlot = reviewChoices[nextRev].getAttribute("data-slot");
             if (nextSlot !== null) {
                 selectReviewPin(answerForm, nextSlot);
