@@ -1801,6 +1801,16 @@
       initLeadMorphPins(element);
       initTaxonMaps(element);
       if (window.progressiveImages) window.progressiveImages(element);   // its large photos, sharp
+      var secHash = /^#(kg-[a-z0-9_-]+)$/i.exec(location.hash || "");
+      if (secHash) {
+        var targetSec = element.querySelector("#" + secHash[1]);
+        if (targetSec) {
+          if (targetSec.tagName === "DETAILS") targetSec.open = true;
+          if (typeof targetSec.scrollIntoView === "function") {
+            targetSec.scrollIntoView({ block: "start" });
+          }
+        }
+      }
     }
 
     var clientCache = (!isEditMode() && window.taxonomyClientCache) ? window.taxonomyClientCache : null;

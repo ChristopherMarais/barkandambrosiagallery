@@ -1008,21 +1008,20 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
             {"total": 2, "consensus": 1, "curator": 1, "species": 2},
         )
 
-        # Species page exposes morph_pins (settled visible only) & lead_bbox; panel omits photos
+        # Direct legacy species URL redirects to Taxonomy Browser; panel exposes morph_pins (settled visible only) & lead_bbox
         photos, n_photos = knowledge.images("M-1")
         self.assertEqual(n_photos, 1)
         self.assertEqual(photos[0]["beetle_id"], str(beetle.id))
         self.assertEqual(photos[0]["bbox"], {"x": 0.1, "y": 0.2, "w": 0.5, "h": 0.5})
 
         res_sp = self.client.get(reverse("species_page", args=["M-1"]))
-        self.assertEqual(res_sp.status_code, 200)
-        self.assertEqual(len(res_sp.context["morph_pins"]), 1)
-        self.assertEqual(res_sp.context["morph_pins"][0]["body_part"], "pronotum")
-        self.assertEqual(res_sp.context["lead_bbox"], {"x": 0.1, "y": 0.2, "w": 0.5, "h": 0.5})
-        self.assertContains(res_sp, 'data-testid="taxon-lead-pins"')
+        self.assertRedirects(res_sp, f"{reverse('taxonomy_browser')}?species=M-1", fetch_redirect_response=False)
 
         res_panel = self.client.get(reverse("species_page", args=["M-1"]), {"panel": "1"})
         self.assertEqual(res_panel.status_code, 200)
+        self.assertEqual(len(res_panel.context["morph_pins"]), 1)
+        self.assertEqual(res_panel.context["morph_pins"][0]["body_part"], "pronotum")
+        self.assertEqual(res_panel.context["lead_bbox"], {"x": 0.1, "y": 0.2, "w": 0.5, "h": 0.5})
         self.assertNotContains(res_panel, 'data-testid="taxon-images"')
 
         # Game navigation pages receive morph_on=True

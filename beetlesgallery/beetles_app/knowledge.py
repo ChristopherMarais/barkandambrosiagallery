@@ -17,7 +17,7 @@ from django.db.models.functions import Cast, Coalesce
 from django.urls import reverse
 from django.utils.http import urlencode
 
-from . import fact_game_rules, image_previews, scoped_access
+from . import fact_game_rules, image_previews, scoped_access, taxon_links
 from .fact_game_models import FactGameAnswer
 from .knowledge_edits import LIVE, facts_of, put_on, waiting
 from .knowledge_glance import LOOKS, LOOKS_ORDER, OCEAN, TOP, main, split_name
@@ -638,7 +638,7 @@ def conflicts(subject, facts, removed=frozenset(), *, member_species=None, user=
     aggregated = []
     for sp_subj in sorted(relevant_subjects, key=lambda s: sp_map[s][1]):
         sid, sci = sp_map[sp_subj]
-        sp_url = reverse("species_page", args=[sid])
+        sp_url = taxon_links.species_browser_url(sid)
         for item in _subject_conflicts(
             sp_subj,
             sp_facts_by_subj.get(sp_subj, ()),
@@ -2037,7 +2037,7 @@ def children(rank, name):
     taxa = Taxon.objects.filter(**{rank: name})
     if below == "species":
         rows = [(t.scientific_name, t.valid_species_id, species_subject(t.valid_species_id),
-                 reverse("species_page", args=[t.valid_species_id]),
+                 taxon_links.species_browser_url(t.valid_species_id),
                  " ".join(filter(None, (t.scientific_name_authority, t.authority, t.authority_year, t.original_genus))))
                 for t in taxa if t.scientific_name]
     else:
@@ -2080,7 +2080,7 @@ def beside(rank, name, taxon):
     """(the one before, the one after) in the same group, each {"name", "link"} or None: to leaf through a genus.
     The undetermined ones are passed over."""
     if rank == "species":
-        rows = [(n, reverse("species_page", args=[i])) for i, n in Taxon.objects.filter(genus=taxon.genus).order_by("scientific_name")
+        rows = [(n, taxon_links.species_browser_url(i)) for i, n in Taxon.objects.filter(genus=taxon.genus).order_by("scientific_name")
                 .values_list("valid_species_id", "scientific_name") if n and UNNAMED not in n]
         name = taxon.scientific_name
     else:
@@ -2116,13 +2116,13 @@ def find(query):
     seen = set()
     for species_id, name in sorted(species, key=fit):
         seen.add(species_id)
-        out.append({"name": name, "link": reverse("species_page", args=[species_id]), "note": "", "italic": True})
+        out.append({"name": name, "link": taxon_links.species_browser_url(species_id), "note": "", "italic": True})
         if len(out) >= FOUND:
             return out[:FOUND]
     old = (Synonym.objects.filter(described_scientific_name__icontains=query, taxon__isnull=False)
            .exclude(taxon__valid_species_id__in=seen).order_by("described_scientific_name")
            .values_list("described_scientific_name", "taxon__valid_species_id", "taxon__scientific_name")[:FOUND])
-    out += [{"name": new, "link": reverse("species_page", args=[species_id]), "note": f"described as {name}", "italic": True}
+    out += [{"name": new, "link": taxon_links.species_browser_url(species_id), "note": f"described as {name}", "italic": True}
             for name, species_id, new in old]
     return out[:FOUND]
 

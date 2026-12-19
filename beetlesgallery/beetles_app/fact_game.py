@@ -18,12 +18,11 @@ from datetime import timedelta
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Exists, OuterRef, Q, Sum
-from django.urls import reverse
 from django.utils import timezone
 
 from . import fact_game_rules as rules
 from . import fact_game_scores as scores
-from . import knowledge_people
+from . import knowledge_people, taxon_links
 from .areas import GAME_FLAG, has_area
 from .fact_game_models import FactGameAnswer, FactGameReader, PlayerFactSkill
 from .game import game_setting
@@ -2375,7 +2374,7 @@ def flag(player, row_id, reason, text=""):
     if fact is None:
         raise Refused("There is no fact to flag here.")
     if not row.paid:
-        raise Refused("Your flags are not sent just now. You can still question the fact on its species page.")
+        raise Refused("Your flags are not sent just now. You can still question the fact in the Taxonomy browser.")
     fact = put_on([fact], keep_removed=True, fact=fact.pk)[0]
     knowledge_people.vote(fact, player, "question", reason, text, require_open=True)
     FactGameAnswer.objects.filter(pk=row.pk).update(flag=Flag.SENT)
@@ -2430,13 +2429,10 @@ def question(row):
 
 
 def species_link(row, subject=None, section=None):
-    """The species or group page, at the section the statement was about."""
+    """Taxonomy Browser link opened at the species or higher taxon, anchored to the fact section."""
     subj = subject or row.subject
     sec = section or row.section
-    rank, _, ident = subj.partition(":")
-    if rank in ("genus", "subtribe", "tribe", "subfamily") and ident:
-        return reverse("group_page", kwargs={"rank": rank, "name": ident}) + f"#kg-{sec}"
-    return reverse("species_page", args=[ident]) + f"#kg-{sec}"
+    return taxon_links.subject_browser_url(subj, anchor=f"kg-{sec}" if sec else "")
 
 
 def look(row):
