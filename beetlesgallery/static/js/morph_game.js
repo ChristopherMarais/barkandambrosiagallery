@@ -1028,6 +1028,17 @@
         });
     }
 
+    function isPreviousViewOpen(el) {
+        var target = el || document.getElementById("mg-previous-dialog");
+        if (!target) {
+            return false;
+        }
+        if (typeof target.showModal === "function") {
+            return Boolean(target.open);
+        }
+        return !target.hidden;
+    }
+
     function openPreviousDialogWith(html) {
         var prevDlg = document.getElementById("mg-previous-dialog");
         var prevBody = document.getElementById("mg-previous-body");
@@ -1035,21 +1046,40 @@
             return false;
         }
         prevBody.innerHTML = html;
-        prevBody.querySelectorAll(".mg-side-footer, .mg-match-toolbar, [data-mg='next'], [data-mg='flag'], [data-mg='light-panel'], [data-mg='light-toggle']").forEach(function (el) {
+        prevBody.querySelectorAll("form[data-mg='next'], [data-mg='next'], [data-mg='flag']").forEach(function (el) {
             el.remove();
         });
+        var prevFoot = prevDlg.querySelector ? prevDlg.querySelector("[data-mg-previous-foot]") : null;
+        var sideFooter = prevBody.querySelector(".mg-side-footer");
+        if (sideFooter && typeof document.createElement === "function") {
+            while (sideFooter.firstChild) {
+                sideFooter.removeChild(sideFooter.firstChild);
+            }
+            var retBtn = document.createElement("button");
+            retBtn.type = "button";
+            retBtn.className = "btn-primary mg-tap mg-previous-return";
+            retBtn.setAttribute("data-mg-previous-close", "1");
+            retBtn.setAttribute("data-testid", "mg-previous-return");
+            retBtn.textContent = "Back to game";
+            sideFooter.appendChild(retBtn);
+            if (prevFoot) prevFoot.hidden = true;
+        } else if (prevFoot) {
+            prevFoot.hidden = false;
+        }
         var prevSide = prevBody.querySelector(".mg-area-side");
         if (prevSide && prevSide.children && prevSide.children.length === 0) {
             prevSide.hidden = true;
         }
         applyFlaggedStateIn(prevBody);
-        // Open dialog BEFORE pin/zoom measurement so community pin clustering sees real dimensions instead of 0x0
+        // Reveal view BEFORE pin/zoom measurement so community pin clustering sees real dimensions instead of 0x0
         if (typeof prevDlg.showModal === "function") {
             if (!prevDlg.open) {
                 prevDlg.showModal();
             }
         } else {
-            prevDlg.setAttribute("open", "");
+            prevDlg.hidden = false;
+            prevDlg.open = true;
+            prevDlg.setAttribute("data-open", "1");
         }
         if (prevBody.scrollTop > 0) {
             prevBody.scrollTop = 0;
@@ -1059,7 +1089,7 @@
         initCardZoomables(prevBody);
         if (typeof requestAnimationFrame === "function") {
             requestAnimationFrame(function () {
-                if (prevDlg.open && prevBody.isConnected) {
+                if (isPreviousViewOpen(prevDlg) && prevBody.isConnected) {
                     positionServerPins(prevBody);
                 }
             });
@@ -1067,11 +1097,15 @@
         prevBody.querySelectorAll("[data-mg='photo-img']").forEach(function (img) {
             img.addEventListener("load", function () {
                 var inBody = prevBody.contains ? prevBody.contains(img) : img.isConnected;
-                if (prevDlg.open && inBody) {
+                if (isPreviousViewOpen(prevDlg) && inBody) {
                     positionServerPins(prevBody);
                 }
             }, { once: true });
         });
+        var focusTarget = prevBody.querySelector("[data-mg-previous-close]") || document.getElementById("mg-previous-done");
+        if (focusTarget && typeof focusTarget.focus === "function") {
+            focusTarget.focus();
+        }
         return true;
     }
 
@@ -1080,10 +1114,13 @@
         if (!prevDlg) {
             return false;
         }
-        var wasOpen = Boolean(prevDlg.open);
+        var wasOpen = isPreviousViewOpen(prevDlg);
         if (typeof prevDlg.close === "function" && prevDlg.open) {
             prevDlg.close();
         } else {
+            prevDlg.hidden = true;
+            prevDlg.open = false;
+            prevDlg.removeAttribute("data-open");
             prevDlg.removeAttribute("open");
         }
         return wasOpen;
@@ -1129,12 +1166,12 @@
             var val = (brightness === 100 && contrast === 100)
                 ? ""
                 : ("brightness(" + brightness + "%) contrast(" + contrast + "%)");
-            [hostEl, lightbox].forEach(function (target) {
+            [hostEl, lightbox, prevDialog].forEach(function (target) {
                 if (!target) return;
                 if (val) target.style.setProperty("--mg-photo-filter", val);
                 else target.style.removeProperty("--mg-photo-filter");
             });
-            [hostEl, lightbox].forEach(function (scope) {
+            [hostEl, lightbox, prevDialog].forEach(function (scope) {
                 if (!scope) return;
                 scope.querySelectorAll("[data-mg='light-toggle']").forEach(function (btn) {
                     btn.classList.toggle("is-on", brightness !== 100 || contrast !== 100);
@@ -1337,13 +1374,20 @@
         }
 
         function closeOpenLightPanel() {
-            var panel = cardEl.querySelector("[data-mg='light-panel']:not([hidden])");
-            if (!panel) return false;
-            panel.hidden = true;
-            var scope = panel.closest(".mg-photo-wrap, .mg-match-toolbar") || cardEl;
-            var toggle = scope.querySelector("[data-mg='light-toggle']");
-            if (toggle) toggle.setAttribute("aria-expanded", "false");
-            return true;
+            var scopes = [];
+            if (isPreviousViewOpen(prevDialog)) scopes.push(prevDialog);
+            if (cardEl) scopes.push(cardEl);
+            for (var i = 0; i < scopes.length; i += 1) {
+                var panel = scopes[i].querySelector("[data-mg='light-panel']:not([hidden])");
+                if (panel) {
+                    panel.hidden = true;
+                    var scope = panel.closest(".mg-photo-wrap, .mg-match-toolbar") || scopes[i];
+                    var toggle = scope.querySelector("[data-mg='light-toggle']");
+                    if (toggle) toggle.setAttribute("aria-expanded", "false");
+                    return true;
+                }
+            }
+            return false;
         }
 
         function getBackContext() {
@@ -1608,11 +1652,17 @@
             if (pClose) pClose.addEventListener("click", closePreviousDialog);
             if (pDone) pDone.addEventListener("click", closePreviousDialog);
             prevDialog.addEventListener("click", function (ev) {
-                if (ev.target === prevDialog) {
+                if (ev.target === prevDialog && typeof prevDialog.showModal === "function") {
                     closePreviousDialog();
                     return;
                 }
-                if (!prevDialog.open) return;
+                if (!isPreviousViewOpen(prevDialog)) return;
+                var prevCloseTrigger = ev.target && ev.target.closest ? ev.target.closest("[data-mg-previous-close]") : null;
+                if (prevCloseTrigger) {
+                    ev.preventDefault();
+                    closePreviousDialog();
+                    return;
+                }
                 var zoomBtn = ev.target && ev.target.closest ? ev.target.closest("[data-mg='zoom-open']") : null;
                 if (zoomBtn) {
                     ev.preventDefault();
@@ -1640,10 +1690,37 @@
                     openTermDialog((termTrigger.closest ? termTrigger.closest(".mg-card") : null) || cardEl);
                     return;
                 }
+                var lightToggle = ev.target && ev.target.closest ? ev.target.closest("[data-mg='light-toggle']") : null;
+                if (lightToggle) {
+                    ev.preventDefault();
+                    var lScope = lightToggle.closest(".mg-photo-wrap, .mg-match-toolbar") || prevDialog;
+                    var lPanel = lScope.querySelector("[data-mg='light-panel']");
+                    if (lPanel) {
+                        lPanel.hidden = !lPanel.hidden;
+                        lightToggle.setAttribute("aria-expanded", String(!lPanel.hidden));
+                    }
+                    return;
+                }
+                if (ev.target && ev.target.closest && ev.target.closest("[data-mg='light-reset']")) {
+                    ev.preventDefault();
+                    resetFilter();
+                    return;
+                }
                 var resetBtn = ev.target && ev.target.closest ? ev.target.closest("[data-mg='reset-zoom']") : null;
                 if (resetBtn) {
                     ev.preventDefault();
                     resetPinZoom(resetBtn.closest("[data-mg='photo-wrap'], [data-mg='lightbox-wrap']"));
+                }
+            });
+            prevDialog.addEventListener("input", function (ev) {
+                if (!isPreviousViewOpen(prevDialog)) return;
+                var kind = ev.target && ev.target.getAttribute ? ev.target.getAttribute("data-mg") : "";
+                if (kind === "brightness") {
+                    brightness = parseInt(ev.target.value, 10) || 100;
+                    applyFilter();
+                } else if (kind === "contrast") {
+                    contrast = parseInt(ev.target.value, 10) || 100;
+                    applyFilter();
                 }
             });
         }
@@ -1858,7 +1935,20 @@
                 if (!closeLightboxLightPanel()) closeLightbox();
                 return true;
             }
-            if (prevDialog && prevDialog.open) { closePreviousDialog(); return true; }
+            if (isPreviousViewOpen(prevDialog)) {
+                var openPrevLight = prevDialog.querySelectorAll ? prevDialog.querySelectorAll("[data-mg='light-panel']:not([hidden])") : [];
+                if (openPrevLight.length) {
+                    openPrevLight.forEach(function (panel) {
+                        panel.hidden = true;
+                        var lScope = panel.closest(".mg-photo-wrap, .mg-match-toolbar") || prevDialog;
+                        var lToggle = lScope.querySelector("[data-mg='light-toggle']");
+                        if (lToggle) lToggle.setAttribute("aria-expanded", "false");
+                    });
+                    return true;
+                }
+                closePreviousDialog();
+                return true;
+            }
             if (closeOpenLightPanel()) return true;
             return false;
         }
@@ -1894,10 +1984,42 @@
                 }
                 return true;
             }
-            if (prevDialog && prevDialog.open) {
+            if (isPreviousViewOpen(prevDialog)) {
+                var prevBodyEl = document.getElementById("mg-previous-body") || prevDialog;
                 if (isKey("back", key) || (isKey("next", key) && !isInteractive(target))) {
                     event.preventDefault();
                     if (!event.repeat) closePreviousDialog();
+                } else if (isKey("terms", key)) {
+                    if (readCardTermsFrom(prevBodyEl).length > 0) {
+                        event.preventDefault();
+                        if (!event.repeat) openTermDialog(prevBodyEl);
+                    }
+                } else if (isKey("photo", key)) {
+                    var prevZoomBtn = activeTileOrCardButtonFrom(prevBodyEl, "[data-mg='zoom-open']");
+                    if (prevZoomBtn) {
+                        event.preventDefault();
+                        if (!event.repeat) {
+                            var prevSrcWrap = prevZoomBtn.closest ? prevZoomBtn.closest("[data-mg='photo-wrap'], .mg-match-frame") : null;
+                            openLightbox(
+                                prevZoomBtn.getAttribute("data-zoom-src"),
+                                prevZoomBtn.getAttribute("data-zoom-label"),
+                                prevZoomBtn.getAttribute("data-zoom-slot"),
+                                prevSrcWrap
+                            );
+                        }
+                    }
+                } else if (isKey("light", key)) {
+                    var prevLt = prevBodyEl.querySelector("[data-mg='light-toggle']");
+                    if (prevLt) {
+                        event.preventDefault();
+                        if (!event.repeat) prevLt.click();
+                    }
+                } else if (isKey("report", key)) {
+                    var prevRb = activeTileOrCardButtonFrom(prevBodyEl, "[data-mg-report-open]:not(:disabled)");
+                    if (prevRb) {
+                        event.preventDefault();
+                        if (!event.repeat) openReportDialog(prevRb);
+                    }
                 }
                 return true;
             }
@@ -2051,6 +2173,7 @@
             handleEscape: handleEscape,
             openPrevious: function () { return openPreviousDialogWith(lastResultHtml); },
             closePrevious: closePreviousDialog,
+            isPreviousOpen: function () { return isPreviousViewOpen(prevDialog); },
             hasPrevious: function () { return Boolean(lastResultHtml); },
             syncBackButton: syncBackButton,
         };
@@ -2100,6 +2223,7 @@
         createHost: createEmbeddedHost,
         openPrevious: openPreviousDialogWith,
         closePrevious: closePreviousDialog,
+        isPreviousOpen: isPreviousViewOpen,
     };
 
     var root = document.getElementById("morph-game");
@@ -2692,7 +2816,12 @@
         if (prevCloseBtn) prevCloseBtn.addEventListener("click", closePreviousDialog);
         if (prevDoneBtn) prevDoneBtn.addEventListener("click", closePreviousDialog);
         prevDialog.addEventListener("click", function (event) {
-            if (event.target === prevDialog) {
+            if (event.target === prevDialog && typeof prevDialog.showModal === "function") {
+                closePreviousDialog();
+                return;
+            }
+            if (event.target && event.target.closest && event.target.closest("[data-mg-previous-close]")) {
+                event.preventDefault();
                 closePreviousDialog();
             }
         });
@@ -3272,20 +3401,26 @@
     });
 
     function closeOpenLightPanel() {
-        if (!card) {
-            return false;
+        var scopes = [];
+        if (isPreviousViewOpen(prevDialog)) {
+            scopes.push(prevDialog);
         }
-        var panel = card.querySelector("[data-mg='light-panel']:not([hidden])");
-        if (!panel) {
-            return false;
+        if (card) {
+            scopes.push(card);
         }
-        panel.hidden = true;
-        var scope = panel.closest(".mg-photo-wrap, .mg-match-toolbar") || card;
-        var toggle = scope.querySelector("[data-mg='light-toggle']");
-        if (toggle) {
-            toggle.setAttribute("aria-expanded", "false");
+        for (var i = 0; i < scopes.length; i += 1) {
+            var panel = scopes[i].querySelector("[data-mg='light-panel']:not([hidden])");
+            if (panel) {
+                panel.hidden = true;
+                var scope = panel.closest(".mg-photo-wrap, .mg-match-toolbar") || scopes[i];
+                var toggle = scope.querySelector("[data-mg='light-toggle']");
+                if (toggle) {
+                    toggle.setAttribute("aria-expanded", "false");
+                }
+                return true;
+            }
         }
-        return true;
+        return false;
     }
 
     function activeTileOrCardButton(selector) {
@@ -3313,7 +3448,7 @@
         ) {
             return;
         }
-        if (prevDialog && prevDialog.open) {
+        if (isPreviousViewOpen(prevDialog)) {
             closePreviousDialog();
             return;
         }
@@ -3356,9 +3491,11 @@
                 }
                 return;
             }
-            if (prevDialog && prevDialog.open) {
+            if (isPreviousViewOpen(prevDialog)) {
                 event.preventDefault();
-                closePreviousDialog();
+                if (!closeOpenLightPanel()) {
+                    closePreviousDialog();
+                }
                 return;
             }
             if (historyDialog && historyDialog.open) {
@@ -3466,11 +3603,48 @@
         ) {
             return;
         }
-        if (prevDialog && prevDialog.open) {
+        if (isPreviousViewOpen(prevDialog)) {
+            var prevBodyEl = document.getElementById("mg-previous-body") || prevDialog;
             if (isKey("back", key) || (isKey("next", key) && !isInteractive(target))) {
                 event.preventDefault();
                 if (!event.repeat) {
                     closePreviousDialog();
+                }
+            } else if (isKey("terms", key)) {
+                if (readCardTerms(prevBodyEl).length > 0) {
+                    event.preventDefault();
+                    if (!event.repeat) {
+                        openTermDialog(prevBodyEl);
+                    }
+                }
+            } else if (isKey("photo", key)) {
+                var prevZoomBtn = activeTileOrCardButtonFrom(prevBodyEl, "[data-mg='zoom-open']");
+                if (prevZoomBtn) {
+                    event.preventDefault();
+                    if (!event.repeat) {
+                        openLightbox(
+                            prevZoomBtn.getAttribute("data-zoom-src"),
+                            prevZoomBtn.getAttribute("data-zoom-label"),
+                            prevZoomBtn.getAttribute("data-zoom-slot"),
+                            prevZoomBtn.closest("[data-mg='photo-wrap'], .mg-match-frame")
+                        );
+                    }
+                }
+            } else if (isKey("light", key)) {
+                var prevLightToggle = prevBodyEl.querySelector("[data-mg='light-toggle']");
+                if (prevLightToggle) {
+                    event.preventDefault();
+                    if (!event.repeat) {
+                        prevLightToggle.click();
+                    }
+                }
+            } else if (isKey("report", key)) {
+                var prevReportBtn = activeTileOrCardButtonFrom(prevBodyEl, "[data-mg-report-open]:not(:disabled)");
+                if (prevReportBtn) {
+                    event.preventDefault();
+                    if (!event.repeat) {
+                        openReportDialog(prevReportBtn);
+                    }
                 }
             }
             return;
