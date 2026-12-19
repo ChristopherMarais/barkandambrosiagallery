@@ -1412,7 +1412,7 @@ def build(game_key, player, size, fresh_only=False):
     return globals()[BUILDERS[game_key]](player, size, fresh_only=fresh_only)
 
 
-def play_mode(player, info=None):
+def play_mode(player, info=None, pref=None):
     """
     Which game the player plays: one they chose, or "both", a mix of every game they have. New players have only
     Similarity (the easiest); level 2 opens Odd One Out and the choice, level 4 Identification (game_levels.GAMES).
@@ -1421,9 +1421,10 @@ def play_mode(player, info=None):
     from .game_levels import CHOOSE_GAME, for_player, games
     from .models import GamePreference
 
-    info = info or for_player(player)
+    info = info or for_player(player, pref=pref)
     available = games(info["perks"])
-    pref = GamePreference.objects.filter(player=player).only("play_mode", "selected_modes").first()
+    if pref is None:
+        pref = GamePreference.objects.filter(player=player).only("play_mode", "selected_modes").first()
     if pref is not None:
         raw = pref.selected_modes if isinstance(pref.selected_modes, list) else []
         if raw:

@@ -9,6 +9,7 @@ Friendly CSRF failure handling and single-device login enforcement.
   (exempting the shared staging account and stateless/token API requests).
 """
 import ipaddress
+from types import SimpleNamespace
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from django.conf import settings
@@ -19,6 +20,8 @@ from django.contrib.auth.signals import user_logged_in, user_logged_out
 from django.contrib.messages.api import MessageFailure
 from django.contrib.sessions.models import Session
 from django.core.cache import cache
+from django.db import transaction
+from django.db.models.signals import post_delete, post_save
 from django.db.utils import OperationalError, ProgrammingError
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
@@ -38,6 +41,10 @@ CSRF_AJAX_ERROR = "Your session expired. Please reload the page and try again."
 
 def _active_cache_key(user_id):
     return f"active_session:{user_id}"
+
+
+def _active_info_cache_key(user_id):
+    return f"active_session_info:{user_id}"
 
 
 def _displaced_cache_key(session_key):
@@ -229,13 +236,31 @@ def get_active_session_key(user_id):
 
 
 def get_user_active_session(user):
-    """Return the UserActiveSession row for ``user`` (or None for anonymous users)."""
+    """Return cached active-session display metadata for ``user`` (or None for anonymous users)."""
     if not user or not getattr(user, "is_authenticated", False):
         return None
+    ckey = _active_info_cache_key(user.pk)
     try:
-        return UserActiveSession.objects.filter(user=user).first()
+        cached = cache.get(ckey)
+    except Exception:
+        cached = None
+    if cached == _MISSING:
+        return None
+    if isinstance(cached, dict):
+        return SimpleNamespace(**cached)
+    try:
+        row = (
+            UserActiveSession.objects.filter(user=user)
+            .values("session_key", "device_label", "updated_at")
+            .first()
+        )
     except (OperationalError, ProgrammingError):
         return None
+    try:
+        cache.set(ckey, row if row is not None else _MISSING, CACHE_TTL)
+    except Exception:
+        pass
+    return SimpleNamespace(**row) if row is not None else None
 
 
 def record_active_session(user, request, delete_previous=True):
@@ -267,6 +292,15 @@ def record_active_session(user, request, delete_previous=True):
             },
         )
         cache.set(_active_cache_key(user.pk), session_key, CACHE_TTL)
+        cache.set(
+            _active_info_cache_key(user.pk),
+            {
+                "session_key": active.session_key,
+                "device_label": active.device_label,
+                "updated_at": active.updated_at,
+            },
+            CACHE_TTL,
+        )
         return active
     except (OperationalError, ProgrammingError):
         return None
@@ -286,14 +320,31 @@ def _on_user_logged_out(sender, request, user, **kwargs):
     try:
         deleted, _ = UserActiveSession.objects.filter(user=user, session_key=session_key).delete()
         if deleted:
-            cache.delete(_active_cache_key(user.pk))
+            cache.delete_many([_active_cache_key(user.pk), _active_info_cache_key(user.pk)])
     except (OperationalError, ProgrammingError):
         pass
+
+
+def _on_active_session_changed(sender, instance, **kwargs):
+    uid = getattr(instance, "user_id", None)
+    if not uid:
+        return
+
+    def _clear():
+        try:
+            cache.delete(_active_info_cache_key(uid))
+        except Exception:
+            pass
+
+    _clear()
+    transaction.on_commit(_clear)
 
 
 def register_signals():
     user_logged_in.connect(_on_user_logged_in, dispatch_uid="beetles_single_device_login")
     user_logged_out.connect(_on_user_logged_out, dispatch_uid="beetles_single_device_logout")
+    post_save.connect(_on_active_session_changed, sender=UserActiveSession, dispatch_uid="beetles_active_session_save")
+    post_delete.connect(_on_active_session_changed, sender=UserActiveSession, dispatch_uid="beetles_active_session_delete")
 
 
 class SingleDeviceSessionMiddleware:

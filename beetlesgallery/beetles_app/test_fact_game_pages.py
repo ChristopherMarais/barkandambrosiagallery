@@ -211,7 +211,7 @@ class PickingTests(ReadingCase):
 
     def test_the_list_of_open_species_is_kept_and_follows_the_open_groups(self):
         self.assertTrue(fact_game.available())
-        with self.assertNumQueries(1):   # only which groups are open
+        with self.assertNumQueries(0):   # versioned cache hit, invalidated when open groups or facts change
             self.assertTrue(fact_game.available())
         KnowledgeOpenGroup.objects.create(subject="genus:Otherus")
         self.assertIn("species:O-1", fact_game._Index().sections["hosts"])

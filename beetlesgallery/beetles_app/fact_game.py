@@ -433,18 +433,33 @@ class _Adjacency:
 
 def available():
     """Whether there is anything to ask: a release, an open group, and facts about its species."""
-    groups = sorted(KnowledgeOpenGroup.objects.values_list("pk", flat=True))
+    from . import taxonomy_cache
+
+    avail_ver = taxonomy_cache.get_fact_avail_version()
     stamps = cache.get_many([scores.RELEASE_SEEN, scores.FACTS_EDITED])
+    fast_key = (
+        f"fact_game:available:v2:{avail_ver}:"
+        f"{stamps.get(scores.RELEASE_SEEN)}:{stamps.get(scores.FACTS_EDITED)}"
+    )
+    fast_cached = cache.get(fast_key)
+    if fast_cached is not None:
+        return bool(fast_cached)
+
+    groups = sorted(KnowledgeOpenGroup.objects.values_list("pk", flat=True))
     if groups:
         stamp = "|".join([str(stamps.get(scores.RELEASE_SEEN)), str(stamps.get(scores.FACTS_EDITED)), *groups])
         digest = hashlib.sha1(stamp.encode()).hexdigest()[:20]
         idx = cache.get("fact_game:index:v3:" + digest)
         if idx is not None:
-            return bool(idx)
+            ok = bool(idx)
+            cache.set(fast_key, ok, INDEX_SECONDS)
+            return ok
         avail_key = "fact_game:available:v1:" + digest
         cached = cache.get(avail_key)
         if cached is not None:
-            return bool(cached)
+            ok = bool(cached)
+            cache.set(fast_key, ok, INDEX_SECONDS)
+            return ok
         open_subjects = _open_species(groups)
         ok = bool(open_subjects) and KnowledgeEvidence.objects.filter(
             _READABLE_URL_Q,
@@ -457,18 +472,24 @@ def available():
         ).exists()
         if ok:
             cache.set(avail_key, True, INDEX_SECONDS)
+        cache.set(fast_key, bool(ok), INDEX_SECONDS)
         return ok
     if not KnowledgeFact.objects.filter(in_release=True, predicate__in=rules.PREDICATES).exists():
+        cache.set(fast_key, False, INDEX_SECONDS)
         return False
     stamp = "|".join([str(stamps.get(scores.RELEASE_SEEN)), str(stamps.get(scores.FACTS_EDITED)), "__all__"])
     digest = hashlib.sha1(stamp.encode()).hexdigest()[:20]
     idx = cache.get("fact_game:index:v3:" + digest)
     if idx is not None:
-        return bool(idx)
+        ok = bool(idx)
+        cache.set(fast_key, ok, INDEX_SECONDS)
+        return ok
     avail_key = "fact_game:available:v1:" + digest
     cached = cache.get(avail_key)
     if cached is not None:
-        return bool(cached)
+        ok = bool(cached)
+        cache.set(fast_key, ok, INDEX_SECONDS)
+        return ok
     ok = KnowledgeEvidence.objects.filter(
         _READABLE_URL_Q,
         supports=True,
@@ -480,6 +501,7 @@ def available():
     ).exists()
     if ok:
         cache.set(avail_key, True, INDEX_SECONDS)
+    cache.set(fast_key, bool(ok), INDEX_SECONDS)
     return ok
 
 

@@ -34,6 +34,9 @@ ACCURACY_COLUMNS = {"classify": ("id_accuracy", "identification"), "pair": ("sim
 # a branch of the tree -> the skill that measures it (see game_trust.BRANCH_OF)
 BRANCH_SKILL = {"subfamily": "tribe", "tribe": "genus", "genus": "species"}
 BOARD_CACHE_VERSION_KEY = "game:board:version:v1"
+PODIUM_CACHE_VERSION_KEY = "game:podium:version:v1"
+HOME_AGG_USER_VERSION_PREFIX = "game:home_agg:ver:v1:"
+_HOME_SIGNALS_REGISTERED = False
 
 
 def _board_cache_ttl():
@@ -50,10 +53,121 @@ def _board_cache_version():
     return ver
 
 
+def podium_cache_version():
+    ver = cache.get(PODIUM_CACHE_VERSION_KEY)
+    if ver is None:
+        ver = 1
+        cache.set(PODIUM_CACHE_VERSION_KEY, ver, 60 * 60 * 24 * 7)
+    return ver
+
+
+def forget_podium_cache():
+    """Invalidate cached finished-period podium standings."""
+    ver = (cache.get(PODIUM_CACHE_VERSION_KEY) or 0) + 1
+    cache.set(PODIUM_CACHE_VERSION_KEY, ver, 60 * 60 * 24 * 7)
+
+
+def home_agg_version(player_id):
+    """Per-player version stamp for cached Play home aggregates (day counts, mode stats, morph breakdown)."""
+    key = f"{HOME_AGG_USER_VERSION_PREFIX}{player_id}"
+    ver = cache.get(key)
+    if ver is None:
+        ver = 1
+        cache.set(key, ver, 60 * 60 * 24)
+    return ver
+
+
+def forget_home_agg_cache(player_ids=None):
+    """Invalidate cached Play home aggregates for specific players (or globally via board version when None)."""
+    if player_ids is None:
+        forget_board_cache()
+        return
+    if isinstance(player_ids, int):
+        ids = [player_ids]
+    else:
+        ids = [pid for pid in player_ids if pid is not None]
+    for pid in ids:
+        key = f"{HOME_AGG_USER_VERSION_PREFIX}{pid}"
+        ver = (cache.get(key) or 0) + 1
+        cache.set(key, ver, 60 * 60 * 24)
+
+
 def forget_board_cache():
-    """Invalidate all cached leaderboard views (called after score recomputes / rescores)."""
+    """Invalidate all cached leaderboard, podium, and Play home aggregate views."""
     ver = (cache.get(BOARD_CACHE_VERSION_KEY) or 0) + 1
     cache.set(BOARD_CACHE_VERSION_KEY, ver, 60 * 60 * 24 * 7)
+    forget_podium_cache()
+
+
+def _bump_player_home_agg(pid):
+    from django.db import transaction
+
+    if pid is not None:
+        forget_home_agg_cache(pid)
+        transaction.on_commit(lambda pid=pid: forget_home_agg_cache(pid))
+
+
+def _on_game_answer_changed(sender, instance, **kwargs):
+    from django.db import transaction
+
+    _bump_player_home_agg(getattr(instance, "player_id", None))
+    forget_podium_cache()
+    transaction.on_commit(forget_podium_cache)
+
+
+def _on_answer_points_changed(sender, instance, **kwargs):
+    from django.db import transaction
+
+    cached_ans = instance._state.fields_cache.get("answer")
+    pid = getattr(cached_ans, "player_id", None) if cached_ans is not None else None
+    if pid is not None:
+        _bump_player_home_agg(pid)
+        forget_podium_cache()
+        transaction.on_commit(forget_podium_cache)
+    else:
+        forget_board_cache()
+        transaction.on_commit(forget_board_cache)
+
+
+def _on_extra_answer_changed(sender, instance, **kwargs):
+    _bump_player_home_agg(getattr(instance, "player_id", None))
+
+
+def _on_player_score_changed(sender, instance, **kwargs):
+    from django.db import transaction
+
+    from .views import clear_account_game_player_cache
+
+    pid = getattr(instance, "player_id", None)
+    _bump_player_home_agg(pid)
+    if pid is not None:
+        clear_account_game_player_cache(pid)
+        transaction.on_commit(lambda pid=pid: clear_account_game_player_cache(pid))
+
+
+def register_signals():
+    """Register post_save/post_delete invalidation hooks for Play home aggregates, podiums, and Account game summary."""
+    global _HOME_SIGNALS_REGISTERED
+    if _HOME_SIGNALS_REGISTERED:
+        return
+    _HOME_SIGNALS_REGISTERED = True
+
+    from django.db.models.signals import post_delete, post_save
+
+    from .fact_game_models import FactGameAnswer
+    from .morph_game_models import MorphGameAnswer
+    from .orient_game_models import OrientGameAnswer
+
+    post_save.connect(_on_game_answer_changed, sender=GameAnswer, dispatch_uid="game_board_gameanswer_save")
+    post_delete.connect(_on_game_answer_changed, sender=GameAnswer, dispatch_uid="game_board_gameanswer_delete")
+    post_save.connect(_on_answer_points_changed, sender=AnswerPoints, dispatch_uid="game_board_answerpoints_save")
+    post_delete.connect(_on_answer_points_changed, sender=AnswerPoints, dispatch_uid="game_board_answerpoints_delete")
+    for model in (FactGameAnswer, MorphGameAnswer, OrientGameAnswer):
+        label = model.__name__.lower()
+        post_save.connect(_on_extra_answer_changed, sender=model, dispatch_uid=f"game_board_{label}_save")
+        post_delete.connect(_on_extra_answer_changed, sender=model, dispatch_uid=f"game_board_{label}_delete")
+    post_save.connect(_on_player_score_changed, sender=PlayerScore, dispatch_uid="game_board_playerscore_save")
+    post_delete.connect(_on_player_score_changed, sender=PlayerScore, dispatch_uid="game_board_playerscore_delete")
 
 
 def _normalize_taxon(taxon):

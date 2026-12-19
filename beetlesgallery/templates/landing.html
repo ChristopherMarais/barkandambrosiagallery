@@ -46,7 +46,7 @@
       {% comment %}
       Better data, open to everyone, for studying bark and ambrosia beetles: each line names one thing the site does
       and links to it, and they take turns (#660, #665). They pause while pointed at or focused, so a link
-      can be used. The Pathogens page joins them once it is out of preview.
+      can be used.
       {% endcomment %}
       <div class="home-slogans" data-testid="home-slogans">
         <p data-on><a href="{% url 'team' %}">Better beetle data, open to everyone who studies bark and ambrosia beetles.</a></p>
@@ -84,8 +84,7 @@
           </div>
         </a>
         {% endfor %}
-        <a href="{% url 'interactions_preview' %}" class="group relative flex items-center gap-3 p-4 bg-white border border-gray-200 rounded-2xl hover:border-gray-300 hover:bg-gray-50 transition-colors overflow-hidden" data-testid="home-pathogens-link">
-          <span class="absolute top-0 right-0 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider bg-gray-100 text-gray-600 border-b border-l border-gray-200 rounded-bl-lg" data-testid="home-pathogens-preview-banner">Preview</span>
+        <a href="{% url 'interactions_preview' %}" class="group relative flex items-center gap-3 p-4 bg-white border border-gray-200 rounded-2xl hover:border-gray-300 hover:bg-gray-50 transition-colors" data-testid="home-pathogens-link">
           <div class="flex items-center justify-center w-10 h-10 shrink-0 bg-gray-100 text-gray-700 rounded-xl">
             <i class="fi fi-rr-bug-slash flex text-xl"></i>
           </div>

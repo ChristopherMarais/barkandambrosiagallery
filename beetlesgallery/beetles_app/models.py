@@ -2070,14 +2070,29 @@ def _forget_cached_access_defaults(sender, **kwargs):
     transaction.on_commit(clear_defaults_cache)
 
 
+@receiver([post_save, post_delete], sender=AreaGrant)
+def _forget_cached_person_switches(sender, instance, **kwargs):
+    """Keep per-user cached AreaGrant switches (areas.person_switches) and Account user directory immediately fresh."""
+    from .areas import clear_person_cache
+    from .views import clear_account_directory_cache
+
+    uid = instance.user_id
+    clear_person_cache(uid)
+    clear_account_directory_cache()
+    transaction.on_commit(lambda uid=uid: (clear_person_cache(uid), clear_account_directory_cache()))
+
+
 @receiver([post_save, post_delete], sender=Taxon)
 def _forget_cached_taxonomy(sender, **kwargs):
+    from . import taxonomy_cache
     from .context_processors import clear_species_ref_cache
     from .views import clear_taxonomy_browser_cache
     clear_species_ref_cache()
     clear_taxonomy_browser_cache()
+    taxonomy_cache.bump_fact_avail_version()
     transaction.on_commit(clear_species_ref_cache)
     transaction.on_commit(clear_taxonomy_browser_cache)
+    transaction.on_commit(taxonomy_cache.bump_fact_avail_version)
 
 
 _ORIENTATION_ONLY_FIELDS = frozenset({"aspect", "last_updated_at", "last_updated_by"})
@@ -2104,6 +2119,22 @@ def _forget_cached_interactions(sender, **kwargs):
     from . import interaction_data
     interaction_data.clear_cache()
     transaction.on_commit(interaction_data.clear_cache)
+
+
+@receiver([post_save, post_delete], sender=InteractionProposal)
+def _forget_cached_waiting_interaction_proposals(sender, **kwargs):
+    from .views import clear_waiting_interaction_proposals_cache
+
+    clear_waiting_interaction_proposals_cache()
+    transaction.on_commit(clear_waiting_interaction_proposals_cache)
+
+
+@receiver([post_save, post_delete], sender=AccessRequest)
+def _forget_cached_pending_access_requests(sender, **kwargs):
+    from .views import clear_pending_access_requests_cache
+
+    clear_pending_access_requests_cache()
+    transaction.on_commit(clear_pending_access_requests_cache)
 
 
 class AccessChange(models.Model):

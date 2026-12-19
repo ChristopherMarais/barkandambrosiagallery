@@ -6,6 +6,7 @@ the reference list and the headline numbers. The published v1.0 dataset is loade
 (``manage.py import_pathogen_interactions``, run on every deploy); after that the table is the source, so rows added
 on the review page or by CSV upload, and corrections made by CSV update, appear on the page straight away.
 """
+import json
 from collections import Counter, defaultdict
 
 from django.core.cache import cache
@@ -13,12 +14,23 @@ from django.core.cache import cache
 from .models import PathogenInteraction
 
 CACHE_KEY = "interactions:rows:v1"
+SUMMARY_CACHE_KEY = "interactions:summary:v1"
+MASTER_JSON_CACHE_KEY = "interactions:json:master:v1"
+HOSTS_JSON_CACHE_KEY = "interactions:json:hosts:v1"
+REFS_JSON_CACHE_KEY = "interactions:json:refs:v1"
+ALL_CACHE_KEYS = (
+    CACHE_KEY,
+    SUMMARY_CACHE_KEY,
+    MASTER_JSON_CACHE_KEY,
+    HOSTS_JSON_CACHE_KEY,
+    REFS_JSON_CACHE_KEY,
+)
 CACHE_TTL = 600
 
 
 def clear_cache():
     try:
-        cache.delete(CACHE_KEY)
+        cache.delete_many(ALL_CACHE_KEYS)
     except Exception:
         pass
 
@@ -149,3 +161,50 @@ def page_stats(rows=None):
         "last_year": max(years) if years else None,
         "groups": len({r.category for r in rows} - {UNKNOWN_CATEGORY}),
     }
+
+
+def page_summary():
+    """Cached headline stats and group counts for the Pathogens page shell (avoids unpickling full row list)."""
+    try:
+        cached = cache.get(SUMMARY_CACHE_KEY)
+    except Exception:
+        cached = None
+    if cached is not None:
+        return cached
+    rows = _rows()
+    summary = {"stats": page_stats(rows), "groups": group_stats(rows)}
+    try:
+        cache.set(SUMMARY_CACHE_KEY, summary, CACHE_TTL)
+    except Exception:
+        pass
+    return summary
+
+
+def _cached_json(cache_key, builder):
+    try:
+        cached = cache.get(cache_key)
+    except Exception:
+        cached = None
+    if cached is not None:
+        return cached
+    payload = json.dumps(builder())
+    try:
+        cache.set(cache_key, payload, CACHE_TTL)
+    except Exception:
+        pass
+    return payload
+
+
+def master_records_json():
+    """Pre-serialized JSON payload for the Browse tab table."""
+    return _cached_json(MASTER_JSON_CACHE_KEY, master_records)
+
+
+def hosts_summary_json():
+    """Pre-serialized JSON payload for the Beetle Hosts tab table."""
+    return _cached_json(HOSTS_JSON_CACHE_KEY, hosts_summary)
+
+
+def references_json():
+    """Pre-serialized JSON payload for the References tab table."""
+    return _cached_json(REFS_JSON_CACHE_KEY, references)

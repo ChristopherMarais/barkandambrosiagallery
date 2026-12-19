@@ -79,18 +79,24 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 class="section-heading mb-1">User directory</h2>
-        <p class="text-sm text-gray-500">
-          Overview of all registered accounts.
+        <p class="text-sm text-gray-500" id="user-directory-count" data-testid="user-directory-count">
+          Showing {{ users_list|length }} of {{ users_total_count }} registered account{{ users_total_count|pluralize }}.
         </p>
       </div>
-      <button type="button" onclick="openModal('modal-create-user')" class="btn-secondary" data-testid="open-create-user">
-        <i class="fi fi-rr-user-add"></i>
-        <span>Create user</span>
-      </button>
+      <div class="flex flex-wrap items-center gap-2">
+        <input type="search" id="user-directory-search" data-testid="user-directory-search"
+               placeholder="Filter by username or email..."
+               aria-label="Filter users by username or email"
+               class="h-10 w-56 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 focus:border-gray-500 focus:outline-none">
+        <button type="button" onclick="openModal('modal-create-user')" class="btn-secondary" data-testid="open-create-user">
+          <i class="fi fi-rr-user-add"></i>
+          <span>Create user</span>
+        </button>
+      </div>
     </div>
 
       {# Mobile: a card per user (acct-dir) #}
-      <div class="sm:hidden divide-y divide-gray-100 rounded-lg border border-gray-200 bg-white">
+      <div id="user-directory-mobile" class="sm:hidden divide-y divide-gray-100 rounded-lg border border-gray-200 bg-white">
         {% for u in users_list %}
         <button type="button" data-testid="user-card"
            onclick="openEditUserModal(
@@ -132,7 +138,7 @@
               <th class="px-4 py-3 text-right">Edit user</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-gray-100">
+          <tbody id="user-directory-tbody" class="divide-y divide-gray-100">
             {% for u in users_list %}
             <tr class="hover:bg-gray-50 transition">
 
@@ -197,6 +203,14 @@
             {% endfor %}
           </tbody>
         </table>
+      </div>
+
+      <div id="user-directory-footer" class="mt-3 flex items-center justify-center{% if not users_has_more %} hidden{% endif %}">
+        <button type="button" id="user-directory-load-more" data-testid="user-directory-load-more"
+                data-api-url="{{ users_api_url }}" data-next-page="2"
+                class="btn-secondary text-sm">
+          Load more users
+        </button>
       </div>
   </section>
   {% endif %}
@@ -487,6 +501,239 @@
       document.querySelectorAll('input[name=areas]').forEach(box => { if (CURATOR_AREAS.includes(box.value)) box.checked = true; });
       document.querySelectorAll('select[data-switch]').forEach(choice => { if (CURATOR_AREAS.includes(choice.dataset.switch)) choice.value = 'given'; });
   });
+
+  // Incremental pagination and search for the superuser user directory
+  (function initUserDirectory() {
+      const loadMoreBtn = document.getElementById('user-directory-load-more');
+      const footer = document.getElementById('user-directory-footer');
+      const searchInput = document.getElementById('user-directory-search');
+      const tbody = document.getElementById('user-directory-tbody');
+      const mobileList = document.getElementById('user-directory-mobile');
+      const countEl = document.getElementById('user-directory-count');
+      if (!loadMoreBtn || !tbody || !mobileList) return;
+
+      const apiUrl = loadMoreBtn.dataset.apiUrl;
+      let nextPage = parseInt(loadMoreBtn.dataset.nextPage || '2', 10);
+      let currentQuery = '';
+      let renderedCount = tbody.querySelectorAll('tr').length;
+      let inFlight = false;
+      let searchTimer = null;
+
+      function roleBadge(u) {
+          const span = document.createElement('span');
+          span.className = u.is_superuser
+              ? 'inline-flex items-center rounded-full bg-gray-700 px-2.5 py-0.5 text-xs font-medium text-white whitespace-nowrap'
+              : 'inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-800 whitespace-nowrap';
+          span.textContent = u.role_label;
+          return span;
+      }
+
+      function triggerEdit(u) {
+          openEditUserModal(
+              String(u.id),
+              u.username,
+              u.role,
+              u.is_active ? 'true' : 'false',
+              u.granted_areas || '',
+              u.removed_areas || ''
+          );
+      }
+
+      function buildMobileCard(u) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.dataset.testid = 'user-card';
+          btn.className = 'flex w-full items-center gap-3 px-4 py-3 text-left';
+          btn.addEventListener('click', () => triggerEdit(u));
+
+          const info = document.createElement('div');
+          info.className = 'min-w-0 flex-1';
+          const nameP = document.createElement('p');
+          nameP.className = 'truncate font-medium text-gray-900';
+          nameP.textContent = u.username;
+          info.appendChild(nameP);
+          if (u.email) {
+              const emailP = document.createElement('p');
+              emailP.className = 'truncate text-xs text-gray-500';
+              emailP.textContent = u.email;
+              info.appendChild(emailP);
+          }
+          btn.appendChild(info);
+          btn.appendChild(roleBadge(u));
+          const chev = document.createElement('i');
+          chev.className = 'fi fi-rr-angle-right text-gray-500';
+          btn.appendChild(chev);
+          return btn;
+      }
+
+      function buildDesktopRow(u) {
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-gray-50 transition';
+
+          const tdUser = document.createElement('td');
+          tdUser.className = 'px-4 py-3 font-medium text-gray-800';
+          const userCol = document.createElement('div');
+          userCol.className = 'flex flex-col';
+          const nameBtn = document.createElement('button');
+          nameBtn.type = 'button';
+          nameBtn.dataset.testid = 'edit-user-name';
+          nameBtn.title = 'Edit this account';
+          nameBtn.className = 'text-base text-left underline decoration-gray-300 underline-offset-2 hover:decoration-gray-700';
+          nameBtn.textContent = u.username;
+          nameBtn.addEventListener('click', () => triggerEdit(u));
+          userCol.appendChild(nameBtn);
+          if (u.email) {
+              const emailSpan = document.createElement('span');
+              emailSpan.className = 'text-xs text-gray-500 font-normal';
+              emailSpan.textContent = u.email;
+              userCol.appendChild(emailSpan);
+          }
+          tdUser.appendChild(userCol);
+          tr.appendChild(tdUser);
+
+          const tdRole = document.createElement('td');
+          tdRole.className = 'px-4 py-3';
+          const badges = document.createElement('div');
+          badges.className = 'flex gap-2';
+          badges.appendChild(roleBadge(u));
+          if (u.granted_areas && !u.is_superuser) {
+              const extra = document.createElement('span');
+              extra.className = 'inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800';
+              extra.title = u.granted_areas;
+              extra.textContent = '+ extra access';
+              badges.appendChild(extra);
+          }
+          if (u.removed_areas && !u.is_superuser) {
+              const less = document.createElement('span');
+              less.className = 'inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-800';
+              less.title = u.removed_areas;
+              less.dataset.testid = 'less-access';
+              less.textContent = '\u2212 less access';
+              badges.appendChild(less);
+          }
+          tdRole.appendChild(badges);
+          tr.appendChild(tdRole);
+
+          const tdJoined = document.createElement('td');
+          tdJoined.className = 'px-4 py-3 text-gray-600 whitespace-nowrap';
+          tdJoined.textContent = u.date_joined || '';
+          tr.appendChild(tdJoined);
+
+          const tdLogin = document.createElement('td');
+          tdLogin.className = 'px-4 py-3 text-gray-600 whitespace-nowrap';
+          if (u.last_login) {
+              tdLogin.textContent = u.last_login;
+          } else {
+              const never = document.createElement('span');
+              never.className = 'text-gray-500 italic';
+              never.textContent = 'Never';
+              tdLogin.appendChild(never);
+          }
+          tr.appendChild(tdLogin);
+
+          const tdStatus = document.createElement('td');
+          tdStatus.className = 'px-4 py-3 text-right';
+          const statusSpan = document.createElement('span');
+          statusSpan.className = u.is_active
+              ? 'inline-flex items-center gap-1.5 rounded-full bg-green-50 px-2 py-1 text-xs font-medium text-green-700 border border-green-100'
+              : 'inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2 py-1 text-xs font-medium text-red-700 border border-red-100';
+          const dot = document.createElement('span');
+          dot.className = u.is_active ? 'h-1.5 w-1.5 rounded-full bg-green-600' : 'h-1.5 w-1.5 rounded-full bg-red-600';
+          statusSpan.appendChild(dot);
+          statusSpan.appendChild(document.createTextNode(u.is_active ? 'Active' : 'Inactive'));
+          tdStatus.appendChild(statusSpan);
+          tr.appendChild(tdStatus);
+
+          const tdActions = document.createElement('td');
+          tdActions.className = 'px-4 py-3 text-right';
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.setAttribute('data-edit-user', '');
+          editBtn.dataset.userId = String(u.id);
+          editBtn.className = 'text-gray-500 hover:text-gray-900 transition p-1 rounded-md hover:bg-gray-100';
+          editBtn.title = 'Edit user';
+          editBtn.addEventListener('click', () => triggerEdit(u));
+          const icon = document.createElement('i');
+          icon.className = 'fi fi-rr-edit';
+          editBtn.appendChild(icon);
+          tdActions.appendChild(editBtn);
+          tr.appendChild(tdActions);
+          return tr;
+      }
+
+      function updateCount(shown, total) {
+          if (!countEl) return;
+          const noun = total === 1 ? 'account' : 'accounts';
+          countEl.textContent = 'Showing ' + shown + ' of ' + total + ' registered ' + noun + '.';
+      }
+
+      async function fetchUsers(page, query, replace) {
+          if (inFlight) return;
+          inFlight = true;
+          loadMoreBtn.disabled = true;
+          loadMoreBtn.textContent = 'Loading...';
+          try {
+              const params = new URLSearchParams({ page: String(page) });
+              if (query) params.set('q', query);
+              const res = await fetch(apiUrl + '?' + params.toString(), {
+                  headers: { 'X-Requested-With': 'XMLHttpRequest' },
+              });
+              if (!res.ok) return;
+              const data = await res.json();
+              if (replace) {
+                  tbody.replaceChildren();
+                  mobileList.replaceChildren();
+                  renderedCount = 0;
+              }
+              const users = data.users || [];
+              if (replace && users.length === 0) {
+                  const emptyRow = document.createElement('tr');
+                  const emptyCell = document.createElement('td');
+                  emptyCell.colSpan = 6;
+                  emptyCell.className = 'px-4 py-6 text-center text-sm text-gray-500';
+                  emptyCell.textContent = 'No matching accounts found.';
+                  emptyRow.appendChild(emptyCell);
+                  tbody.appendChild(emptyRow);
+
+                  const emptyMob = document.createElement('p');
+                  emptyMob.className = 'px-4 py-6 text-center text-sm text-gray-500';
+                  emptyMob.textContent = 'No matching accounts found.';
+                  mobileList.appendChild(emptyMob);
+              } else {
+                  const deskFrag = document.createDocumentFragment();
+                  const mobFrag = document.createDocumentFragment();
+                  users.forEach((u) => {
+                      deskFrag.appendChild(buildDesktopRow(u));
+                      mobFrag.appendChild(buildMobileCard(u));
+                  });
+                  tbody.appendChild(deskFrag);
+                  mobileList.appendChild(mobFrag);
+                  renderedCount += users.length;
+              }
+              updateCount(renderedCount, data.total_count ?? renderedCount);
+              nextPage = data.next_page || (page + 1);
+              if (footer) footer.classList.toggle('hidden', !data.has_more);
+          } finally {
+              inFlight = false;
+              loadMoreBtn.disabled = false;
+              loadMoreBtn.textContent = 'Load more users';
+          }
+      }
+
+      loadMoreBtn.addEventListener('click', () => {
+          fetchUsers(nextPage, currentQuery, false);
+      });
+
+      if (searchInput) {
+          searchInput.addEventListener('input', () => {
+              clearTimeout(searchTimer);
+              searchTimer = setTimeout(() => {
+                  currentQuery = searchInput.value.trim();
+                  fetchUsers(1, currentQuery, true);
+              }, 220);
+          });
+      }
+  })();
   {% endif %}
 
   // --- 2. DOM Ready Logic ---

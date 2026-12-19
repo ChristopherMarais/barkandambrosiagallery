@@ -7,16 +7,18 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.db.models import Count, Q, Sum
 from django.utils import timezone
 
-from . import game
+from . import game, game_board
 from .game import RANKS
 from .models import AnswerPoints, GameAnswer
 
 SHOW_FOR = timedelta(days=7)   # how long after a period ends its podium is shown
 SESSION_KEY = "podiums_seen"
 TITLES = {"week": "Last week", "month": "Last month", "year": "Last year"}
+STANDINGS_CACHE_TTL = 300
 
 
 def finished_periods(now=None):
@@ -39,11 +41,24 @@ def finished_periods(now=None):
 def standings(start, end):
     """Every player's numbers in [start, end), best first by points: [{"player_id", "username", "points", ...}]."""
     min_judged = game.game_setting("GAME_MIN_JUDGED_FOR_ACCURACY", 10)
+    ver = game_board.podium_cache_version()
+    cache_key = f"game:podium:v1:{ver}:{start.isoformat()}:{end.isoformat()}:{min_judged}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return [dict(r) for r in cached]
+
     in_period = Q(answered_at__gte=start, answered_at__lt=end)
     points = dict(AnswerPoints.objects.filter(answer__answered_at__gte=start, answer__answered_at__lt=end)
                   .values("answer__player").annotate(s=Sum("points")).values_list("answer__player", "s"))
+    if not any((pts or 0.0) > 0.0 for pts in points.values()):
+        cache.set(cache_key, [], STANDINGS_CACHE_TTL)
+        return []
+
     answers = GameAnswer.objects.filter(in_period, skipped=False)
     beetles = dict(answers.values("player").annotate(n=Count("id")).values_list("player", "n"))
+    if not beetles:
+        cache.set(cache_key, [], STANDINGS_CACHE_TTL)
+        return []
     species = dict(answers.filter(is_check=True, is_retry=False, correct_species=True)
                    .values("player").annotate(n=Count("id")).values_list("player", "n"))
     judged, correct = defaultdict(int), defaultdict(int)
@@ -63,7 +78,9 @@ def standings(start, end):
     out.sort(key=lambda r: (-r["points"], -r["beetles"], r["username"]))
     for i, row in enumerate(out, start=1):
         row["place"] = i
-    return [r for r in out if r["points"] > 0]
+    result = [r for r in out if r["points"] > 0]
+    cache.set(cache_key, result, STANDINGS_CACHE_TTL)
+    return [dict(r) for r in result]
 
 
 def ordinal(n):
@@ -87,10 +104,13 @@ def unseen(request, now=None):
     seen = set(request.session.get(SESSION_KEY, []))
     out = []
     for kind, start, end in finished_periods(now):
+        key = f"{kind}:{start.date().isoformat()}"
+        if key in seen:
+            continue
         p = podium(kind, start, end, request.user)
-        if p["top"] and p["key"] not in seen:
+        if p["top"]:
             out.append(p)
-            seen.add(p["key"])
+            seen.add(key)
     if out:
         request.session[SESSION_KEY] = sorted(seen)[-20:]
     return out
