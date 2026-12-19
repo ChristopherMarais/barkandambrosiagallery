@@ -860,10 +860,17 @@
       if (window.GameConfetti) {
         if (res.data.celebrate) {
           window.GameConfetti.burst(res.data.celebrate);
-        } else if (!res.data.skipped && res.data.result && Number(res.data.result.points) > 0) {
+        } else if (
+          res.data.celebrate === undefined &&
+          !res.data.skipped &&
+          res.data.result &&
+          res.data.result.verdict !== "wrong" &&
+          Number(res.data.result.points) > 0
+        ) {
           window.GameConfetti.celebrateForPoints({
             points: res.data.result.points,
             verified: res.data.result.kind === "check" && (res.data.result.verdict === "right" || res.data.result.verdict === "partly"),
+            complete: res.data.result.verdict === "right",
           });
         }
       }

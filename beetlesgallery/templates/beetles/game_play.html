@@ -2080,7 +2080,7 @@
     if (event.kind === "level" || event.kind === "badge") {
       if (window.GameConfetti && window.GameConfetti.prepareCanvas) window.GameConfetti.prepareCanvas($("confetti"));
       if (!reduceMotion && window.beetleConfetti) window.beetleConfetti($("confetti"), "level", 1, event.colour);
-    } else if (event.kind === "goal") {
+    } else if (event.kind === "goal" || event.kind === "milestone") {
       confetti("validated");
     }
   }
@@ -2422,10 +2422,17 @@
     if (!skipping) {
       if (data.celebrate) {
         confetti(data.celebrate.kind, data.celebrate.size, data.celebrate.colour);
-      } else if (data.result && Number(data.result.points) > 0 && window.GameConfetti) {
+      } else if (
+        data.celebrate === undefined &&
+        data.result &&
+        data.result.verdict !== "wrong" &&
+        Number(data.result.points) > 0 &&
+        window.GameConfetti
+      ) {
         window.GameConfetti.celebrateForPoints({
           points: data.result.points,
           verified: data.result.kind === "check" && (data.result.verdict === "right" || data.result.verdict === "partly"),
+          complete: data.result.verdict === "right",
           canvas: $("confetti"),
         });
       }
@@ -2629,7 +2636,7 @@
       }
       if (payload && payload.celebrate) {
         confetti(payload.celebrate.kind, payload.celebrate.size, payload.celebrate.colour);
-      } else if (payload && Number(payload.points) > 0 && window.GameConfetti) {
+      } else if (payload && payload.celebrate === undefined && Number(payload.points) > 0 && window.GameConfetti) {
         window.GameConfetti.celebrateForPoints({ points: payload.points, canvas: $("confetti") });
       }
     }

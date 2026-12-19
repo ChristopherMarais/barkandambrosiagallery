@@ -52,6 +52,9 @@
     canvas.style.inset = "0";
     canvas.style.width = "100%";
     canvas.style.height = "100%";
+    canvas.style.maxWidth = "none";
+    canvas.style.maxHeight = "none";
+    canvas.style.overflow = "visible";
     canvas.style.margin = "0";
     canvas.style.padding = "0";
     canvas.style.border = "0";
@@ -92,7 +95,8 @@
           }
           canvas.showPopover();
         } catch (_err) {
-          /* fall back to fixed z-index */
+          /* fall back to fixed z-index and never leave popover attribute hiding the canvas */
+          canvas.removeAttribute("popover");
         }
       } else {
         hidePopoverSafe(canvas);
@@ -145,6 +149,15 @@
     }
   }
 
+  function isCanvasRunning(canvas) {
+    return Boolean(
+      canvas &&
+      typeof window.beetleConfetti === "function" &&
+      typeof window.beetleConfetti.isRunning === "function" &&
+      window.beetleConfetti.isRunning(canvas)
+    );
+  }
+
   function scheduleCleanup(canvas, delayMs) {
     var targetAt = Date.now() + Math.max(REGULAR_CLEANUP_MS, Number(delayMs) || REGULAR_CLEANUP_MS);
     if (targetAt > cleanupAt) {
@@ -153,11 +166,17 @@
     if (cleanupTimer) {
       clearTimeout(cleanupTimer);
     }
-    cleanupTimer = setTimeout(function () {
+    function runCleanup() {
       cleanupTimer = null;
+      if (isCanvasRunning(canvas)) {
+        cleanupAt = Date.now() + 500;
+        cleanupTimer = setTimeout(runCleanup, 500);
+        return;
+      }
       cleanupAt = 0;
       cleanupCanvas(canvas);
-    }, Math.max(0, cleanupAt - Date.now()));
+    }
+    cleanupTimer = setTimeout(runCleanup, Math.max(0, cleanupAt - Date.now()));
   }
 
   function cleanup() {
@@ -200,6 +219,9 @@
       if (verified) {
         kind = complete ? "validated" : (sz <= POP_SIZE ? "pop" : "partial");
         colour = opts.colour || "green";
+      } else if (opts.ai) {
+        kind = opts.players ? "ai_players" : "ai";
+        colour = opts.colour || (opts.players ? "blue purple" : "blue");
       } else {
         kind = sz <= POP_SIZE ? "pop" : "players";
         colour = opts.colour || "purple";
@@ -261,7 +283,7 @@
     if (ev.kind === "level" || ev.kind === "badge") {
       return burst({ kind: "level", size: 1, accent: ev.colour || null, canvas: canvas || null });
     }
-    if (ev.kind === "goal") {
+    if (ev.kind === "goal" || ev.kind === "milestone") {
       return burst({ kind: "validated", size: 1, colour: "green", canvas: canvas || null });
     }
     return false;
