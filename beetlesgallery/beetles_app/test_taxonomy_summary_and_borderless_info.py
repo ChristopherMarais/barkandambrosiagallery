@@ -107,7 +107,6 @@ class BorderlessInfoButtonsCssTests(SimpleTestCase):
         cases = [
             ("taxon_facts.css", ".kg-section-info-btn"),
             ("taxonomy_key.css", ".tk-glossary-btn"),
-            ("morph_game.css", ".mg-term-info-btn"),
         ]
         for filename, selector in cases:
             with self.subTest(file=filename, selector=selector):
@@ -119,6 +118,10 @@ class BorderlessInfoButtonsCssTests(SimpleTestCase):
                 self.assertIn("box-shadow: none;", rule)
                 self.assertIn("border-radius: 9999px;", rule)
                 self.assertNotIn("border: 1px solid", rule)
+
+        # Redundant inline .mg-term-info-btn was removed in favor of clicking the morphology term directly
+        morph_css = (CSS / "morph_game.css").read_text(encoding="utf-8")
+        self.assertNotIn(".mg-term-info-btn", morph_css)
 
         game_play = (TEMPLATES / "beetles" / "game_play.html").read_text(encoding="utf-8")
         open_help_rule = _css_block(game_play, "#open-help")

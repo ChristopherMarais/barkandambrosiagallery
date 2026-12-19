@@ -160,7 +160,8 @@ class MorphologyPickerUIAndTemplateTests(MorphGameBase):
         self.assertIn("Which of these beetles match this description?", card_html)
         self.assertNotIn("Which beetle matches this trait?", card_html)
         self.assertIn('data-testid="mg-trait-chip"', card_html)
-        self.assertIn('data-testid="mg-term-info-btn"', card_html)
+        self.assertIn('data-testid="mg-term-word"', card_html)
+        self.assertNotIn('data-testid="mg-term-info-btn"', card_html)
 
         # Multi-select checkboxes, per-tile Not visible buttons, None match toggle, and Submit button
         self.assertIn('type="checkbox" name="pick_slots"', card_html)

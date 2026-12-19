@@ -55,7 +55,7 @@ _MAP_BODY_GROUP_LABELS = dict(rules.MAP_BODY_GROUPS)
 # Explicit allowlist of safe, static user-actionable Refused validation messages (never reflects raw exceptions)
 _SAFE_REFUSED_MESSAGES = frozenset({
     "Please pick an answer.",
-    "Please click on the beetle photo to mark the body part first.",
+    "Please tap/click on the beetle photo to mark the body part first.",
     "Please pick one of the numbered points on the photo.",
     "Invalid pin coordinates.",
     "Pin coordinates must be finite numbers.",

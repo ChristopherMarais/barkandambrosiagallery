@@ -2141,7 +2141,7 @@ def answer(
                 has_x = pin_x not in (None, "")
                 has_y = pin_y not in (None, "")
                 if needs_pin and not (has_x and has_y):
-                    raise Refused("Please click on the beetle photo to mark the body part first.")
+                    raise Refused("Please tap/click on the beetle photo to mark the body part first.")
                 if has_x or has_y:
                     try:
                         px, py = rules.parse_pin(pin_x, pin_y)

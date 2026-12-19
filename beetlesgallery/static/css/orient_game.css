@@ -563,7 +563,7 @@ body.consent-showing #og-shell {
 }
 
 .og-prompt {
-  margin: 0 0 0.625rem;
+  margin: 0 0 0.2rem;
   font-size: 0.9375rem;
   font-weight: 600;
   color: #111827;
@@ -628,12 +628,8 @@ body.consent-showing #og-shell {
   box-shadow: 0 0 0 2px rgba(75, 85, 99, 0.22);
 }
 
-.og-choice-btn[data-choice="label"] {
-  margin-top: 0.25rem;
-  background: #f9fafb;
-}
-
 .og-choice-btn[data-choice="unclear"] {
+  margin-top: 0.25rem;
   background: #f9fafb;
 }
 
@@ -738,10 +734,10 @@ body.consent-showing #og-shell {
 }
 
 .og-submit-hint {
-  margin: auto 0 0;
-  padding-top: 0.625rem;
-  text-align: center;
-  font-size: 0.75rem;
+  margin: 0 0 0.625rem;
+  text-align: left;
+  font-size: 0.8125rem;
+  line-height: 1.35;
   color: #6b7280;
 }
 
@@ -767,10 +763,6 @@ body.consent-showing #og-shell {
   background: #ffffff;
   display: flex;
   gap: 0.5rem;
-}
-
-.og-submit-hint + .og-panel-foot {
-  margin-top: 0;
 }
 
 .og-actions-bar {
@@ -1469,7 +1461,6 @@ body.consent-showing #og-shell {
     margin-top: auto;
     margin-bottom: auto;
   }
-  .og-panel-body + .og-submit-hint,
   .og-panel-body + .og-panel-foot {
     margin-top: 0;
   }

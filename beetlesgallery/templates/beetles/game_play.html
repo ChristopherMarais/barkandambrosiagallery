@@ -120,8 +120,7 @@
   #orient-choices { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.375rem; }
   .orient-opt { display: flex; align-items: center; gap: 0.625rem; width: 100%; min-height: 2.45rem; padding: 0.4rem 0.65rem; border: 1px solid #e5e7eb; border-radius: 0.5rem; background: #fff; color: #374151; text-align: left; font-size: 0.875rem; font-weight: 600; transition: background-color 0.12s ease, border-color 0.12s ease; }
   .orient-opt:hover { background: #f3f4f6; border-color: #9ca3af; color: #111827; }
-  .orient-opt[data-orient="label"] { margin-top: 0.25rem; background: #f9fafb; }
-  .orient-opt[data-orient="unclear"] { background: #f9fafb; }
+  .orient-opt[data-orient="unclear"] { margin-top: 0.25rem; background: #f9fafb; }
   .orient-opt.is-key-focus { border-color: #4b5563; background: #f3f4f6; box-shadow: 0 0 0 2px rgba(75, 85, 99, 0.22); }
   .orient-check { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 1.0625rem; height: 1.0625rem; border: 1.5px solid #9ca3af; border-radius: 0.25rem; background: #fff; color: transparent; font-size: 0.625rem; line-height: 1; }
   .orient-opt.multi-selected, .orient-opt.multi-selected:hover { border-color: #4b5563; box-shadow: inset 0 0 0 0.5px #4b5563; background: #e5e7eb; color: #111827; }
@@ -134,7 +133,8 @@
   .orient-opt small { display: block; font-size: 0.72rem; font-weight: 400; color: #6b7280; line-height: 1.2; }
   .orient-tick { display: none; flex: none; margin-left: auto; align-items: center; justify-content: center; color: #4b5563; font-size: 0.75rem; line-height: 1; }
   .orient-opt.selected .orient-tick { display: inline-flex; }
-  .orient-tilted-summary { margin: 0.45rem 0 0; text-align: center; font-size: 0.75rem; font-weight: 600; color: #374151; }
+  .orient-tilted-summary { margin: 0 0 0.5rem; text-align: left; font-size: 0.8125rem; line-height: 1.35; font-weight: 400; color: #6b7280; }
+  .orient-tilted-summary.is-tilted-summary { font-weight: 600; color: #374151; }
   .orient-tilted-summary.is-ready { color: #111827; }
   /* Mixed extra host uses morph_game.css (.mg-stage / .mg-card-host) and fact_game.css (.fg-stage / .fg-stage-inner) directly */
   #mixed-extra { flex: 1 1 0; min-width: 0; min-height: 0; width: 100%; display: flex; flex-direction: column; overflow-x: hidden; }
@@ -696,10 +696,8 @@
     #photo-area { flex: 1 1 0; min-width: 0; }
     #panel, #game #stage:has(#photos) #panel { flex: 0 0 var(--side); width: var(--side); max-height: none; display: flex; flex-direction: column;
              padding: 1rem 1rem 0; border-top: 0; border-left: 1px solid #e5e7eb; }
-    /* the tip and the buttons at the foot of the column, whether the tip is there (answering) or not (the review) */
-    #submit-hint { margin-top: auto; padding-top: 0.75rem; }
-    #submit-hint.hidden + #actions { margin-top: auto; }
-    #actions { padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
+    /* Prompt-adjacent instruction sits just below the prompt (or above the controls); actions stay pinned to the foot */
+    #actions { margin-top: auto; padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
     /* Naming, Orientation, and Similarity: the photos as big as the room allows, a strip at the bottom kept for Lighting */
     #game:is([data-mode="classify"], [data-mode="orient"], [data-mode="pair"]) #photos { --pad: 0.75rem; --light: 2.25rem; padding: var(--pad) var(--pad) calc(var(--pad) + var(--light)); }
     #game[data-mode="classify"] #photos { flex: 1 1 0; max-height: none; height: 100%; }
@@ -729,6 +727,9 @@
     /* Center the active prompt/options vertically above the bottom-pinned actions; auto margins clamp to 0 when
        results appear or content grows tall, sliding upward cleanly with zero top scroll clipping. */
     #panel:not(.reviewing) > :is(#odd, #select, #ranks, #ladder, #orient-panel):not(.hidden) { margin-top: auto; }
+    #panel:not(.reviewing) > #submit-hint:not(.hidden) { margin-top: auto; margin-bottom: 0.5rem; font-size: 0.8125rem; line-height: 1.35; }
+    #panel:not(.reviewing) > :is(#odd, #select):not(.hidden) ~ #submit-hint:not(.hidden) { margin-top: 0.35rem; margin-bottom: 0; }
+    #panel:not(.reviewing) > #submit-hint:not(.hidden) ~ :is(#ranks, #ladder) { margin-top: 0; }
     #panel:not(.reviewing) > :is(#odd, #select) { padding-bottom: 0; margin-bottom: 0; border-bottom-color: transparent; }
     #panel > :is(#odd, #select):not(.hidden) ~ #break-nudge:not(.hidden) { margin-top: 0.75rem; }
     #panel.reviewing > :is(#odd, #select):not(.hidden) { margin-top: auto; }
@@ -911,6 +912,7 @@
         <button type="button" id="break-done">Done for today</button><button type="button" id="break-more">Keep going</button>
       </div>
       <div id="review" class="hidden" role="status" aria-live="polite" data-testid="review"></div>
+      <p id="submit-hint" class="hidden text-left text-xs text-gray-500 mb-2" data-testid="submit-hint"></p>
       <div class="space-y-2 hidden" id="ranks">
         {% for rank, label in ranks %}
         <div class="rank-row relative" data-row="{{ rank }}">
@@ -930,7 +932,8 @@
         {% endfor %}
       </div>
       <div id="orient-panel" class="hidden" data-testid="mixed-orient-panel">
-        <p class="text-sm font-semibold text-gray-900 mb-2">Which aspect is shown?</p>
+        <p class="text-sm font-semibold text-gray-900 mb-0.5">Which aspect is shown?</p>
+        <p id="orient-tilted-summary" class="orient-tilted-summary" data-testid="mixed-orient-summary">Pick up to 3 angles.</p>
         <div class="orient-menu" data-testid="mixed-orient-menu">
           <div id="orient-choices" role="group" aria-label="Aspect choices">
             {% for key, label, hint in orientations %}
@@ -948,11 +951,9 @@
             {% endfor %}
           </div>
         </div>
-        <p id="orient-tilted-summary" class="orient-tilted-summary hidden" data-testid="mixed-orient-summary"></p>
       </div>
       <p id="rank-lock" class="rank-lock hidden" data-testid="rank-lock"><i class="fi fi-rr-lock"></i><span id="rank-lock-text"></span></p>
 
-      <p id="submit-hint" class="hidden text-center text-xs text-gray-500 mt-1" data-testid="submit-hint"></p>
       <div id="actions">
         <button type="button" id="skip"><span id="skip-text">Skip</span><kbd class="kbd" title="Backspace">&#9003;</kbd><span id="skip-spin" class="loading-spinner loading-spinner-xs loading-spinner-current hidden" aria-hidden="true"></span></button>
         <button type="button" id="back" aria-disabled="true" title="Last round (B)">Last<kbd class="kbd">B</kbd></button>
@@ -989,7 +990,7 @@
         <h2 class="font-semibold text-gray-900">How to play</h2>
       </div>
       <div class="p-5 text-gray-700 space-y-4 overflow-y-auto flex-1 min-h-0">
-        <p class="hidden" data-help-mode="orient">Tick 1 to 3 non-opposite camera angles of the beetle photo (or press keys 1 to 7), then <strong>Submit</strong>.</p>
+        <p class="hidden" data-help-mode="orient">Tick 1 to 3 non-opposite camera angles of the beetle photo (or press keys 1 to 6), then <strong>Submit</strong>. Use <strong>Flag</strong> if a photo does not show a beetle.</p>
         <p class="hidden" data-help-mode="classify">Name it as far as you're sure: subfamily, tribe, genus, species.</p>
         <p class="hidden" data-help-mode="pair">How related are <strong>A</strong> and <strong>B</strong>? Pick the lowest line you're sure of.</p>
         <p class="hidden" data-help-mode="odd">All but one share a name (bigger grids hide up to four). Select the ones that don't, at least as many as the question says, then <strong>Submit</strong>. The grid grows as you get better. A photo's corner button shows it whole, with its Flag.</p>
@@ -2292,11 +2293,10 @@
         const ordered = ORIENT_CARDINAL_ORDER.filter((k) => orientPicks.includes(k)).map((k) => ORIENT_CARDINAL_LABELS[k]);
         summary.classList.remove("hidden");
         summary.textContent = "Tilted: " + ordered.join(" + ");
-        summary.classList.add("is-ready");
+        summary.classList.add("is-tilted-summary", "is-ready");
       } else {
-        summary.classList.add("hidden");
-        summary.classList.remove("is-ready");
-        summary.textContent = "";
+        summary.classList.remove("hidden", "is-tilted-summary", "is-ready");
+        summary.textContent = "Pick up to 3 angles.";
       }
     }
     updateSubmit();
@@ -4977,13 +4977,13 @@
     return MODE === "classify" ? Object.assign({}, pick) : { pair_answer: pairChoice };
   }
 
-  // Why Submit is still off (#play-submit): a disabled button with no reason given is a dead end
+  // Prompt-adjacent instruction line shown while answering each mode (hidden on review and in orient, which renders its own)
   function submitHint() {
-    if (MODE === "classify") return "Pick a subfamily first";
-    if (MODE === "pair") return "Pick how closely related";
-    if (MODE === "orient") return "Pick 1 to 3 angles";
-    if (MODE === "odd") return "Pick at least " + (oddWant > 1 ? oddWant : "one");
-    if (MODE === "select") return "Select at least one";
+    if (MODE === "classify") return "Pick a subfamily first.";
+    if (MODE === "pair") return "Pick how closely related.";
+    if (MODE === "orient") return "";
+    if (MODE === "odd") return "Pick at least " + (oddWant > 1 ? oddWant : "one") + ".";
+    if (MODE === "select") return "Pick all that match.";
     return "";
   }
 
@@ -5004,12 +5004,13 @@
     const waitingSkip = waitingNext && skipBusy;
     if ($("skip-spin")) $("skip-spin").classList.toggle("hidden", !waitingSkip);
     if ($("skip")) $("skip").setAttribute("aria-busy", waitingSkip ? "true" : "false");
-    // While answering, its line stays when there is nothing to say (a pick made, the photos still coming), so the
-    // photos above never move as it comes and goes; on the review it is gone
-    const hint = !onReview && !busy && !ready ? submitHint() : "";
+    // While answering, its line stays when there is nothing to say (e.g. while busy), so the
+    // photos above never move; on the review (or in orient, which shows its own line below the prompt) it is gone
+    const hideHint = onReview || MODE === "orient";
+    const hint = !hideHint && !busy ? submitHint() : "";
     $("submit-hint").textContent = hint || "\u00a0";
-    $("submit-hint").classList.toggle("hidden", onReview);
-    $("submit-hint").classList.toggle("invisible", !onReview && !hint);
+    $("submit-hint").classList.toggle("hidden", hideHint);
+    $("submit-hint").classList.toggle("invisible", !hideHint && !hint);
   }
 
   function resetAnswer() {

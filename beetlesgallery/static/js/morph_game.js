@@ -479,10 +479,6 @@
             }
         }
         submitBtn.disabled = !ready;
-        var hintEl = form.querySelector("[data-mg='submit-hint']");
-        if (hintEl) {
-            hintEl.classList.toggle("is-hidden", ready);
-        }
     }
 
     // Smooth pan & zoom matching game_play.html's makeZoomable (wheel 1x-5x, two-finger pinch, drag pan, resize clamp)

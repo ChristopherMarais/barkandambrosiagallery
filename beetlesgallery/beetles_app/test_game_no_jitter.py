@@ -45,9 +45,10 @@ class ShapeTests(GameCase):
 class PageTests(SimpleTestCase):
     def test_the_tip_keeps_its_line_while_answering(self):
         update = js_function(PAGE, "updateSubmit")
+        self.assertIn('const hideHint = onReview || MODE === "orient";', update)
         self.assertIn('$("submit-hint").textContent = hint || "\\u00a0";', update)
-        self.assertIn('$("submit-hint").classList.toggle("hidden", onReview);', update)        # gone on the review only
-        self.assertIn('$("submit-hint").classList.toggle("invisible", !onReview && !hint);', update)
+        self.assertIn('$("submit-hint").classList.toggle("hidden", hideHint);', update)
+        self.assertIn('$("submit-hint").classList.toggle("invisible", !hideHint && !hint);', update)
         self.assertNotIn('classList.toggle("hidden", !hint)', update)
 
     def test_naming_s_tile_has_its_shape_before_the_photo_and_a_size_of_its_own(self):

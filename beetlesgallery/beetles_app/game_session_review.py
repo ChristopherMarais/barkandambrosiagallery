@@ -152,7 +152,11 @@ def _orient_item(ans, player_reports, viewer_user, verdicts_map, decisions_map, 
         detail = (
             "Matches community consensus."
             if ans.kind == OrientGameAnswer.Kind.OPEN
-            else ("Matches the recorded non-beetle label." if expected_key == "label" else f"Matches the recorded {expected_label.lower()} view.")
+            else (
+                "Matches the recorded non-beetle label."
+                if expected_key in orient_game_rules.NON_BEETLE_KEYS
+                else f"Matches the recorded {expected_label.lower()} view."
+            )
         )
         verdict = "right"
         agreement_score = 1.0
@@ -188,7 +192,7 @@ def _orient_item(ans, player_reports, viewer_user, verdicts_map, decisions_map, 
         agreement_score = game_agreement.agreement_score(p_agree, p_disagree)
         verdict_color = game_agreement.gradient_color(agreement_score)
 
-    taxonomy = None if expected_key == "label" else game_taxonomy.roi_taxonomy(
+    taxonomy = None if expected_key in orient_game_rules.NON_BEETLE_KEYS else game_taxonomy.roi_taxonomy(
         roi, player_id=ans.player_id, opinions=opinions,
     )
     if taxonomy and not species_name:

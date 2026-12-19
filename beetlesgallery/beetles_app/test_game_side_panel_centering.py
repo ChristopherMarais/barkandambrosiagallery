@@ -144,6 +144,9 @@ class SidePanelCenteringCssTests(SimpleTestCase):
         # Desktop centering rules for all 5 Classic/Mixed modes (answering + review + Back)
         for rule in (
             "#panel:not(.reviewing) > :is(#odd, #select, #ranks, #ladder, #orient-panel):not(.hidden) { margin-top: auto; }",
+            "#panel:not(.reviewing) > #submit-hint:not(.hidden) { margin-top: auto; margin-bottom: 0.5rem; font-size: 0.8125rem; line-height: 1.35; }",
+            "#panel:not(.reviewing) > :is(#odd, #select):not(.hidden) ~ #submit-hint:not(.hidden) { margin-top: 0.35rem; margin-bottom: 0; }",
+            "#panel:not(.reviewing) > #submit-hint:not(.hidden) ~ :is(#ranks, #ladder) { margin-top: 0; }",
             "#panel:not(.reviewing) > :is(#odd, #select) { padding-bottom: 0; margin-bottom: 0; border-bottom-color: transparent; }",
             "#panel.reviewing > :is(#odd, #select):not(.hidden) { margin-top: auto; }",
             "#panel.reviewing > #review:not(.hidden) { margin-top: 0; padding-bottom: 0.75rem; }",
@@ -176,11 +179,10 @@ class SidePanelCenteringCssTests(SimpleTestCase):
         before_lg = _strip_comments(css[:lg_idx])
         after_lg = _strip_comments(css[lg_idx + len(LG) + len(lg) :])
 
-        # Desktop centers .og-panel-body symmetrically (50/50 split) above pinned hint/footer
+        # Desktop centers .og-panel-body symmetrically (50/50 split) above pinned footer
         self.assertIn(".og-panel-body {", lg)
         self.assertIn("margin-top: auto;", lg)
         self.assertIn("margin-bottom: auto;", lg)
-        self.assertIn(".og-panel-body + .og-submit-hint,", lg)
         self.assertIn(".og-panel-body + .og-panel-foot {", lg)
         self.assertIn("margin-top: 0;", lg)
 
@@ -337,7 +339,7 @@ class ClassicAndOrientRenderedDomTests(PageBehaviourCase):
 
         direct_classes = [child.classes for child in q_panel.children]
         self.assertTrue(any("og-panel-body" in cls for cls in direct_classes))
-        self.assertTrue(any("og-submit-hint" in cls for cls in direct_classes))
+        self.assertFalse(any("og-submit-hint" in cls for cls in direct_classes))
         self.assertTrue(any("og-panel-foot" in cls for cls in direct_classes))
 
         q_body = next(child for child in q_panel.children if "og-panel-body" in child.classes)
@@ -348,10 +350,10 @@ class ClassicAndOrientRenderedDomTests(PageBehaviourCase):
             body_descendants.append(cur.classes)
             stack.extend(cur.children)
         self.assertTrue(any("og-prompt" in cls for cls in body_descendants))
+        self.assertTrue(any("og-submit-hint" in cls for cls in body_descendants))
         self.assertTrue(any("og-orient-menu" in cls for cls in body_descendants))
         self.assertTrue(any("og-choices" in cls for cls in body_descendants))
         self.assertFalse(any("og-panel-foot" in cls for cls in body_descendants))
-        self.assertFalse(any("og-submit-hint" in cls for cls in body_descendants))
 
         # Submit answer and inspect result card DOM
         stage = _find_by_class(q_dom, "og-stage")[0]
