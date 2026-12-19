@@ -298,15 +298,7 @@ def landing(request):
         total_species = Beetles.objects.filter(taxon__isnull=False).values('taxon_id').distinct().count()
         total_genera = Beetles.objects.filter(taxon__isnull=False).values('taxon__genus').distinct().count()
 
-        type_status_count = Beetles.objects.exclude(specimen_type_status__isnull=True)\
-                                           .exclude(specimen_type_status="")\
-                                           .exclude(depicts_specimen__isnull=True)\
-                                           .exclude(depicts_specimen="")\
-                                           .values('depicts_specimen')\
-                                           .distinct()\
-                                           .count()
-
-        # Count active literature records and distinct backing publications consistently with the Taxonomy Browser
+        # Count active literature records and distinct backing scientific sources consistently with the Taxonomy Browser
         # (in_release=True covers both active release facts and active community-added facts; accepted removals excluded).
         removed_fact_edits = KnowledgeEdit.objects.filter(
             fact_id=OuterRef("pk"),
@@ -340,7 +332,6 @@ def landing(request):
             'total_images': total_images,
             'total_species': total_species,
             'total_genera': total_genera,
-            'type_status_count': type_status_count,
             'cited_records_count': cited_records_count,
             'scientific_publications_count': scientific_publications_count,
         }

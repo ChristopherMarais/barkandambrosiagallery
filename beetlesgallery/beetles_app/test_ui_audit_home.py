@@ -59,7 +59,7 @@ class NoDuplicateButtonsTests(HomeTestCase):
 
 
 class StatsLinkTests(HomeTestCase):
-    """home-stats-link: Images/Genera/Species/Type Specimens/Cited Records/Scientific Publications are live links."""
+    """home-stats-link: Images/Genera/Species/Cited Records/Scientific Sources are live links."""
 
     @staticmethod
     def stat_anchor(html, label):
@@ -88,17 +88,20 @@ class StatsLinkTests(HomeTestCase):
                 tag = self.stat_anchor(page, label)
                 self.assertIn(f'href="{reverse("taxonomy_browser")}"', tag)
 
-    def test_type_specimens_links_to_the_has_type_status_filter(self):
-        page = self.page()
-        tag = self.stat_anchor(page, "Type Specimens")
-        self.assertIn(f'href="{reverse("beetles_image_browser")}?has_type_status=Yes"', tag)
-
-    def test_cited_records_and_publications_render_with_theme_tooltips_and_taxonomy_links(self):
+    def test_type_specimens_stat_is_removed(self):
         page = self.page()
         stats_start = page.index("border-t border-b border-gray-100 bg-gray-50/50 py-5 w-full")
         stats_bar = page[stats_start:page.index('data-testid="who-built-this"', stats_start)]
-        self.assertIn("grid-cols-2 sm:grid-cols-3 md:grid-cols-6", stats_bar)
+        self.assertNotIn("Type Specimens", stats_bar)
+        self.assertNotIn("has_type_status=Yes", stats_bar)
+
+    def test_cited_records_and_scientific_sources_render_with_theme_tooltips_and_taxonomy_links(self):
+        page = self.page()
+        stats_start = page.index("border-t border-b border-gray-100 bg-gray-50/50 py-5 w-full")
+        stats_bar = page[stats_start:page.index('data-testid="who-built-this"', stats_start)]
+        self.assertIn("grid-cols-2 sm:grid-cols-3 lg:grid-cols-5", stats_bar)
         self.assertIn("max-w-7xl", stats_bar)
+        self.assertNotIn("Scientific Publications", stats_bar)
 
         expected = (
             (
@@ -107,8 +110,8 @@ class StatsLinkTests(HomeTestCase):
                 "Structured host, distribution, morphology, size, and ecological records from scientific literature",
             ),
             (
-                "Scientific Publications",
-                "home-stat-publications",
+                "Scientific Sources",
+                "home-stat-sources",
                 "Peer-reviewed papers, taxonomic monographs, and curated scientific sources cited in the taxonomy browser",
             ),
         )
