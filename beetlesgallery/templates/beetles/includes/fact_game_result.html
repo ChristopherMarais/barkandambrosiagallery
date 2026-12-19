@@ -35,7 +35,7 @@ what other readers answered (numbers only), and where the answer went. Only ever
         <p class="fg-says"><strong>{{ says.what }} = {% if says.italic %}<i>{{ says.value }}</i>{% else %}{{ says.value }}{% endif %}</strong></p>
         {% endif %}
         {% endif %}
-        <p class="fg-verdict fg-{{ verdict }}" data-testid="fg-verdict">
+        <p class="fg-verdict fg-{{ verdict }}{% if is_reader_consensus and verdict == 'matched' %} fg-verdict-community{% elif is_reader_consensus and verdict == 'passed' %} fg-verdict-community{% endif %}" data-testid="fg-verdict" data-settled="{{ settled|default:'' }}">
           <i class="fi {% if verdict == "failed" or verdict == "missed" or verdict == "recall_wrong" or verdict == "wrong_opt" %}fi-rr-cross-small{% else %}fi-rr-check{% endif %}" aria-hidden="true"></i>
           <span>{% if verdict == "recall_right" %}Right. You remembered this fact from your earlier reading.
             {% elif verdict == "recall_wrong" %}Not quite. {% if truth_says %}The source states this fact.{% else %}The source does not state this fact.{% endif %} Missing a memory check costs nothing.
@@ -61,8 +61,8 @@ what other readers answered (numbers only), and where the answer went. Only ever
         {% if is_mcq %}
         <ul class="fg-options fg-done" data-testid="fg-mcq-result">
           {% for opt in mcq_options %}
-          <li class="fg-option{% if opt.mine %} fg-mine{% endif %}{% if opt.is_candidate %} fg-correct{% endif %}{% if opt.is_none %} fg-option-none{% endif %}">
-            <span>{% if opt.is_none %}{{ opt.text }}{% else %}<i>{{ opt.species }}</i>{% if opt.sex %} ({{ opt.sex }}){% endif %} {{ opt.relation }} {% if opt.italic %}<i>{{ opt.value }}</i>{% else %}{{ opt.value }}{% endif %}{% endif %}{% if opt.mine %} <span class="fg-tag">Your answer</span>{% endif %}{% if opt.is_candidate %} <span class="fg-tag fg-tag-record">{% if made %}All decoys{% elif settled %}Validated{% else %}Our record{% endif %}</span>{% endif %}</span>
+          <li class="fg-option{% if opt.mine %} fg-mine{% endif %}{% if opt.is_candidate %} {% if is_reader_consensus and not made %}fg-correct-community{% else %}fg-correct{% endif %}{% endif %}{% if opt.is_none %} fg-option-none{% endif %}">
+            <span>{% if opt.is_none %}{{ opt.text }}{% else %}<i>{{ opt.species }}</i>{% if opt.sex %} ({{ opt.sex }}){% endif %} {{ opt.relation }} {% if opt.italic %}<i>{{ opt.value }}</i>{% else %}{{ opt.value }}{% endif %}{% endif %}{% if opt.mine %} <span class="fg-tag">Your answer</span>{% endif %}{% if opt.is_candidate %} <span class="fg-tag {% if is_reader_consensus and not made %}fg-tag-community{% else %}fg-tag-record{% endif %}">{% if made %}All decoys{% elif is_reader_consensus %}Reader consensus{% elif settled %}Validated{% else %}Our record{% endif %}</span>{% endif %}</span>
           </li>
           {% endfor %}
         </ul>
@@ -74,6 +74,9 @@ what other readers answered (numbers only), and where the answer went. Only ever
         </ul>
         <p class="fg-hint">{% if readers %}The numbers: what {{ readers }} other reader{{ readers|pluralize }} answered.{% else %}No other reader has answered this one yet.{% endif %}</p>
         {% endif %}
+        {% endif %}
+        {% if taxonomy %}
+        {% include "beetles/includes/game_taxonomy_block.html" with taxonomy=taxonomy show_source=False taxonomy_testid="fg-taxonomy" %}
         {% endif %}
         {% if can_flag and areas.game_flag %}
         <div class="fg-flag-row" data-fg="flag-box">

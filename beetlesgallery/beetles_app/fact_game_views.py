@@ -312,9 +312,14 @@ def answer(request):
                     "tier": tier,
                     "colour": game_rewards.BADGE_HEX[tier],
                 })
+        is_reader_settled = row.settled == fact_game.rules.READERS
+        is_verified_win = (
+            bool(row.right is True or row.proof is True)
+            and not is_reader_settled
+        )
         celebrate = game_answer_review.celebrate_points(
             points_val,
-            verified=bool(row.right is True or row.proof is True),
+            verified=is_verified_win,
             complete=True,
         )
     payload = {"card": card, "reading": _reading(request), "events": events, "celebrate": celebrate}

@@ -1,0 +1,45 @@
+{% comment %}
+Shared full-taxonomy review block across Aspect, Morphology Map, and Fact Check.
+Context:
+  - taxonomy: dict from game_taxonomy.roi_taxonomy() or game_taxonomy.subject_taxonomy()
+  - show_source: bool (default False; True for ROI-based modes showing Validated/AI/Player source dots)
+  - taxonomy_testid: optional data-testid attribute (default "game-taxonomy")
+{% endcomment %}
+{% if taxonomy and taxonomy.has_any %}
+<div class="gtax-block" data-testid="{{ taxonomy_testid|default:'game-taxonomy' }}" data-tax-source="{{ taxonomy.source|default:'' }}">
+  <div class="gtax-head">
+    <span class="gtax-heading">Taxonomy</span>
+    {% if show_source and taxonomy.source_label %}
+    <span class="gtax-source gtax-source--{{ taxonomy.source|default:'unverified' }}" data-testid="game-taxonomy-source">
+      {% for dot in taxonomy.dots %}<span class="gtax-dot gtax-dot--{{ dot }}" role="img" aria-label="{% if dot == 'truth' %}Validated ID{% elif dot == 'ai' %}AI ID{% elif dot == 'expert' %}Player ID, backed by an expert{% else %}Player ID{% endif %}" title="{% if dot == 'truth' %}Validated ID{% elif dot == 'ai' %}AI ID{% elif dot == 'expert' %}Player ID, backed by an expert{% else %}Player ID{% endif %}"></span>{% endfor %}
+      <span>{{ taxonomy.source_label }}{% if not taxonomy.validated and taxonomy.sure is not None %} &middot; {{ taxonomy.sure }}%{% endif %}</span>
+    </span>
+    {% endif %}
+  </div>
+  <dl class="gtax-list">
+    {% for r in taxonomy.ranks %}
+    {% if r.name %}
+    <div class="gtax-row" data-tax-rank="{{ r.rank }}">
+      <dt>{{ r.label }}</dt>
+      <dd>
+        {% if show_source and not taxonomy.validated and r.dots %}
+        <span class="gtax-row-dots">{% for dot in r.dots %}<span class="gtax-dot gtax-dot--{{ dot }}" aria-hidden="true"></span>{% endfor %}</span>
+        {% endif %}
+        {% if r.rank == "species" and taxonomy.species_url %}
+        <a href="{{ taxonomy.species_url }}" target="_blank" rel="noopener" class="gtax-link"><i>{{ r.name }}</i></a>
+        {% elif r.italic %}
+        <i>{{ r.name }}</i>
+        {% else %}
+        {{ r.name }}
+        {% endif %}
+        {% if show_source and not taxonomy.validated and r.sure is not None %}
+        <span class="gtax-sure gtax-sure--{{ r.source }}">{{ r.sure }}%</span>
+        {% endif %}
+      </dd>
+    </div>
+    {% endif %}
+    {% endfor %}
+  </dl>
+</div>
+{% endif %}
+

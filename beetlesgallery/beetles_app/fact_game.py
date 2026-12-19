@@ -23,6 +23,7 @@ from django.utils import timezone
 
 from . import fact_game_rules as rules
 from . import fact_game_scores as scores
+from . import game_taxonomy
 from . import knowledge_people
 from .areas import GAME_FLAG, has_area
 from .fact_game_models import FactGameAnswer, FactGameReader, PlayerFactSkill
@@ -2523,15 +2524,18 @@ def look(row):
     else:
         q_name = row.shown.get("name", "")
         flag_fact_text = f"{q_name} \u00b7 {says['what']}: {says['value']}" if q_name else f"{says['what']}: {says['value']}"
+    sp_url = species_link(row)
+    taxonomy = game_taxonomy.subject_taxonomy(row.subject, species_url=sp_url)
     return {
         "row": row, "question": question(row), "says": says, "verdict": verdict, "settled": outcome.settled,
+        "is_reader_consensus": outcome.settled == rules.READERS,
         "denied": denied, "is_recall": not row.source_shown, "is_mcq": is_mcq, "mcq_options": mcq_options,
         "mcq_count": mcq_count, "picked_opt": picked_opt, "record_opt": record_opt, "picked_species": picked_species,
         "is_wrong_opt": row.choice == WRONG_OPT, "picked_text": row.picked if row.choice == WRONG_OPT else "",
         "truth_says": outcome.says,
         "made": made_check, "bonus": round(scores.settled_bonus()),
         "counts": [(label, said.get(value, 0), value == row.choice) for value, label in Choice.choices[:3]], "readers": len(others),
-        "species": species_link(row), "sent": row.flag == Flag.SENT, "held": row.flag == Flag.HELD,
+        "species": sp_url, "taxonomy": taxonomy, "sent": row.flag == Flag.SENT, "held": row.flag == Flag.HELD,
         "can_flag": row.source_shown and has_fact and row.paid and row.flag != Flag.SENT,
         "flag_fact_text": flag_fact_text,
         "flag_reasons": knowledge_people.REASONS,
