@@ -74,9 +74,10 @@ body.consent-showing #fact-game.fg-page { bottom: var(--consent-h, 0px); }
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 #fact-game.has-kbd .kbd,
-#game.has-kbd .fg-card .kbd { display: inline-flex; }
+#game.has-kbd .fg-card .kbd,
+body.has-kbd .fg-previous-page .kbd { display: inline-flex; }
 @media (pointer: coarse) { #fact-game.has-kbd .kbd { display: none; } }
-@media (pointer: coarse) { #game.has-kbd .fg-card .kbd { display: none; } }
+@media (pointer: coarse) { #game.has-kbd .fg-card .kbd, body.has-kbd .fg-previous-page .kbd { display: none; } }
 @media (pointer: fine) {
     #fact-game.has-kbd .fg-exit { gap: 0.375rem; padding: 0 0.625rem 0 0.375rem; }
     #fact-game.has-kbd .fg-exit .kbd { margin-left: 0; }
@@ -226,7 +227,6 @@ body.consent-showing #fact-game.fg-page { bottom: var(--consent-h, 0px); }
 .fg-dialog-foot { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; padding: 0.75rem 1.25rem; border-top: 1px solid #e5e7eb; background: #f9fafb; flex-shrink: 0; }
 .fg-info-foot { align-items: center; justify-content: space-between; gap: 0.75rem; }
 .fg-history-dialog { width: min(44rem, calc(100vw - 1.5rem)); }
-.fg-previous-dialog { width: min(52rem, calc(100vw - 1.5rem)); max-height: min(90vh, 52rem); }
 
 /* Flattened edge-to-edge card container for play stage (empty/wait cards keep centered box) */
 .fg-card {
@@ -470,7 +470,6 @@ body.consent-showing #fact-game.fg-page { bottom: var(--consent-h, 0px); }
     background: #fff;
     cursor: default;
 }
-.fg-previous-body { padding: 0.75rem; background: #f9fafb; }
 .fg-actions [data-fg-spin][hidden],
 [data-fg-spin][hidden] { display: none; }
 .fg-hint { margin: 0.5rem 0 0; font-size: 0.875rem; color: #6b7280; line-height: 1.45; overflow-wrap: anywhere; }
@@ -642,45 +641,110 @@ body.consent-showing #fact-game.fg-page { bottom: var(--consent-h, 0px); }
     }
 }
 
-/* Previous round dialog keeps compact vertical flow regardless of desktop viewport width */
-.fg-previous-dialog .fg-card {
-    flex: 0 0 auto;
-    height: auto;
-    border: 1px solid #e5e7eb;
-    border-radius: 0.75rem;
-    padding: 0;
-    box-shadow: none;
+/* Full-viewport in-game Previous round page (matches game_play.html #previous and morph_game .mg-previous-page) */
+.fg-previous-page {
+    position: fixed;
+    inset: 0;
+    z-index: 65;
+    display: flex;
+    flex-direction: column;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    background: #fff;
+    color: #111827;
     overflow: hidden;
 }
-.fg-previous-dialog .fg-play-grid {
-    flex: 0 0 auto;
-    height: auto;
-    flex-direction: column;
+.fg-previous-page[hidden] {
+    display: none;
 }
-.fg-previous-dialog .fg-source-stage {
+body.consent-showing .fg-previous-page {
+    bottom: var(--consent-h, 0px);
+    height: auto;
+}
+.fg-previous-head {
     flex: none;
-    padding: 0.875rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 3.5rem;
+    padding: 0 0.5rem;
     border-bottom: 1px solid #e5e7eb;
-    align-items: stretch;
-    justify-content: flex-start;
-    overflow: visible;
+    background: #fff;
 }
-.fg-previous-dialog .fg-source-stage > * {
-    max-width: none;
-}
-.fg-previous-dialog .fg-side,
-.fg-previous-dialog .fg-play-main {
-    flex: none;
-    width: 100%;
-    height: auto;
-    border-left: 0;
-}
-.fg-previous-dialog .fg-side-body {
-    display: block;
-    flex: none;
-    overflow: visible;
-    padding: 0.875rem;
-}
-.fg-previous-dialog .fg-side-content {
+.fg-previous-head h2 {
     margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    color: #111827;
+}
+.fg-previous-close {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: 9999px;
+    background: transparent;
+    color: #374151;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+.fg-previous-close:hover {
+    background: #f3f4f6;
+    color: #111827;
+}
+.fg-previous-close:focus-visible {
+    outline: 2px solid #4b5563;
+    outline-offset: 2px;
+}
+.fg-previous-body {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    padding: 0;
+    background: #fff;
+}
+.fg-previous-body > .fg-card {
+    flex: 1 0 auto;
+}
+.fg-previous-return {
+    width: 100%;
+    min-height: 3rem;
+    border-radius: 0.75rem;
+    font-size: 1rem;
+    font-weight: 600;
+}
+.fg-previous-foot {
+    flex: none;
+    padding: 0.625rem 0.75rem calc(0.625rem + env(safe-area-inset-bottom));
+    border-top: 1px solid #e5e7eb;
+    background: #fff;
+}
+.fg-previous-foot[hidden] {
+    display: none;
+}
+.fg-previous-foot .btn-primary {
+    width: 100%;
+    min-height: 3rem;
+    border-radius: 0.75rem;
+    font-size: 1rem;
+    font-weight: 600;
+}
+@media (min-width: 64rem) {
+    .fg-previous-body {
+        overflow: hidden;
+    }
+    .fg-previous-body > .fg-card {
+        flex: 1 1 0;
+        min-height: 0;
+        height: 100%;
+    }
 }

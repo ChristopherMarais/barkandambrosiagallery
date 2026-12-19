@@ -255,12 +255,15 @@ class StaleSidebarAndMobileCssTests(SimpleTestCase):
             "grid-template-columns: 1fr 2fr;",
             "clamp(24rem, 30vw, 30rem)",
             ".fg-option.is-selected",
-            ".fg-previous-dialog .fg-play-grid",
+            ".fg-previous-page",
+            ".fg-previous-body",
+            ".fg-previous-return",
             "overflow-x: hidden;",
             "overflow-wrap: anywhere;",
             "@media (max-width: 479px)",
         ):
             self.assertIn(token, fg_css)
+        self.assertNotIn(".fg-previous-dialog", fg_css)
 
         for token in (
             "overflow-x: hidden;",
@@ -581,12 +584,12 @@ let nextResultRowId = 101;
 const hostEl = makeEl("div", { id: "mixed-extra" });
 const cardEl = makeEl("div", { id: "mixed-extra-inner" }, hostEl);
 hostEl.appendChild(cardEl);
-const prevDialog = makeEl("dialog", { id: "fg-previous-dialog" });
-prevDialog.open = false;
-prevDialog.showModal = () => { prevDialog.open = true; };
-prevDialog.close = () => { prevDialog.open = false; };
+const prevDialog = makeEl("div", { id: "fg-previous-dialog", class: "fg-previous-page", hidden: true });
+prevDialog.hidden = true;
 const prevBody = makeEl("div", { id: "fg-previous-body" }, prevDialog);
 prevDialog.appendChild(prevBody);
+const prevFoot = makeEl("div", { "data-fg-previous-foot": "" }, prevDialog);
+prevDialog.appendChild(prevFoot);
 
 let lastDom = null;
 Object.defineProperty(cardEl, "innerHTML", {
@@ -623,6 +626,7 @@ const sandbox = {
     });
   },
   document: {
+    createElement(tag) { return makeEl(tag); },
     getElementById(id) {
       if (id === "fg-previous-dialog") return prevDialog;
       if (id === "fg-previous-body") return prevBody;
@@ -717,7 +721,7 @@ const host = sandbox.window.FactGameCard.createHost({
   await new Promise((r) => setImmediate(r));
   const result2BackDisabled = lastDom.backBtn.getAttribute("aria-disabled");
   lastDom.backBtn.click();
-  const prevDialogOpenedWithResult1 = prevDialog.open && prevBody.innerHTML === "__R:101";
+  const prevDialogOpenedWithResult1 = !prevDialog.hidden && sandbox.window.FactGameCard.isPreviousOpen() && prevBody.innerHTML === "__R:101";
 
   console.log(JSON.stringify({
     afterLockedClick,

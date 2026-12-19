@@ -189,16 +189,16 @@
   </dialog>
   {% endif %}
 
-  <dialog id="fg-previous-dialog" class="fg-dialog fg-previous-dialog" data-testid="fg-previous-dialog" aria-labelledby="fg-previous-title">
-    <div class="fg-dialog-head">
+  <div id="fg-previous-dialog" class="fg-previous-page" data-testid="fg-previous-dialog" role="region" aria-labelledby="fg-previous-title" hidden>
+    <div class="fg-previous-head">
+      <button type="button" id="fg-previous-close" class="fg-previous-close hit-area" aria-label="Back to game"><i class="fi fi-rr-cross text-base" aria-hidden="true"></i></button>
       <h2 id="fg-previous-title">Previous round</h2>
-      <button type="button" id="fg-previous-close" class="fg-dialog-close hit-area" aria-label="Close"><i class="fi fi-rr-cross text-xs" aria-hidden="true"></i></button>
     </div>
-    <div id="fg-previous-body" class="fg-dialog-body fg-previous-body" data-testid="fg-previous-body"></div>
-    <div class="fg-dialog-foot">
+    <div id="fg-previous-body" class="fg-previous-body" data-testid="fg-previous-body"></div>
+    <div class="fg-previous-foot" data-fg-previous-foot>
       <button type="button" id="fg-previous-done" class="btn-primary fg-tap" data-testid="fg-previous-done">Back to game</button>
     </div>
-  </dialog>
+  </div>
 
   {% if areas.game_flag %}{% include "beetles/includes/flag_fact_modal.html" %}{% endif %}
   {% include "beetles/includes/game_exit_modal.html" %}

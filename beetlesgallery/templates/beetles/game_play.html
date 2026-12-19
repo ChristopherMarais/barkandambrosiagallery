@@ -1015,16 +1015,16 @@
 {% if areas.game_flag %}{% include "beetles/includes/flag_fact_modal.html" %}{% endif %}
 {% include "beetles/includes/morph_game_dialogs.html" %}
 
-<dialog id="fg-previous-dialog" class="fg-dialog fg-previous-dialog" data-testid="fg-previous-dialog" aria-labelledby="fg-previous-title">
-  <div class="fg-dialog-head">
+<div id="fg-previous-dialog" class="fg-previous-page" data-testid="fg-previous-dialog" role="region" aria-labelledby="fg-previous-title" hidden>
+  <div class="fg-previous-head">
+    <button type="button" id="fg-previous-close" class="fg-previous-close hit-area" aria-label="Back to game"><i class="fi fi-rr-cross text-base" aria-hidden="true"></i></button>
     <h2 id="fg-previous-title">Previous round</h2>
-    <button type="button" id="fg-previous-close" class="fg-dialog-close hit-area" aria-label="Close"><i class="fi fi-rr-cross text-xs" aria-hidden="true"></i></button>
   </div>
-  <div id="fg-previous-body" class="fg-dialog-body fg-previous-body" data-testid="fg-previous-body"></div>
-  <div class="fg-dialog-foot">
+  <div id="fg-previous-body" class="fg-previous-body" data-testid="fg-previous-body"></div>
+  <div class="fg-previous-foot" data-fg-previous-foot>
     <button type="button" id="fg-previous-done" class="btn-primary fg-tap" data-testid="fg-previous-done">Back to game</button>
   </div>
-</dialog>
+</div>
 
 <canvas id="confetti" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:120"></canvas>
 
@@ -4607,10 +4607,14 @@
     const mgLb = $("mg-lightbox");
     const mgTerm = $("mg-term-dialog");
     if ((mgLb && mgLb.open) || (mgTerm && mgTerm.open)) return;
-    const mgPrev = $("mg-previous-dialog");
-    if (mgPrev && mgPrev.open) { if (mixedMorphHost) mixedMorphHost.closePrevious(); return; }
-    const fgPrev = $("fg-previous-dialog");
-    if (fgPrev && fgPrev.open) { if (mixedFactHost) mixedFactHost.closePrevious(); return; }
+    const mgPrevOpen = window.MorphGameCard && typeof window.MorphGameCard.isPreviousOpen === "function"
+      ? window.MorphGameCard.isPreviousOpen()
+      : Boolean($("mg-previous-dialog") && $("mg-previous-dialog").open);
+    if (mgPrevOpen) { if (mixedMorphHost) mixedMorphHost.closePrevious(); return; }
+    const fgPrevOpen = window.FactGameCard && typeof window.FactGameCard.isPreviousOpen === "function"
+      ? window.FactGameCard.isPreviousOpen()
+      : Boolean($("fg-previous-dialog") && $("fg-previous-dialog").open);
+    if (fgPrevOpen) { if (mixedFactHost) mixedFactHost.closePrevious(); return; }
     if (!$("previous").classList.contains("hidden")) { hidePrevious(); return; }
     if (document.querySelector("dialog[open]") || document.querySelector("[data-overlay-open]") || $("stage").classList.contains("hidden")) return;
     if ($("focus-sheet") && $("focus-sheet").classList.contains("flex")) return;
@@ -4657,11 +4661,17 @@
       }
       return;
     }
-    if ($("mg-previous-dialog") && $("mg-previous-dialog").open && mixedMorphHost) {
+    const mgPrevIsOpen = window.MorphGameCard && typeof window.MorphGameCard.isPreviousOpen === "function"
+      ? window.MorphGameCard.isPreviousOpen()
+      : Boolean($("mg-previous-dialog") && $("mg-previous-dialog").open);
+    if (mgPrevIsOpen && mixedMorphHost) {
       mixedMorphHost.handleKeydown(e);
       return;
     }
-    if ($("fg-previous-dialog") && $("fg-previous-dialog").open && mixedFactHost) {
+    const fgPrevIsOpen = window.FactGameCard && typeof window.FactGameCard.isPreviousOpen === "function"
+      ? window.FactGameCard.isPreviousOpen()
+      : Boolean($("fg-previous-dialog") && $("fg-previous-dialog").open);
+    if (fgPrevIsOpen && mixedFactHost) {
       mixedFactHost.handleKeydown(e);
       return;
     }
