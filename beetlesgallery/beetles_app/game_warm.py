@@ -36,10 +36,11 @@ def choices(player, info=None, pref=None):
     """The game choices this player could switch to from the one they play now: none until they can choose."""
     from . import game, game_levels
 
-    info = info or game_levels.for_player(player, pref=pref)
+    if info is None:
+        info = game_levels.for_player(player, pref=pref) if pref is not None else game_levels.for_player(player)
     if game_levels.CHOOSE_GAME not in info["perks"]:
         return []
-    current = game.play_mode(player, info, pref=pref)
+    current = game.play_mode(player, info, pref=pref) if pref is not None else game.play_mode(player, info)
     return [c for c in list(game_levels.games(info["perks"])) + ["both"] if c != current]
 
 
@@ -51,9 +52,12 @@ def missing(player, info=None, pref=None):
     """
     from . import game, game_levels
 
-    info = info or game_levels.for_player(player, pref=pref)
-    sig = _signature(info, game.player_focus(player, info=info, pref=pref))
-    options = [game.play_mode(player, info, pref=pref)] + choices(player, info, pref=pref)
+    if info is None:
+        info = game_levels.for_player(player, pref=pref) if pref is not None else game_levels.for_player(player)
+    focus = game.player_focus(player, info=info, pref=pref) if pref is not None else game.player_focus(player)
+    sig = _signature(info, focus)
+    current = game.play_mode(player, info, pref=pref) if pref is not None else game.play_mode(player, info)
+    options = [current] + choices(player, info, pref=pref)
     found = cache.get_many([KEY.format(player.pk, c) for c in options])
     return [c for c in options if (found.get(KEY.format(player.pk, c)) or {}).get("sig") != sig]
 
