@@ -179,13 +179,13 @@ class EdgeCsvLoaderTests(PageBehaviourCase):
             {"subject": "species:T-1", "relation": "has_genome_assembly", "object_label": "GCA_000001",
              "object": "assembly:GCA_000001"},
             {"subject": "species:T-1", "relation": "has_reads_in", "object_label": "SRR000001", "object": "sra:SRR000001"},
-            # taxon_name fallback: scientific name, synonym, and higher rank name
+            # taxon_name fallback: scientific name, synonym, and higher rank name (sourced so unanimous rollup qualifies)
             {"taxon_name": "Oldtestus secundus", "relation": "has_host", "object_label": "Pinus alpha",
-             "object": "gbif:10", "group": "Pinaceae"},
+             "object": "gbif:10", "group": "Pinaceae", "citation": "Author A (2020). Host paper.", "doi": "10.1000/host1"},
             {"taxon_name": "Testus tres", "relation": "has_host", "object_label": "Pinus alpha",
-             "object": "gbif:10", "group": "Pinaceae"},
+             "object": "gbif:10", "group": "Pinaceae", "citation": "Author A (2020). Host paper.", "doi": "10.1000/host1"},
             {"taxon_name": "Testus", "relation": "has_host", "object_label": "Pinus alpha",
-             "object": "gbif:10", "group": "Pinaceae"},
+             "object": "gbif:10", "group": "Pinaceae", "citation": "Author A (2020). Host paper.", "doi": "10.1000/host1"},
             # All 4 metadata predicates (including javascript: URL stripping check!)
             {"subject": "species:T-1", "relation": "has_description", "object_label": "Orig (1890). <i>Testus</i>.",
              "year": "1890", "url": "javascript:alert(1)", "extra": json.dumps({"original": True})},

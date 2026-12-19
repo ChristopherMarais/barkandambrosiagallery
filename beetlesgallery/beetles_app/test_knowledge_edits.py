@@ -200,6 +200,9 @@ class DecideTests(EditCase):
         return edit.status
 
     def test_accepting_changes_the_page_and_undoing_brings_it_back(self):
+        # Clear f1's opposing not_a_host (f2) and disputing evidence (doi:c) so f1 is genuinely uncontested after undo
+        KnowledgeFact.objects.filter(pk="f2").delete()
+        KnowledgeEvidence.objects.filter(fact_id="f1", supports=False).delete()
         edit = self.suggestion()
         self.decide("accept", edit)
         self.assertEqual(self.label(), "Picea abies (L.) H.Karst.")
@@ -727,7 +730,12 @@ class NextReleaseTests(EditCase):
                 del one[3:]
             taxon.save()
         self.send("s3", kind="remove", note="x")
-        self.assertEqual(self.glance("genus:Testus")["continents"], ["Europe", "North America"])
+        group = self.glance("genus:Testus")
+        # Removing s3 leaves T-1 only in North America and T-2 only in Europe: continents are not unanimous,
+        # while the country map restores continent names for both countries.
+        self.assertNotIn("continents", group)
+        self.assertEqual(group["countries"]["DE"][3], "Europe")
+        self.assertEqual(group["countries"]["MX"][3], "North America")
 
     def test_an_editor_looks_again_when_the_release_changed_the_fact(self):
         self.send("f7", label="very flat", note="x")
