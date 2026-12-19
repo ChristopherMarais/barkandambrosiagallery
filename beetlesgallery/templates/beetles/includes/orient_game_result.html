@@ -56,11 +56,11 @@
     </div>
   </div>
 
-  <div class="og-panel og-verdict-{{ r.verdict }}" data-testid="og-result-card" data-verdict="{{ r.verdict }}">
+  <div class="og-panel og-verdict-{{ r.verdict }}{% if r.consensus_source == 'players' and r.verdict == 'right' %} og-consensus-players{% elif r.consensus_source == 'players' and r.verdict == 'partly' %} og-consensus-players{% endif %}" data-testid="og-result-card" data-verdict="{{ r.verdict }}" data-consensus-source="{{ r.consensus_source|default:'' }}">
     <div class="og-panel-body">
       <div class="og-result-head">
         {% if r.verdict == 'partly' %}
-        <span class="og-verdict-dot" data-testid="og-partly-dot" style="background: {{ r.verdict_color }};" aria-hidden="true"></span>
+        <span class="og-verdict-dot" data-testid="og-partly-dot" style="background: {% if r.consensus_source == 'players' %}#9333ea{% else %}{{ r.verdict_color }}{% endif %};" aria-hidden="true"></span>
         {% else %}
         <i class="fi {% if r.verdict == 'right' %}fi-rr-check-circle{% elif r.verdict == 'wrong' %}fi-rr-cross-circle{% else %}fi-rr-info{% endif %} og-verdict-icon" aria-hidden="true"></i>
         {% endif %}
@@ -77,17 +77,20 @@
         </div>
         {% if r.expected_label %}
         <div class="og-result-row">
-          <dt>Recorded aspect</dt>
-          <dd>{{ r.expected_label }}</dd>
+          <dt>{% if r.consensus_source == 'players' %}Community consensus{% else %}Recorded aspect{% endif %}</dt>
+          <dd>{% if r.consensus_source == 'players' %}<span class="gtax-dot gtax-dot--players" title="Community consensus" aria-hidden="true"></span> {% elif r.consensus_source == 'truth' %}<span class="gtax-dot gtax-dot--truth" title="Curator recorded" aria-hidden="true"></span> {% endif %}{{ r.expected_label }}</dd>
         </div>
         {% endif %}
-        {% if r.species_name %}
+        {% if not r.taxonomy and r.species_name %}
         <div class="og-result-row">
           <dt>Species</dt>
           <dd><em>{{ r.species_name }}</em></dd>
         </div>
         {% endif %}
       </dl>
+      {% if r.taxonomy %}
+      {% include "beetles/includes/game_taxonomy_block.html" with taxonomy=r.taxonomy show_source=True taxonomy_testid="og-taxonomy" %}
+      {% endif %}
     </div>
 
     <div class="og-panel-foot og-panel-foot-result">

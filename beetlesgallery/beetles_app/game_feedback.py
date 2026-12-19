@@ -15,7 +15,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from . import game, game_levels
+from . import game, game_levels, game_taxonomy
 from .models import Beetles, GameAnswer, GameReport
 
 
@@ -105,7 +105,7 @@ def grid_verdict(grid):
     return "right" if grid["perfect"] else "partly" if grid["right"] and not grid["wrong"] else "wrong"
 
 
-def _side(roi, player_reports, others, user=None):
+def _side(roi, player_reports, others, user=None, opinions=None, player_id=None):
     """What the database says about one ROI in a feedback item."""
     from . import image_previews
 
@@ -118,6 +118,7 @@ def _side(roi, player_reports, others, user=None):
         "box": [roi.bbox_x, roi.bbox_y, roi.bbox_width, roi.bbox_height],
         "verified": verified,
         "label": _label(roi.taxon),
+        "taxonomy": game_taxonomy.roi_taxonomy(roi, player_id=player_id, opinions=opinions),
         "others": others.get(roi.id),
         "report": None if report is None else {"status": report.status, "reason": report.get_reason_display()},
     }
@@ -145,6 +146,9 @@ def round_feedback(rnd, mode="", viewer=None):
         if deepest:
             others[entry["roi"].id] = {"value": deepest["value"], "answers": entry["answers"]}
 
+    all_rois = [a.roi for a in answers if a.roi is not None] + [a.roi_b for a in answers if a.roi_b is not None] + list(tiles.values())
+    opinions = game_taxonomy.batch_opinions(all_rois, player_id=rnd.player_id)
+
     viewer_user = viewer if viewer is not None else rnd.player
     items = []
     right = scored = 0
@@ -156,10 +160,9 @@ def round_feedback(rnd, mode="", viewer=None):
             sides = []
             for i, tile in enumerate(shown):
                 if tile is not None:
-                    side = _side(tile, player_reports, others, user=viewer_user)
+                    side = _side(tile, player_reports, others, user=viewer_user, opinions=opinions, player_id=rnd.player_id)
                     side.update(state=grid["tiles"][i], picked=i in set(a.picks or []), odd=False,
-                                flagged=i in set(a.flagged or []),
-                                label=_rank_label(tile.taxon, a.grid_rank))   # only as far as the round showed
+                                flagged=i in set(a.flagged or []))
                     sides.append(side)
             truth_select = {"rank": a.grid_rank, "target": (a.grid_group or {}).get(a.grid_rank, ""),
                             "lineage": game.select_lineage(a.grid_group, a.grid_rank),
@@ -177,12 +180,10 @@ def round_feedback(rnd, mode="", viewer=None):
                 odd_places |= {i for i, state in enumerate(states) if state in ("right", "missed")}
             for i, tile_id in enumerate(a.tiles or []):
                 if str(tile_id) in tiles:
-                    side = _side(tiles[str(tile_id)], player_reports, others, user=viewer_user)
+                    side = _side(tiles[str(tile_id)], player_reports, others, user=viewer_user, opinions=opinions, player_id=rnd.player_id)
                     side["picked"] = not a.skipped and i in picked
                     side["odd"] = i in odd_places
                     side["flagged"] = i in set(a.flagged or [])
-                    if not (side["picked"] or side["odd"]):
-                        side["label"] = _rank_label(tiles[str(tile_id)].taxon, a.grid_rank)
                     sides.append(side)
             names = []
             for i in sorted(odd_places):
@@ -193,9 +194,9 @@ def round_feedback(rnd, mode="", viewer=None):
             truth_odd = {"rank": a.grid_rank, "group": (a.grid_group or {}).get(a.grid_rank, ""),
                          "odd_name": ", ".join(names), "count": len(odd_places)}
         else:
-            sides = [_side(a.roi, player_reports, others, user=viewer_user)]
+            sides = [_side(a.roi, player_reports, others, user=viewer_user, opinions=opinions, player_id=rnd.player_id)]
         if a.mode not in ("odd", "select") and a.roi_b_id:
-            sides.append(_side(a.roi_b, player_reports, others, user=viewer_user))
+            sides.append(_side(a.roi_b, player_reports, others, user=viewer_user, opinions=opinions, player_id=rnd.player_id))
             if rnd.items[a.index].get("flip"):
                 sides.reverse()
         verdict = select_verdict if a.mode == "select" else _verdict(a) if a.is_check and not a.score_hold else None

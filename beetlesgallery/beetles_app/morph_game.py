@@ -35,7 +35,7 @@ from django.dispatch import receiver
 from django.urls import reverse
 from django.utils import timezone
 
-from . import fact_game, game, game_crops, game_difficulty, game_levels, knowledge, knowledge_people
+from . import fact_game, game, game_crops, game_difficulty, game_levels, game_taxonomy, knowledge, knowledge_people
 from . import morph_game_rules as rules
 from . import morph_game_scores as scores
 from . import roi_reports, taxon_links
@@ -2472,6 +2472,7 @@ def look(row, *, info=None):
     grid_size = 0
     match_summary = None
     extras_map = {}
+    taxonomy = None
     if row.format == Format.MATCH_BEETLE:
         slots = shown.get("slots") or []
         slot_to_bid = {
@@ -2486,6 +2487,22 @@ def look(row, *, info=None):
         picked_set = set(picked_slots_list)
         nv_set = set(nv_slots_list)
         slot_bids = [s.get("beetle_id", "") for s in slots if isinstance(s, dict) and s.get("beetle_id")]
+        slot_uuids = [u for u in (_parse_uuid(bid) for bid in slot_bids) if u is not None]
+        slot_rois_by_id = (
+            {
+                str(b.id): b
+                for b in Beetles.objects.filter(id__in=slot_uuids).select_related("taxon")
+            }
+            if slot_uuids
+            else {}
+        )
+        slot_sp_ids = [s.get("species_id", "") for s in slots if isinstance(s, dict) and s.get("species_id")]
+        slot_taxa_by_sp = (
+            {t.valid_species_id: t for t in Taxon.objects.filter(valid_species_id__in=slot_sp_ids)}
+            if slot_sp_ids
+            else {}
+        )
+        slot_opinions = game_taxonomy.batch_opinions(slot_rois_by_id.values(), player_id=row.player_id)
         slot_cons = {}
         cons_nv_bids = set()
         if slot_bids and row.body_part:
@@ -2497,7 +2514,12 @@ def look(row, *, info=None):
                 if c.not_visible:
                     cons_nv_bids.add(c.beetle_id)
                 elif c.x is not None and c.y is not None:
-                    slot_cons[c.beetle_id] = {"x": c.x, "y": c.y, "not_visible": False}
+                    slot_cons[c.beetle_id] = {
+                        "x": c.x,
+                        "y": c.y,
+                        "not_visible": False,
+                        "curator_verified": bool(c.curator_verified),
+                    }
         cons_nv_slots = {
             idx for idx, s in enumerate(slots)
             if isinstance(s, dict) and s.get("beetle_id") in cons_nv_bids
@@ -2505,6 +2527,16 @@ def look(row, *, info=None):
         picked_parts = []
         for idx, s in enumerate(slots):
             s_sp = s.get("species_id", "")
+            s_bid = str(s.get("beetle_id", "") or "")
+            s_url = taxon_links.species_browser_url(s_sp, anchor="kg-traits") if s_sp else ""
+            s_tax = game_taxonomy.roi_taxonomy(
+                slot_rois_by_id.get(s_bid),
+                player_id=row.player_id,
+                opinions=slot_opinions,
+                fallback_taxon=slot_taxa_by_sp.get(s_sp),
+                species_url=s_url,
+                anchor="#kg-traits",
+            )
             if idx in picked_set:
                 picked_parts.append(f"{s.get('species_name', '')} ({s.get('state', '')})".strip())
             s_small = _crop_url(row.pk, idx, "small", s.get("crop_v", ""))
@@ -2513,7 +2545,8 @@ def look(row, *, info=None):
             match_photos.append({
                 "slot": idx,
                 "species_name": s.get("species_name", ""),
-                "species_url": taxon_links.species_browser_url(s_sp, anchor="kg-traits") if s_sp else "",
+                "species_url": s_url,
+                "taxonomy": s_tax,
                 "recorded_state": s.get("state", ""),
                 "state": s.get("state", ""),
                 "view": s_view,
@@ -2529,7 +2562,7 @@ def look(row, *, info=None):
                 "is_not_visible": idx in nv_set,
                 "is_missed": (idx in target_set) and (idx not in picked_set) and (idx not in nv_set) and (idx not in cons_nv_slots),
                 "consensus_not_visible": idx in cons_nv_slots,
-                "consensus_pin": slot_cons.get(s.get("beetle_id", "")),
+                "consensus_pin": slot_cons.get(s_bid),
                 "extra_photos": extras_map.get(str(idx), []),
             })
         if none_match:
@@ -2600,6 +2633,16 @@ def look(row, *, info=None):
         is_pin_review = shown.get("mode") == "pin_review"
         bid = row.beetle_id or shown.get("beetle_id")
         extras_map = _extra_photos_by_slot(row, {0: bid} if bid else {}, info=info)
+        parsed_bid = _parse_uuid(bid)
+        roi = Beetles.objects.select_related("taxon").filter(pk=parsed_bid).first() if parsed_bid else None
+        fallback_taxon = Taxon.objects.filter(valid_species_id=sp_id).first() if (sp_id and (roi is None or roi.taxon is None)) else None
+        taxonomy = game_taxonomy.roi_taxonomy(
+            roi,
+            player_id=row.player_id,
+            fallback_taxon=fallback_taxon,
+            species_url=species_url,
+            anchor="#kg-traits",
+        )
         photo = {
             "small": _crop_url(row.pk, 0, "small", shown.get("crop_v", "")),
             "large": _crop_url(row.pk, 0, "large", shown.get("crop_v", "")),
@@ -2741,6 +2784,11 @@ def look(row, *, info=None):
     )
     has_fact = bool(row.fact_id) and KnowledgeFact.objects.filter(pk=row.fact_id, in_release=True).exists()
     _, share, _ = scores.guard()
+    consensus_is_community = bool(
+        cons is not None and cons.settled and not cons.curator_verified
+        and row.format == Format.CHECK_PHOTO
+        and (row.pin_hit is True or (row.choice == Choice.NOT_VISIBLE and row.right is True))
+    )
 
     return {
         "row": row,
@@ -2762,6 +2810,8 @@ def look(row, *, info=None):
         "species_id": sp_id,
         "species_name": species_name,
         "species_url": species_url,
+        "taxonomy": taxonomy,
+        "consensus_is_community": consensus_is_community,
         "body_part": body_part_display,
         "body_part_display": body_part_display,
         "part_article": rules.indefinite_article(body_part_display),

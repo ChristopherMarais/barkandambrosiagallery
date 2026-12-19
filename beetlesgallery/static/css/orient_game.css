@@ -967,6 +967,10 @@ body.consent-showing #og-shell {
   color: #16a34a;
 }
 
+.og-consensus-players .og-verdict-icon {
+  color: #9333ea;
+}
+
 .og-verdict-wrong .og-verdict-icon {
   color: #dc2626;
 }
@@ -1002,6 +1006,11 @@ body.consent-showing #og-shell {
 .og-points-pill.is-gain {
   background: #dcfce7;
   color: #166534;
+}
+
+.og-consensus-players .og-points-pill.is-gain {
+  background: #f3e8ff;
+  color: #7e22ce;
 }
 
 .og-points-pill.is-loss {

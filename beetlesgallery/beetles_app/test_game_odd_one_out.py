@@ -219,7 +219,7 @@ class AnswerTests(OddCase):
         tiles = set(rnd.items[item["index"]]["tiles"])
         self.assertTrue(tiles <= {str(i) for i in game.revealed_ids(self.user)})
 
-    def test_other_ranks_give_the_rest_away_after_the_answer_and_the_round_review_names_them_only_that_far(self):
+    def test_other_ranks_give_the_rest_away_after_the_answer_and_the_round_review_shows_full_taxonomy(self):
         rnd, item = self.odd_round("genus")
         self.answer(rnd, item, pick=self.pick(rnd, item, odd=False))
         tiles = set(rnd.items[item["index"]]["tiles"])
@@ -229,7 +229,12 @@ class AnswerTests(OddCase):
         rest = [s for s in game_feedback.round_feedback(rnd)["items"][0]["sides"] if not (s["picked"] or s["odd"])]
         self.assertEqual(len(rest), 2)
         for side in rest:
-            self.assertEqual((side["label"]["species"], bool(side["label"]["genus"])), ("", True))
+            self.assertTrue(bool(side["label"]["subfamily"]))
+            self.assertTrue(bool(side["label"]["tribe"]))
+            self.assertTrue(bool(side["label"]["genus"]))
+            self.assertTrue(bool(side["label"]["species"]))
+            self.assertTrue(side["taxonomy"]["has_any"])
+            self.assertEqual(side["taxonomy"]["species"], side["label"]["species"])
 
     def test_the_round_review_shows_the_grid_and_the_odd_one(self):
         rnd, item = self.odd_round("species")
