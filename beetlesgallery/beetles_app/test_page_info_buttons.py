@@ -130,6 +130,7 @@ class GlobalDialogHandlerAndStylesTests(SimpleTestCase):
         for selector in (
             ".page-title-row",
             ".btn-info-icon",
+            ".btn-info-icon > i",
             ".page-info-dialog",
             ".page-info-head",
             ".page-info-title",
@@ -141,6 +142,40 @@ class GlobalDialogHandlerAndStylesTests(SimpleTestCase):
             with self.subTest(selector=selector):
                 self.assertIn(selector, src)
                 self.assertIn(selector, built)
+
+    def test_top_right_page_info_buttons_share_uniform_larger_size_while_in_page_buttons_stay_small(self):
+        src = (CSS / "input.css").read_text(encoding="utf-8")
+        built = (CSS / "style.css").read_text(encoding="utf-8")
+
+        for stylesheet in (src, built):
+            start = stylesheet.index(".btn-info-icon {")
+            end = stylesheet.index(".btn-info-icon i {", start)
+            rule = stylesheet[start:end]
+            self.assertIn("width: 2.75rem;", rule)
+            self.assertIn("height: 2.75rem;", rule)
+
+            override_start = stylesheet.index(".btn-info-icon > i {")
+            override_rule = stylesheet[override_start:stylesheet.index("}", override_start)]
+            self.assertIn("font-size: 1.25rem;", override_rule)
+
+        info_inc = (TEMPLATES / "beetles" / "includes" / "info_button.html").read_text(encoding="utf-8")
+        self.assertIn("fi fi-rr-info text-xl", info_inc)
+        self.assertNotIn("text-base", info_inc)
+
+        game_play = (TEMPLATES / "beetles" / "game_play.html").read_text(encoding="utf-8")
+        self.assertIn('id="open-help" class="icon-btn"', game_play)
+        self.assertIn('data-testid="open-help"><i class="fi fi-rr-info text-xl"></i></button>', game_play)
+        self.assertIn("#open-help { width: 2.75rem; height: 2.75rem;", game_play)
+
+        # In-page info buttons (inside cards/sections) remain compact and do not use page-level .btn-info-icon
+        losses_inc = (TEMPLATES / "beetles" / "includes" / "game_losses.html").read_text(encoding="utf-8")
+        self.assertIn("w-7 h-7", losses_inc)
+        self.assertIn("fi fi-rr-info text-sm", losses_inc)
+        self.assertNotIn("btn-info-icon", losses_inc)
+
+        taxon_facts = (TEMPLATES / "beetles" / "includes" / "taxon_facts.html").read_text(encoding="utf-8")
+        self.assertIn("kg-section-info-btn", taxon_facts)
+        self.assertNotIn("btn-info-icon", taxon_facts)
 
 
 class ComplexPagesInfoButtonsTests(PageBehaviourCase):
