@@ -260,6 +260,8 @@ def discussions_url():
 def game_home(request):
     game_warm.warm_later(request.user, game_warm.MIXED)   # signed in: the first batches are built while they look around
     left_at = game.close_idle_rounds(request.user)   # anything they left open counts now
+    if left_at is not None:
+        _reset_session_mode_selection(request.user)
     last_session = _pop_last_session(request, left_at)
     game_discoveries.find([request.user.id])
     checked, checked_new, checked_change = game_checked.pop_unseen(request.user)
@@ -803,6 +805,28 @@ def game_how(request):
     return render(request, "beetles/game_how.html", _game_how_context())
 
 
+def _reset_session_mode_selection(player):
+    """Reset narrowed game mode selections back to All unlocked modes for a new session."""
+    from .models import GamePreference
+
+    pref = GamePreference.objects.filter(player=player).only("player_id", "play_mode", "selected_modes").first()
+    if pref is None:
+        return False
+    if not pref.selected_modes and pref.play_mode == GamePreference.PlayMode.BOTH:
+        return False
+    GamePreference.objects.filter(pk=pref.pk).update(
+        selected_modes=[],
+        play_mode=GamePreference.PlayMode.BOTH,
+        updated_at=timezone.now(),
+    )
+    cache.delete(game_warm.KEY.format(player.pk, GamePreference.PlayMode.BOTH))
+    rnd = game.resumable_round(player, GameRound.Mode.MIXED)
+    if rnd is not None:
+        _drop_ahead(rnd)
+        game.finish_round_later(rnd)
+    return True
+
+
 @area_required(GAME_PLAY)
 def game_play(request, mode):
     if mode not in MODES:
@@ -810,6 +834,14 @@ def game_play(request, mode):
     info = game_levels.for_player(request.user)
     if mode in game_levels.GAME_PERK and mode not in game_levels.games(info["perks"]):
         return redirect("game_unlocks")
+    if mode == GameRound.Mode.MIXED and request.GET.get("new_session") == "1":
+        _reset_session_mode_selection(request.user)
+        params = request.GET.copy()
+        params.pop("new_session", None)
+        target = reverse("game_play", args=[mode])
+        if params:
+            target = f"{target}?{params.urlencode()}"
+        return redirect(target)
     game_warm.warm_later(request.user, game_warm.MIXED)   # the first batch is ready by the time the feed starts (#round5)
     return render(request, "beetles/game_play.html", {
         "discussions": discussions_url(),
@@ -2063,8 +2095,11 @@ def game_exit(request):
             until = int(body["until"]) / 1000
         except (KeyError, TypeError, ValueError):
             until = None
+        if until is not None:
+            _reset_session_mode_selection(request.user)
         request.session[LAST_SESSION] = {"since": since.timestamp(), "until": until}
         return HttpResponse(status=204)
+    _reset_session_mode_selection(request.user)
     # This recap is seen on the page, so the home doesn't repeat it; an earlier sitting's, left idle, it still shows
     stored = request.session.get(LAST_SESSION)
     if not isinstance(stored, dict) or (_stamp(stored.get("since")) or since) >= since:
@@ -2081,16 +2116,14 @@ def game_exit(request):
 def game_taxa(request):
     """
     Options for one picker. ``rank`` is the list wanted; the chosen higher ranks
-    narrow it. Genus options also carry their subfamily and tribe so picking a genus
-    can fill those in. Only names that belong at that rank are offered (see game_taxa.py).
+    narrow it. Tribe, genus, and species options also carry their parent ranks so
+    picking at any rank can fill higher ranks in. Only names that belong at that
+    rank are offered (see game_taxa.py).
     """
     rank = request.GET.get("rank")
     if rank not in game.RANKS:
         return JsonResponse({"error": "Unknown rank."}, status=400)
     parents = {r: (request.GET.get(r) or "").strip() for r in game.RANKS[: game.RANKS.index(rank)]}
-    if rank == "species" and not parents.get("genus"):
-        return JsonResponse({"options": []})
-
     return JsonResponse({"options": taxa_tree.options(rank, parents)})
 
 

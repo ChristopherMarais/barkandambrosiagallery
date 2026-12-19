@@ -912,6 +912,7 @@
       </div>
       <div id="review" class="hidden" role="status" aria-live="polite" data-testid="review"></div>
       <div class="space-y-2 hidden" id="ranks">
+        <p id="naming-instruction" class="text-xs text-gray-500 text-center" data-testid="naming-instruction">Stop at the rank you are sure of. Being sure beats guessing.</p>
         {% for rank, label in ranks %}
         <div class="rank-row relative" data-row="{{ rank }}">
           <label for="pick-{{ rank }}">{{ label }}</label>
@@ -4675,7 +4676,9 @@
   document.querySelectorAll("select[data-rank]").forEach((s) => { selects[s.dataset.rank] = s; });
   let pick = { subfamily: "", tribe: "", genus: "", species: "" };
   const optionCache = new Map();
+  let tribeInfo = {};
   let genusInfo = {};
+  let speciesInfo = {};
 
   async function options(rank, parents) {
     const params = new URLSearchParams(Object.assign({ rank }, parents));
@@ -4688,29 +4691,48 @@
   }
 
   const FIND_MIN = 0;   // every list gets its own search box, whatever its length
-  const listed = {};     // rank -> [{value, label}] as last shown in that list
+  const FIND_RENDER_LIMIT = 150;
+  const NATIVE_OPTION_CAP = 500;
+  const listed = {};     // rank -> [{key, value, label, subfamily, tribe, genus}] as last shown in that list
 
   function fill(rank, opts, value, labelFn) {
     const select = selects[rank];
-    listed[rank] = opts.map((o) => ({ value: o.value, label: labelFn ? labelFn(o) : o.value }));
+    listed[rank] = opts.map((o) => ({
+      key: o._key !== undefined ? o._key : o.value,
+      value: o.value,
+      label: labelFn ? labelFn(o) : o.value,
+      subfamily: o.subfamily || "",
+      tribe: o.tribe || "",
+      genus: o.genus || "",
+    }));
     select.innerHTML = "";
+    const target = document.createDocumentFragment ? document.createDocumentFragment() : select;
     const none = document.createElement("option");
     none.value = "";
-    none.textContent = opts.length ? "Not sure" : (rank === "species" ? "Pick a genus first" : "—");
-    select.appendChild(none);
-    opts.forEach((o) => {
+    none.textContent = opts.length ? "Not sure" : "-";
+    target.appendChild(none);
+    let nativeOpts = opts.length > NATIVE_OPTION_CAP ? opts.slice(0, NATIVE_OPTION_CAP) : opts;
+    if (value && opts.length > NATIVE_OPTION_CAP && !nativeOpts.some((o) => (o._key !== undefined ? o._key : o.value) === value)) {
+      const selectedOpt = opts.find((o) => (o._key !== undefined ? o._key : o.value) === value);
+      if (selectedOpt) nativeOpts = nativeOpts.concat([selectedOpt]);
+    }
+    nativeOpts.forEach((o) => {
       const el = document.createElement("option");
-      el.value = o.value;
+      el.value = o._key !== undefined ? o._key : o.value;
       el.textContent = labelFn ? labelFn(o) : o.value;
-      select.appendChild(el);
+      target.appendChild(el);
     });
+    if (target !== select) select.appendChild(target);
     select.value = value;
     select.disabled = !opts.length;
     const row = select.closest(".rank-row");
     row.classList.toggle("has-value", !!value);
     row.classList.toggle("is-disabled", !opts.length);
     row.classList.toggle("findable", opts.length > FIND_MIN);
-    if (finding === rank && opts.length <= FIND_MIN) closeFinder();
+    if (finding === rank) {
+      if (opts.length <= FIND_MIN) closeFinder();
+      else renderFinder();
+    }
   }
 
   // Reload every list for the current picks. The token drops stale responses.
@@ -4721,37 +4743,73 @@
     try {
       const [subfamilies, tribes, genera, species] = await Promise.all([
         options("subfamily", {}),
-        pick.subfamily ? options("tribe", { subfamily: pick.subfamily }) : Promise.resolve([]),
+        options("tribe", { subfamily: pick.subfamily }),
         options("genus", { subfamily: pick.subfamily, tribe: pick.tribe }),
-        pick.genus ? options("species", { genus: pick.genus }) : Promise.resolve([]),
+        options("species", { subfamily: pick.subfamily, tribe: pick.tribe, genus: pick.genus }),
       ]);
       if (token !== renderToken) return;
+      tribeInfo = {};
+      tribes.forEach((t) => { tribeInfo[t.value] = t; });
       genusInfo = {};
       genera.forEach((g) => { genusInfo[g.value] = g; });
+      speciesInfo = {};
+      const speciesKey = (o) => (pick.genus ? o.value : (o.genus ? o.genus + "\t" + o.value : o.value));
+      const speciesOpts = species.map((s) => {
+        const key = speciesKey(s);
+        speciesInfo[key] = s;
+        return Object.assign({}, s, { _key: key });
+      });
       fill("subfamily", subfamilies, pick.subfamily);
       fill("tribe", tribes, pick.tribe);
       fill("genus", genera, pick.genus);
-      fill("species", species, pick.species, (o) => pick.genus + " " + o.value);
+      fill("species", speciesOpts, pick.species, (o) => {
+        const g = o.genus || pick.genus;
+        return g ? g + " " + o.value : o.value;
+      });
     } catch (e) {
       showError(e.message);
     }
     updateSubmit();
   }
 
+  function applyPick(rank, rawVal, opt) {
+    if (busy || RANKS.indexOf(rank) > RANKS.indexOf(rankCap)) return;
+    if (rank === "subfamily") {
+      pick = { subfamily: rawVal, tribe: "", genus: "", species: "" };
+    } else if (rank === "tribe") {
+      const info = opt || tribeInfo[rawVal];
+      pick = rawVal && info && info.subfamily
+        ? { subfamily: info.subfamily, tribe: rawVal, genus: "", species: "" }
+        : { subfamily: pick.subfamily, tribe: rawVal, genus: "", species: "" };
+    } else if (rank === "genus") {
+      const info = opt || genusInfo[rawVal];
+      pick = rawVal && info
+        ? { subfamily: info.subfamily || "", tribe: info.tribe || "", genus: rawVal, species: "" }
+        : { subfamily: pick.subfamily, tribe: pick.tribe, genus: rawVal, species: "" };
+    } else if (rank === "species") {
+      if (!rawVal) {
+        pick = Object.assign({}, pick, { species: "" });
+      } else {
+        const info = opt || speciesInfo[rawVal];
+        if (info && info.genus) {
+          pick = {
+            subfamily: info.subfamily || "",
+            tribe: info.tribe || "",
+            genus: info.genus,
+            species: info.value,
+          };
+        } else {
+          pick = Object.assign({}, pick, { species: rawVal });
+        }
+      }
+    }
+    renderPickers();
+  }
+
   Object.entries(selects).forEach(([rank, select]) => {
     select.addEventListener("change", () => {
       if (busy) { select.value = pick[rank]; return; }   // locked in after Submit
-      const v = select.value;
-      if (rank === "subfamily") pick = { subfamily: v, tribe: "", genus: "", species: "" };
-      if (rank === "tribe") pick = { subfamily: pick.subfamily, tribe: v, genus: "", species: "" };
-      if (rank === "genus") {
-        const info = genusInfo[v];
-        pick = v && info
-          ? { subfamily: info.subfamily, tribe: info.tribe, genus: v, species: "" }
-          : { subfamily: pick.subfamily, tribe: pick.tribe, genus: v, species: "" };
-      }
-      if (rank === "species") pick = Object.assign({}, pick, { species: v });
-      renderPickers();
+      applyPick(rank, select.value, null);
     });
   });
 
@@ -4761,46 +4819,82 @@
   function findParts(rank) {
     return { row: selects[rank].closest(".rank-row"), input: document.querySelector(`[data-find="${rank}"]`), list: $("find-" + rank) };
   }
+  function findMatchScore(o, q, tokens) {
+    const val = (o.value || "").toLowerCase();
+    const lbl = (o.label || "").toLowerCase();
+    if (val.startsWith(q)) return 0;
+    if (lbl.startsWith(q)) return 1;
+    if (lbl.includes(" " + q)) return 2;
+    if (lbl.includes(q)) return 3;
+    if (tokens.length > 1 && tokens.every((tok) => lbl.includes(tok))) return 4;
+    return -1;
+  }
   function renderFinder() {
     if (!finding) return;
     const { input, list } = findParts(finding);
     const q = input.value.trim().toLowerCase();
-    const matches = (listed[finding] || []).filter((o) => !q || o.label.toLowerCase().includes(q));
-    findActive = Math.min(findActive, Math.max(0, matches.length - 1));
+    const all = listed[finding] || [];
+    let matches;
+    if (!q) {
+      matches = all;
+    } else {
+      const tokens = q.split(/\s+/).filter(Boolean);
+      const scored = [];
+      all.forEach((o, idx) => {
+        const score = findMatchScore(o, q, tokens);
+        if (score >= 0) scored.push({ o, score, idx });
+      });
+      scored.sort((a, b) => a.score - b.score || a.idx - b.idx);
+      matches = scored.map((entry) => entry.o);
+    }
+    const shown = matches.slice(0, FIND_RENDER_LIMIT);
+    findActive = Math.min(findActive, Math.max(0, shown.length - 1));
     list.innerHTML = "";
-    if (!matches.length) {
+    if (!shown.length) {
       const li = document.createElement("li");
       li.className = "none";
       li.textContent = "No matches in this list";
       list.appendChild(li);
     }
-    matches.forEach((o, i) => {
+    const highlightTerm = q ? (q.split(/\s+/).filter(Boolean)[0] || q) : "";
+    shown.forEach((o, i) => {
       const li = document.createElement("li");
       const btn = document.createElement("button");
       btn.type = "button";
       btn.setAttribute("role", "option");
-      btn.dataset.value = o.value;
+      btn.setAttribute("aria-selected", i === findActive ? "true" : "false");
+      btn.dataset.value = o.key;
       if (i === findActive) btn.classList.add("active");
-      const at = q ? o.label.toLowerCase().indexOf(q) : -1;
+      const lower = o.label.toLowerCase();
+      const term = q && lower.includes(q) ? q : highlightTerm;
+      const at = term ? lower.indexOf(term) : -1;
       if (at >= 0) {
         const mark = document.createElement("mark");
-        mark.textContent = o.label.slice(at, at + q.length);
-        btn.append(o.label.slice(0, at), mark, o.label.slice(at + q.length));
+        mark.textContent = o.label.slice(at, at + term.length);
+        btn.append(o.label.slice(0, at), mark, o.label.slice(at + term.length));
       } else {
         btn.textContent = o.label;
       }
       btn.addEventListener("mousedown", (e) => e.preventDefault());   // keep focus in the box until the pick lands
-      btn.addEventListener("click", () => choose(finding, o.value));
+      btn.addEventListener("click", () => choose(finding, o));
       li.appendChild(btn);
       list.appendChild(li);
     });
+    if (matches.length > shown.length) {
+      const more = document.createElement("li");
+      more.className = "none";
+      more.textContent = "Showing first " + shown.length + " of " + matches.length + " matches. Type to narrow.";
+      list.appendChild(more);
+    }
   }
   function openFinder(rank, text) {
     if (busy) return;
+    const row = selects[rank] && selects[rank].closest(".rank-row");
+    if (!row || row.classList.contains("locked") || !row.classList.contains("findable")) return;
     if (finding && finding !== rank) closeFinder();
     finding = rank;
     findActive = 0;
-    const { row, input, list } = findParts(rank);
+    const { input, list } = findParts(rank);
     row.classList.add("finding");
     list.classList.remove("hidden");
     input.setAttribute("aria-expanded", "true");
@@ -4818,11 +4912,12 @@
     input.value = "";
     finding = null;
   }
-  function choose(rank, value) {
+  function choose(rank, optOrVal) {
     closeFinder();
+    const isObj = optOrVal && typeof optOrVal === "object";
+    const key = isObj ? (optOrVal.key !== undefined ? optOrVal.key : optOrVal.value) : optOrVal;
     const select = selects[rank];
-    select.value = value;
-    select.dispatchEvent(new Event("change"));
+    applyPick(rank, key, isObj ? optOrVal : null);
     select.focus();
   }
   document.querySelectorAll("[data-open-find]").forEach((btn) => {
@@ -4979,7 +5074,10 @@
 
   // Why Submit is still off (#play-submit): a disabled button with no reason given is a dead end
   function submitHint() {
-    if (MODE === "classify") return "Pick a subfamily first";
+    if (MODE === "classify") {
+      if (rankCap === "subfamily") return "Pick a subfamily first";
+      return "Pick any rank";
+    }
     if (MODE === "pair") return "Pick how closely related";
     if (MODE === "orient") return "Pick 1 to 3 angles";
     if (MODE === "odd") return "Pick at least " + (oddWant > 1 ? oddWant : "one");
