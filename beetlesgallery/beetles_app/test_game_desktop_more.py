@@ -94,8 +94,8 @@ class TwoColumnPageTests(SimpleTestCase):
         for right in ('data-testid="review-toc"', '<ul id="items"', 'data-testid="correct-group"'):
             self.assertLess(main, page.index(right), right)
         self.assertIn("#review :is(#items, #items-correct) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));", lg)
-        # in a half-width card the buttons keep one line
-        self.assertIn('#review #items :is([data-report], [data-testid="open-in-annotator"]) { white-space: nowrap;', lg)
+        # in a half-width card the flag button keeps one line
+        self.assertIn("#review #items [data-report] { white-space: nowrap;", lg)
 
     def test_leaderboard(self):
         page = read("game_leaderboard.html")

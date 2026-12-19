@@ -772,10 +772,18 @@ def round_session_feedback(rnd, mode="", viewer=None):
     for item in fb["items"]:
         item["mode_label"] = filters.game_name(item["mode"])
 
+    ans_qs = rnd.answers.filter(mode=mode) if mode else rnd.answers.all()
+    classic_times = dict(ans_qs.values_list("index", "answered_at"))
+    starts = [t for t in (*classic_times.values(), rnd.finished_at) if t is not None]
+    if rnd.started_at is not None and rnd.finished_at is not None and rnd.started_at <= rnd.finished_at:
+        starts.append(rnd.started_at)
+    base_started_at = min(starts) if starts else rnd.finished_at
+
     if mode:
         fb["has_extra_modes"] = False
         fb["has_non_beetle"] = False
         fb["modes_present"] = {mode}
+        fb["started_at"] = base_started_at
         fb["finished_at"] = rnd.finished_at
         fb["subtitle_label"] = filters.game_name(mode)
         return fb
@@ -786,13 +794,13 @@ def round_session_feedback(rnd, mode="", viewer=None):
         fb["has_extra_modes"] = False
         fb["has_non_beetle"] = False
         fb["modes_present"] = classic_modes
+        fb["started_at"] = base_started_at
         fb["finished_at"] = rnd.finished_at
         fallback = game_levels.GAME_NAMES.get(rnd.mode, "")
         fb["subtitle_label"] = _subtitle_for_modes(classic_modes, fallback)
         return fb
 
     # Interleave classic items with merged non-classic items chronologically
-    classic_times = dict(rnd.answers.values_list("index", "answered_at"))
     timeline = []
     for item in fb["items"]:
         ts = classic_times.get(item["index"]) or rnd.finished_at
@@ -808,6 +816,7 @@ def round_session_feedback(rnd, mode="", viewer=None):
     right = sum(1 for it in all_items if it.get("verdict") == "right")
     modes_present = {it["mode"] for it in all_items if not it.get("skipped")} or {it["mode"] for it in all_items}
     has_non_beetle = any(it["mode"] == "source" for it in all_items)
+    started_at = min([base_started_at, *(it.answered_at for it in extras)])
     finished_at = max([rnd.finished_at, *(it.answered_at for it in extras)])
 
     fb["items"] = all_items
@@ -817,6 +826,7 @@ def round_session_feedback(rnd, mode="", viewer=None):
     fb["has_extra_modes"] = True
     fb["has_non_beetle"] = has_non_beetle
     fb["modes_present"] = modes_present
+    fb["started_at"] = started_at
     fb["finished_at"] = finished_at
     fb["subtitle_label"] = _subtitle_for_modes(modes_present, "Mixed")
     return fb
@@ -858,6 +868,7 @@ def sitting_session_feedback(player, mode, anchor_id, only="", viewer=None):
         "has_non_beetle": has_non_beetle,
         "modes_present": modes_present,
         "all_modes": sitting["all_modes"],
+        "started_at": sitting["started_at"],
         "finished_at": sitting["finished_at"],
         "subtitle_label": _subtitle_for_modes(modes_present, filters.game_name(mode)),
     }

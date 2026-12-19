@@ -126,4 +126,4 @@ class RoundLayoutTests(RoundWordingCase):
         rnd = self.judged_session(["classify"])
         html = self.sessions_html()
         self.assertIn(f'href="{reverse("game_round_review", args=[rnd.id])}"', html)
-        self.assertTrue(re.search(r'<li>\s*<a href="[^"]+" class="flex items-center', html))
+        self.assertTrue(re.search(r'<li>\s*<a href="[^"]+" target="_blank" rel="noopener" class="flex items-center', html))
