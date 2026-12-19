@@ -215,7 +215,7 @@ class StatsPopoverRenderedAndApiTests(GameCase):
             json.dumps({"id": orient_row.pk, "choice": "dorsal", "seconds": 3}),
             content_type="application/json",
         )
-        self.assertEqual(orient_res.status_code, 200)
+        self.assertEqual(orient_res.status_code, 200, orient_res.content)
         orient_body = orient_res.json()
         for key in ("level", "level_name", "level_icon", "score", "next_at", "level_progress", "level_pct", "today", "goal", "goal_met", "streak"):
             self.assertIn(key, orient_body["chip"])
@@ -225,33 +225,42 @@ class StatsPopoverRenderedAndApiTests(GameCase):
         morph_row = MorphGameAnswer.objects.filter(player=self.user, choice="").latest("pk")
         if morph_row.format == MorphGameAnswer.Format.CHECK_PHOTO:
             morph_post = {"id": morph_row.pk, "pick": "pin", "pin_x": "0.5", "pin_y": "0.5", "seconds": "4"}
-            if morph_row.shown.get("mode") == "pin_review":
+            if (morph_row.shown or {}).get("mode") == "pin_review":
                 morph_post = {"id": morph_row.pk, "pick": "pin_slot:0", "seconds": "4"}
         else:
             morph_post = {"id": morph_row.pk, "pick_slots": ["0"], "seconds": "4"}
         morph_res = self.client.post(reverse("morph_game_answer"), morph_post)
-        self.assertEqual(morph_res.status_code, 200)
+        self.assertEqual(morph_res.status_code, 200, morph_res.content)
         morph_body = morph_res.json()
         self.assertIn("stats", morph_body)
         self.assertIn("mg-totals", morph_body["stats"])
         for key in ("level", "level_name", "level_icon", "score", "next_at", "level_progress", "level_pct", "today", "goal", "goal_met", "streak"):
             self.assertIn(key, morph_body["progress"])
 
-        # 3. Fact Check (fact_game_answer)
-        self.client.get(reverse("fact_game"))
+        # 3. Fact Check (fact_game_answer): deterministically draw a real fact (matching test_fact_game_pages.draws(REAL))
+        with mock.patch.multiple(
+            fact_game,
+            TRIES=80,
+            random=mock.Mock(wraps=fact_game.random, random=mock.Mock(return_value=0.99)),
+        ):
+            self.client.get(reverse("fact_game"))
         fact_row = FactGameAnswer.objects.filter(player=self.user, choice="").latest("pk")
-        cand = (fact_row.shown or {}).get("candidate_index")
-        fact_pick = f"opt:{cand}" if (fact_row.shown or {}).get("style") == "mcq" and cand is not None else "yes"
+        shown = fact_row.shown or {}
+        if shown.get("style") == "mcq":
+            cand = shown.get("candidate_index")
+            fact_pick = f"opt:{cand}" if cand is not None else "none"
+        else:
+            fact_pick = "yes"
         fact_res = self.client.post(
             reverse("fact_game_answer"),
             {"id": fact_row.pk, "pick": fact_pick, "source_opened": "1", "seconds": "5"},
         )
-        self.assertEqual(fact_res.status_code, 200)
+        self.assertEqual(fact_res.status_code, 200, fact_res.content)
         fact_body = fact_res.json()
         self.assertIn("reading", fact_body)
         self.assertIn("fg-totals", fact_body["reading"])
-        if fact_row.fact_id:
-            self.assertIn('data-testid="fg-reading-flag"', fact_body["reading"])
+        self.assertTrue(fact_row.fact_id)
+        self.assertIn('data-testid="fg-reading-flag"', fact_body["reading"])
         for key in ("level", "level_name", "level_icon", "score", "next_at", "level_progress", "level_pct", "today", "goal", "goal_met", "streak"):
             self.assertIn(key, fact_body["progress"])
 
