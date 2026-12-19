@@ -351,7 +351,8 @@
   :is(#game, #lightbox, #recap) :is(button:not(:disabled), .rank-row):active, :is(#game, #lightbox, #recap) :is(button, .rank-row).pressed { filter: brightness(0.9); }
   .icon-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 2.75rem; height: 2.75rem; border-radius: 0.75rem; color: #374151; }
   .icon-btn:active { background: #f3f4f6; }
-  #open-help { border: 0; background: transparent; box-shadow: none; border-radius: 9999px; color: #4b5563; transition: background-color 0.15s, color 0.15s; }
+  #open-help { width: 2.75rem; height: 2.75rem; border: 0; background: transparent; box-shadow: none; border-radius: 9999px; color: #4b5563; transition: background-color 0.15s, color 0.15s; }
+  #open-help i { display: flex; align-items: center; justify-content: center; font-size: 1.25rem; line-height: 1; }
   #open-help:hover, #open-help:focus-visible { background: #f3f4f6; color: #111827; }
   /* Flag a bad photo: always on the photo itself, bottom left, so nobody has to hunt for it. The same icon-button
      look as the detail page's Flag (#play-flag: it used to be a pale pill with small text, easy to miss on the
@@ -783,7 +784,7 @@
       <i class="fi fi-rr-stats text-lg"></i>
       <span id="progress-dot" class="hidden" aria-hidden="true" data-testid="progress-dot"></span>
     </button>
-    <button type="button" id="open-help" class="icon-btn" aria-label="How to play" title="How to play and shortcuts (?)" data-testid="open-help"><i class="fi fi-rr-info text-lg"></i></button>
+    <button type="button" id="open-help" class="icon-btn" aria-label="How to play" title="How to play and shortcuts (?)" data-testid="open-help"><i class="fi fi-rr-info text-xl"></i></button>
   </header>
   <div id="progress-pop" class="hidden absolute right-2 top-14 z-10 flex flex-col gap-2.5 p-3 rounded-xl border border-gray-200 bg-white shadow-lg" role="group" aria-label="Session stats, unlocks and badges" data-testid="progress-pop">
     <div class="pp-level-box">
