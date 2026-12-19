@@ -194,7 +194,13 @@ class LeaderboardAndReportViewTests(ScoringCase):
 
     def test_expertise_page_distinguishes_expert_legend_header_and_empty_placeholder(self):
         html = self.client.get(f"{reverse('game_expertise')}?panel=1").content.decode()
-        self.assertIn('bg-green-100 border border-green-200 font-semibold text-green-900" data-testid="legend-expert"', html)
+        self.assertIn('data-testid="legend-not-yet"', html)
+        self.assertIn('data-testid="expertise-gradient"', html)
+        self.assertIn('linear-gradient(90deg, #ef4444 0%, #f97316 33%, #facc15 66%, #22c55e 100%)', html)
+        self.assertIn('inline-flex items-center gap-2 py-1 font-semibold text-gray-900" data-testid="legend-expert"', html)
+        self.assertNotIn('bg-green-100 border border-green-200 font-semibold text-green-900" data-testid="legend-expert"', html)
+        self.assertLess(html.index('data-testid="legend-not-yet"'), html.index('data-testid="expertise-gradient"'))
+        self.assertLess(html.index('data-testid="expertise-gradient"'), html.index('data-testid="legend-expert"'))
         self.assertIn('data-testid="expertise-root"', html)
         self.assertIn('class="space-y-2 pl-3 border-l-2 border-gray-200" id="tree"', html)
         self.assertIn('data-testid="no-checks">No checks yet</span>', html)
