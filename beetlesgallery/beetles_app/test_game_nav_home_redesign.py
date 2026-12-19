@@ -43,6 +43,13 @@ class PlayNavAndHomeRedesignTests(ReadingCase):
         self.assertIn('data-testid="home-games"', home)
         self.assertIn('data-testid="home-community"', home)
         self.assertIn('data-testid="share-qr"', home)
+        modal_start = home.index('id="game-info-dialog"')
+        modal_end = home.index("</dialog>", modal_start) + len("</dialog>")
+        modal = home[modal_start:modal_end]
+        home_outside_modal = home[:modal_start] + home[modal_end:]
+        self.assertIn('data-testid="tour-link"', modal)
+        self.assertIn("Show me around the game", modal)
+        self.assertIn('id="labels"', modal)
         for removed in (
             'data-testid="game-home-tabs"',
             'data-testid="home-tour"',
@@ -51,7 +58,7 @@ class PlayNavAndHomeRedesignTests(ReadingCase):
             ">Badges</a>",
             "Show me around the game",
         ):
-            self.assertNotIn(removed, home)
+            self.assertNotIn(removed, home_outside_modal)
 
         how = self.client.get(reverse("game_how")).content.decode()
         self.assertIn('data-testid="tour-link"', how)
@@ -67,6 +74,9 @@ class PlayNavAndHomeRedesignTests(ReadingCase):
     def test_statistics_combines_personal_performance_and_leaderboard_without_double_tab_bars(self):
         page = self.client.get(reverse("game_leaderboard")).content.decode()
         self.assertIn('<h1 class="page-title">Statistics</h1>', page)
+        self.assertIn('data-testid="stats-info-btn"', page)
+        self.assertIn('data-testid="game-info-dialog"', page)
+        self.assertIn('id="labels"', page[page.index('id="game-info-dialog"'):page.index("</dialog>")])
         self.assertIn('data-testid="stats-personal"', page)
         self.assertIn('data-testid="accuracy-by-rank"', page)
         self.assertIn('data-testid="board-table"', page)

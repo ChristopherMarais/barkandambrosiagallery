@@ -7,6 +7,10 @@
 <style>
   details[data-testid="stats-leaderboard-details"][open] > summary .lb-chevron { transform: rotate(180deg); }
   details[data-testid="stats-expertise-details"][open] > summary .exp-chevron { transform: rotate(180deg); }
+  #game-info-dialog {
+    width: min(48rem, calc(100vw - 1.5rem));
+    max-height: min(88vh, 52rem);
+  }
   /* Desktop (lg, 64rem and up): four-column accuracy summary cards. */
   @media (min-width: 64rem) {
     #game-board .st-ranks .acc-ranks { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
@@ -16,7 +20,25 @@
 
 {% block content %}
 <div id="game-board" class="max-w-4xl">
-  <h1 class="page-title">Statistics</h1>
+  <div class="page-title-row mb-4">
+    <h1 class="page-title">Statistics</h1>
+    {% include "beetles/includes/info_button.html" with dialog_id="game-info-dialog" testid="stats-info-btn" label="How the game works" %}
+  </div>
+
+  <dialog id="game-info-dialog" class="page-info-dialog" data-testid="game-info-dialog" aria-labelledby="game-info-title">
+    <div class="page-info-head">
+      <h2 id="game-info-title" class="page-info-title">How {{ game_name }} works</h2>
+      <button type="button" class="page-info-close hit-area" data-info-dialog-close aria-label="Close">
+        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="page-info-body">
+      {{ game_how_modal_html }}
+    </div>
+    <div class="page-info-foot">
+      <button type="button" class="btn-secondary" data-info-dialog-close>Close</button>
+    </div>
+  </dialog>
 
   {# Collapsible Leaderboard dropdown at the top of Statistics (closed by default; auto-opened on filter/search params) #}
   <details id="board" class="border border-gray-200 rounded-xl bg-white overflow-hidden mb-6" data-testid="stats-leaderboard-details"{% if leaderboard_open %} open{% endif %}>

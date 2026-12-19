@@ -74,28 +74,44 @@ class CountWordsTests(PlainWordsCase):
 
 
 class RuleBoxTests(PlainWordsCase):
-    def test_what_it_takes_states_the_rule_for_both_kinds(self):
-        box = self.section(self.page(), "expertise-rule")
-        self.assertIn("What it takes", box)
+    def test_expertise_keeps_only_the_three_role_explanations_and_moves_details_to_info_modal(self):
+        page = self.page()
+        self.assertNotIn('data-testid="expertise-rule"', page)
+        self.assertNotIn('data-testid="expertise-why"', page)
+        text = self.words(page)
+        self.assertNotIn("What it takes", text)
+        self.assertNotIn("Complete expert:", text)
+        self.assertNotIn("Naming or Distinction expert, in a taxon:", text)
+        self.assertNotIn("Literature expert, in a taxon:", text)
+        self.assertNotIn("What being a Naming expert means", text)
+        legend = text_of(page[page.index('data-testid="expertise-legend"'):page.index('data-testid="expertise-key"')])
         # Find Them All counts as naming since #543
-        self.assertIn("Naming expert: names a taxon’s beetles in Naming and Find Them All.", box)
-        self.assertIn("Distinction expert: tells them apart in Similarity and Odd One Out.", box)
+        self.assertIn("Naming expert: names a taxon’s beetles in Naming and Find Them All.", legend)
+        self.assertIn("Distinction expert: tells them apart in Similarity and Odd One Out.", legend)
+        self.assertIn("Literature expert: checks sources accurately in Fact Check.", legend)
+
+        home = self.client.get(reverse("game_home")).content.decode()
+        modal = text_of(home[home.index('id="game-info-dialog"'):home.index("</dialog>")])
         self.assertIn("Naming or Distinction expert, in a taxon: at least 90% correct over 10 or more checked answers, covering 75% of "
-                      "its members (a tribe’s genera, a genus’s species) with at least 5 answers each.", box)
+                      "its members (a tribe’s genera, a genus’s species) with at least 5 answers each.", modal)
 
     @override_settings(GAME_TRUST_MIN_ACCURACY=0.85, GAME_TRUST_MIN_JUDGED=20, GAME_TRUST_CHILDREN_SHARE=0.6,
                        GAME_TRUST_IMAGES_PER_SPECIES=3)
     def test_it_shows_the_live_settings(self):
-        box = self.section(self.page(), "expertise-rule")
-        self.assertIn("at least 85% correct over 20 or more checked answers, covering 60% of its members", box)
-        self.assertIn("with at least 3 answers each", box)
+        for url in (reverse("game_how"), reverse("game_home"), reverse("game_leaderboard")):
+            with self.subTest(url=url):
+                html_doc = self.client.get(url).content.decode()
+                target = html_doc[html_doc.index('id="game-info-dialog"'):html_doc.index("</dialog>")] if 'id="game-info-dialog"' in html_doc else html_doc
+                box = text_of(target)
+                self.assertIn("at least 85% correct over 20 or more checked answers, covering 60% of its members", box)
+                self.assertIn("with at least 3 answers each", box)
 
-    def test_each_kind_shows_its_own_gold_marker(self):
+    def test_each_kind_shows_its_own_marker_in_the_legend(self):
         page = self.page()
-        box = page[page.index('data-testid="expertise-rule"'):page.index("</section>")]
-        self.assertIn('<span class="tree-dot mark-expert" aria-hidden="true"></span>', box)
-        self.assertIn('<span class="tree-tri mark-expert" aria-hidden="true"></span>', box)
-        self.assertIn('<span class="tree-lit mark-expert" aria-hidden="true"></span>', box)
+        legend = page[page.index('data-testid="expertise-legend"'):page.index('data-testid="expertise-key"')]
+        self.assertIn('<span class="tree-dot mark-shape" aria-hidden="true"></span>', legend)
+        self.assertIn('<span class="tree-tri mark-shape" aria-hidden="true"></span>', legend)
+        self.assertIn('<span class="tree-lit mark-shape" aria-hidden="true"></span>', legend)
 
 
 class KeyAndIntroTests(PlainWordsCase):
@@ -104,11 +120,11 @@ class KeyAndIntroTests(PlainWordsCase):
         text = self.words(page)
         for gone in ("Gold: Distinction expert; it unlocks nothing.", "Gold and glowing", "unlocks nothing"):
             self.assertNotIn(gone, text)
-        key = text_of(page[page.index('data-testid="expertise-legend"'):page.index('id="tree"')])
-        self.assertIn("naming telling apart literature", key)   # the one-line summary (#618 exp-legend)
-        self.assertNotIn("<details", page[page.index('data-testid="expertise-legend"'):page.index('id="tree"')])   # always shown (r7 D3)
-        self.assertIn("Not yet: fewer than 5 answers Fair under 50%", key)   # words of the scale (#572)
-        self.assertNotIn(".", key)   # labels only, no sentences
+        legend_html = page[page.index('data-testid="expertise-legend"'):page.index('id="tree"')]
+        self.assertNotIn("<details", legend_html)   # always shown (r7 D3)
+        key_text = text_of(page[page.index('data-testid="expertise-key"'):page.index('id="tree"')])
+        self.assertIn("Not yet: fewer than 5 answers Fair under 50%", key_text)   # words of the scale (#572)
+        self.assertNotIn(".", key_text)   # colour gradient key has labels only, no sentences
         self.assertIn('data-testid="legend-expert"><span class="tree-dot mark-expert"></span>'
                       '<span class="tree-tri mark-expert"></span><span class="tree-lit mark-expert"></span>Expert</span>', page)
         self.assertIn('<span class="tree-lit mark-unknown"></span>Not yet: fewer than 5 answers', page)
@@ -122,6 +138,9 @@ class KeyAndIntroTests(PlainWordsCase):
         modal = home[home.index('id="game-info-dialog"'):home.index("</dialog>")]
         self.assertIn("Your answers on validated beetles count toward every taxon the beetle belongs to", modal)
         self.assertIn("focus", modal)
+        self.assertIn('id="labels"', modal)
+        self.assertIn('id="scoring"', modal)
+        self.assertIn('id="faq"', modal)
 
     def test_someone_elses_page_has_no_cluttering_intro(self):
         other = self.player("other")
