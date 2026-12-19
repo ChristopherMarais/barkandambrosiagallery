@@ -175,7 +175,7 @@ class SectionMenuTabsHelperTests(PageBehaviourCase):
         self.assertEqual(section_menu_tabs(BY_KEY["game"], self.superuser, "/game/"), [])
         self.assertEqual(
             [t["key"] for t in site_sections.section_tabs("/game/", self.superuser)],
-            ["play", "statistics", "unlocks", "expertise", "history", "settings"],
+            ["play", "statistics", "unlocks", "history", "settings"],
         )
         self.assertEqual(section_menu_tabs(BY_KEY["account"], self.superuser, "/accounts/me/"), [])
         self.assertEqual(

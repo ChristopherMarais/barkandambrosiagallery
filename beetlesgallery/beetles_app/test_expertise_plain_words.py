@@ -31,11 +31,11 @@ class PlainWordsCase(ScoringCase):
 
     def page(self):
         recompute_skills(self.p)
-        return self.client.get(reverse("game_expertise")).content.decode()
+        return self.client.get(f"{reverse('game_expertise')}?panel=1").content.decode()
 
     def words(self, page):
-        """What the page says below its title, without the styles and menus above."""
-        return text_of(page[page.index('class="page-title"'):])
+        """What the panel says below its styles."""
+        return text_of(page[page.index("</style>") + len("</style>"):])
 
     def section(self, page, testid):
         """The text of the element with this data-testid, up to its closing tag."""
@@ -98,7 +98,7 @@ class RuleBoxTests(PlainWordsCase):
     @override_settings(GAME_TRUST_MIN_ACCURACY=0.85, GAME_TRUST_MIN_JUDGED=20, GAME_TRUST_CHILDREN_SHARE=0.6,
                        GAME_TRUST_IMAGES_PER_SPECIES=3)
     def test_it_shows_the_live_settings(self):
-        for url in (reverse("game_how"), reverse("game_home")):
+        for url in (reverse("game_how"), reverse("game_home"), reverse("game_leaderboard")):
             with self.subTest(url=url):
                 html_doc = self.client.get(url).content.decode()
                 target = html_doc[html_doc.index('id="game-info-dialog"'):html_doc.index("</dialog>")] if 'id="game-info-dialog"' in html_doc else html_doc

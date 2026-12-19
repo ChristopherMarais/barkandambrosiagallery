@@ -438,7 +438,7 @@ def board(sort="score", period="week", q="", limit=50, tab="all", taxon=None):
 
     ttl = _board_cache_ttl() if not q else 0
     taxon_key = f":{taxon[0]}:{taxon[1].lower()}" if taxon else ""
-    cache_key = f"game:board:v{_board_cache_version()}:{tab}:{sort}:{period}:{limit}{taxon_key}" if ttl else None
+    cache_key = f"game:board:v2:{_board_cache_version()}:{tab}:{sort}:{period}:{limit}{taxon_key}" if ttl else None
     if cache_key:
         cached = cache.get(cache_key)
         if cached is not None:
@@ -583,13 +583,146 @@ def board(sort="score", period="week", q="", limit=50, tab="all", taxon=None):
     for i, row in enumerate(rows, start=1):
         row["position"] = i
     rows = rows[:limit] if limit else rows
-    # each shown player's accuracy rank by rank, naming and telling apart kept apart: one query for the page
-    by_rank = rank_accuracy([row["player_id"] for row in rows], since=since, taxon=taxon)
+    # each shown player's brief summary across all 8 game modes (constant batched queries, no taxon rank table)
+    briefs = board_mode_briefs([row["player_id"] for row in rows], since=since, taxon=taxon, by_game=by_game)
     for row in rows:
-        row["by_rank"] = by_rank.get(row["player_id"], [])
+        row["mode_brief"] = briefs.get(row["player_id"], [])
     if cache_key:
         cache.set(cache_key, rows, ttl)
     return [dict(r) for r in rows]
+
+
+_BRIEF_MODE_META = {
+    "orient": ("Aspect", "orient-accuracy"),
+    "pair": ("Sim.", "sim-accuracy"),
+    "morph_locate": ("Morph Map", "morph-locate-accuracy"),
+    "odd": ("Odd", "odd-accuracy"),
+    "source": ("Fact Check", "source-accuracy"),
+    "select": ("Find", "select-accuracy"),
+    "morph_pair": ("Morph Pick", "morph-pair-accuracy"),
+    "classify": ("Name", "id-accuracy"),
+}
+
+
+def board_mode_briefs(player_ids, since=None, taxon=None, by_game=None):
+    """
+    Compact per-game summary across all 8 game modes (game_levels.ALL_GAME_MODES) for each player on a
+    leaderboard page. Constant batched SQL queries regardless of player count:
+      - Classic 4 modes: judged/correct from ``by_game`` (or mode_stats) + 1 grouped played count query.
+      - Aspect: 1 grouped OrientGameAnswer query.
+      - Morphology Map & Picker: 1 grouped MorphGameAnswer query.
+      - Fact Check: 1 grouped FactGameAnswer query.
+    """
+    from .fact_game_models import FactGameAnswer
+    from .fact_game_rules import JUDGED as FACT_JUDGED
+    from .morph_game_models import MorphGameAnswer
+    from .morph_game_rules import CHECK_PHOTO, MATCH, MATCH_BEETLE
+    from .morph_game_rules import JUDGED as MORPH_JUDGED
+    from .orient_game_models import OrientGameAnswer
+    from .orient_game_rules import JUDGED as ORIENT_JUDGED
+
+    ids = list(player_ids)
+    if not ids:
+        return {}
+    taxon = _normalize_taxon(taxon)
+    if by_game is None:
+        by_game = mode_stats(player_ids=ids, since=since, taxon=taxon)
+
+    classic_played = {}
+    classic_qs = GameAnswer.objects.filter(player_id__in=ids, mode__in=GAMES, skipped=False)
+    if since is not None:
+        classic_qs = classic_qs.filter(answered_at__gte=since)
+    if taxon is not None:
+        classic_qs = classic_qs.filter(_taxon_answer_q(*taxon))
+    for r in classic_qs.values("player_id", "mode").annotate(played=Count("id")):
+        classic_played[(r["player_id"], r["mode"])] = int(r["played"] or 0)
+
+    orient_qs = OrientGameAnswer.objects.filter(player_id__in=ids, choice__in=ORIENT_JUDGED, answered_at__isnull=False)
+    if since is not None:
+        orient_qs = orient_qs.filter(answered_at__gte=since)
+    if taxon is not None:
+        orient_qs = orient_qs.filter(**{f"beetle__taxon__{taxon[0]}__iexact": taxon[1]})
+    orient_map = {
+        r["player_id"]: (int(r["played"] or 0), int(r["checked"] or 0), int(r["ok"] or 0))
+        for r in orient_qs.values("player_id").annotate(
+            played=Count("id"),
+            checked=Count("id", filter=Q(correct__isnull=False)),
+            ok=Count("id", filter=Q(correct=True)),
+        )
+    }
+
+    subjects = _taxon_fact_subjects(*taxon) if taxon else None
+    morph_map = {}
+    fact_map = {}
+    if subjects is None or subjects:
+        morph_qs = MorphGameAnswer.objects.filter(player_id__in=ids, choice__in=MORPH_JUDGED, answered_at__isnull=False)
+        if since is not None:
+            morph_qs = morph_qs.filter(answered_at__gte=since)
+        if subjects is not None:
+            morph_qs = morph_qs.filter(subject__in=subjects)
+        for r in morph_qs.values("player_id", "format").annotate(
+            played=Count("id"),
+            checked=Count("id", filter=Q(right__isnull=False)),
+            ok=Count("id", filter=Q(right=True)),
+        ):
+            fmt = r["format"]
+            mkey = "morph_locate" if fmt == CHECK_PHOTO else ("morph_pair" if fmt in (MATCH, MATCH_BEETLE) else None)
+            if mkey:
+                prev = morph_map.get((r["player_id"], mkey), (0, 0, 0))
+                morph_map[(r["player_id"], mkey)] = (
+                    prev[0] + int(r["played"] or 0),
+                    prev[1] + int(r["checked"] or 0),
+                    prev[2] + int(r["ok"] or 0),
+                )
+
+        fact_qs = FactGameAnswer.objects.filter(player_id__in=ids, choice__in=FACT_JUDGED)
+        if since is not None:
+            fact_qs = fact_qs.filter(answered_at__gte=since)
+        if subjects is not None:
+            fact_qs = fact_qs.filter(subject__in=subjects)
+        fact_map = {
+            r["player_id"]: (int(r["played"] or 0), int(r["checked"] or 0), int(r["ok"] or 0))
+            for r in fact_qs.values("player_id").annotate(
+                played=Count("id"),
+                checked=Count("id", filter=Q(source_shown=True, proof__isnull=False) | Q(source_shown=False, right__isnull=False)),
+                ok=Count("id", filter=Q(source_shown=True, proof=True) | Q(source_shown=False, right=True)),
+            )
+        }
+
+    out = {}
+    for pid in ids:
+        classic_for_pid = by_game[pid] if pid in by_game else {}
+        items = []
+        for key, name, _lvl, _perk, icon in game_levels.ALL_GAME_MODES:
+            short, testid = _BRIEF_MODE_META.get(key, (name, f"{key}-accuracy"))
+            if key in GAMES:
+                cs = classic_for_pid.get(key) or {}
+                played = classic_played.get((pid, key), 0)
+                checked = int(cs.get("judged") or 0)
+                ok = int(cs.get("correct") or 0)
+            elif key == "orient":
+                played, checked, ok = orient_map.get(pid, (0, 0, 0))
+            elif key in ("morph_locate", "morph_pair"):
+                played, checked, ok = morph_map.get((pid, key), (0, 0, 0))
+            elif key == "source":
+                played, checked, ok = fact_map.get(pid, (0, 0, 0))
+            else:
+                played, checked, ok = (0, 0, 0)
+            acc = (ok / checked) if checked > 0 else None
+            items.append({
+                "key": key,
+                "name": name,
+                "short": short,
+                "icon": icon,
+                "testid": testid,
+                "played": played,
+                "checked": checked,
+                "correct": ok,
+                "accuracy": acc,
+                "step": value_step(acc),
+            })
+        out[pid] = items
+    return out
 
 
 def branch_board(rank, value, limit=50):

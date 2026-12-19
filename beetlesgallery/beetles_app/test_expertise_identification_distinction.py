@@ -145,7 +145,7 @@ class TreeTests(ExpertCase):
         self.tell_apart(self.p, 12)
         recompute_skills(self.p)
         self.client.force_login(self.p)
-        self.page = self.client.get(reverse("game_expertise")).content.decode()
+        self.page = self.client.get(f"{reverse('game_expertise')}?panel=1").content.decode()
 
     def marks(self, name):
         """The Naming and Distinction markers (and Literature marker) just before a taxon's name on the tree."""
@@ -191,6 +191,7 @@ class TreeTests(ExpertCase):
         self.assertIn("Distinction expert: tells them apart in Similarity and Odd One Out.", legend_roles)
 
     def test_the_profile_lists_both_kinds(self):
+        self.client.force_login(self.user)
         page = self.client.get(reverse("game_profile", args=[self.p.id])).content.decode()
 
         def chips(testid):
@@ -203,7 +204,8 @@ class TreeTests(ExpertCase):
                          "genera of Xyleborini species of Xyleborus subfamilies tribes of Scolytinae")
 
     def test_a_new_players_profile_has_neither_yet(self):
-        page = self.client.get(reverse("game_profile", args=[self.user.id])).content.decode()
+        newcomer = self.player("newcomer")
+        page = self.client.get(reverse("game_profile", args=[newcomer.id])).content.decode()
         self.assertIn("Not a naming expert in any group yet.", page)
         self.assertIn("Not a distinction expert in any group yet.", page)
         self.assertNotIn("proven expert", page)

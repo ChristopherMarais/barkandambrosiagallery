@@ -60,6 +60,7 @@ class DiscoveryTests(ScoringCase):
         first = self.client.get(reverse("game_home")).content.decode()
         self.assertIn("You found a new species!", first)
         self.assertNotIn("You found a new species!", self.client.get(reverse("game_home")).content.decode())
+        self.client.force_login(self.player("viewer"))
         profile = self.client.get(reverse("game_profile", args=[self.user.id])).content.decode()
         self.assertIn("New species found", profile)
         self.assertIn("New species finder", profile)

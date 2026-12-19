@@ -19,16 +19,15 @@ class PlayNavAndHomeRedesignTests(ReadingCase):
         super().setUp()
         self.client.force_login(self.anna)
 
-    def test_top_tabs_are_play_statistics_unlocks_expertise_history(self):
+    def test_top_tabs_are_play_statistics_unlocks_history(self):
         tabs = site_sections.section_tabs("/game/", self.anna)
         self.assertEqual([(t["key"], t["label"]) for t in tabs], [
             ("play", "Play"),
             ("statistics", "Statistics"),
             ("unlocks", "Unlocks"),
-            ("expertise", "Expertise"),
             ("history", "History"),
         ])
-        for path in ("/game/leaderboard/", "/game/report/"):
+        for path in ("/game/leaderboard/", "/game/report/", "/game/expertise/"):
             current = [t["key"] for t in site_sections.section_tabs(path, self.anna) if t["current"]]
             self.assertEqual(current, ["statistics"], path)
 
@@ -75,6 +74,9 @@ class PlayNavAndHomeRedesignTests(ReadingCase):
     def test_statistics_combines_personal_performance_and_leaderboard_without_double_tab_bars(self):
         page = self.client.get(reverse("game_leaderboard")).content.decode()
         self.assertIn('<h1 class="page-title">Statistics</h1>', page)
+        self.assertIn('data-testid="stats-info-btn"', page)
+        self.assertIn('data-testid="game-info-dialog"', page)
+        self.assertIn('id="labels"', page[page.index('id="game-info-dialog"'):page.index("</dialog>")])
         self.assertIn('data-testid="stats-personal"', page)
         self.assertIn('data-testid="accuracy-by-rank"', page)
         self.assertIn('data-testid="board-table"', page)

@@ -7,7 +7,7 @@ two by two from sm up, and four in a row on a computer (lg: the game home's own 
   <h2 class="mb-2 font-semibold text-gray-900">Accuracy <span class="text-xs font-normal text-gray-500">by rank, all games</span></h2>
   <div class="acc-ranks grid grid-cols-1 sm:grid-cols-2 gap-2">
     {% for standing in rank_standing %}
-    {% include "beetles/includes/game_accuracy.html" with standing=standing title=standing.title compact=True %}
+    {% include "beetles/includes/game_accuracy.html" with standing=standing title=standing.title compact=True player_label=player_label is_self=is_self %}
     {% endfor %}
   </div>
 </section>

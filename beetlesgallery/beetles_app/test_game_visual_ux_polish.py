@@ -188,7 +188,7 @@ class LeaderboardAndReportViewTests(ScoringCase):
         self.assertNotIn("without review &mdash;", html)
 
     def test_expertise_page_distinguishes_expert_legend_header_and_empty_placeholder(self):
-        html = self.client.get(reverse("game_expertise")).content.decode()
+        html = self.client.get(f"{reverse('game_expertise')}?panel=1").content.decode()
         self.assertIn('data-testid="legend-not-yet"', html)
         self.assertIn('data-testid="expertise-gradient"', html)
         self.assertIn('linear-gradient(90deg, #ef4444 0%, #f97316 33%, #facc15 66%, #22c55e 100%)', html)

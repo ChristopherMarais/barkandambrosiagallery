@@ -217,7 +217,7 @@ class RolloutBehaviourTests(PageBehaviourCase):
         # Sibling Play tabs stay open until individually taken away
         self.assertEqual(self.client.get(reverse("game_leaderboard")).status_code, 200)
         self.assertEqual(self.client.get(reverse("game_unlocks")).status_code, 200)
-        self.assertEqual(self.client.get(reverse("game_expertise")).status_code, 200)
+        self.assertEqual(self.client.get(f"{reverse('game_expertise')}?panel=1").status_code, 200)
         self.assertEqual(self.client.get(reverse("game_history")).status_code, 200)
 
         access_switches.set_person(

@@ -268,7 +268,7 @@ class PageTests(ScoringCase):
         expert = self.strong("expert", right=40)
         recompute_skills(expert)
         self.client.force_login(expert)
-        page = self.client.get("/game/expertise/").content.decode()
+        page = self.client.get("/game/expertise/?panel=1").content.decode()
         self.assertIn('class="tree-dot mark-expert"', page)
         self.assertIn("Xyleborini", page)
         self.assertIn("Xyleborus", page)

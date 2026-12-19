@@ -54,6 +54,6 @@ class TellsApartTests(ScoringCase):
         self.assertEqual((tree["root"]["apart_judged"], tree["root"]["apart_status"]), (12, "expert"))   # Distinction
         self.assertEqual(tree["experts"], 0)
         self.client.force_login(self.p)
-        page = self.client.get(reverse("game_expertise")).content.decode()
+        page = self.client.get(f"{reverse('game_expertise')}?panel=1").content.decode()
         self.assertIn('data-testid="expertise-legend"', page)
         self.assertIn("12/12 correct", strip_tags(page))

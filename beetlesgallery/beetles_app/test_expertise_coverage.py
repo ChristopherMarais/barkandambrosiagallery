@@ -81,7 +81,7 @@ class TribeExpertTests(ScoringCase):
         self.name(self.t_affinis, 6)
         recompute_skills(self.p)
         self.client.force_login(self.p)
-        page = strip_tags(self.client.get(reverse("game_expertise")).content.decode())   # numbers are wrapped
+        page = strip_tags(self.client.get(f"{reverse('game_expertise')}?panel=1").content.decode())   # numbers are wrapped
         self.assertIn("1 of 4 genera (3 needed)", page)
         self.assertNotIn("75% of its members", page)
         home = self.client.get(reverse("game_home")).content.decode()

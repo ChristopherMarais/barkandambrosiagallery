@@ -103,7 +103,7 @@ class NamingTests(FindThemAllNamingCase):
 
 class PagesTests(FindThemAllNamingCase):
     def test_the_expertise_page_lists_find_them_all_under_naming(self):
-        page = " ".join(html.unescape(strip_tags(self.client.get(reverse("game_expertise")).content.decode())).split())
+        page = " ".join(html.unescape(strip_tags(self.client.get(f"{reverse('game_expertise')}?panel=1").content.decode())).split())
         # the "What it takes" box (#539) says which games count where
         self.assertIn("Naming expert: names a taxon’s beetles in Naming and Find Them All.", page)
         self.assertIn("Distinction expert: tells them apart in Similarity and Odd One Out.", page)
@@ -159,6 +159,6 @@ class LeaderboardTests(FindThemAllNamingCase):
 
     def test_the_profile_shows_every_game(self):
         page = self.client.get(reverse("game_profile", args=[self.ann.id])).content.decode()
-        self.assertIn('data-testid="game-split"', page)
+        self.assertIn('data-testid="stats-game-modes"', page)
         for name in ("Naming", "Similarity", "Odd One Out", "Find Them All"):
             self.assertIn(name, page)

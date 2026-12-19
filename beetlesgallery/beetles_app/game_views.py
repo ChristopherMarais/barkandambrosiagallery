@@ -584,12 +584,14 @@ def game_leaderboard(request):
     )
     retro_summary = game_mode_stats.retroactive_summary(request.user)
     submitted_for_review = game_mode_stats.submitted_for_review_counts(request.user)
+    my_beetles_seen = game_scoring.score_for(request.user).viewed
     my_board_rank = next((row["position"] for row in rows if row["player_id"] == request.user.id), None)
     return render(request, "beetles/game_leaderboard.html", {
         "rows": rows,
         "leaderboard_open": leaderboard_open,
         "period_label": game_board.PERIODS.get(period, ""),
         "my_board_rank": my_board_rank,
+        "my_beetles_seen": my_beetles_seen,
         "tab": tab, "tabs": game_board.TABS,
         "sort": sort, "period": period, "q": q, "sorts": sorts, "periods": game_board.PERIODS,
         "resets_at": game_board.period_end(period),
@@ -602,15 +604,64 @@ def game_leaderboard(request):
         "mode_stats": mode_stats,
         "retro_summary": retro_summary,
         "submitted_for_review": submitted_for_review,
+        "can_view_expertise": has_area(request.user, GAME_EXPERTISE),
+        "expertise_proven_count": len(report["proven"]) + len(fact_summary["lit_experts"]),
+        "expertise_panel_url": f"{reverse('game_expertise')}?panel=1",
+        "game_how_modal_html": _render_game_how_modal(request),
     })
 
 
 @area_required(GAME_STATISTICS)
 def game_profile(request, user_id):
-    """A player's public game profile."""
+    """Another player's public game profile, performance, and unlocks summary (own profile redirects to Statistics)."""
     player = get_object_or_404(get_user_model(), id=user_id)
+    if player == request.user:
+        return redirect(f"{reverse('game_leaderboard')}#stats-personal")
+    profile_data = game_board.profile(player)
+    report = game_trust.player_report(player)
+    fact_summary = profile_data["fact_summary"]
+    losses = game_mode_stats.all_mode_losses(player, days=30)
+    mode_stats = game_mode_stats.mode_summaries(
+        player,
+        fact_summary=fact_summary,
+        report=report,
+        losses=losses,
+    )
+    retro_summary = game_mode_stats.retroactive_summary(player)
+    submitted_for_review = game_mode_stats.submitted_for_review_counts(player)
+    rank_standing = game_board.rank_standing(player)
+    ranks = game_levels.rank_for(player)
+    unlocked_perks = [
+        {"key": k, "title": game_levels.PERKS[k][0], "level": game_levels.perk_level(k)}
+        for k in game_levels.PERKS
+        if k in profile_data["level"]["perks"]
+    ]
+    locked_perks = [
+        {"key": k, "title": game_levels.PERKS[k][0], "level": game_levels.perk_level(k)}
+        for k in game_levels.PERKS
+        if k not in profile_data["level"]["perks"]
+    ]
+    badges_earned = sum(1 for b in profile_data["badges"] if b["earned"])
     return render(request, "beetles/game_profile.html", {
-        "player": player, "is_self": player == request.user, "p": game_board.profile(player),
+        "player": player,
+        "is_self": False,
+        "p": profile_data,
+        "report": report,
+        "losses": losses,
+        "fact_summary": fact_summary,
+        "mode_stats": mode_stats,
+        "retro_summary": retro_summary,
+        "submitted_for_review": submitted_for_review,
+        "rank_standing": rank_standing,
+        "ranks": ranks,
+        "unlocked_perks": unlocked_perks,
+        "locked_perks": locked_perks,
+        "badges_earned": badges_earned,
+        "morph_locate_name": game_levels.MORPH_LOCATE_NAME,
+        "proposal_level": game_levels.proposal_level(),
+        "has_rank_table": any(r["naming"]["n"] or r["distinction"]["n"] for r in report["by_rank"]),
+        "can_view_expertise": has_area(request.user, GAME_EXPERTISE),
+        "expertise_panel_url": f"{reverse('game_player_expertise', args=[player.id])}?panel=1",
     })
 
 
@@ -685,9 +736,16 @@ def game_unlocks(request):
 
 @area_required(GAME_EXPERTISE)
 def game_expertise(request, user_id=None):
-    """The taxonomy tree coloured by how well the player identifies each branch."""
+    """The taxonomy tree coloured by how well the player identifies each branch.
+    With ``?panel=1`` returns the lightweight embeddable fragment for the collapsible Expertise section
+    on Statistics and player profiles. Direct visits to ``/game/expertise/`` redirect to Statistics
+    (with ``#expertise`` opening the section) whenever the viewer can open Statistics."""
     player = request.user if user_id is None else get_object_or_404(get_user_model(), id=user_id)
-    return render(request, "beetles/game_expertise.html", {
+    is_panel = request.GET.get("panel") == "1"
+    if not is_panel and user_id is None and has_area(request.user, GAME_STATISTICS):
+        return redirect(f"{reverse('game_leaderboard')}#expertise")
+    template = "beetles/includes/game_expertise_panel.html" if is_panel else "beetles/game_expertise.html"
+    return render(request, template, {
         "player": player, "is_self": player == request.user, "tree": game_trust.expertise_tree(player),
         "info": game_levels.for_player(player),
         "literature_in": fact_game.literature_experts(player),
@@ -822,6 +880,9 @@ def _render_report(request, player):
         "mode_stats": mode_stats,
         "retro_summary": retro_summary,
         "submitted_for_review": submitted_for_review,
+        "can_view_expertise": has_area(request.user, GAME_EXPERTISE),
+        "expertise_proven_count": len(report["proven"]) + len(fact_summary["lit_experts"]),
+        "expertise_panel_url": f"{reverse('game_expertise')}?panel=1",
     })
 
 

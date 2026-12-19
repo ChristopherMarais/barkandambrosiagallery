@@ -50,7 +50,7 @@ class BadgeTests(ScoringCase):
         self.assertIn("flawless", have)
 
     def test_the_profile_goes_back_to_the_game_home(self):
-        self.client.force_login(self.user)
+        self.client.force_login(self.player("viewer"))
         page = self.client.get(reverse("game_profile", args=[self.user.id])).content.decode()
         self.assertIn(f'href="{reverse("game_home")}"', page)
         self.assertNotIn("&larr; Leaderboard", page)
