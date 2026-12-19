@@ -16,8 +16,12 @@ class MixedFeedCase(GameCase):
             self.roi(taxon)
             self.roi(taxon, validated=False)
 
-    def level(self, score, rating=0.0):
-        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": score, "rating": rating})
+    def level(self, score, accuracy=0.0, judged=None):
+        n = judged if judged is not None else (150 if accuracy > 0 else 0)
+        acc = accuracy if n > 0 else None
+        PlayerScore.objects.update_or_create(
+            player=self.user, defaults={"score": score, "rating": accuracy, "accuracy": acc, "judged": n},
+        )
 
     def modes(self, rnd):
         return [i["mode"] for i in rnd.items]
@@ -150,14 +154,14 @@ class FocusInFeedTests(MixedFeedCase):
     def test_focus_from_the_feed_needs_its_level(self):
         self.level(60)
         self.assertEqual(self.post("game_prefs", {"focus_rank": "subfamily", "focus_value": "Scolytinae"}).status_code, 403)
-        self.level(200, 0.4)
+        self.level(200, 0.55, judged=15)
         res = self.post("game_prefs", {"focus_rank": "subfamily", "focus_value": "scolytinae"})
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.json()["prefs"]["focus"], {"rank": "subfamily", "value": "Scolytinae"})
         self.assertEqual(self.post("game_prefs", {"focus_rank": ""}).json()["prefs"]["focus"], None)
 
     def test_a_made_up_taxon_is_refused(self):
-        self.level(200, 0.4)
+        self.level(200, 0.55, judged=15)
         self.assertEqual(self.post("game_prefs", {"focus_rank": "subfamily", "focus_value": "Nope"}).status_code, 400)
 
     def test_the_play_screen_has_the_toggle_and_the_focus_button(self):
@@ -179,7 +183,7 @@ class TopLevelTests(GameCase):
 class BadgeTests(GameCase):
     def test_the_leaderboard_shows_level_badges_and_new_species_finders(self):
         from beetlesgallery.beetles_app.models import SpeciesDiscovery
-        PlayerScore.objects.create(player=self.user, score=30000, rating=0.95, viewed=5)
+        PlayerScore.objects.create(player=self.user, score=30000, rating=0.95, accuracy=0.95, judged=150, viewed=5)
         SpeciesDiscovery.objects.create(player=self.user, roi=self.roi(self.t_affinis), genus="Xyleborus", species="affinis")
         self.client.force_login(self.user)
         page = self.client.get(reverse("game_leaderboard"), {"period": "all"}).content.decode()

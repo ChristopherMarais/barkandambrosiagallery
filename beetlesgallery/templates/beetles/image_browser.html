@@ -125,7 +125,7 @@
     </div> 
 
     {# 4. Collapsible Advanced Filters Panel #}
-    <div id="advanced-filters" class="hidden mt-6 rounded-xl border border-gray-200 bg-gray-50 p-6 shadow-inner relative z-10">
+    <div id="advanced-filters" class="hidden mt-6 rounded-xl border border-gray-200 bg-gray-50 p-6 shadow-inner relative z-30">
         
         {# Top Apply Button (Full Width) #}
         <div class="w-full mb-8 pb-6">
@@ -266,6 +266,10 @@
           <span class="sr-only">Loading images</span>
         </div>
         <div class="flex flex-wrap items-center gap-3">
+          <button type="button" class="select-page-btn btn-secondary text-sm hidden" data-testid="select-page-btn" aria-pressed="false">
+            <i class="fi fi-rr-list-check text-sm" aria-hidden="true"></i>
+            <span class="select-page-label">Select page</span>
+          </button>
           {% include "beetles/includes/_gallery_download_buttons.html" with form_suffix="selected" %}
           {% if request.user.is_authenticated %}
             {% include "beetles/includes/_gallery_download_buttons.html" with form_suffix="all" %}
@@ -838,11 +842,26 @@
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(selectedIds)));
   }
 
+  function getPageRowCheckboxes() {
+    return Array.from(document.querySelectorAll('#gallery-results-container .row-select'));
+  }
+
   function updateUI() {
     const count = selectedIds.size;
-    document.querySelectorAll('.row-select').forEach(cb => {
+    const pageCheckboxes = getPageRowCheckboxes();
+    pageCheckboxes.forEach(cb => {
       cb.checked = selectedIds.has(cb.value);
     });
+    const pageIdSet = new Set(pageCheckboxes.map(cb => cb.value).filter(Boolean));
+    const hasPageRows = pageIdSet.size > 0;
+    const allPageSelected = hasPageRows && Array.from(pageIdSet).every(id => selectedIds.has(id));
+    document.querySelectorAll('.select-page-btn').forEach(btn => {
+      btn.classList.toggle('hidden', !hasPageRows);
+      btn.setAttribute('aria-pressed', allPageSelected ? 'true' : 'false');
+      const lbl = btn.querySelector('.select-page-label');
+      if (lbl) lbl.textContent = allPageSelected ? 'Deselect page' : 'Select page';
+    });
+
     document.querySelectorAll('.selected-count').forEach(span => {
       span.textContent = digitGroupsText(count);
     });
@@ -876,8 +895,35 @@
     }
   });
 
-  // Delegated click listener for deselect all button (top and bottom toolbars)
+  // Delegated click listener for Select page / Deselect page and Deselect all buttons (top and bottom toolbars)
   document.addEventListener('click', (e) => {
+    if (e.target.closest('.select-page-btn')) {
+      e.preventDefault();
+      const pageCheckboxes = getPageRowCheckboxes();
+      const pageIdSet = new Set(pageCheckboxes.map(cb => cb.value).filter(Boolean));
+      if (pageIdSet.size === 0) return;
+      const allPageSelected = Array.from(pageIdSet).every(id => selectedIds.has(id));
+      if (allPageSelected) {
+        pageIdSet.forEach(id => selectedIds.delete(id));
+        pageCheckboxes.forEach(cb => {
+          cb.checked = false;
+          if (typeof window._trackAssignCheckbox === 'function') {
+            window._trackAssignCheckbox(cb);
+          }
+        });
+      } else {
+        pageIdSet.forEach(id => selectedIds.add(id));
+        pageCheckboxes.forEach(cb => {
+          cb.checked = true;
+          if (typeof window._trackAssignCheckbox === 'function') {
+            window._trackAssignCheckbox(cb);
+          }
+        });
+      }
+      saveSelection();
+      updateUI();
+      return;
+    }
     if (e.target.closest('.clear-selection-btn, #clear-selection-btn')) {
       e.preventDefault();
       selectedIds.clear();

@@ -194,6 +194,8 @@
 
       const chunkName = form.dataset.chunkInput;
       const chunkInput = chunkName ? form.querySelector('input[name="' + chunkName + '"]') : null;
+      const fileKind = form.dataset.fileKind || (chunkName === 'zip' ? 'ZIP' : 'file');
+      const progressLocation = form.dataset.progressLocation || (chunkName === 'zip' ? 'My data' : 'Recent uploads');
       if (chunkInput && chunkInput.files.length) {
         sendChunked(chunkInput.files[0]);
       } else {
@@ -230,7 +232,7 @@
           return new Error((offset > 0
             ? 'The upload stopped at ' + formatBytes(offset) + ' of ' + formatBytes(file.size) + '.'
             : 'Could not reach the server.') +
-            ' Press ' + idleLabel + ' again with the same ZIP within a day to continue where it stopped.');
+            ' Press ' + idleLabel + ' again with the same ' + fileKind + ' within a day to continue where it stopped.');
         }
 
         let uploadId = rememberedUploadId(file);
@@ -293,7 +295,7 @@
             data = await res.json();
           } catch (err) { /* retried */ }
           if (res && res.redirected) {
-            throw new Error('You are signed out. Sign in again, then upload the same ZIP: ' +
+            throw new Error('You are signed out. Sign in again, then upload the same ' + fileKind + ': ' +
               'it continues where it stopped.');
           }
           if (res && data && (res.ok || res.status === 409)) return { status: res.status, data: data };
@@ -336,8 +338,8 @@
           } catch (err) { /* not JSON */ }
           throw new Error(errMsg);
         }
-        throw new Error('The server did not confirm the upload. Reload the page: if it is not in My data, ' +
-          'upload the same ZIP again within a day and it continues where it stopped.');
+        throw new Error('The server did not confirm the upload. Reload the page: if it is not in ' + progressLocation + ', ' +
+          'upload the same ' + fileKind + ' again within a day and it continues where it stopped.');
       }
     });
   }

@@ -17,7 +17,7 @@ from django.db.models.functions import Cast, Coalesce
 from django.urls import reverse
 from django.utils.http import urlencode
 
-from . import fact_game_rules, image_previews, scoped_access
+from . import fact_game_rules, image_previews, scoped_access, taxon_links
 from .fact_game_models import FactGameAnswer
 from .knowledge_edits import LIVE, facts_of, put_on, waiting
 from .knowledge_glance import LOOKS, LOOKS_ORDER, OCEAN, TOP, main, split_name
@@ -222,6 +222,23 @@ def _merge_publication_records(records, *, match_url=False):
     return [g for g in groups if g is not None]
 
 
+def _measurement_bounds_mm(label):
+    """Parse a numeric millimeter measurement into (low, high, mid), or None."""
+    if not label:
+        return None
+    found = _SIZE_FALLBACK_RE.match(label)
+    if found:
+        low = float(found.group(1))
+        high = float(found.group(2) or low)
+        if low > high:
+            low, high = high, low
+        return low, high, (low + high) / 2
+    val = fact_game_rules.mm(label)
+    if val is not None:
+        return val, val, val
+    return None
+
+
 def _measurement_mm(label):
     """Parse a numeric millimeter measurement (exact or range midpoint), or None."""
     if not label:
@@ -242,9 +259,10 @@ def _format_mm(val):
     return f"{val:.2f}".rstrip("0").rstrip(".") + " mm"
 
 
-def size_medians(size_facts, taxon=None, rank=None, member_subjects=None):
-    """Compute median millimeter measurements per dimension from numeric has_measurement facts
-    (and higher-taxon / species body-length measurements when available on higher taxa)."""
+def size_medians(size_facts, taxon=None, rank=None, member_subjects=None, *, member_size_summary=None):
+    """Compute median millimeter measurements per dimension from numeric has_measurement facts.
+    For higher taxa, daughter-species medians are ONLY included when ALL real daughter species have sourced,
+    uncontested body-length measurements (passed via ``member_size_summary``)."""
     by_dim = defaultdict(list)
     for fact in size_facts:
         if fact.predicate != "has_measurement":
@@ -269,56 +287,16 @@ def size_medians(size_facts, taxon=None, rank=None, member_subjects=None):
             "from_species": False,
         })
 
-    if rank in RANKS and "body length" not in by_dim:
-        member_lengths = []
-        if member_subjects:
-            member_lengths = list(
-                KnowledgeTaxon.objects.filter(pk__in=member_subjects, length_mm__isnull=False)
-                .values_list("length_mm", flat=True)
-            )
-        if taxon is not None and taxon.length_mm is not None:
-            out.insert(0, {
-                "dimension": "body length",
-                "label": "Median body length",
-                "value": float(taxon.length_mm),
-                "formatted": _format_mm(float(taxon.length_mm)),
-                "count": len(member_lengths),
-                "from_species": True,
-            })
-        elif member_lengths:
-            med = statistics.median(member_lengths)
-            out.insert(0, {
-                "dimension": "body length",
-                "label": "Median body length",
-                "value": med,
-                "formatted": _format_mm(med),
-                "count": len(member_lengths),
-                "from_species": True,
-            })
-        elif member_subjects:
-            sp_vals = []
-            for label, aspect in KnowledgeFact.objects.filter(
-                subject__in=member_subjects,
-                in_release=True,
-                section=S.SIZE,
-                predicate="has_measurement",
-            ).values_list("label", "aspect"):
-                raw_aspect = " ".join((aspect or "").split()).strip().lower()
-                if raw_aspect not in ("", "length", "body length"):
-                    continue
-                val = _measurement_mm(label)
-                if val is not None:
-                    sp_vals.append(val)
-            if sp_vals:
-                med = statistics.median(sp_vals)
-                out.insert(0, {
-                    "dimension": "body length",
-                    "label": "Median body length",
-                    "value": med,
-                    "formatted": _format_mm(med),
-                    "count": len(sp_vals),
-                    "from_species": False,
-                })
+    if rank in RANKS and "body length" not in by_dim and member_size_summary is not None:
+        med = member_size_summary["median_mm"]
+        out.insert(0, {
+            "dimension": "body length",
+            "label": "Median body length",
+            "value": med,
+            "formatted": _format_mm(med),
+            "count": member_size_summary["count"],
+            "from_species": True,
+        })
     return out
 
 
@@ -525,6 +503,21 @@ def _member_species_map(rank, name):
     }
 
 
+def _descendant_group_subjects(rank, name):
+    """Intermediate higher-taxon subjects below ``(rank, name)`` (e.g. daughter genera of a tribe)."""
+    if rank not in RANKS or rank == "genus" or not name:
+        return []
+    below_ranks = [r for r in RANKS if RANKS.index(r) > RANKS.index(rank)]
+    if not below_ranks:
+        return []
+    out = set()
+    for row in Taxon.objects.filter(**{rank: name}).values_list(*below_ranks).distinct():
+        for r, val in zip(below_ranks, row):
+            if val and not placeholder(r, val, name):
+                out.add(f"{r}:{val}")
+    return sorted(out)
+
+
 def conflicts(subject, facts, removed=frozenset(), *, member_species=None, user=None, contradicted_fact_ids=frozenset()):
     """Where sources differ at every taxon level (species, genus, tribe, subfamily).
     For higher taxa, combines direct group-level conflicts with unresolved member-species conflicts (bulk-loaded,
@@ -638,7 +631,7 @@ def conflicts(subject, facts, removed=frozenset(), *, member_species=None, user=
     aggregated = []
     for sp_subj in sorted(relevant_subjects, key=lambda s: sp_map[s][1]):
         sid, sci = sp_map[sp_subj]
-        sp_url = reverse("species_page", args=[sid])
+        sp_url = taxon_links.species_browser_url(sid)
         for item in _subject_conflicts(
             sp_subj,
             sp_facts_by_subj.get(sp_subj, ()),
@@ -1004,10 +997,16 @@ def subfamilies_overview():
 
 
 def is_high_confidence(fact):
-    """True when a KnowledgeFact is strong enough to feature in At a glance."""
+    """True when a KnowledgeFact is sourced, uncontested/unconflicted, and strong enough to feature in Summary."""
     if fact is None:
         return False
+    if getattr(fact, "works", 0) <= 0:
+        return False
+    if getattr(fact, "level", "") == "doubted":
+        return False
     if getattr(fact, "disputed", False) or getattr(fact, "against", 0):
+        return False
+    if getattr(fact, "contentious", False):
         return False
     if getattr(fact, "question", 0):
         return False
@@ -1072,14 +1071,31 @@ def _high_confidence_continents(place_facts):
     return [c for c in main(works) if c], len(by_code)
 
 
-def glance(taxon, rank=None, *, facts_by_id=None, facts_by_section=None):
-    """KnowledgeTaxon.glance, ready for includes/taxon_glance.html (high-confidence facts only) and taxon_map.html."""
-    if taxon is None:
+def glance(
+    taxon,
+    rank=None,
+    *,
+    facts_by_id=None,
+    facts_by_section=None,
+    shared_lists=None,
+    shared_traits=None,
+    member_size_summary=None,
+):
+    """KnowledgeTaxon.glance, ready for includes/taxon_glance.html (high-confidence facts only) and taxon_map.html.
+
+    For non-species taxa (``rank`` truthy) when ``facts_by_section`` is supplied, Summary shows ONLY:
+      1. High-confidence, sourced, uncontested direct facts on that taxon itself, AND/OR
+      2. Strictly verified unanimous daughter-taxon facts (100% of ALL real daughter species have a
+         high-confidence, sourced, uncontested record and ZERO daughter taxa contest or conflict it).
+    """
+    if taxon is None and facts_by_section is None:
         return {}
-    known = taxon.glance
+    known = taxon.glance if taxon is not None else {}
     facts_by_id = facts_by_id or {}
     have_facts = facts_by_section is not None
     facts_by_section = facts_by_section or {}
+    shared_lists = shared_lists or {}
+    shared_traits = shared_traits or []
 
     lists = []
     has_hosts = False
@@ -1093,21 +1109,40 @@ def glance(taxon, rank=None, *, facts_by_id=None, facts_by_section=None):
         if key == "collected" and has_hosts:
             continue
         if rank:
-            if key in known:
+            if have_facts:
+                hc = [f for f in facts_by_section.get(section_enum, ()) if f.predicate == predicate and is_high_confidence(f)]
+                direct_top, direct_more = _high_confidence_list(hc) if hc else ([], 0)
+                direct_total = len(hc)
+                unanimous_entries = []
+                if key != "collected":
+                    existing_names = {(item["name"] or "").strip().casefold() for item in direct_top}
+                    for item in shared_lists.get(section_enum, ()):
+                        if not item.get("all_high_confidence"):
+                            continue
+                        nm = (item.get("name") or "").strip()
+                        if not nm or nm.casefold() in existing_names:
+                            continue
+                        unanimous_entries.append({
+                            "name": nm,
+                            "italic": bool(item.get("italic")),
+                            "link": item.get("link", ""),
+                            "works": item.get("works", 0),
+                            "source_url": item.get("primary_source_url", ""),
+                            "source_label": item.get("primary_source_label", ""),
+                        })
+                combined_top = (direct_top + unanimous_entries)[:TOP]
+                total_items = direct_total + len(unanimous_entries)
+                if combined_top:
+                    lists.append({"title": title, "section": section, "top": combined_top, "more": max(0, total_items - len(combined_top))})
+                    if key == "hosts":
+                        has_hosts = True
+            elif key in known:
                 top = [
                     {"name": name, "italic": bool(split_name(name)[0]), "species": more}
                     for name, more in known[key]["top"]
                 ]
                 if top:
-                    lists.append({"title": title, "section": section, "top": top, "more": known[key]["n"] - len(top)})
-                    if key == "hosts":
-                        has_hosts = True
-                continue
-            if have_facts:
-                hc = [f for f in facts_by_section.get(section_enum, ()) if f.predicate == predicate and is_high_confidence(f)]
-                if hc:
-                    top, more = _high_confidence_list(hc)
-                    lists.append({"title": title, "section": section, "top": top, "more": more})
+                    lists.append({"title": title, "section": section, "top": top, "more": max(0, known[key]["n"] - len(top))})
                     if key == "hosts":
                         has_hosts = True
         elif have_facts:
@@ -1135,44 +1170,63 @@ def glance(taxon, rank=None, *, facts_by_id=None, facts_by_section=None):
                 if key == "hosts":
                     has_hosts = True
 
-    # Structured appearance rows filtered strictly to high-confidence trait facts
+    # Structured appearance rows filtered strictly to high-confidence sourced uncontested trait facts
     if have_facts:
         known_states = {(part, st) for part, states in known.get("looks", ()) for st in states}
         hc_by_char = defaultdict(list)
         for f in facts_by_section.get(S.TRAITS, ()):
             if f.predicate == "has_character_state" and f.target in LOOKS_ORDER and is_high_confidence(f):
                 hc_by_char[f.target].append(f)
+        shared_by_char = defaultdict(list)
+        if rank and shared_traits:
+            for t in shared_traits:
+                if t.target in LOOKS_ORDER and getattr(t, "all_high_confidence", False):
+                    shared_by_char[t.target].append(t)
         parts_map = {}
         for character, part in LOOKS:
             candidates = hc_by_char.get(character)
-            if not candidates:
+            if candidates:
+                best = max(
+                    candidates,
+                    key=lambda f: (f.works, not f.sex, (part, f.label) in known_states, f.label),
+                )
+                states = parts_map.setdefault(part, [])
+                if all(st["label"] != best.label for st in states):
+                    states.append({
+                        "label": best.label,
+                        "fact_id": best.fact_id,
+                        "link": "",
+                        "works": best.works,
+                        "source_url": getattr(best, "primary_source_url", ""),
+                        "source_label": getattr(best, "primary_source_label", ""),
+                    })
                 continue
-            best = max(
-                candidates,
-                key=lambda f: (f.works, not f.sex, (part, f.label) in known_states, f.label),
-            )
-            states = parts_map.setdefault(part, [])
-            if all(st["label"] != best.label for st in states):
-                states.append({
-                    "label": best.label,
-                    "fact_id": best.fact_id,
-                    "works": best.works,
-                    "source_url": getattr(best, "primary_source_url", ""),
-                    "source_label": getattr(best, "primary_source_label", ""),
-                })
+            shared_cands = shared_by_char.get(character)
+            if shared_cands:
+                best = max(shared_cands, key=lambda t: (getattr(t, "works", 0), not getattr(t, "sex", ""), t.label))
+                states = parts_map.setdefault(part, [])
+                if all(st["label"] != best.label for st in states):
+                    states.append({
+                        "label": best.label,
+                        "fact_id": "",
+                        "link": getattr(best, "link", ""),
+                        "works": getattr(best, "works", 0),
+                        "source_url": getattr(best, "primary_source_url", ""),
+                        "source_label": getattr(best, "primary_source_label", ""),
+                    })
         looks_items = [{"part": part, "states": states} for part, states in parts_map.items()]
         looks_text = "; ".join(f"{', '.join(st['label'] for st in item['states'])} {item['part']}" for item in looks_items)
     else:
         looks_items = [
             {
                 "part": part,
-                "states": [{"label": st, "fact_id": "", "works": 0, "source_url": "", "source_label": ""} for st in states],
+                "states": [{"label": st, "fact_id": "", "link": "", "works": 0, "source_url": "", "source_label": ""} for st in states],
             }
             for part, states in known.get("looks", [])
         ]
         looks_text = "; ".join(f"{', '.join(states)} {part}" for part, states in known.get("looks", []))
 
-    # Match best high-confidence body-length measurement fact so Length in At a glance links directly to its fact + source
+    # Match best high-confidence sourced body-length measurement fact so Length in Summary links directly to its fact + source
     size_facts = [
         f for f in facts_by_section.get(S.SIZE, ())
         if f.predicate == "has_measurement" and is_high_confidence(f)
@@ -1189,8 +1243,19 @@ def glance(taxon, rank=None, *, facts_by_id=None, facts_by_section=None):
         and (not length_fact.aspect or "length" in length_fact.aspect.lower() or "body" in length_fact.aspect.lower())
         else ""
     )
+    if not fallback_len:
+        length_fact = None
     if rank:
-        length_text = _length(taxon, rank) or fallback_len
+        if have_facts:
+            if length_fact is not None and fallback_len:
+                length_text = fallback_len
+            elif member_size_summary is not None and member_size_summary.get("all_high_confidence"):
+                low, high = member_size_summary["min_mm"], member_size_summary["max_mm"]
+                length_text = f"{low:.1f}–{high:.1f} mm" if f"{low:.1f}" != f"{high:.1f}" else f"{low:.1f} mm"
+            else:
+                length_text = ""
+        else:
+            length_text = _length(taxon, rank) or fallback_len
     elif not have_facts:
         length_text = _length(taxon, rank)
     elif length_fact is not None:
@@ -1203,11 +1268,81 @@ def glance(taxon, rank=None, *, facts_by_id=None, facts_by_section=None):
     status = {one[2] for one in countries.values()}
     if not rank and have_facts:
         continents, high_conf_countries = _high_confidence_continents(facts_by_section.get(S.PLACES, ()))
+    elif rank and have_facts:
+        direct_continents, direct_countries = _high_confidence_continents(facts_by_section.get(S.PLACES, ()))
+        direct_country_names = {
+            (f.group or f.label or "").strip().casefold()
+            for f in facts_by_section.get(S.PLACES, ())
+            if f.predicate == "occurs_in" and is_high_confidence(f) and (f.group or f.label)
+        }
+        continents = list(direct_continents)
+        high_conf_countries = direct_countries
+        seen_conts = set(continents)
+        for item in shared_lists.get(S.PLACES, ()):
+            if not item.get("all_high_confidence"):
+                continue
+            if item.get("level") == "country":
+                cname = (item.get("name") or "").strip()
+                if cname and cname.casefold() not in direct_country_names:
+                    high_conf_countries += 1
+                    direct_country_names.add(cname.casefold())
+                cont = item.get("continent") or ""
+                if cont and cont not in seen_conts:
+                    continents.append(cont)
+                    seen_conts.add(cont)
+            elif item.get("level") == "continent":
+                cont = (item.get("name") or "").strip()
+                if cont and cont not in seen_conts:
+                    continents.append(cont)
+                    seen_conts.add(cont)
     else:
         continents = list(known.get("continents", []))
         high_conf_countries = known.get("high_conf_countries", len(countries)) if continents else 0
-        if rank and not continents and have_facts:
-            continents, high_conf_countries = _high_confidence_continents(facts_by_section.get(S.PLACES, ()))
+
+    live_country_facts = {}
+    if not rank and have_facts:
+        for f in facts_by_section.get(S.PLACES, ()):
+            if f.predicate != "occurs_in":
+                continue
+            c_code = (f.target or "").partition(":")[2].split("-")[0]
+            if not c_code:
+                continue
+            cand = ((f.target or "").startswith("country:"), f.works or 0, f.fact_id)
+            if c_code not in live_country_facts or cand > live_country_facts[c_code]:
+                live_country_facts[c_code] = cand
+
+    group_shared_url = ""
+    if rank in RANKS:
+        raw_subj = getattr(taxon, "subject", "") or ""
+        group_name = raw_subj.partition(":")[2] if ":" in raw_subj else (getattr(taxon, "name", "") or "")
+        if group_name:
+            group_shared_url = reverse("group_shared", args=[rank, group_name])
+
+    map_countries = []
+    for code, (fact, name, n, *_) in countries.items():
+        if rank:
+            country_fact = fact or ""
+            country_link = (
+                f"{group_shared_url}?{urlencode({'kind': 'places', 'level': 'country', 'value': name, 'code': code})}"
+                if group_shared_url and (name or code)
+                else ""
+            )
+        else:
+            country_fact = fact
+            if have_facts and (not country_fact or country_fact not in facts_by_id):
+                fallback = live_country_facts.get(code)
+                if fallback:
+                    country_fact = fallback[2]
+            country_link = ""
+        map_countries.append({
+            "code": code,
+            "name": name,
+            "fact": country_fact,
+            "link": country_link,
+            "species": n if rank else 0,
+            # four greys for a group: one species, ..., as many as anywhere
+            "look": f"shade-{1 + round(3 * math.log(n) / math.log(most)) if most > 1 else 4}" if rank else n or "recorded",
+        })
 
     return {
         "length": length_text,
@@ -1221,16 +1356,15 @@ def glance(taxon, rank=None, *, facts_by_id=None, facts_by_section=None):
         "continents": continents,
         "high_conf_countries": high_conf_countries,
         "n_countries": len(countries),
-        "countries": [{"code": code, "name": name, "fact": fact, "species": n if rank else 0,
-                       # four greys for a group: one species, ..., as many as anywhere
-                       "look": f"shade-{1 + round(3 * math.log(n) / math.log(most)) if most > 1 else 4}" if rank else n or "recorded"}
-                      for code, (fact, name, n, *_) in countries.items()],
+        "countries": map_countries,
         "any_introduced": "introduced" in status, "any_few": "few" in status,
     }
 
 
 def _length(taxon, rank=None):
     """"4.8 mm (3.0–7.0)" for a species, "2.5–6.8 mm" for a group."""
+    if taxon is None:
+        return ""
     low, high = taxon.length_min, taxon.length_max
     spread = f"{low:.1f}–{high:.1f}" if low and high and f"{low:.1f}" != f"{high:.1f}" else ""
     if rank:
@@ -1295,83 +1429,357 @@ def shared(rank, name, known, total_species=0):
     }
 
 
-def _enrich_unanimous_sources(rank, name, member_subjects, shared_lists_by_section, shared_trait_items):
-    """Attach real distinct supporting source counts (`works`) and one best safe primary source URL/label
-    to surviving unanimous higher-taxon items in bulk (0 queries when there are no unanimous items)."""
+def _daughter_conflict_state(subjects, live_facts):
+    """Bulk-compute contested/conflicted fact IDs, opposing negative pairs, conflicted trait keys,
+    size-outlier subjects, and Fact Check signals across ``subjects`` (O(1) queries)."""
+    all_subjs = list(subjects)
+    live_ids = [f.pk for f in live_facts]
+    contested_ids = {
+        f.pk for f in live_facts
+        if f.level == "doubted" or f.disputed or (f.against or 0) > 0
+    }
+    size_conflict_subjects = set()
+    not_host_pairs = set()
+    not_assoc_pairs = set()
+    conflicted_trait_keys = set()
+
+    if not all_subjs:
+        return contested_ids, size_conflict_subjects, not_host_pairs, not_assoc_pairs, conflicted_trait_keys, {}
+
+    if live_ids:
+        resolved_ids = {
+            f.pk for f in live_facts
+            if getattr(f, "corrected_at", None) or getattr(f, "validated", None)
+        }
+        disputing_ev_qs = KnowledgeEvidence.objects.filter(fact_id__in=live_ids, supports=False)
+        for fid, edit_id in disputing_ev_qs.values_list("fact_id", "edit_id").distinct():
+            # Pre-correction release disputing evidence is superseded once an editor corrects or validates the fact
+            if edit_id is None and fid in resolved_ids:
+                continue
+            contested_ids.add(fid)
+        contested_ids.update(
+            _flagged_facts_qs().filter(pk__in=live_ids).values_list("pk", flat=True).distinct()
+        )
+
+    removed_ids = set(
+        KnowledgeEdit.objects.filter(
+            subject__in=all_subjs,
+            kind=KnowledgeEdit.Kind.REMOVE,
+            status=KnowledgeEdit.Status.ACCEPTED,
+        ).values_list("fact_id", flat=True)
+    )
+    for subj, kind, fa, fb in KnowledgeConflict.objects.filter(subject__in=all_subjs).values_list(
+        "subject", "kind", "facts_a", "facts_b"
+    ):
+        fa = [fid for fid in (fa or ()) if fid]
+        fb = [fid for fid in (fb or ()) if fid]
+        if (fa and removed_ids.issuperset(fa)) or (fb and removed_ids.issuperset(fb)):
+            continue
+        if kind == "size_outlier" and subj:
+            size_conflict_subjects.add(subj)
+        for fid in fa + fb:
+            if fid not in removed_ids:
+                contested_ids.add(fid)
+
+    signals = game_signals(live_ids) if live_ids else {}
+    for fid, sig in signals.items():
+        if sig.get("status") == "contested":
+            contested_ids.add(fid)
+
+    # Check opposing negative assertions and multi-label morphology conflicts in live_facts
+    trait_labels = defaultdict(set)
+    for f in live_facts:
+        if f.predicate == "not_a_host" and f.target:
+            not_host_pairs.add((f.subject, f.target))
+        elif f.predicate == "not_associated_with" and f.target:
+            not_assoc_pairs.add((f.subject, f.target))
+        elif f.predicate == TRAIT:
+            trait_labels[(f.subject, f.target, f.sex or "")].add(f.label)
+    for key, labels in trait_labels.items():
+        if len(labels) > 1:
+            conflicted_trait_keys.add(key)
+    for f in live_facts:
+        if f.predicate == TRAIT and f.pk in contested_ids:
+            conflicted_trait_keys.add((f.subject, f.target, f.sex or ""))
+
+    return contested_ids, size_conflict_subjects, not_host_pairs, not_assoc_pairs, conflicted_trait_keys, signals
+
+
+def _fact_qualifies_high_conf(fact, signals):
+    """True when a sourced, non-contested live fact also meets Summary's high-confidence bar."""
+    sig = signals.get(fact.pk) or {}
+    return bool(
+        fact.level == "high"
+        or fact.by_people
+        or getattr(fact, "corrected_at", None)
+        or getattr(fact, "validated", None)
+        or sig.get("status") == "confirmed"
+    )
+
+
+def _unanimous_member_size_summary(real_member_subjects, descendant_group_subjects):
+    """Return aggregated body-length stats ONLY if 100% of ALL real daughter species have at least one
+    sourced, uncontested body-length measurement and NO daughter taxon has a size conflict."""
+    if not real_member_subjects:
+        return None
+    member_set = set(real_member_subjects)
+    measured_count = (
+        KnowledgeFact.objects.filter(
+            subject__in=member_set,
+            in_release=True,
+            section=S.SIZE,
+            predicate="has_measurement",
+        )
+        .values("subject")
+        .distinct()
+        .count()
+    )
+    if measured_count < len(member_set):
+        return None
+
+    all_daughters = list(member_set | set(descendant_group_subjects or ()))
+    live_size = list(facts_of(all_daughters, section=S.SIZE, predicate="has_measurement"))
+    if not live_size:
+        return None
+    contested_ids, size_conflict_subjects, _, _, _, signals = _daughter_conflict_state(all_daughters, live_size)
+    if size_conflict_subjects:
+        return None
+
+    zero_ids = [f.pk for f in live_size if not f.works]
+    sourced_ev_ids = (
+        set(
+            KnowledgeEvidence.objects.filter(fact_id__in=zero_ids, supports=True)
+            .values_list("fact_id", flat=True)
+            .distinct()
+        )
+        if zero_ids
+        else set()
+    )
+
+    per_species_mids = defaultdict(list)
+    hc_species = set()
+    min_val = None
+    max_val = None
+    for f in live_size:
+        raw_aspect = " ".join((f.aspect or "").split()).strip().lower()
+        if raw_aspect not in ("", "length", "body length"):
+            continue
+        bounds = _measurement_bounds_mm(f.label)
+        if bounds is None:
+            continue
+        if f.pk in contested_ids:
+            return None
+        if f.subject not in member_set:
+            continue
+        if f.works <= 0 and f.pk not in sourced_ev_ids:
+            continue
+        low, high, mid = bounds
+        per_species_mids[f.subject].append(mid)
+        min_val = low if min_val is None else min(min_val, low)
+        max_val = high if max_val is None else max(max_val, high)
+        if _fact_qualifies_high_conf(f, signals):
+            hc_species.add(f.subject)
+
+    if set(per_species_mids) != member_set or min_val is None or max_val is None:
+        return None
+
+    per_sp_medians = [statistics.median(per_species_mids[s]) for s in real_member_subjects]
+    return {
+        "min_mm": min_val,
+        "max_mm": max_val,
+        "median_mm": statistics.median(per_sp_medians),
+        "count": len(member_set),
+        "all_high_confidence": hc_species == member_set,
+    }
+
+
+def _verify_and_enrich_unanimous_shared(
+    rank,
+    name,
+    member_subjects,
+    descendant_group_subjects,
+    shared_data,
+    shared_lists_by_section,
+    shared_trait_items,
+):
+    """Strictly verify every candidate unanimous higher-taxon item against live daughter facts:
+      - 100% of ALL real daughter species must have a live, sourced (works > 0 or supporting evidence),
+        non-contested, non-conflicted fact matching the item.
+      - ZERO daughter species or intermediate daughter taxa may contest or conflict the item.
+    Drops any failing item from ``shared_lists_by_section``, ``shared_trait_items``, and ``shared_data``,
+    and attaches real deduplicated ``works``, best safe primary source URL/label, and ``all_high_confidence``
+    (0 queries when there are no candidate unanimous items)."""
     sec_to_kind_pred = (
         (S.HOSTS, "hosts", "has_host"),
         (S.FUNGI, "fungi", "has_fungal_associate"),
         (S.ORGANISMS, "enemies", "has_natural_enemy"),
     )
     active_lists = [
-        (sec, kind, pred, shared_lists_by_section.get(sec, ()))
+        (sec, kind, pred, list(shared_lists_by_section.get(sec, ())))
         for sec, kind, pred in sec_to_kind_pred
         if shared_lists_by_section.get(sec)
     ]
-    shared_places = shared_lists_by_section.get(S.PLACES, ())
+    shared_places = list(shared_lists_by_section.get(S.PLACES, ()))
     if not member_subjects or (not active_lists and not shared_places and not shared_trait_items):
         return
 
-    item_fact_ids = {}
-    all_fact_ids = set()
+    member_set = set(member_subjects)
+    all_daughters = list(member_set | set(descendant_group_subjects or ()))
+
+    partner_facts = []
+    if active_lists:
+        preds = [pred for _, _, pred, _ in active_lists]
+        neg_preds = []
+        if any(kind == "hosts" for _, kind, _, _ in active_lists):
+            neg_preds.append("not_a_host")
+        if any(kind in ("fungi", "enemies") for _, kind, _, _ in active_lists):
+            neg_preds.append("not_associated_with")
+        partner_facts = list(facts_of(all_daughters, predicate__in=preds + neg_preds))
+
+    place_facts = []
+    few_by_subject = {}
+    if shared_places:
+        place_facts = list(facts_of(all_daughters, predicate="occurs_in"))
+        for subj, box in KnowledgeTaxon.objects.filter(pk__in=member_set).values_list("subject", "glance"):
+            few_by_subject[subj] = {
+                one[1] for one in (box or {}).get("countries", {}).values() if len(one) >= 3 and one[2] == "few"
+            }
+
+    trait_facts = []
+    if shared_trait_items:
+        trait_targets = sorted({t.target for t in shared_trait_items})
+        trait_facts = list(facts_of(all_daughters, predicate=TRAIT, target__in=trait_targets))
+
+    all_fetched = partner_facts + place_facts + trait_facts
+    contested_ids, _, not_host_pairs, not_assoc_pairs, conflicted_trait_keys, signals = _daughter_conflict_state(
+        all_daughters, all_fetched
+    )
+
+    zero_ids = [f.pk for f in all_fetched if not f.works]
+    zero_sourced_ids = (
+        set(
+            KnowledgeEvidence.objects.filter(fact_id__in=zero_ids, supports=True)
+            .values_list("fact_id", flat=True)
+            .distinct()
+        )
+        if zero_ids
+        else set()
+    )
+
+    def is_sourced(f):
+        return bool((f.works or 0) > 0 or f.pk in zero_sourced_ids)
+
+    item_good_fids = defaultdict(set)
+    item_good_subjs = defaultdict(set)
+    item_hc_subjs = defaultdict(set)
+    item_blocked = set()
+    item_continents = defaultdict(Counter)
 
     if active_lists:
         by_pred = {pred: (kind, items) for _, kind, pred, items in active_lists}
-        for fact in facts_of(member_subjects, predicate__in=list(by_pred)):
-            if fact.level == "doubted":
+        for fact in partner_facts:
+            if fact.predicate not in by_pred:
                 continue
             kind, items = by_pred[fact.predicate]
             chain = steps(fact.target, fact.label, fact.group, kind)
             if not chain:
                 continue
+            neg_pairs = not_host_pairs if kind == "hosts" else not_assoc_pairs
+            is_bad = fact.pk in contested_ids or bool(fact.target and (fact.subject, fact.target) in neg_pairs)
             for item in items:
-                if (item["level"], item["name"]) in chain:
-                    item_fact_ids.setdefault(id(item), set()).add(fact.pk)
-                    all_fact_ids.add(fact.pk)
+                if (item["level"], item["name"]) not in chain:
+                    continue
+                if is_bad:
+                    item_blocked.add(id(item))
+                elif fact.subject in member_set and is_sourced(fact):
+                    item_good_fids[id(item)].add(fact.pk)
+                    item_good_subjs[id(item)].add(fact.subject)
+                    if _fact_qualifies_high_conf(fact, signals):
+                        item_hc_subjs[id(item)].add(fact.subject)
 
     if shared_places:
-        for fact in facts_of(member_subjects, predicate="occurs_in"):
-            if fact.level == "doubted":
-                continue
+        for fact in place_facts:
             continent = "Ocean islands" if fact.region == OCEAN else fact.region
+            is_bad = fact.pk in contested_ids
             for item in shared_places:
                 matched = (
                     (item["level"] == "country" and fact.group == item["name"])
                     or (item["level"] == "continent" and continent == item["name"])
                 )
-                if matched:
-                    item_fact_ids.setdefault(id(item), set()).add(fact.pk)
-                    all_fact_ids.add(fact.pk)
+                if not matched:
+                    continue
+                if is_bad:
+                    item_blocked.add(id(item))
+                    continue
+                if fact.subject not in member_set or not is_sourced(fact):
+                    continue
+                if fact.group and fact.group in few_by_subject.get(fact.subject, ()):
+                    continue
+                item_good_fids[id(item)].add(fact.pk)
+                item_good_subjs[id(item)].add(fact.subject)
+                if continent:
+                    item_continents[id(item)][continent] += 1
+                if _fact_qualifies_high_conf(fact, signals):
+                    item_hc_subjs[id(item)].add(fact.subject)
 
     if shared_trait_items:
-        trait_targets = {t.target for t in shared_trait_items}
-        by_key = defaultdict(list)
+        by_char = defaultdict(list)
+        by_exact = defaultdict(list)
         for t in shared_trait_items:
-            by_key[(t.target, t.sex, t.label)].append(t)
-        for fact in facts_of(member_subjects, predicate=TRAIT, target__in=list(trait_targets)):
-            if fact.level == "doubted":
+            t_sex = t.sex or ""
+            by_char[(t.target, t_sex)].append(t)
+            by_exact[(t.target, t_sex, t.label)].append(t)
+        for _, target, sex in conflicted_trait_keys:
+            for t in by_char.get((target, sex), ()):
+                item_blocked.add(id(t))
+        for fact in trait_facts:
+            f_sex = fact.sex or ""
+            if (fact.subject, fact.target, f_sex) in conflicted_trait_keys or fact.pk in contested_ids:
+                for t in by_char.get((fact.target, f_sex), ()):
+                    item_blocked.add(id(t))
                 continue
-            for t in by_key.get((fact.target, fact.sex, fact.label), ()):
-                item_fact_ids.setdefault(id(t), set()).add(fact.pk)
-                all_fact_ids.add(fact.pk)
+            if fact.subject not in member_set or not is_sourced(fact):
+                continue
+            for t in by_exact.get((fact.target, f_sex, fact.label), ()):
+                item_good_fids[id(t)].add(fact.pk)
+                item_good_subjs[id(t)].add(fact.subject)
+                if _fact_qualifies_high_conf(fact, signals):
+                    item_hc_subjs[id(t)].add(fact.subject)
 
-    if not all_fact_ids:
-        return
+    def survives(item):
+        iid = id(item)
+        return iid not in item_blocked and item_good_subjs.get(iid) == member_set
+
+    surviving_fids = set()
+    kept_lists_by_sec = {}
+    for sec, _, _, items in active_lists:
+        kept = [it for it in items if survives(it)]
+        kept_lists_by_sec[sec] = kept
+        for it in kept:
+            surviving_fids.update(item_good_fids[id(it)])
+
+    kept_places = [it for it in shared_places if survives(it)]
+    for it in kept_places:
+        surviving_fids.update(item_good_fids[id(it)])
+
+    kept_traits = [t for t in shared_trait_items if survives(t)]
+    for t in kept_traits:
+        surviving_fids.update(item_good_fids[id(t)])
 
     ev_by_fact = defaultdict(list)
-    for ev in (
-        KnowledgeEvidence.objects.filter(fact_id__in=all_fact_ids, supports=True)
-        .select_related("source")
-        .order_by("second_hand", F("year").desc(nulls_last=True), "pk")
-    ):
-        ev_by_fact[ev.fact_id].append(ev)
+    fact_works = {}
+    if surviving_fids:
+        for ev in (
+            KnowledgeEvidence.objects.filter(fact_id__in=surviving_fids, supports=True)
+            .select_related("source")
+            .order_by("second_hand", F("year").desc(nulls_last=True), "pk")
+        ):
+            ev_by_fact[ev.fact_id].append(ev)
+        fact_works = dict(KnowledgeFact.objects.filter(pk__in=surviving_fids).values_list("pk", "works"))
 
-    fact_works = dict(KnowledgeFact.objects.filter(pk__in=all_fact_ids).values_list("pk", "works"))
-
-    def apply(item):
-        fids = item_fact_ids.get(id(item))
-        if not fids:
-            return
+    def enrich(item):
+        iid = id(item)
+        fids = item_good_fids.get(iid, ())
         source_ids = set()
         best = None
         for fid in fids:
@@ -1387,59 +1795,181 @@ def _enrich_unanimous_sources(rank, name, member_subjects, shared_lists_by_secti
         works = len(source_ids) if source_ids else max((fact_works.get(fid, 0) for fid in fids), default=0)
         url = best[1] if best else ""
         label = best[2] if best else ""
+        all_hc = item_hc_subjs.get(iid) == member_set
         if isinstance(item, dict):
             item["works"] = works
             item["primary_source_url"] = url
             item["primary_source_label"] = label
+            item["all_high_confidence"] = all_hc
+            if item.get("kind") == "places" and item_continents.get(iid):
+                item["continent"] = item_continents[iid].most_common(1)[0][0]
         else:
             item.works = works
             item.primary_source_url = url
             item.primary_source_label = label
+            item.all_high_confidence = all_hc
 
-    for _, _, _, items in active_lists:
-        for item in items:
-            apply(item)
-    for item in shared_places:
-        apply(item)
-    for t in shared_trait_items:
-        apply(t)
+    for sec, kept in kept_lists_by_sec.items():
+        for it in kept:
+            enrich(it)
+        shared_lists_by_section[sec] = kept
+    if shared_places:
+        for it in kept_places:
+            enrich(it)
+        shared_lists_by_section[S.PLACES] = kept_places
+
+    for t in kept_traits:
+        enrich(t)
+    shared_trait_items[:] = kept_traits
+
+    if shared_data is not None:
+        sec_for_kind = {"hosts": S.HOSTS, "fungi": S.FUNGI, "enemies": S.ORGANISMS, "places": S.PLACES}
+        new_lists = []
+        for row in shared_data.get("lists", ()):
+            sec = sec_for_kind.get(row["key"])
+            kept = [it for it in row["all"] if it in shared_lists_by_section.get(sec, ())]
+            if kept:
+                new_lists.append({**row, "all": kept, "most": []})
+        shared_data["lists"] = new_lists
+        kept_trait_keys = {(t.target, t.sex or "", (t.label or "").strip().casefold()) for t in kept_traits}
+        shared_data["traits"] = [
+            row for row in shared_data.get("traits", ())
+            if (row[0], row[1] or "", (row[5] or "").strip().casefold()) in kept_trait_keys
+        ]
+        new_parts = []
+        for part_name, items in shared_data.get("parts", ()):
+            kept_p = [
+                it for it in items
+                if (it["character"], it["sex"] or "", (it["name"] or "").strip().casefold()) in kept_trait_keys
+            ]
+            if kept_p:
+                new_parts.append((part_name, kept_p))
+        shared_data["parts"] = new_parts
 
 
-def sharing(rank, name, kind, level, value, character="", sex=""):
-    """The species and deduplicated supporting sources behind one unanimous higher-taxon fact."""
+def sharing(rank, name, kind, level, value, character="", sex="", code=""):
+    """The species and deduplicated supporting sources behind a higher-taxon shared fact or country map record.
+    Excludes unsourced and contested/conflicted daughter facts."""
+    code = (code or "").strip().upper()
     names = {
         species_subject(i): n
         for i, n in Taxon.objects.filter(**{rank: name}).values_list("valid_species_id", "scientific_name")
         if i and n and not is_placeholder_name(n)
     }
+    descendant_groups = _descendant_group_subjects(rank, name)
+    all_daughters = list(names) + descendant_groups
     has, others, about = {}, set(), dict(SHARED).get(kind, "")
     matching_fact_ids = set()
     if kind == "places":
+        few_by_subj = {}
+        few_codes_by_subj = {}
         for subject, box in KnowledgeTaxon.objects.filter(pk__in=names).values_list("subject", "glance"):
-            at = next((one[0] for one in box.get("countries", {}).values() if one[2] != "few" and value == one[1 if level == "country" else 3]), None)
-            if at:
-                has[subject] = at
-                matching_fact_ids.add(at)
-            elif place_steps(box):
+            box_countries = (box or {}).get("countries", {})
+            few_by_subj[subject] = {
+                one[1] for one in box_countries.values() if len(one) >= 3 and one[2] == "few"
+            }
+            few_codes_by_subj[subject] = {
+                c.upper() for c, one in box_countries.items() if len(one) >= 3 and one[2] == "few"
+            }
+            if place_steps(box):
                 others.add(subject)
-        if has:
-            for fact in facts_of(list(has), predicate="occurs_in"):
-                if fact.level == "doubted":
-                    continue
-                continent = "Ocean islands" if fact.region == OCEAN else fact.region
-                if (level == "country" and fact.group == value) or (level == "continent" and continent == value):
-                    matching_fact_ids.add(fact.pk)
-    else:
-        only = {"predicate": TRAIT, "target": character, "sex": sex} if kind == "traits" else {
-            "predicate": next((predicate for predicate, one in KINDS.items() if one == kind), "")}
-        for fact in by_support(facts_of(names, **only)):
-            if fact.level == "doubted":
+        direct_group = f"{rank}:{name}"
+        live_places = list(facts_of(all_daughters + [direct_group], predicate="occurs_in"))
+        contested_ids, _, _, _, _, _ = _daughter_conflict_state(all_daughters + [direct_group], live_places)
+        zero_ids = [f.pk for f in live_places if not f.works]
+        zero_sourced = (
+            set(KnowledgeEvidence.objects.filter(fact_id__in=zero_ids, supports=True).values_list("fact_id", flat=True))
+            if zero_ids
+            else set()
+        )
+        blocked_subjs = set()
+        fact_ids_by_subj = defaultdict(set)
+        for fact in by_support(live_places):
+            continent = "Ocean islands" if fact.region == OCEAN else fact.region
+            f_code = (fact.target or "").partition(":")[2].split("-")[0].upper()
+            matched = (
+                (level == "country" and ((code and f_code == code) or (value and fact.group == value)))
+                or (level == "continent" and continent == value)
+            )
+            if not matched:
                 continue
-            others.add(fact.subject)
-            if fact.label == value if kind == "traits" else (level, value) in steps(fact.target, fact.label, fact.group, kind):
+            if fact.pk in contested_ids:
+                # For country-level map popups, a doubted subdivision does not invalidate an uncontested country fact
+                if level == "country" and (fact.target or "").startswith("subdivision:"):
+                    continue
+                blocked_subjs.add(fact.subject)
+                continue
+            if (fact.works or 0) <= 0 and fact.pk not in zero_sourced:
+                continue
+            if fact.subject == direct_group:
+                matching_fact_ids.add(fact.pk)
+                continue
+            if fact.subject not in names:
+                continue
+            if (fact.group and fact.group in few_by_subj.get(fact.subject, ())) or (
+                f_code and f_code in few_codes_by_subj.get(fact.subject, ())
+            ):
+                continue
+            has.setdefault(fact.subject, fact.pk)
+            fact_ids_by_subj[fact.subject].add(fact.pk)
+            matching_fact_ids.add(fact.pk)
+        for s in blocked_subjs:
+            matching_fact_ids -= fact_ids_by_subj.get(s, set())
+            if s in has:
+                has.pop(s)
+                others.add(s)
+    else:
+        pred = TRAIT if kind == "traits" else next((predicate for predicate, one in KINDS.items() if one == kind), "")
+        if pred:
+            if kind == "traits":
+                live_facts = list(by_support(facts_of(all_daughters, predicate=TRAIT, target=character, sex=sex)))
+            else:
+                neg_pred = "not_a_host" if kind == "hosts" else "not_associated_with"
+                live_facts = list(by_support(facts_of(all_daughters, predicate__in=[pred, neg_pred])))
+            contested_ids, _, not_host_pairs, not_assoc_pairs, conflicted_trait_keys, _ = _daughter_conflict_state(
+                all_daughters, live_facts
+            )
+            zero_ids = [f.pk for f in live_facts if not f.works]
+            zero_sourced = (
+                set(KnowledgeEvidence.objects.filter(fact_id__in=zero_ids, supports=True).values_list("fact_id", flat=True))
+                if zero_ids
+                else set()
+            )
+            neg_pairs = not_host_pairs if kind == "hosts" else not_assoc_pairs
+            blocked_subjs = set()
+            fact_ids_by_subj = defaultdict(set)
+            for fact in live_facts:
+                if fact.predicate != pred:
+                    continue
+                if fact.subject in names:
+                    others.add(fact.subject)
+                matched = (
+                    fact.label == value
+                    if kind == "traits"
+                    else (level, value) in steps(fact.target, fact.label, fact.group, kind)
+                )
+                if not matched:
+                    continue
+                is_bad = (
+                    fact.pk in contested_ids
+                    or (kind == "traits" and (fact.subject, fact.target, fact.sex or "") in conflicted_trait_keys)
+                    or (kind != "traits" and bool(fact.target and (fact.subject, fact.target) in neg_pairs))
+                )
+                if is_bad:
+                    blocked_subjs.add(fact.subject)
+                    continue
+                if fact.subject not in names:
+                    continue
+                if (fact.works or 0) <= 0 and fact.pk not in zero_sourced:
+                    continue
                 has.setdefault(fact.subject, fact.pk)
+                fact_ids_by_subj[fact.subject].add(fact.pk)
                 matching_fact_ids.add(fact.pk)
                 about = about or f"{fact.group}, {fact.aspect}"
+            for s in blocked_subjs:
+                matching_fact_ids -= fact_ids_by_subj.get(s, set())
+                if s in has:
+                    has.pop(s)
 
     sources = []
     if matching_fact_ids:
@@ -1846,10 +2376,37 @@ def sections(subject, user, editing=False, species=None):
 
     known_shared = taxon.glance.get("shared") if (taxon and rank in RANKS) else None
     shared_data = shared(rank, name, known_shared, total_species=total_species) if known_shared else None
+    descendant_groups = _descendant_group_subjects(rank, name) if rank in RANKS else []
+    verified_shared_lists = defaultdict(list)
+    verified_shared_traits = []
     shared_lists_by_section = defaultdict(list)
     shared_trait_items = []
     if shared_data:
         section_for_kind = {"hosts": S.HOSTS, "fungi": S.FUNGI, "enemies": S.ORGANISMS, "places": S.PLACES}
+        for row in shared_data["lists"]:
+            target_sec = section_for_kind.get(row["key"])
+            if target_sec:
+                verified_shared_lists[target_sec].extend(row["all"])
+        group_shared_link = reverse("group_shared", args=[rank, name])
+        for target, sex, region, part, aspect, state, n, of in shared_data.get("traits", ()):
+            verified_shared_traits.append(SimpleNamespace(
+                target=target, region=region, group=part, aspect=aspect, sex=sex, label=state,
+                works=0, n=n, of=of, from_species=True,
+                primary_source_url="", primary_source_label="",
+                link=f"{group_shared_link}?{urlencode({'kind': 'traits', 'level': 'state', 'value': state, 'character': target, 'sex': sex})}",
+            ))
+
+        _verify_and_enrich_unanimous_shared(
+            rank,
+            name,
+            list(real_member_sp.keys()),
+            descendant_groups,
+            shared_data,
+            verified_shared_lists,
+            verified_shared_traits,
+        )
+
+        # Deduplicate against direct facts on this higher taxon for the section dropdowns below Summary
         direct_partner_sources = {S.HOSTS: sorted_in[S.HOSTS], S.FUNGI: sorted_in[S.FUNGI], S.ORGANISMS: enemies_facts}
         direct_partner_names = {
             sec: {
@@ -1883,20 +2440,18 @@ def sections(subject, user, editing=False, species=None):
                 filtered_lists.append({**row, "all": kept, "most": []})
         shared_data["lists"] = filtered_lists
 
-        group_shared_link = reverse("group_shared", args=[rank, name])
         kept_trait_keys = set()
-        for target, sex, region, part, aspect, state, n, of in shared_data.get("traits", ()):
-            tkey = (target, sex or "", (state or "").strip().casefold())
+        for t in verified_shared_traits:
+            tkey = (t.target, t.sex or "", (t.label or "").strip().casefold())
             if tkey in direct_trait_keys:
                 continue
             kept_trait_keys.add(tkey)
-            shared_trait_items.append(SimpleNamespace(
-                target=target, region=region, group=part, aspect=aspect, sex=sex, label=state,
-                works=0, n=n, of=of, from_species=True,
-                primary_source_url="", primary_source_label="",
-                link=f"{group_shared_link}?{urlencode({'kind': 'traits', 'level': 'state', 'value': state, 'character': target, 'sex': sex})}",
-            ))
+            shared_trait_items.append(t)
         if len(kept_trait_keys) != len(shared_data.get("traits", ())):
+            shared_data["traits"] = [
+                row for row in shared_data.get("traits", ())
+                if (row[0], row[1] or "", (row[5] or "").strip().casefold()) in kept_trait_keys
+            ]
             filtered_parts = []
             for part_name, items in shared_data["parts"]:
                 kept_part_items = [
@@ -1906,8 +2461,6 @@ def sections(subject, user, editing=False, species=None):
                 if kept_part_items:
                     filtered_parts.append((part_name, kept_part_items))
             shared_data["parts"] = filtered_parts
-
-        _enrich_unanimous_sources(rank, name, list(real_member_sp.keys()), shared_lists_by_section, shared_trait_items)
 
     lists = [
         {
@@ -1974,11 +2527,22 @@ def sections(subject, user, editing=False, species=None):
     of_genus = {}
     dna = sorted(sorted_in[S.DNA], key=lambda f: (["has_sequences", "has_genome_assembly"].index(f.predicate)
                                                   if f.predicate != "has_reads_in" else 2, f.label))
+    has_direct_body_len = any(
+        f.predicate == "has_measurement"
+        and " ".join((f.aspect or "").split()).strip().lower() in ("", "length", "body length")
+        for f in sorted_in[S.SIZE]
+    )
+    member_size_summary = (
+        _unanimous_member_size_summary(list(real_member_sp.keys()), descendant_groups)
+        if rank in RANKS and real_member_sp and not has_direct_body_len
+        else None
+    )
     size_meds = size_medians(
         sorted_in[S.SIZE],
         taxon=taxon,
         rank=rank if rank in RANKS else None,
         member_subjects=list(member_sp.keys()),
+        member_size_summary=member_size_summary,
     )
     rendered_traits = traits(sorted_in[S.TRAITS] + shared_trait_items)
     glossary = morph_glossary(rendered_traits) if rendered_traits else None
@@ -2011,11 +2575,52 @@ def sections(subject, user, editing=False, species=None):
     validatable_edit_sections = editable_sections(user) if editing else set()
     allowed_edit_sections = scoped_access.editable_sections_for_subject(user, subject) if editing else set()
     can_add_any = bool(allowed_edit_sections & {one.section for one in ADDABLE})
+    # Exclude any item that is directly contested on the higher taxon itself from Summary's unanimous fallback
+    summary_shared_lists = verified_shared_lists
+    summary_shared_traits = verified_shared_traits
+    if rank in RANKS and (verified_shared_lists or verified_shared_traits):
+        parent_contested_names = defaultdict(set)
+        parent_contested_traits = set()
+        for f in facts:
+            if not (f.contentious or f.disputed or f.against or f.question or (f.game_signal or {}).get("status") == "contested"):
+                continue
+            if f.section in (S.HOSTS, S.FUNGI, S.ORGANISMS):
+                for key in ((split_name(f.label)[0] or "").strip().casefold(), (f.label or "").strip().casefold(), (f.group or "").strip().casefold()):
+                    if key:
+                        parent_contested_names[f.section].add(key)
+            elif f.section == S.PLACES:
+                cont = "Ocean islands" if f.region == OCEAN else f.region
+                for key in ((f.group or "").strip().casefold(), (f.label or "").strip().casefold(), (cont or "").strip().casefold()):
+                    if key:
+                        parent_contested_names[S.PLACES].add(key)
+            elif f.section == S.TRAITS and f.predicate == TRAIT:
+                parent_contested_traits.add((f.target, f.sex or ""))
+        if parent_contested_names:
+            summary_shared_lists = {
+                sec: [
+                    it for it in items
+                    if (it.get("name") or "").strip().casefold() not in parent_contested_names.get(sec, ())
+                ]
+                for sec, items in verified_shared_lists.items()
+            }
+        if parent_contested_traits:
+            summary_shared_traits = [
+                t for t in verified_shared_traits
+                if (t.target, t.sex or "") not in parent_contested_traits
+            ]
     facts_by_id = {f.pk: f for f in facts}
     return {
         "release": loaded, "subject": subject, "n_facts": len(facts), "has_aggregates": has_aggregates,
         "jump": [j for j in jump if j[2]],
-        "glance": glance(taxon, None if rank == "species" else rank, facts_by_id=facts_by_id, facts_by_section=sorted_in),
+        "glance": glance(
+            taxon,
+            None if rank == "species" else rank,
+            facts_by_id=facts_by_id,
+            facts_by_section=sorted_in,
+            shared_lists=summary_shared_lists,
+            shared_traits=summary_shared_traits,
+            member_size_summary=member_size_summary,
+        ),
         "shared": shared_data,
         "lists": [one for one in lists if one["facts"] or one["shared"]],
         "places": places(sorted_in[S.PLACES]), "shared_places": shared_places,
@@ -2037,7 +2642,7 @@ def children(rank, name):
     taxa = Taxon.objects.filter(**{rank: name})
     if below == "species":
         rows = [(t.scientific_name, t.valid_species_id, species_subject(t.valid_species_id),
-                 reverse("species_page", args=[t.valid_species_id]),
+                 taxon_links.species_browser_url(t.valid_species_id),
                  " ".join(filter(None, (t.scientific_name_authority, t.authority, t.authority_year, t.original_genus))))
                 for t in taxa if t.scientific_name]
     else:
@@ -2080,7 +2685,7 @@ def beside(rank, name, taxon):
     """(the one before, the one after) in the same group, each {"name", "link"} or None: to leaf through a genus.
     The undetermined ones are passed over."""
     if rank == "species":
-        rows = [(n, reverse("species_page", args=[i])) for i, n in Taxon.objects.filter(genus=taxon.genus).order_by("scientific_name")
+        rows = [(n, taxon_links.species_browser_url(i)) for i, n in Taxon.objects.filter(genus=taxon.genus).order_by("scientific_name")
                 .values_list("valid_species_id", "scientific_name") if n and UNNAMED not in n]
         name = taxon.scientific_name
     else:
@@ -2116,13 +2721,13 @@ def find(query):
     seen = set()
     for species_id, name in sorted(species, key=fit):
         seen.add(species_id)
-        out.append({"name": name, "link": reverse("species_page", args=[species_id]), "note": "", "italic": True})
+        out.append({"name": name, "link": taxon_links.species_browser_url(species_id), "note": "", "italic": True})
         if len(out) >= FOUND:
             return out[:FOUND]
     old = (Synonym.objects.filter(described_scientific_name__icontains=query, taxon__isnull=False)
            .exclude(taxon__valid_species_id__in=seen).order_by("described_scientific_name")
            .values_list("described_scientific_name", "taxon__valid_species_id", "taxon__scientific_name")[:FOUND])
-    out += [{"name": new, "link": reverse("species_page", args=[species_id]), "note": f"described as {name}", "italic": True}
+    out += [{"name": new, "link": taxon_links.species_browser_url(species_id), "note": f"described as {name}", "italic": True}
             for name, species_id, new in old]
     return out[:FOUND]
 

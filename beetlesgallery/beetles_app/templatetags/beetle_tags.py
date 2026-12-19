@@ -142,6 +142,41 @@ def digit_groups_pts(value):
     return digit_groups(value, decimals)
 
 
+def format_signed_points(value):
+    """Canonical signed points across all game modes:
+    1 decimal place (ROUND_HALF_UP), integer when whole, thin-space digit grouping,
+    '+' for gains, real Unicode minus '−' (U+2212) for losses, and '0' for zero.
+    """
+    from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+
+    if value is None or isinstance(value, bool):
+        return ""
+    try:
+        number = Decimal(str(value).strip())
+    except (InvalidOperation, TypeError, ValueError):
+        return ""
+    if not number.is_finite():
+        return ""
+    rounded = number.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    if rounded == 0:
+        return "0"
+    is_whole = rounded == rounded.to_integral_value()
+    text = digit_groups_text(abs(rounded), 0 if is_whole else 1)
+    return f"+{text}" if rounded > 0 else f"\u2212{text}"
+
+
+def format_points_pts(value):
+    """Canonical signed points with the 'pts' unit (e.g. '+5 pts', '−2.5 pts', '0 pts')."""
+    signed = format_signed_points(value)
+    return f"{signed} pts" if signed else ""
+
+
+@register.filter
+def signed_points(value):
+    """Template filter wrapper for format_signed_points."""
+    return format_signed_points(value)
+
+
 @register.simple_tag(takes_context=True)
 def page_url(context, param, number, anchor=""):
     """This page's address with one page number changed (the rest of the query kept): {% page_url "labels_page" 2 "labels" %}."""
@@ -343,7 +378,7 @@ def nav_section_title(context):
 
 @register.filter
 def player_name(username):
-    """A username as other players see it: an email address is cut after the "@" (player_names.shown_name)."""
+    """A username as other players see it: an email address's "@domain" is removed (player_names.shown_name)."""
     from ..player_names import shown_name
     return shown_name(username)
 

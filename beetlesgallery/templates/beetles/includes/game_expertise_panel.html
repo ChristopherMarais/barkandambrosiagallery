@@ -1,0 +1,121 @@
+{% load beetle_tags %}{# Embeddable taxon expertise tree panel (lazy-loaded into Statistics and player profiles via ?panel=1). #}
+<div class="game-expertise-panel" data-testid="expertise-panel">
+  <style>
+    .game-expertise-panel .tree-dot,
+    .game-expertise-panel .tree-tri,
+    .game-expertise-panel .tree-lit { display: inline-block; flex-shrink: 0; }
+    .game-expertise-panel .tree-dot { width: 0.75rem; height: 0.75rem; border-radius: 9999px; }
+    .game-expertise-panel .tree-tri { position: relative; width: 0.875rem; height: 0.75rem; }
+    .game-expertise-panel .tree-tri::before {
+      content: ""; position: absolute; inset: 0; background: var(--tri-fill, currentColor);
+      -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 12'%3E%3Cpath d='M8.30 0.75 L13.50 9.75 A1.50 1.50 0 0 1 12.20 12.00 L1.80 12.00 A1.50 1.50 0 0 1 0.50 9.75 L5.70 0.75 A1.50 1.50 0 0 1 8.30 0.75Z'/%3E%3C/svg%3E") center / contain no-repeat;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 12'%3E%3Cpath d='M8.30 0.75 L13.50 9.75 A1.50 1.50 0 0 1 12.20 12.00 L1.80 12.00 A1.50 1.50 0 0 1 0.50 9.75 L5.70 0.75 A1.50 1.50 0 0 1 8.30 0.75Z'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+    .game-expertise-panel .tree-lit { width: 0.75rem; height: 0.75rem; border-radius: 0.125rem; }
+    .game-expertise-panel .mark-unknown { background: #fff; box-shadow: inset 0 0 0 2px #9ca3af; }
+    .game-expertise-panel .mark-fair { background: #ef4444; }
+    .game-expertise-panel .mark-decent { background: #f97316; }
+    .game-expertise-panel .mark-good { background: #facc15; }
+    .game-expertise-panel .mark-great { background: #22c55e; }
+    .game-expertise-panel .mark-expert { background: #15803d; }
+    .game-expertise-panel .mark-shape { background: #6b7280; }
+    .game-expertise-panel .tree-dot.mark-expert { background: #15803d; outline: 1.5px solid #14532d; outline-offset: 1px; }
+    .game-expertise-panel .tree-lit.mark-expert { background: #15803d; outline: 1.5px solid #14532d; outline-offset: 1px; }
+    .game-expertise-panel .tree-tri[class*="mark-"] { background: transparent; box-shadow: none; }
+    .game-expertise-panel .tree-tri.mark-shape { --tri-fill: #6b7280; }
+    .game-expertise-panel .tree-tri.mark-fair { --tri-fill: #ef4444; }
+    .game-expertise-panel .tree-tri.mark-decent { --tri-fill: #f97316; }
+    .game-expertise-panel .tree-tri.mark-good { --tri-fill: #facc15; }
+    .game-expertise-panel .tree-tri.mark-great { --tri-fill: #22c55e; }
+    .game-expertise-panel .tree-tri.mark-unknown::before {
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 12'%3E%3Cpath d='M7.43 1.25 L12.63 10.25 A0.50 0.50 0 0 1 12.20 11.00 L1.80 11.00 A0.50 0.50 0 0 1 1.37 10.25 L6.57 1.25 A0.50 0.50 0 0 1 7.43 1.25Z' fill='%23fff' stroke='%239ca3af' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+      -webkit-mask: none; mask: none;
+    }
+    .game-expertise-panel .tree-tri.mark-expert { --tri-fill: #15803d; }
+    .game-expertise-panel .tree-tri.mark-expert::after {
+      content: ""; position: absolute; inset: -0.1875rem; pointer-events: none;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-3 -3 20 18'%3E%3Cpath d='M9.81 -0.12 L15.01 8.88 A3.25 3.25 0 0 1 12.20 13.75 L1.80 13.75 A3.25 3.25 0 0 1 -1.01 8.88 L4.19 -0.12 A3.25 3.25 0 0 1 9.81 -0.12Z' fill='none' stroke='%2314532d' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+    .game-expertise-panel details > summary { list-style: none; cursor: pointer; }
+    .game-expertise-panel details > summary::-webkit-details-marker { display: none; }
+  </style>
+
+  <div class="mb-5 text-xs text-gray-600" data-testid="expertise-legend">
+    <ul class="space-y-1 mb-3 text-gray-700" data-testid="legend-shapes">
+      <li class="flex items-center gap-2" data-testid="legend-naming"><span class="tree-dot mark-shape" aria-hidden="true"></span><span><strong class="font-medium text-gray-900">Naming expert</strong>: names a taxon&rsquo;s beetles in Naming and Find Them All.</span></li>
+      <li class="flex items-center gap-2" data-testid="legend-apart"><span class="tree-tri mark-shape" aria-hidden="true"></span><span><strong class="font-medium text-gray-900">Distinction expert</strong>: tells them apart in Similarity and Odd One Out.</span></li>
+      <li class="flex items-center gap-2" data-testid="legend-literature"><span class="tree-lit mark-shape" aria-hidden="true"></span><span><strong class="font-medium text-gray-900">Literature expert</strong>: checks sources accurately in Fact Check.</span></li>
+    </ul>
+    <div class="mt-2 space-y-2" data-testid="expertise-key">
+      <div class="flex items-center gap-1" data-testid="legend-not-yet"><span class="tree-dot mark-unknown"></span><span class="tree-tri mark-unknown"></span><span class="tree-lit mark-unknown"></span>Not yet: fewer than {{ tree.min_shown }} answers</div>
+      <div class="max-w-md" data-testid="expertise-gradient">
+        <div class="h-2 w-full rounded-full" style="background: linear-gradient(90deg, #ef4444 0%, #f97316 33%, #facc15 66%, #22c55e 100%);" aria-hidden="true"></div>
+        <div class="mt-1 grid grid-cols-4 gap-2">
+          {% for status, word, range in tree.legend %}<span class="leading-tight" data-testid="legend-{{ status }}"><span class="font-medium text-gray-800">{{ word }}</span> <span class="block text-gray-500">{{ range }}</span></span>{% endfor %}
+        </div>
+      </div>
+      <div><span class="inline-flex items-center gap-2 py-1 font-semibold text-gray-900" data-testid="legend-expert"><span class="tree-dot mark-expert"></span><span class="tree-tri mark-expert"></span><span class="tree-lit mark-expert"></span>Expert</span></div>
+    </div>
+  </div>
+
+  {% if literature_in or complete_in %}
+  <section class="mb-5 text-sm" data-testid="expertise-literature">
+    {% if complete_in %}
+    <h3 class="font-semibold text-gray-900 mb-1.5">Complete expert in</h3>
+    <ul class="flex flex-wrap gap-2 mb-3" data-testid="expertise-complete">
+      {% for e in complete_in %}<li class="inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full bg-gray-900 text-white text-xs leading-snug"><i class="fi fi-rr-crown"></i> <span>{{ e.rank }} <span class="{% if e.rank == 'genus' %}italic{% endif %}">{{ e.branch }}</span></span></li>{% endfor %}
+    </ul>
+    {% endif %}
+    {% if literature_in %}
+    <h3 class="font-semibold text-gray-900 mb-1.5">Literature expert in</h3>
+    <ul class="flex flex-wrap gap-2">
+      {% for e in literature_in %}<li class="inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full border border-green-200 bg-green-50 text-green-800 text-xs leading-snug"><i class="fi fi-rr-book-alt"></i> <span>{{ e.rank }} <span class="{% if e.rank == 'genus' %}italic{% endif %}">{{ e.branch }}</span> ({{ e.checked|digit_groups }} sources)</span></li>{% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <div class="flex flex-wrap items-center gap-2 px-4 py-3 mb-3 bg-gray-100 rounded-xl" data-testid="expertise-root">
+    {% include "beetles/includes/expertise_marks.html" with n=tree.root %}<span class="tree-name text-sm font-semibold uppercase tracking-wider text-gray-800">Subfamilies</span>
+    <span class="text-xs text-gray-500">overall</span>
+    {% include "beetles/includes/expertise_counts.html" with n=tree.root %}
+  </div>
+
+  <div class="space-y-2 pl-3 border-l-2 border-gray-200" id="tree">
+    {% for sub in tree.subfamilies %}
+    <details class="group bg-gray-50 rounded-xl" {% if sub.tribes %}open{% endif %}>
+      <summary class="flex flex-wrap items-center gap-2 p-3">
+        {% include "beetles/includes/expertise_marks.html" with n=sub %}<span class="tree-name {% if sub.status == 'expert' %}font-bold {% endif %}text-gray-900">{{ sub.name }}</span>
+        <span class="text-xs text-gray-500">subfamily</span>
+        <i class="fi fi-rr-angle-small-down text-gray-400 ml-auto transition-transform group-open:rotate-180" aria-hidden="true"></i>
+        {% include "beetles/includes/expertise_counts.html" with n=sub %}
+      </summary>
+      <div class="pl-6 pr-3 pb-3 space-y-1">
+        {% for t in sub.tribes %}
+        <details {% if t.genera %}open{% endif %}>
+          <summary class="flex flex-wrap items-center gap-2 py-1.5">
+            {% include "beetles/includes/expertise_marks.html" with n=t %}<span class="tree-name {% if t.status == 'expert' %}font-bold {% endif %}text-gray-800">{{ t.name }}</span>
+            <span class="text-xs text-gray-500">tribe</span>
+            {% include "beetles/includes/expertise_counts.html" with n=t %}
+          </summary>
+          <div class="pl-6 space-y-0.5">
+            {% for g in t.genera %}
+            <div class="flex flex-wrap items-center gap-2 py-1">
+              {% include "beetles/includes/expertise_marks.html" with n=g %}<span class="tree-name italic {% if g.status == 'expert' %}font-bold {% endif %}text-gray-800">{{ g.name }}</span>
+              <span class="text-xs text-gray-500">genus</span>
+              {% include "beetles/includes/expertise_counts.html" with n=g %}
+            </div>
+            {% endfor %}
+            {% if t.hidden %}<div class="text-xs text-gray-500 py-1">{{ t.hidden }} more genera not played yet</div>{% endif %}
+          </div>
+        </details>
+        {% endfor %}
+        {% if sub.hidden %}<div class="text-xs text-gray-500 py-1">{{ sub.hidden }} tribe{{ sub.hidden|pluralize }} not played yet</div>{% endif %}
+      </div>
+    </details>
+    {% empty %}
+    {% include "beetles/includes/empty_state.html" with icon="fi-rr-sitemap" text="The species list has not been loaded yet. The expertise tree appears here once it is." compact=True %}
+    {% endfor %}
+  </div>
+</div>
+

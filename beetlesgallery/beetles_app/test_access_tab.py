@@ -4,6 +4,7 @@ does, see who has what (filtered, and as CSV) and the log of changes. Nobody els
 """
 import csv
 import io
+import re
 
 from django.contrib.auth import get_user_model
 from django.test import Client
@@ -285,3 +286,77 @@ class LogTests(AccessTabCase):
         change = AccessChange.objects.get()
         self.assertEqual((change.person, change.person_name, change.whole_site), (None, "gone", False))
         self.assertContains(self.client.get(URL), "gone")
+
+
+class StreamlinedWorkspaceTests(AccessTabCase):
+    def test_grouped_sections_overview_cards_tabs_and_help_dialog(self):
+        AreaGrant.objects.create(user=self.basic, area="bulk_validate")
+        res = self.client.get(URL)
+        self.assertEqual(res.status_code, 200)
+        html = res.content.decode()
+
+        # Overview stat cards, 4 workspace tabs, borderless help trigger & modal, scoped sub-tabs
+        for testid in (
+            "access-overview-cards",
+            "overview-card-switches",
+            "overview-card-who",
+            "overview-card-assignments",
+            "overview-card-changes",
+            "access-tabs",
+            "access-tab-switches",
+            "access-tab-who",
+            "access-tab-assignments",
+            "access-tab-changes",
+            "access-help-open",
+            "access-help-dialog",
+            "switches-toolbar",
+            "switch-search",
+            "switch-level-filter",
+            "switch-section-pills",
+            "switch-expand-toggle",
+            "scoped-tab-images",
+            "scoped-tab-taxa",
+        ):
+            self.assertIn(f'data-testid="{testid}"', html)
+
+        # Switches grouped under top-level site sections (collapsed by default)
+        expected_sections = []
+        for g in areas.page_groups():
+            if g["section"] not in expected_sections:
+                expected_sections.append(g["section"])
+        self.assertEqual(html.count('data-testid="switch-section"'), len(expected_sections))
+        for sec_key in expected_sections:
+            self.assertIn(f'data-section-key="{sec_key}"', html)
+
+        # Parent-switch inclusion hint shown for child switches (e.g. boxes included via annotate)
+        self.assertIn("Included via Edit names and records", html)
+
+        # Overview stats counts accurately reflect site switches and non-superuser accounts with overrides
+        stats = res.context["stats"]
+        self.assertEqual(stats["switches_total"], len(areas.SWITCHES))
+        self.assertEqual(
+            stats["switches_visitors"] + stats["switches_accounts"] + stats["switches_ticked"],
+            stats["switches_total"],
+        )
+        self.assertEqual(stats["accounts_total"], User.objects.count())
+        self.assertGreaterEqual(stats["accounts_with_overrides"], 1)
+        self.assertEqual(res.context["initial_tab"], "switches")
+
+    def test_who_filters_open_who_tab_without_altering_total_accounts_stat(self):
+        res = self.client.get(URL, {"person": "basic", "only": "download"})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.context["initial_tab"], "who")
+        self.assertEqual(res.context["stats"]["accounts_total"], User.objects.count())
+        html = res.content.decode()
+        self.assertIn('data-initial-tab="who"', html)
+        self.assertEqual(html.count('data-testid="who-row"'), 1)
+
+    def test_default_question_stays_on_switches_tab_and_opens_target_section(self):
+        res = self.client.get(URL, {"switch": "download", "level": TICKED})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.context["initial_tab"], "switches")
+        sec = areas.BY_KEY["download"].section
+        self.assertEqual(res.context["question_section"], sec)
+        html = res.content.decode()
+        self.assertIn('data-testid="default-question"', html)
+        self.assertRegex(html, rf'data-section-key="{re.escape(sec)}"[^>]*\bopen\b')

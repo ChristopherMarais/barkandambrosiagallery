@@ -2,10 +2,11 @@ import zipfile
 import hashlib
 import json
 import os
+import re
 import unicodedata
 import math
 
-from beetlesgallery.beetles_app.models import UploadBatch, ImageAsset
+from beetlesgallery.beetles_app.models import UploadBatch, ImageAsset, Synonym, Taxon
 from django.core.management.base import BaseCommand
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
@@ -22,6 +23,7 @@ from beetlesgallery.beetles_app.csv_columns import modern_columns
 # Spellings of a boolean cell (same as import_validated._to_bool)
 _TRUE = {"1", "true", "t", "yes", "y"}
 _FALSE = {"0", "false", "f", "no", "n"}
+_VALID_SEX = {"m", "male", "f", "female"}
 
 
 def _is_blank(v):
@@ -48,7 +50,10 @@ def _normalize_valid_id(v):
         integer_types = (int,)
     if isinstance(v, integer_types):
         return str(int(v))
-    return str(v).strip()
+    s = str(v).strip()
+    if re.fullmatch(r"\d+\.0", s):
+        return s[:-2]
+    return s
 
 def _smart_basename(path: str) -> str:
     """Extract filename correctly regardless of OS separators."""
@@ -128,7 +133,8 @@ class Command(BaseCommand):
         csv_path = batch.file.path
 
         try:
-            df = pd.read_csv(csv_path)
+            # Read as text so NA (Namibia) is preserved and leading-zero IDs are not mangled.
+            df = pd.read_csv(csv_path, dtype=str, keep_default_na=False)
         except Exception as e:
             errors.append(f"Cannot open CSV: {e}")
             return self._finalize(batch, errors, dry_run)
@@ -150,9 +156,22 @@ class Command(BaseCommand):
                 if not _is_blank(v)
             }
             candidate_ids = {vid for vid in candidate_ids if vid is not None}
-            
-            from beetlesgallery.beetles_app.models import Taxon
-            valid_taxa_set = set(Taxon.objects.filter(valid_species_id__in=candidate_ids).values_list('valid_species_id', flat=True))
+            valid_taxa_set = (
+                set(Taxon.objects.filter(valid_species_id__in=candidate_ids).values_list("valid_species_id", flat=True))
+                if candidate_ids
+                else set()
+            )
+            candidate_desc_ids = {
+                _normalize_valid_id(v)
+                for v in df.get("depicts_described_name_id", [])
+                if not _is_blank(v)
+            }
+            candidate_desc_ids = {did for did in candidate_desc_ids if did is not None}
+            valid_synonyms_set = (
+                set(Synonym.objects.filter(name_id__in=candidate_desc_ids).values_list("name_id", flat=True))
+                if candidate_desc_ids
+                else set()
+            )
         except Exception as e:
             errors.append(f"Could not access taxonomy reference database: {e}")
             return self._finalize(batch, errors, dry_run)
@@ -204,6 +223,21 @@ class Command(BaseCommand):
                 vid = _normalize_valid_id(valid_id)
                 if vid not in valid_taxa_set:
                     errors.append(f"Row {row_num}: 'depicts_valid_name_id' not found in reference database: '{vid}'.")
+                    row_errors += 1
+                    continue
+
+            desc_id = row.get("depicts_described_name_id")
+            if not _is_blank(desc_id):
+                did = _normalize_valid_id(desc_id)
+                if did not in valid_synonyms_set:
+                    errors.append(f"Row {row_num}: 'depicts_described_name_id' not found in reference database: '{did}'.")
+                    row_errors += 1
+                    continue
+
+            raw_sex = row.get("specimen_sex")
+            if not _is_blank(raw_sex):
+                if str(raw_sex).strip().lower() not in _VALID_SEX:
+                    errors.append(f"Row {row_num}: Invalid sex '{str(raw_sex).strip()}'. Allowed: M, Male, F, Female.")
                     row_errors += 1
                     continue
 

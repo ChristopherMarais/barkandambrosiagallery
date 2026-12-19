@@ -18,12 +18,11 @@ from datetime import timedelta
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Exists, OuterRef, Q, Sum
-from django.urls import reverse
 from django.utils import timezone
 
 from . import fact_game_rules as rules
 from . import fact_game_scores as scores
-from . import knowledge_people
+from . import game_agreement, game_taxonomy, knowledge_people, taxon_links
 from .areas import GAME_FLAG, has_area
 from .fact_game_models import FactGameAnswer, FactGameReader, PlayerFactSkill
 from .game import game_setting
@@ -434,7 +433,54 @@ class _Adjacency:
 
 def available():
     """Whether there is anything to ask: a release, an open group, and facts about its species."""
-    return bool(_Index())
+    groups = sorted(KnowledgeOpenGroup.objects.values_list("pk", flat=True))
+    stamps = cache.get_many([scores.RELEASE_SEEN, scores.FACTS_EDITED])
+    if groups:
+        stamp = "|".join([str(stamps.get(scores.RELEASE_SEEN)), str(stamps.get(scores.FACTS_EDITED)), *groups])
+        digest = hashlib.sha1(stamp.encode()).hexdigest()[:20]
+        idx = cache.get("fact_game:index:v3:" + digest)
+        if idx is not None:
+            return bool(idx)
+        avail_key = "fact_game:available:v1:" + digest
+        cached = cache.get(avail_key)
+        if cached is not None:
+            return bool(cached)
+        open_subjects = _open_species(groups)
+        ok = bool(open_subjects) and KnowledgeEvidence.objects.filter(
+            _READABLE_URL_Q,
+            supports=True,
+            source__kind__in=rules.READABLE,
+            fact__in_release=True,
+            fact__predicate__in=rules.PREDICATES,
+            fact__section__in=rules.SECTIONS,
+            fact__subject__in=open_subjects,
+        ).exists()
+        if ok:
+            cache.set(avail_key, True, INDEX_SECONDS)
+        return ok
+    if not KnowledgeFact.objects.filter(in_release=True, predicate__in=rules.PREDICATES).exists():
+        return False
+    stamp = "|".join([str(stamps.get(scores.RELEASE_SEEN)), str(stamps.get(scores.FACTS_EDITED)), "__all__"])
+    digest = hashlib.sha1(stamp.encode()).hexdigest()[:20]
+    idx = cache.get("fact_game:index:v3:" + digest)
+    if idx is not None:
+        return bool(idx)
+    avail_key = "fact_game:available:v1:" + digest
+    cached = cache.get(avail_key)
+    if cached is not None:
+        return bool(cached)
+    ok = KnowledgeEvidence.objects.filter(
+        _READABLE_URL_Q,
+        supports=True,
+        source__kind__in=rules.READABLE,
+        fact__in_release=True,
+        fact__predicate__in=rules.PREDICATES,
+        fact__section__in=rules.SECTIONS,
+        fact__subject__startswith="species:",
+    ).exists()
+    if ok:
+        cache.set(avail_key, True, INDEX_SECONDS)
+    return ok
 
 
 # --- option formatting & canonical identity --------------------------------------------------------------------------------
@@ -2375,7 +2421,7 @@ def flag(player, row_id, reason, text=""):
     if fact is None:
         raise Refused("There is no fact to flag here.")
     if not row.paid:
-        raise Refused("Your flags are not sent just now. You can still question the fact on its species page.")
+        raise Refused("Your flags are not sent just now. You can still question the fact in the Taxonomy browser.")
     fact = put_on([fact], keep_removed=True, fact=fact.pk)[0]
     knowledge_people.vote(fact, player, "question", reason, text, require_open=True)
     FactGameAnswer.objects.filter(pk=row.pk).update(flag=Flag.SENT)
@@ -2430,13 +2476,10 @@ def question(row):
 
 
 def species_link(row, subject=None, section=None):
-    """The species or group page, at the section the statement was about."""
+    """Taxonomy Browser link opened at the species or higher taxon, anchored to the fact section."""
     subj = subject or row.subject
     sec = section or row.section
-    rank, _, ident = subj.partition(":")
-    if rank in ("genus", "subtribe", "tribe", "subfamily") and ident:
-        return reverse("group_page", kwargs={"rank": rank, "name": ident}) + f"#kg-{sec}"
-    return reverse("species_page", args=[ident]) + f"#kg-{sec}"
+    return taxon_links.subject_browser_url(subj, anchor=f"kg-{sec}" if sec else "")
 
 
 def look(row):
@@ -2460,6 +2503,30 @@ def look(row):
         verdict = "wrong_opt"
     else:               # settled the way they answered, or the other way; or open
         verdict = "open" if not outcome.settled else "matched" if outcome.right else "other"
+
+    agreement_score = None
+    verdict_color = ""
+    if verdict in ("passed", "matched", "recall_right"):
+        agreement_score = 1.0
+        verdict_color = game_agreement.VIBRANT_GREEN
+    elif verdict in ("failed", "recall_wrong", "wrong_opt", "missed", "other"):
+        agreement_score = 0.0
+        verdict_color = game_agreement.VIBRANT_RED
+    elif verdict == "open" and row.choice in SETTLING_CHOICES:
+        visual_peers = []
+        seen_peers = {row.player_id}
+        for other in others:
+            if other.player_id in seen_peers:
+                continue
+            seen_peers.add(other.player_id)
+            if other.player_id in proven:
+                w = (weights or {}).get(other.player_id, 1.0)
+            else:
+                w = 0.5
+            visual_peers.append((other.choice == YES, w))
+        p_agree, p_disagree = rules.peer_agreement_weights(row.choice, visual_peers)
+        agreement_score = game_agreement.agreement_score(p_agree, p_disagree)
+        verdict_color = game_agreement.gradient_color(agreement_score)
     says = statement(row)
     is_mcq = _is_mcq(row)
     made_check = row.kind == MADE and bool(outcome.check)
@@ -2523,15 +2590,28 @@ def look(row):
     else:
         q_name = row.shown.get("name", "")
         flag_fact_text = f"{q_name} \u00b7 {says['what']}: {says['value']}" if q_name else f"{says['what']}: {says['value']}"
+    sp_url = species_link(row)
+    taxonomy = game_taxonomy.subject_taxonomy(row.subject, species_url=sp_url)
+    work = scores.work_points()
+    full_bonus = scores.settled_bonus()
+    early_credit = (
+        verdict == "open"
+        and bool(row.paid)
+        and row.source_shown
+        and (row.points or 0.0) > work + 1e-6
+    )
+    remaining_bonus = max(0.0, round(work + full_bonus - (row.points or 0.0), 1)) if early_credit else round(full_bonus)
     return {
         "row": row, "question": question(row), "says": says, "verdict": verdict, "settled": outcome.settled,
+        "is_reader_consensus": outcome.settled == rules.READERS,
+        "agreement_score": agreement_score, "verdict_color": verdict_color, "early_credit": early_credit,
         "denied": denied, "is_recall": not row.source_shown, "is_mcq": is_mcq, "mcq_options": mcq_options,
         "mcq_count": mcq_count, "picked_opt": picked_opt, "record_opt": record_opt, "picked_species": picked_species,
         "is_wrong_opt": row.choice == WRONG_OPT, "picked_text": row.picked if row.choice == WRONG_OPT else "",
         "truth_says": outcome.says,
-        "made": made_check, "bonus": round(scores.settled_bonus()),
+        "made": made_check, "bonus": remaining_bonus,
         "counts": [(label, said.get(value, 0), value == row.choice) for value, label in Choice.choices[:3]], "readers": len(others),
-        "species": species_link(row), "sent": row.flag == Flag.SENT, "held": row.flag == Flag.HELD,
+        "species": sp_url, "taxonomy": taxonomy, "sent": row.flag == Flag.SENT, "held": row.flag == Flag.HELD,
         "can_flag": row.source_shown and has_fact and row.paid and row.flag != Flag.SENT,
         "flag_fact_text": flag_fact_text,
         "flag_reasons": knowledge_people.REASONS,
@@ -2656,7 +2736,7 @@ def literature_experts(player):
     )
 
 
-def complete_experts(player):
+def complete_experts(player, *, naming=None, distinction=None):
     """
     G6: beetle groups (subfamily, tribe, or genus) where this player holds all three marks:
     Naming expert (PlayerSkill.proven), Distinction expert (game_trust.distinction_experts),
@@ -2665,17 +2745,28 @@ def complete_experts(player):
     from . import game_trust
 
     branch_to_child = {"subfamily": "tribe", "tribe": "genus", "genus": "species"}
-    naming = {
-        (s.rank, s.branch.lower())
-        for s in PlayerSkill.objects.filter(player=player, proven=True)
-    }
-    distinction = {(rank, branch.lower()) for rank, branch in game_trust.distinction_experts(player)}
     lit = list(PlayerFactSkill.objects.filter(player=player, proven=True).order_by("rank", "branch"))
+    if not lit:
+        return []
+    if naming is None:
+        naming = {
+            (s.rank, s.branch.lower())
+            for s in PlayerSkill.objects.filter(player=player, proven=True)
+        }
+    if not naming:
+        return []
+    candidates = [
+        (skill, branch_to_child.get(skill.rank))
+        for skill in lit
+        if branch_to_child.get(skill.rank) and (branch_to_child.get(skill.rank), skill.branch.lower()) in naming
+    ]
+    if not candidates:
+        return []
+    if distinction is None:
+        distinction = {(rank, branch.lower()) for rank, branch in game_trust.distinction_experts(player)}
     out = []
-    for skill in lit:
-        child_rank = branch_to_child.get(skill.rank)
-        key = (child_rank, skill.branch.lower())
-        if child_rank and key in naming and key in distinction:
+    for skill, child_rank in candidates:
+        if (child_rank, skill.branch.lower()) in distinction:
             out.append({"rank": skill.rank, "branch": skill.branch})
     return out
 

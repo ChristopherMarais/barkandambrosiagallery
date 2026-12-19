@@ -20,7 +20,7 @@ from django.urls import reverse
 from PIL import Image
 
 from beetlesgallery.beetles_app.management.commands import process_single_upload as pipeline_command
-from beetlesgallery.beetles_app.models import Beetles, ImageAsset, UploadBatch
+from beetlesgallery.beetles_app.models import Beetles, ImageAsset, Synonym, UploadBatch
 from beetlesgallery.beetles_app.tasks import process_upload_task
 from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_image, make_taxon
 
@@ -117,6 +117,7 @@ class ValidBatchImportTests(UploadPipelineCase):
 
     def test_valid_batch_is_imported_with_its_csv_metadata(self):
         taxon = make_taxon(valid_species_id="TAX-1")
+        Synonym.objects.create(taxon=taxon, name_id="DN-7", described_scientific_name="Xyleborus oldname")
         photo = image_bytes()
         batch = self.stage_batch([{
             "full_path_at_import": "field/2024/beetle_1.jpg",
@@ -333,6 +334,12 @@ class ValidationRejectionTests(UploadPipelineCase):
             ("unknown valid name id",
              [{"full_path_at_import": "a.jpg", "depicts_valid_name_id": "NO-SUCH-ID"}], {"a.jpg": image_bytes()},
              "Row 2: 'depicts_valid_name_id' not found in reference database: 'NO-SUCH-ID'."),
+            ("unknown described name id",
+             [{"full_path_at_import": "a.jpg", "depicts_described_name_id": "NO-SUCH-SYN"}], {"a.jpg": image_bytes()},
+             "Row 2: 'depicts_described_name_id' not found in reference database: 'NO-SUCH-SYN'."),
+            ("invalid sex",
+             [{"full_path_at_import": "a.jpg", "specimen_sex": "juvenile"}], {"a.jpg": image_bytes()},
+             "Row 2: Invalid sex 'juvenile'. Allowed: M, Male, F, Female."),
             ("zip without images",
              [{"full_path_at_import": "a.jpg"}], {"notes.txt": b"hello"},
              "ZIP contains no image files."),
@@ -354,16 +361,16 @@ class ImportFailureTests(UploadPipelineCase):
 
     # --- validation passes, import fails and rolls back ----------------------
 
-    def test_invalid_sex_fails_the_import_and_rolls_back_earlier_rows(self):
-        # Row 3 fails, so row 2 was already inserted inside the same transaction.
+    def test_overlong_field_fails_the_import_and_rolls_back_earlier_rows(self):
+        # Row 3 fails during import (max length check), rolling back row 2 inside the same transaction.
         batch = self.stage_batch([
             {"full_path_at_import": "ok.jpg", "specimen_sex": "M"},
-            {"full_path_at_import": "bad.jpg", "specimen_sex": "juvenile"},
+            {"full_path_at_import": "bad.jpg", "collection_country": "x" * 120},
         ], {"ok.jpg": image_bytes(), "bad.jpg": image_bytes()})
 
         self.run_pipeline(batch)
 
-        self.assertImportFailed(batch, "Row 3: Invalid sex 'juvenile'. Allowed: M, Male, F, Female.")
+        self.assertImportFailed(batch, "Row 3: value in 'collection_country' exceeds max length 100")
         self.assertNothingImported()
 
     def test_file_that_is_not_a_readable_image_fails_the_import(self):

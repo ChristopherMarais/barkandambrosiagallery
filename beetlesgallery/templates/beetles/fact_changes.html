@@ -12,7 +12,7 @@
     {% elif taxon_name %}About {{ taxon_name }}. <a href="{% url 'fact_changes' %}">All items</a>
     {% elif mine %}Yours. <a href="{% url 'fact_changes' %}">All items</a>
     {% else %}Review flagged facts and pending updates. <a href="{% url 'fact_changes' %}?mine=1">Only mine</a>{% endif %}
-    {% if editor %}{% if areas.bulk_facts or areas.species_tables or areas.load_data %}<a href="{% url 'taxonomy_data' %}#update-history" data-testid="view-update-history">Update history</a>{% else %}<a href="{% url 'fact_changes' %}?status=accepted" data-testid="view-update-history">Update history</a>{% endif %}<a href="{% url 'changes_csv' %}">Download all (CSV)</a>{% endif %}
+    {% if editor %}{% if areas.bulk_facts or areas.species_tables or areas.load_data %}<a href="{% url 'taxonomy_data' %}#edit-history" data-testid="view-update-history">Edit history</a>{% else %}<a href="{% url 'fact_changes' %}?status=accepted" data-testid="view-update-history">Edit history</a>{% endif %}<a href="{% url 'changes_csv' %}">Download all (CSV)</a>{% endif %}
   </p>
   {% if editor %}
   <p class="kg-note" data-testid="edit-how">Open the <a href="{% url 'taxonomy_edit' %}">Edit</a> tab to update facts inline, or jump straight to a taxon below.</p>
@@ -59,7 +59,7 @@
       {% endif %}
       <p class="kg-note">
         <a href="{{ fact.browser_link }}" data-testid="questioned-browser-link">Edit in Taxonomy browser</a>
-        <a href="{{ fact.link }}" data-testid="questioned-link">Open on its page</a>
+        <a href="{{ fact.link }}" data-testid="questioned-link">Open fact in Taxonomy Edit</a>
       </p>
     </div></li>{% endfor %}
   </ul>

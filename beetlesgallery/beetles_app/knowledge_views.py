@@ -88,6 +88,18 @@ def _no_store_fragment(response):
 def species_page(request, species_id):
     mode = editing(request)   # worked out here, not read back from the sections: without a release there are none
     is_panel = bool(request.GET.get("panel"))
+    if not is_panel:
+        get_object_or_404(Taxon, valid_species_id=species_id)
+        params = [("species", species_id)]
+        if mode:
+            for key in ("flagged", "contentious"):
+                val = (request.GET.get(key) or "").strip().lower()
+                if val in ("1", "true", "yes"):
+                    params.append((key, "1"))
+            target = reverse("taxonomy_edit")
+        else:
+            target = reverse("taxonomy_browser")
+        return redirect(f"{target}?{urlencode(params)}")
     if not mode:
         base = taxonomy_cache.get_species_panel_data(species_id)
         context = taxonomy_cache.overlay_user_votes(base, request.user, knowledge.species_subject(species_id))
@@ -109,25 +121,13 @@ def species_page(request, species_id):
         context["above"] = [(rank, getattr(taxon, rank)) for rank in ("subfamily", "tribe", "genus") if getattr(taxon, rank)]
         context["before"], context["after"] = knowledge.beside("species", "", taxon)
     contentious_filter = (request.GET.get("contentious") or "").strip().lower() in ("1", "true", "yes")
-    if is_panel:
-        return _no_store_fragment(
-            render(
-                request,
-                "beetles/includes/taxon_facts.html",
-                {**context, "panel": True, "contentious_filter": contentious_filter},
-            )
+    return _no_store_fragment(
+        render(
+            request,
+            "beetles/includes/taxon_facts.html",
+            {**context, "panel": True, "contentious_filter": contentious_filter},
         )
-    response = render(
-        request,
-        "beetles/taxon_page.html",
-        {
-            **context,
-            "contentious_filter": contentious_filter,
-            **tabs_of(reverse("species_page", args=[species_id]), mode, context["tree"]),
-        },
     )
-    patch_vary_headers(response, ("X-Requested-With",))
-    return response
 
 
 @area_required(TAXONOMY_BROWSE)
@@ -382,6 +382,7 @@ def card(request, fact, **more):
         "boxes": fact_boxes,
         "edit_kind": edit_kind,
         "source_open": source_open,
+        "sources_search_url": f"{reverse('fact_add')}?{urlencode({'taxon': fact.subject})}&sources_q=" if can_edit else "",
         **more,
     }, status=status_code if status_code is not None else (400 if more.get("error") else 200)))
 
@@ -485,8 +486,8 @@ def species_csv(request, species_id):
 @area_required(TAXONOMY_BROWSE)
 @require_GET
 def group_shared(request, rank, name):
-    """Supporting sources and species records behind a unanimous higher-taxon fact, for the pop-up."""
-    name, asked = _group(rank, name), {one: request.GET.get(one, "") for one in ("kind", "level", "value", "character", "sex")}
+    """Supporting sources and species records behind a higher-taxon shared fact or map country, for the pop-up."""
+    name, asked = _group(rank, name), {one: request.GET.get(one, "") for one in ("kind", "level", "value", "character", "sex", "code")}
     found = knowledge.sharing(rank, name, **asked)
     if not found["has"]:
         raise Http404("Nothing shared")
@@ -506,7 +507,7 @@ def group_shared(request, rank, name):
     shared_section = {"hosts": "hosts", "fungi": "fungi", "enemies": "organisms", "places": "places", "traits": "traits"}.get(asked["kind"], "")
     can_edit_shared = mode and shared_section in scoped_access.editable_sections_for_subject(request.user, f"{rank}:{name}")
     return _no_store_fragment(render(request, "beetles/includes/fact_sharing.html", {
-        "rank": rank, "name": name, "about": found["about"], "value": asked["value"], "italic": asked["level"] in ("genus", "species"), "sex": asked["sex"],
+        "rank": rank, "name": name, "about": found["about"], "value": asked["value"] or asked["code"], "italic": asked["level"] in ("genus", "species"), "sex": asked["sex"],
         "sources": found["sources"], "n_sources": len(found["sources"]),
         "has": shown_has, "has_items": has_items, "n_has": len(found["has"]), "others": found["others"][:shown], "n_others": len(found["others"]),
         "editing": mode, "can_edit_shared": can_edit_shared}))

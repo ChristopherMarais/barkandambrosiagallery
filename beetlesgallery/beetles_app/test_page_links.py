@@ -2,8 +2,9 @@
 Behaviour tests for linking pages together (issue #185):
   - taxonomy terms on the gallery cards and the specimen detail page link to
     that taxon's node in the Taxonomy Browser
-  - the specimen detail page offers a "Generate AI recommendation" link, but only for
-    specimens that have not been identified yet
+  - the specimen detail page offers a "Generate AI recommendation" link for any
+    specimen with an image that does not yet have an AI classification (identified or not),
+    and hides it once an AI classification is saved
   - the specimen detail page's toolbar links staff to the Annotation Tool,
     focused on that image
 """
@@ -67,25 +68,89 @@ class DetailTaxonomyLinkTests(PageBehaviourCase):
 
 
 class DetailClassifyLinkTests(PageBehaviourCase):
-    """The AI classifier link only shows for specimens not yet identified, so
-    staff don't burn GPU time reclassifying something already known."""
+    """Any specimen with an image and no AI classification yet can be sent to IBBI-AI to generate and save one."""
 
     def detail_html(self, beetle, user=None):
         self.client.force_login(user or self.user)
         return self.client.get(reverse("beetle_detail", args=[beetle.id])).content.decode()
 
-    def test_unidentified_specimen_shows_a_classify_link(self):
+    def test_unidentified_specimen_without_ai_prediction_shows_a_classify_link(self):
         image = make_image(image_file=SimpleUploadedFile("specimen.jpg", b"fake image bytes"))
         beetle = make_beetle(image=image)
         html = self.detail_html(beetle)
         self.assertIn("Generate AI recommendation", html)
         self.assertIn(f'{reverse("tool_classify")}?asset={image.id}', html)
 
-    def test_identified_specimen_has_no_classify_link(self):
+    def test_identified_specimen_without_ai_prediction_shows_classify_link_and_saves_prediction(self):
+        import io
+        from unittest import mock
+
+        from PIL import Image
+
+        from beetlesgallery.beetles_app.models import ModelPrediction
+        from beetlesgallery.beetles_app.test_classify_assist import DETECTION, fake_response
+
+        taxon = make_taxon(
+            "2210",
+            subfamily="Scolytinae",
+            tribe="Xyleborini",
+            genus="Xyleborus",
+            species="affinis",
+            scientific_name="Xyleborus affinis",
+        )
+        buf = io.BytesIO()
+        Image.new("RGB", (1000, 500), (180, 160, 140)).save(buf, "JPEG")
+        image = make_image(
+            image_file=SimpleUploadedFile("specimen.jpg", buf.getvalue(), content_type="image/jpeg"),
+            image_width=1000,
+            image_height=500,
+            is_validated=True,
+        )
+        beetle = make_beetle(
+            image=image,
+            taxon=taxon,
+            bbox_x=0.1,
+            bbox_y=0.1,
+            bbox_width=0.2,
+            bbox_height=0.4,
+            bbox_is_validated=True,
+        )
+
+        # Before AI classification: identified & validated specimen still shows Generate AI recommendation
+        before_html = self.detail_html(beetle)
+        self.assertIn("Generate AI recommendation", before_html)
+        self.assertIn(f'{reverse("tool_classify")}?asset={image.id}', before_html)
+        self.assertNotIn('data-testid="ai-suggestion"', before_html)
+
+        # Submitting via IBBI-AI saves the ModelPrediction without touching the human label or validation
+        with mock.patch("requests.post", return_value=fake_response([DETECTION])):
+            res = self.client.post(
+                reverse("tool_classify"),
+                {"asset": str(image.id), "architecture": "ibbi_dinov3"},
+            )
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(res.json()["saved"], "attached")
+        self.assertEqual(res.json()["attached"], 1)
+        self.assertTrue(ModelPrediction.objects.filter(roi=beetle, valid_species_id="2210").exists())
+        beetle.refresh_from_db()
+        self.assertEqual(beetle.depicts_valid_name_id, "2210")
+        self.assertTrue(beetle.bbox_is_validated)
+
+        # After AI classification is saved: detail shows the AI suggestion and hides the Generate button
+        after_html = self.detail_html(beetle)
+        self.assertIn('data-testid="ai-suggestion"', after_html)
+        self.assertNotIn("Generate AI recommendation", after_html)
+
+    def test_specimen_that_already_has_ai_prediction_hides_classify_link(self):
+        from beetlesgallery.beetles_app.models import ModelPrediction
+
         taxon = make_taxon("T-PLA", scientific_name="Platypus cylindrus")
         image = make_image(image_file=SimpleUploadedFile("specimen.jpg", b"fake image bytes"))
         beetle = make_beetle(image=image, taxon=taxon)
-        self.assertNotIn("Generate AI recommendation", self.detail_html(beetle))
+        ModelPrediction.objects.create(roi=beetle, valid_species_id="T-PLA", taxon=taxon, confidence=0.88, model_name="ibbi-test")
+        html = self.detail_html(beetle)
+        self.assertIn('data-testid="ai-suggestion"', html)
+        self.assertNotIn("Generate AI recommendation", html)
 
     def test_specimen_with_no_image_file_has_no_classify_link(self):
         # make_image() defaults to no actual image_file, matching "No image found." on the page.

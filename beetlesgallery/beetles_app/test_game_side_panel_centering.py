@@ -224,13 +224,14 @@ class SidePanelCenteringCssTests(SimpleTestCase):
             self.assertNotIn("margin-block: auto", body, sel)
             self.assertNotIn("margin-top: auto", body, sel)
 
-        # Previous-round dialog overrides centering back to compact top-aligned layout
-        prev_body = _extract_rule_bodies(after_lg, ".fg-previous-dialog .fg-side-body")
-        self.assertTrue(prev_body)
-        self.assertIn("display: block;", prev_body[0][1])
-        prev_content = _extract_rule_bodies(after_lg, ".fg-previous-dialog .fg-side-content")
-        self.assertTrue(prev_content)
-        self.assertIn("margin: 0;", prev_content[0][1])
+        # Previous-round review is a full-viewport inline page preserving the desktop 2-column centered layout
+        prev_page = _extract_rule_bodies(after_lg, ".fg-previous-page")
+        self.assertTrue(prev_page)
+        self.assertIn("position: fixed;", prev_page[0][1])
+        self.assertIn("inset: 0;", prev_page[0][1])
+        self.assertIn("z-index: 65;", prev_page[0][1])
+        self.assertIn("100dvh;", prev_page[0][1])
+        self.assertNotIn(".fg-previous-dialog", css)
 
     def test_morph_game_desktop_grid_centering_and_previous_dialog_reset(self):
         css = (STATIC_CSS / "morph_game.css").read_text(encoding="utf-8")
@@ -263,10 +264,15 @@ class SidePanelCenteringCssTests(SimpleTestCase):
         for sel, body in _extract_rule_bodies(css, ".mg-area-side"):
             self.assertNotIn("justify-content: center", body, sel)
 
-        # Previous-round dialog overrides grid back to single-column and removes right border on media
-        self.assertIn("grid-template-rows: auto auto auto auto;", after_lg)
-        self.assertIn('"footer"', after_lg)
-        self.assertIn("border-right: 0;", after_lg)
+        # Previous-round review is a full-viewport inline page preserving the desktop 2-column centered grid
+        prev_page = _extract_rule_bodies(after_lg, ".mg-previous-page")
+        self.assertTrue(prev_page)
+        self.assertIn("position: fixed;", prev_page[0][1])
+        self.assertIn("inset: 0;", prev_page[0][1])
+        self.assertIn("z-index: 65;", prev_page[0][1])
+        self.assertIn("100dvh;", prev_page[0][1])
+        self.assertNotIn(".mg-previous-dialog", css)
+        self.assertNotIn("grid-template-rows: auto auto auto auto;", after_lg)
 
     def test_zero_prose_dashes_in_modified_templates(self):
         for rel in (
@@ -293,7 +299,9 @@ class ClassicAndOrientRenderedDomTests(PageBehaviourCase):
             email="center_player@example.test",
             password="test-password-123",
         )
-        PlayerScore.objects.update_or_create(player=self.player, defaults={"score": 600, "rating": 0.65})
+        PlayerScore.objects.update_or_create(
+            player=self.player, defaults={"score": 600, "rating": 0.65, "accuracy": 0.70, "judged": 30},
+        )
         self.client.force_login(self.player)
 
     def test_game_play_renders_expected_panel_and_previous_structure_for_all_classic_modes(self):

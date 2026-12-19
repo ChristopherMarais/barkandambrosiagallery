@@ -62,7 +62,7 @@
   #pv-frame.zoomed { cursor: grab; }
   #pv-frame.dragging { cursor: grabbing; }
   #pv-zoom { position: relative; transform-origin: 0 0; }
-  #pv-img { display: block; max-width: calc(100vw - 1.5rem); max-height: calc(100vh - 10rem); object-fit: contain;
+  #pv-img { display: block; width: auto; height: auto; max-width: calc(100vw - 1.5rem); max-height: calc(100vh - 10rem); object-fit: contain;
             filter: var(--pv-filter, none); }
   #pv-boxes { position: absolute; inset: 0; pointer-events: none; }
   #photo-viewer[data-box="hidden"] #pv-boxes { display: none; }
@@ -97,7 +97,8 @@
   a.roi-box:focus-visible { outline: 3px solid rgb(107 114 128); outline-offset: 1px; }
   #roi-frame { isolation: isolate; }   /* the boxes stack inside the photo, under the switch and the flag */
   #roi-photo[data-box="hidden"] #roi-boxes { display: none; }
-  #roi-boxes-btn[aria-pressed="true"] .boxes-off { display: none; }
+  #roi-boxes-btn[aria-pressed="true"] .boxes-off,
+  #pv-boxes-btn[aria-pressed="true"] .boxes-off { display: none; }
 
   /* #618 detail-overflow: the image card never pushes the page wider than the screen. A grid/flex cell's default
      min-width is its content's own size, which a large photo can exceed; min-width: 0 lets it shrink instead. */
@@ -367,7 +368,7 @@
               <button type="button" class="show-all-fields mt-2 text-xs text-gray-500 underline hover:text-gray-700">Show all 11 fields</button>
           </div>
 
-          {% if areas.ai_identify and not beetle.depicts_valid_name_id and beetle.image_asset and beetle.image_asset.image_file %}
+          {% if areas.ai_identify and not ai_suggestions and beetle.image_asset and beetle.image_asset.image_file %}
           <div class="group-section mt-4">
               <a href="{% url 'tool_classify' %}?asset={{ beetle.image_asset_id }}"
                  class="btn-main w-full px-4 py-3 text-sm"
@@ -576,6 +577,12 @@
     <span id="pv-zoom-level" aria-live="polite">100%</span>
     <button type="button" id="pv-zoom-in" class="pv-btn" aria-label="Zoom in" title="Zoom in (+)"><i class="fi fi-rr-zoom-in" aria-hidden="true"></i></button>
     <button type="button" id="pv-light-btn" class="pv-pill" aria-expanded="false" aria-controls="pv-light-panel" title="Make the photo brighter or sharper"><i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span></button>
+    {% if photo_boxes %}
+    <button type="button" id="pv-boxes-btn" class="pv-pill" aria-pressed="true" aria-label="Hide the boxes" title="Hide the boxes" data-testid="photo-viewer-boxes">
+      <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="11" height="9" rx="1.5"/><rect x="10" y="10" width="11" height="9" rx="1.5"/><path class="boxes-off" stroke-linecap="round" d="M3 3l18 18"/></svg>
+      <span class="pv-boxes-label">Hide boxes</span>
+    </button>
+    {% endif %}
     {% if beetle.bbox_x is not None and areas.flag_images %}
     <button type="button" id="pv-flag-btn" class="pv-btn" aria-haspopup="dialog" aria-controls="flag-roi-dialog" aria-label="Flag this" title="Flag this" data-testid="photo-viewer-flag" data-url="{% url 'report_roi' beetle.id %}"><i class="fi fi-rr-flag" aria-hidden="true"></i></button>
     {% endif %}
@@ -639,6 +646,34 @@
     const status = document.getElementById('report-roi-status');
     const viewerFlag = document.getElementById('pv-flag-btn');
     const viewerStatus = document.getElementById('pv-flag-status');
+
+    // Keep the photo container aligned with the decoded image's upright aspect ratio so overlay boxes never drift
+    // even if a legacy database row recorded pre-EXIF dimensions.
+    const photoImg = photo && photo.querySelector('[data-testid="roi-photo-img"]');
+    if (photoImg) {
+      const syncPhotoAspect = () => {
+        const nw = photoImg.naturalWidth;
+        const nh = photoImg.naturalHeight;
+        if (!nw || !nh) return;
+        const natRatio = nw / nh;
+        if (photoImg.hasAttribute('data-thumb')) {
+          const cur = (photoImg.style.aspectRatio || '').split('/').map(Number);
+          const curRatio = (cur.length === 2 && cur[0] > 0 && cur[1] > 0) ? (cur[0] / cur[1]) : 0;
+          if (!curRatio || Math.abs(curRatio - natRatio) / curRatio > 0.02) {
+            photoImg.style.aspectRatio = `${nw} / ${nh}`;
+            if (photoImg.style.width) photoImg.style.width = `calc(70vh * ${nw} / ${nh})`;
+          }
+          return;
+        }
+        photoImg.style.aspectRatio = `${nw} / ${nh}`;
+        if (photoImg.style.width) {
+          photoImg.style.width = `min(${nw}px, calc(70vh * ${nw} / ${nh}))`;
+        }
+      };
+      photoImg.addEventListener('load', syncPhotoAspect);
+      if (photoImg.complete && photoImg.naturalWidth) syncPhotoAspect();
+    }
+
     if (!photo || !boxes) return;   // no photo, or no box on it
 
     function toggleBoxes() {

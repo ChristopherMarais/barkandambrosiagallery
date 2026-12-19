@@ -1,4 +1,7 @@
 <div class="og-stage" data-og-phase="result" data-row-id="{{ r.id }}" data-crop-small="{{ r.crop_small }}" data-crop-large="{{ r.crop_large }}">
+  {% if r.extra_photos %}
+  <div hidden data-og-extra-photos-json>{{ r.extra_photos|json_script:"og-card-extra-photos" }}</div>
+  {% endif %}
   <div class="og-photo-area">
     <div class="og-photo-frame" data-og-frame{% if r.aspect_ratio %} style="--og-ar: {{ r.aspect_ratio }}"{% endif %}>
       <img
@@ -10,16 +13,32 @@
         decoding="async"
       >
     </div>
-    <button type="button" class="og-zoom-reset hit-area" data-og-zoom-reset hidden aria-label="Reset zoom">
-      <i class="fi fi-rr-zoom-out" aria-hidden="true"></i><span>Reset zoom</span>
-    </button>
-    <button type="button" class="og-expand-btn hit-area" data-og-expand aria-label="Inspect specimen" title="Inspect specimen (Q)">
-      <i class="fi fi-rr-expand" aria-hidden="true"></i>
-    </button>
+    <div class="og-photo-top-right">
+      <button type="button" class="og-zoom-reset hit-area" data-og-zoom-reset hidden aria-label="Reset zoom" title="Reset zoom">
+        <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
+      </button>
+      {% if r.extra_photos %}
+      <button
+        type="button"
+        class="og-more-chip hit-area"
+        data-og-more-photos
+        data-testid="more-photos"
+        aria-label="More photos of this specimen (+{{ r.extra_photos|length }})"
+        title="More photos of this specimen (Q)"
+      >
+        <i class="fi fi-rr-images" aria-hidden="true"></i>
+        <span class="og-more-word">More photos</span>
+        <span class="og-more-badge">+{{ r.extra_photos|length }}</span>
+      </button>
+      {% endif %}
+      <button type="button" class="og-expand-btn hit-area" data-og-expand aria-label="Inspect specimen" title="Inspect specimen (Q)">
+        <i class="fi fi-rr-expand" aria-hidden="true"></i>
+      </button>
+    </div>
     <button type="button" class="og-flag-btn hit-area" data-og-flag-open data-testid="og-flag-btn" aria-label="Flag photo" title="Flag photo (R)">
       <i class="fi fi-rr-flag" aria-hidden="true"></i>
     </button>
-    <button type="button" class="og-light-btn hit-area" data-og-light-toggle aria-expanded="false" aria-controls="og-light-panel" title="Adjust photo brightness and contrast (L)">
+    <button type="button" class="og-light-btn hit-area" data-og-light-toggle aria-expanded="false" aria-controls="og-light-panel" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)">
       <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span>
     </button>
     <div id="og-light-panel" class="og-light-panel" data-og-light-panel hidden role="group" aria-label="Photo brightness and contrast">
@@ -37,14 +56,10 @@
     </div>
   </div>
 
-  <div class="og-panel og-verdict-{{ r.verdict }}" data-testid="og-result-card" data-verdict="{{ r.verdict }}">
+  <div class="og-panel og-verdict-{{ r.verdict }}{% if r.consensus_source == 'players' and r.verdict == 'right' %} og-consensus-players{% elif r.consensus_source == 'players' and r.verdict == 'partly' %} og-consensus-players{% endif %}" data-testid="og-result-card" data-verdict="{{ r.verdict }}" data-consensus-source="{{ r.consensus_source|default:'' }}">
     <div class="og-panel-body">
       <div class="og-result-head">
-        {% if r.verdict == 'partly' %}
-        <span class="og-verdict-dot" data-testid="og-partly-dot" style="background: {{ r.verdict_color }};" aria-hidden="true"></span>
-        {% else %}
-        <i class="fi {% if r.verdict == 'right' %}fi-rr-check-circle{% elif r.verdict == 'wrong' %}fi-rr-cross-circle{% else %}fi-rr-info{% endif %} og-verdict-icon" aria-hidden="true"></i>
-        {% endif %}
+        <span class="og-verdict-dot" data-testid="{% if r.verdict == 'partly' %}og-partly-dot{% else %}og-verdict-dot{% endif %}"{% if r.consensus_source == 'players' and r.verdict == 'right' %} style="background: #9333ea;"{% elif r.consensus_source == 'players' and r.verdict == 'partly' %} style="background: #9333ea;"{% elif r.verdict_color %} style="background: {{ r.verdict_color }};"{% endif %} aria-hidden="true"></span>
         <h2 class="og-result-title" data-testid="og-result-headline">{{ r.headline }}</h2>
         <span class="og-points-pill{% if r.points > 0 %} is-gain{% elif r.points < 0 %} is-loss{% endif %}" data-testid="og-result-points">{{ r.points_text }}</span>
       </div>
@@ -58,23 +73,25 @@
         </div>
         {% if r.expected_label %}
         <div class="og-result-row">
-          <dt>Recorded aspect</dt>
-          <dd>{{ r.expected_label }}</dd>
+          <dt>{% if r.consensus_source == 'players' %}Community consensus{% else %}Recorded aspect{% endif %}</dt>
+          <dd>{% if r.consensus_source == 'players' %}<span class="gtax-dot gtax-dot--players" title="Community consensus" aria-hidden="true"></span> {% elif r.consensus_source == 'truth' %}<span class="gtax-dot gtax-dot--truth" title="Curator recorded" aria-hidden="true"></span> {% endif %}{{ r.expected_label }}</dd>
         </div>
         {% endif %}
-        {% if r.species_name %}
+        {% if not r.taxonomy and r.species_name %}
         <div class="og-result-row">
           <dt>Species</dt>
           <dd><em>{{ r.species_name }}</em></dd>
         </div>
         {% endif %}
       </dl>
+      {% if r.taxonomy %}
+      {% include "beetles/includes/game_taxonomy_block.html" with taxonomy=r.taxonomy show_source=True taxonomy_testid="og-taxonomy" %}
+      {% endif %}
     </div>
 
     <div class="og-panel-foot og-panel-foot-result">
       <button type="button" class="btn-secondary og-back-btn" data-og-back data-testid="og-back-btn" disabled aria-disabled="true" title="Last round (B)">
-        <i class="fi fi-rr-angle-left" aria-hidden="true"></i>
-        <span>Last</span>
+        <span>Last</span><kbd class="kbd" aria-hidden="true">B</kbd>
       </button>
       <button type="button" class="btn-primary og-next-btn" data-og-next data-testid="og-next-btn" autofocus>
         <span>Next</span><kbd class="kbd" aria-hidden="true">Enter</kbd>

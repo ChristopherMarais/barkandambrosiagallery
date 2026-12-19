@@ -1,4 +1,4 @@
-"""Levels need points and reliability; perks; whose labels reach curators; experts' labels applied without review."""
+"""Levels need points, accuracy, and min checks; perks; whose labels reach curators; experts' labels applied without review."""
 from django.test import SimpleTestCase
 from django.test import override_settings
 
@@ -10,30 +10,39 @@ from beetlesgallery.beetles_app.test_game_scoring import ScoringCase
 
 
 class LevelTests(ScoringCase):
-    def test_a_level_needs_both_points_and_reliability(self):
-        self.assertEqual(levels.describe(0, 0)["level"], 1)
-        self.assertEqual(levels.describe(60, 0)["level"], 2)
-        self.assertEqual(levels.describe(200, 0.2)["level"], 2)     # enough points for 3, not reliable enough
-        self.assertEqual(levels.describe(200, 0.4)["level"], 3)
-        self.assertEqual(levels.describe(20000, 0.99)["name"], "Colony founder")
-        self.assertEqual(levels.describe(30000, 0.9)["name"], "Colony founder")   # the top needs 92% reliability
-        self.assertEqual(levels.describe(30000, 0.95)["name"], "King of Bark and Ambrosia")
-        self.assertEqual(levels.describe(30000, 0.95)["level"], 10)
+    def test_a_level_needs_points_accuracy_and_min_checks(self):
+        self.assertEqual(levels.describe(0, None, checks=0)["level"], 1)
+        self.assertEqual(levels.describe(60, None, checks=0)["level"], 2)
+        self.assertEqual(levels.describe(200, 0.3, checks=15)["level"], 2)     # enough points & checks for 3, accuracy too low
+        self.assertEqual(levels.describe(200, 1.0, checks=2)["level"], 2)      # 2/2 lucky answers cannot skip Level 3 (needs 10+ checks)
+        self.assertEqual(levels.describe(200, 0.5, checks=10)["level"], 3)
+        self.assertEqual(levels.describe(20000, 0.99, checks=200)["name"], "Colony founder")
+        self.assertEqual(levels.describe(30000, 0.9, checks=200)["name"], "Colony founder")    # top needs 95% accuracy
+        self.assertEqual(levels.describe(30000, 0.98, checks=120)["name"], "Colony founder")   # top needs 150+ checks
+        self.assertEqual(levels.describe(30000, 0.95, checks=150)["name"], "King of Bark and Ambrosia")
+        self.assertEqual(levels.describe(30000, 0.95, checks=150)["level"], 10)
+        self.assertEqual(len(levels.LEVEL_MIN_CHECKS), len(levels.LEVELS))
 
     def test_it_says_what_is_missing_for_the_next_level(self):
-        nxt = levels.describe(200, 0.2)["next"]
-        self.assertEqual((nxt["level"], nxt["points_needed"], nxt["rating_short"]), (3, 0, True))
-        self.assertEqual(levels.describe(100, 0.9)["next"]["points_needed"], 50)
+        nxt = levels.describe(200, 0.3, checks=15)["next"]
+        self.assertEqual((nxt["level"], nxt["points_needed"], nxt["accuracy_short"], nxt["checks_short"]), (3, 0, True, False))
+        nxt_lucky = levels.describe(200, 1.0, checks=2)["next"]
+        self.assertEqual(
+            (nxt_lucky["level"], nxt_lucky["points_needed"], nxt_lucky["accuracy_short"], nxt_lucky["checks_short"], nxt_lucky["checks_needed"]),
+            (3, 0, False, True, 8),
+        )
+        self.assertEqual(levels.describe(100, 0.9, checks=20)["next"]["points_needed"], 50)
 
     def test_perks_build_up(self):
-        self.assertEqual(levels.describe(0, 0)["perks"], set())
+        self.assertEqual(levels.describe(0, None, checks=0)["perks"], set())
         # level 2: Odd One Out, Fact Check, and choosing your game
-        self.assertEqual(levels.describe(60, 0)["perks"], {"odd_one_out", "fact_check", "choose_game"})
-        self.assertEqual(levels.describe(200, 0.4)["perks"],   # level 3: Find Them All and Morpho Pair
+        self.assertEqual(levels.describe(60, None, checks=0)["perks"], {"odd_one_out", "fact_check", "choose_game"})
+        self.assertEqual(levels.describe(200, 0.5, checks=10)["perks"],   # level 3: Find Them All and Morpho Pair
                          {"odd_one_out", "fact_check", "choose_game", "select_all", "morphology", "focus_subfamily", "specimen_photos"})
-        self.assertIn("identification", levels.describe(450, 0.55)["perks"])   # level 4
-        self.assertTrue(levels.describe(1600, 0.75)["proposals"])
-        self.assertFalse(levels.describe(1600, 0.65)["proposals"])   # reliability matters for it
+        self.assertIn("identification", levels.describe(450, 0.65, checks=25)["perks"])   # level 4
+        self.assertTrue(levels.describe(1600, 0.75, checks=40)["proposals"])
+        self.assertFalse(levels.describe(1600, 0.70, checks=40)["proposals"])   # accuracy matters for it
+        self.assertFalse(levels.describe(1600, 0.95, checks=30)["proposals"])   # min checks matters for it
         self.assertEqual(levels.proposal_level(), 6)
 
     def test_beginners_get_more_family_ties_and_experts_more_naming(self):
@@ -47,7 +56,7 @@ class SuggestionTests(ScoringCase):
         target = self.roi(self.t_affinis, validated=False)
         beginner = self.player("beginner")
         good = self.player("good")
-        PlayerScore.objects.create(player=good, score=1600, rating=0.75)
+        PlayerScore.objects.create(player=good, score=1600, rating=0.75, accuracy=0.80, judged=50)
         self.answer(beginner, target, FERR)
         self.answer(good, target, AFFINIS)
         voters = levels.suggestion_voters()
@@ -184,21 +193,24 @@ class EliteTests(ScoringCase):
 
 
 class FocusTests(ScoringCase):
-    def level(self, score, rating=0.0, player=None):
-        PlayerScore.objects.update_or_create(player=player or self.user, defaults={"score": score, "rating": rating})
+    def level(self, score, accuracy=0.0, judged=40, player=None):
+        PlayerScore.objects.update_or_create(
+            player=player or self.user,
+            defaults={"score": score, "rating": accuracy, "accuracy": accuracy if judged else None, "judged": judged},
+        )
 
     def set_focus(self, rank, value):
         self.client.force_login(self.user)
         return self.client.post("/game/unlocks/", {"focus_rank": rank, "focus_value": value})
 
     def test_a_locked_focus_is_refused(self):
-        self.level(60)   # level 2 chooses the game; focus comes at level 3
+        self.level(60, judged=0)   # level 2 chooses the game; focus comes at level 3
         self.assertContains(self.set_focus("subfamily", "Scolytinae"), "not unlocked yet")
 
     def test_an_unlocked_focus_is_saved_and_narrows_the_feed(self):
         from beetlesgallery.beetles_app import game
         from beetlesgallery.beetles_app.models import GamePreference
-        self.level(200, 0.4)
+        self.level(200, 0.55, judged=15)
         for _ in range(3):
             self.roi(self.t_plat)
             self.roi(self.t_plat, validated=False)
@@ -213,25 +225,25 @@ class FocusTests(ScoringCase):
         self.assertEqual(subfamilies, {"Platypodinae"})
 
     def test_a_focus_needs_a_real_group(self):
-        self.level(200, 0.4)
+        self.level(200, 0.55, judged=15)
         self.assertContains(self.set_focus("subfamily", "Nonsense"), "Choose a subfamily")
 
     def test_a_focus_lapses_if_the_level_drops_and_with_no_beetles_left_it_shows_everything(self):
         from beetlesgallery.beetles_app import game
         from beetlesgallery.beetles_app.models import GamePreference
         GamePreference.objects.create(player=self.user, focus_rank="genus", focus_value="Xyleborus")
-        self.level(900, 0.65)
+        self.level(900, 0.75, judged=35)
         self.assertEqual(game.player_focus(self.user), ("genus", "Xyleborus"))
-        self.level(900, 0.55)    # reliability fell below the genus-focus level
+        self.level(900, 0.65, judged=35)    # accuracy fell below the genus-focus level (70%)
         self.assertIsNone(game.player_focus(self.user))
-        self.level(900, 0.65)
+        self.level(900, 0.75, judged=35)
         self.roi(self.t_plat)
         checks, _ = game.pools(self.user)   # no Xyleborus beetles at all: everything instead
         self.assertTrue(checks.exists())
 
     def test_clearing_it(self):
         from beetlesgallery.beetles_app.models import GamePreference
-        self.level(200, 0.4)
+        self.level(200, 0.55, judged=15)
         self.set_focus("subfamily", "Scolytinae")
         self.set_focus("", "")
         self.assertEqual(GamePreference.objects.get(player=self.user).focus_rank, "")
@@ -243,9 +255,11 @@ class PageTests(ScoringCase):
         page = self.client.get("/game/unlocks/").content.decode()
         for text in ("Levels and unlocks", "Colony founder", "Focus on a genus", "Your labels go to curators", "Naming experts", "expertise tree"):
             self.assertIn(text, page)
+        self.assertNotIn("reliability", page.lower())
+        self.assertNotIn("reliable", page.lower())
 
     def test_it_says_when_your_labels_go_to_curators(self):
-        PlayerScore.objects.create(player=self.user, score=1600, rating=0.75)
+        PlayerScore.objects.create(player=self.user, score=1600, rating=0.75, accuracy=0.80, judged=45)
         self.client.force_login(self.user)
         self.assertContains(self.client.get("/game/unlocks/"), "Your labels go to the curators as suggestions")
         self.assertContains(self.client.get("/game/"), 'data-testid="proposals-banner"')
@@ -254,7 +268,7 @@ class PageTests(ScoringCase):
         expert = self.strong("expert", right=40)
         recompute_skills(expert)
         self.client.force_login(expert)
-        page = self.client.get("/game/expertise/").content.decode()
+        page = self.client.get("/game/expertise/?panel=1").content.decode()
         self.assertIn('class="tree-dot mark-expert"', page)
         self.assertIn("Xyleborini", page)
         self.assertIn("Xyleborus", page)
@@ -334,3 +348,84 @@ class RarityColourTests(SimpleTestCase):
         self.assertEqual(status(4, judged=4), "unknown")
         self.assertEqual([(word, span) for _, word, span in game_trust.expertise_legend()],
                          [("Fair", "under 50%"), ("Decent", "50\u201363%"), ("Good", "63\u201377%"), ("Great", "77%+")])
+
+
+class AccuracyStandardizationTests(ScoringCase):
+    """Player-facing UI uses raw Accuracy + min checks; Wilson intervals stay internal."""
+
+    @staticmethod
+    def _text(html):
+        import re
+        from django.utils.html import strip_tags
+
+        return re.sub(r"\s+", " ", strip_tags(html)).strip()
+
+    def test_lucky_few_checks_cannot_skip_ladder_and_pages_explain_remaining_checks(self):
+        PlayerScore.objects.create(player=self.user, score=2000.0, rating=0.66, accuracy=1.0, judged=2)
+        info = levels.for_player(self.user)
+        self.assertEqual(info["level"], 2)
+        self.assertEqual(info["accuracy"], 1.0)
+        self.assertEqual(info["checks"], 2)
+        self.assertFalse(info["next"]["accuracy_short"])
+        self.assertTrue(info["next"]["checks_short"])
+        self.assertEqual(info["next"]["checks_needed"], 8)
+
+        self.client.force_login(self.user)
+        unlocks = self._text(self.client.get("/game/unlocks/").content.decode())
+        self.assertIn("100% accuracy (2 checks)", unlocks)
+        self.assertIn("8 more checks needed", unlocks)
+        home = self._text(self.client.get("/game/").content.decode())
+        self.assertIn("8 more checks to pupate", home)
+
+    def test_unlocks_shows_raw_accuracy_consistent_with_statistics_not_wilson(self):
+        from beetlesgallery.beetles_app import game_scoring
+
+        # 16/20 = 80% raw accuracy, while Wilson(16, 20, z=1.0) is ~69.6% (70%)
+        wilson_val = game_scoring.wilson(16, 20)
+        self.assertLess(wilson_val, 0.72)
+        PlayerScore.objects.create(player=self.user, score=500.0, rating=wilson_val, accuracy=0.80, judged=20)
+        self.client.force_login(self.user)
+        unlocks = self._text(self.client.get("/game/unlocks/").content.decode())
+        self.assertIn("80% accuracy (20 checks)", unlocks)
+        self.assertNotIn("70% accuracy (20 checks)", unlocks)
+
+    def test_combined_cross_mode_checks_advance_level_while_proposals_stay_image_gated(self):
+        from beetlesgallery.beetles_app.fact_game_models import FactGameReader
+        from beetlesgallery.beetles_app.morph_game_models import MorphGamePlayer
+        from beetlesgallery.beetles_app.orient_game_models import OrientGamePlayer
+
+        # Split checks across all modes: 4/5 image + 14/15 aspect + 9/10 morph + 9/10 fact = 36/40 = 90%
+        PlayerScore.objects.create(player=self.user, score=1600.0, rating=0.50, accuracy=0.80, judged=5)
+        OrientGamePlayer.objects.create(player=self.user, answers=15, checks=15, checks_right=14, points=200.0)
+        MorphGamePlayer.objects.create(player=self.user, answers=10, checks=10, checks_right=9, points=200.0)
+        FactGameReader.objects.create(player=self.user, answers=10, checks=10, checks_right=9, points=200.0)
+        info = levels.for_player(self.user)
+        # Combined checks = 5 + 15 + 10 + 10 = 40; combined accuracy = (4 + 14 + 9 + 9) / 40 = 90% -> Level 6!
+        self.assertEqual(info["checks"], 40)
+        self.assertAlmostEqual(info["accuracy"], 0.90, places=5)
+        self.assertEqual(info["level"], 6)
+        # Image checks are only 5 (< 40 needed for Level 6 proposals) -> PROPOSALS stays locked!
+        self.assertEqual(info["image_level"], 2)
+        self.assertFalse(info["proposals"])
+        self.assertNotIn(self.user.id, levels.suggestion_voters())
+
+        self.client.force_login(self.user)
+        unlocks = self._text(self.client.get("/game/unlocks/").content.decode())
+        self.assertIn("75% accuracy across 40+ image checks", unlocks)
+
+    def test_rendered_game_pages_have_no_player_facing_reliability_copy(self):
+        from beetlesgallery.beetles_app import game_scoring
+
+        PlayerScore.objects.create(player=self.superuser, score=500.0, rating=0.65, accuracy=0.80, judged=25)
+        self.client.force_login(self.superuser)
+        for path in ("/game/", "/game/unlocks/", "/game/me/", "/game/leaderboard/", "/game/how-it-works/", "/game/expertise/?panel=1", "/game/scoring/"):
+            res = self.client.get(path)
+            self.assertEqual(res.status_code, 200, path)
+            body = res.content.decode().lower()
+            self.assertNotIn("reliability", body, f"Unexpected 'reliability' found on {path}")
+            if path != "/game/scoring/":
+                self.assertNotIn("most reliable", body, f"Unexpected 'most reliable' found on {path}")
+                self.assertNotIn("reliably", body, f"Unexpected 'reliably' found on {path}")
+        # Verify internal Wilson math remains intact
+        self.assertAlmostEqual(game_scoring.wilson(16, 20), 0.696, places=2)
+

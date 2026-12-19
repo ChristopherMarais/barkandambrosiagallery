@@ -157,12 +157,12 @@ class SessionLossesAllModesApiTests(ScoringCase):
         self.assertIn("Validated: Dorsal", losses["items"][0]["detail"])
         self.assertEqual(losses["items"][0]["lost"], 4.5)
 
-        # Play home last_session modal shows red horizontal bar plot for Aspect only and NEVER claims "Nothing lost"
+        # Play home last_session modal shows clean per-mode numbers (omitting cramped narrow bars) and NEVER claims "Nothing lost"
         home_html = self._beacon_and_home_html(since, round_id=a1.round_id)
         self.assertIn('data-testid="last-session"', home_html)
         self.assertIn('data-testid="losses-by-mode"', home_html)
         self.assertIn('data-testid="loss-mode-orient"', home_html)
-        self.assertIn('bg-red-700" data-testid="loss-bar-orient"', home_html)
+        self.assertNotIn('data-testid="loss-bar-orient"', home_html)
         self.assertNotIn('data-testid="loss-mode-classify"', home_html)
         self.assertIn('data-testid="losses-info-btn"', home_html)
         self.assertEqual(home_html.count('<dialog id="losses-info-dialog"'), 1)
@@ -208,7 +208,7 @@ class SessionLossesAllModesApiTests(ScoringCase):
         self.assertIn('data-testid="last-session"', home_html)
         self.assertIn('data-testid="losses-by-mode"', home_html)
         self.assertIn('data-testid="loss-mode-orient"', home_html)
-        self.assertIn('bg-red-700" data-testid="loss-bar-orient"', home_html)
+        self.assertNotIn('data-testid="loss-bar-orient"', home_html)
         self.assertIn('data-testid="losses-info-btn"', home_html)
         self.assertIn("Aspect", home_html)
         self.assertNotIn('data-testid="losses-worst-mode"', home_html)
@@ -344,8 +344,6 @@ class SessionLossesAllModesApiTests(ScoringCase):
             'data-testid="loss-mode-morph_pair"',
             'data-testid="loss-mode-classify"',
             'data-testid="loss-mode-orient"',
-            'bg-red-700" data-testid="loss-bar-source"',
-            'bg-red-500" data-testid="loss-bar-morph_locate"',
             'data-testid="losses-info-btn"',
             'data-testid="losses-info-dialog"',
             "Fact Check",
@@ -356,6 +354,7 @@ class SessionLossesAllModesApiTests(ScoringCase):
             "checked item",
         ):
             self.assertIn(expected, home_html)
+        self.assertNotIn('data-testid="loss-bar-', home_html)
         self.assertEqual(home_html.count('<dialog id="losses-info-dialog"'), 1)
         for removed in (
             'data-testid="losses-worst-mode"',
@@ -696,11 +695,9 @@ assert(!t1.includes("No points were lost"), "Case 1 must not say No points were 
 assert(!findByTestId(body, "losses-worst-mode"), "Case 1 must not render worst-mode banner");
 assert(!findByTestId(body, "losses-items"), "Case 1 must not render items list");
 assert.strictEqual(allTags(body, "table").length, 0, "Case 1 must not render tables");
-assert(findByTestId(body, "losses-by-mode"), "Case 1 missing by-mode chart");
+assert(findByTestId(body, "losses-by-mode"), "Case 1 missing by-mode summary");
 assert(findByTestId(body, "loss-mode-orient"), "Case 1 missing orient row");
-const bar1 = findByTestId(body, "loss-bar-orient");
-assert(bar1 && bar1.classList.contains("gem-loss-bar-fill--top"), "Case 1 top bar class");
-assert.strictEqual(bar1.style.width, "100%", "Case 1 bar width");
+assert(!findByTestId(body, "loss-bar-orient"), "Case 1 must omit cramped bar inside narrow exit dialog");
 const infoBtn1 = findByTestId(body, "losses-info-btn");
 assert(infoBtn1, "Case 1 missing borderless (i) info button");
 assert.strictEqual(infoBtn1.getAttribute("data-info-dialog-open"), "losses-info-dialog", "Case 1 info dialog attr");
@@ -766,10 +763,12 @@ const t3 = body.textContent;
 assert(!t3.includes("checked items") && !t3.includes("this session"), "Case 3 must omit redundant subtitle: " + t3);
 assert(t3.includes("Fact Check") && t3.includes("Morphology Map") && t3.includes("Morphology Picker"), "Case 3 modes: " + t3);
 assert(t3.includes("\u221245 pts (64%)"), "Case 3 Fact Check pts/share: " + t3);
-assert(findByTestId(body, "loss-bar-source").classList.contains("gem-loss-bar-fill--top"), "Case 3 source is top");
-assert(!findByTestId(body, "loss-bar-morph_locate").classList.contains("gem-loss-bar-fill--top"), "Case 3 morph_locate not top");
-assert.strictEqual(findByTestId(body, "loss-bar-morph_locate").style.width, "33%", "Case 3 morph_locate width");
-assert.strictEqual(findByTestId(body, "loss-bar-morph_pair").style.width, "22%", "Case 3 morph_pair width");
+assert(findByTestId(body, "loss-mode-source"), "Case 3 missing source row");
+assert(findByTestId(body, "loss-mode-morph_locate"), "Case 3 missing morph_locate row");
+assert(findByTestId(body, "loss-mode-morph_pair"), "Case 3 missing morph_pair row");
+assert(!findByTestId(body, "loss-bar-source"), "Case 3 must omit cramped bars");
+assert(!findByTestId(body, "loss-bar-morph_locate"), "Case 3 must omit cramped bars");
+assert(!findByTestId(body, "loss-bar-morph_pair"), "Case 3 must omit cramped bars");
 assert(!t3.includes("Most points lost in"), "Case 3 must omit worst-mode banner: " + t3);
 assert(!t3.includes("Nothing lost"), "Case 3 must not say Nothing lost: " + t3);
 
@@ -852,7 +851,8 @@ setImmediate(() => {
     assert(byId["recap-losses-body"].textContent.includes("Aspect"), "Flow mode name");
     assert(byId["recap-losses-body"].textContent.includes("\u22124.5 pts (100%)"), "Flow -4.5 pts (100%)");
     assert(!byId["recap-losses-body"].textContent.includes("Nothing lost"), "Flow must not say Nothing lost");
-    assert(findByTestId(byId["recap-losses-body"], "loss-bar-orient"), "Flow red bar");
+    assert(findByTestId(byId["recap-losses-body"], "loss-mode-orient"), "Flow orient row");
+    assert(!findByTestId(byId["recap-losses-body"], "loss-bar-orient"), "Flow must omit cramped bar");
     const flowInfoBtn = findByTestId(byId["recap-losses-body"], "losses-info-btn");
     assert(flowInfoBtn, "Flow (i) info button");
     byId["losses-info-dialog"].open = false;

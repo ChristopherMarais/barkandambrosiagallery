@@ -242,7 +242,7 @@ class PageTests(UploadCase):
         page = self.client.get(reverse("upload_interactions")).content.decode()
         self.assertIn("Downloads", page)
         self.assertIn("Current interactions (CSV)", page)
-        self.assertIn("Blank template", page)
+        self.assertIn("Template with sample row", page)
         self.assertIn("Initial file (v1.0)", page)
         self.assertIn("ready to edit and upload again", page)
 

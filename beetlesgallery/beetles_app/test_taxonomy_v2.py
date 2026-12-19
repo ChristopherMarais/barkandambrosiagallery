@@ -296,9 +296,9 @@ class TaxonomyBrowserOverhaulTests(KnowledgeCase):
 
         # Both regular users and editors see the subtle Flagged badge (no Agree counts or public comments);
         # editors also see the Flagged for review queue entry and note
-        self.assertContains(self.client.get(reverse("species_page", args=["T-1"])), "kg-flagged-badge")
+        self.assertContains(self.client.get(reverse("species_page", args=["T-1"]), {"panel": "1"}), "kg-flagged-badge")
         self.client.force_login(self.editor)
-        self.assertContains(self.client.get(reverse("species_page", args=["T-1"])), "kg-flagged-badge")
+        self.assertContains(self.client.get(reverse("species_page", args=["T-1"]), {"panel": "1"}), "kg-flagged-badge")
         queue = self.client.get(reverse("fact_changes"))
         self.assertEqual(queue.context["status"], "questioned")
         self.assertContains(queue, "Flagged for review")

@@ -122,25 +122,35 @@ class BackReviewTemplateAndCssTests(SimpleTestCase):
         self.assertIn("var MAX_SESSION_HISTORY = 2;", fg_js)
         self.assertIn("const MAX_HISTORY = 2;", og_js)
 
-        # 4. CSS cascade ordering
+        # 4. CSS cascade ordering & full-viewport inline Previous round pages (not floating <dialog> modals)
         og_prev_idx = og_css.index(".og-previous-dialog {")
         self.assertGreater(og_prev_idx, og_css.index(".og-dialog {"))
         self.assertGreater(og_prev_idx, og_css.index("@media (min-width: 64rem)"))
         self.assertIn(".og-previous-body .og-stage", og_css[og_prev_idx:])
 
-        mg_prev_idx = mg_css.index(".mg-previous-dialog {")
+        self.assertIn('<div id="mg-previous-dialog" class="mg-previous-page"', mg_dialogs)
+        self.assertNotIn('<dialog id="mg-previous-dialog"', mg_dialogs)
+        self.assertIn('<div id="fg-previous-dialog" class="fg-previous-page"', fg_html)
+        self.assertNotIn('<dialog id="fg-previous-dialog"', fg_html)
+        self.assertIn('<div id="fg-previous-dialog" class="fg-previous-page"', play_html)
+        self.assertNotIn('<dialog id="fg-previous-dialog"', play_html)
+
+        mg_prev_idx = mg_css.index(".mg-previous-page {")
         self.assertGreater(mg_prev_idx, mg_css.index(".mg-dialog {"))
         self.assertGreater(mg_prev_idx, mg_css.index("@media (min-width: 64rem)"))
         mg_prev_chunk = mg_css[mg_prev_idx:]
+        self.assertIn(".mg-previous-page[hidden]", mg_prev_chunk)
         self.assertIn(".mg-previous-body .mg-area-side[hidden]", mg_prev_chunk)
-        self.assertIn(".mg-previous-body .mg-play-grid--locate .mg-photo-wrap", mg_prev_chunk)
-        self.assertIn(".mg-previous-body .mg-play-grid--locate .mg-photo-viewport", mg_prev_chunk)
-        self.assertIn(".mg-previous-body .mg-play-grid--locate .mg-photo-canvas", mg_prev_chunk)
-        self.assertIn(".mg-previous-body .mg-play-grid--locate .mg-photo-img", mg_prev_chunk)
+        self.assertIn(".mg-previous-return", mg_prev_chunk)
+        self.assertNotIn(".mg-previous-dialog", mg_css)
         self.assertIn(".mg-pin-legend { flex: none;", mg_css)
 
-        self.assertGreater(fg_css.index(".fg-previous-dialog {"), fg_css.index(".fg-dialog {"))
-        self.assertGreater(fg_css.index(".fg-previous-dialog .fg-play-grid"), fg_css.index("@media (min-width: 64rem)"))
+        fg_prev_idx = fg_css.index(".fg-previous-page {")
+        self.assertGreater(fg_prev_idx, fg_css.index(".fg-dialog {"))
+        self.assertGreater(fg_prev_idx, fg_css.index("@media (min-width: 64rem)"))
+        self.assertIn(".fg-previous-page[hidden]", fg_css[fg_prev_idx:])
+        self.assertIn(".fg-previous-return", fg_css[fg_prev_idx:])
+        self.assertNotIn(".fg-previous-dialog", fg_css)
 
         # 5. Mixed mode Aspect recording, safe DOM review rendering, Fact syncBackButton, and hygiene
         self.assertIn('kind: "orient"', play_html)
@@ -346,6 +356,7 @@ function makeNode(tag, attrs = {}, parent = null) {
       return el.childNodes.map((c) => (typeof c === "string" ? c : c.textContent)).join("");
     },
     set textContent(v) { el._text = String(v); el.children = []; el.childNodes = []; },
+    get firstChild() { return el.children[0] || null; },
     get isConnected() { return true; },
     get form() { return el.closest("form"); },
     getAttribute(k) {
@@ -647,15 +658,19 @@ reg("button", "lb-prev", { class: "hidden" }, lightbox);
 reg("button", "lb-next", { class: "hidden" }, lightbox);
 reg("div", "lb-count", { class: "hidden" }, lightbox);
 
-const mgPrevDlg = reg("dialog", "mg-previous-dialog", {}, docBody);
+const mgPrevDlg = reg("div", "mg-previous-dialog", { class: "mg-previous-page", hidden: true }, docBody);
+mgPrevDlg.hidden = true;
 const mgPrevBody = reg("div", "mg-previous-body", {}, mgPrevDlg);
+const mgPrevFoot = makeNode("div", { "data-mg-previous-foot": "" }, mgPrevDlg);
 reg("button", "mg-previous-close", { type: "button" }, mgPrevDlg);
-reg("button", "mg-previous-done", { type: "button" }, mgPrevDlg);
+reg("button", "mg-previous-done", { type: "button" }, mgPrevFoot);
 
-const fgPrevDlg = reg("dialog", "fg-previous-dialog", {}, docBody);
+const fgPrevDlg = reg("div", "fg-previous-dialog", { class: "fg-previous-page", hidden: true }, docBody);
+fgPrevDlg.hidden = true;
 const fgPrevBody = reg("div", "fg-previous-body", {}, fgPrevDlg);
+const fgPrevFoot = makeNode("div", { "data-fg-previous-foot": "" }, fgPrevDlg);
 reg("button", "fg-previous-close", { type: "button" }, fgPrevDlg);
-reg("button", "fg-previous-done", { type: "button" }, fgPrevDlg);
+reg("button", "fg-previous-done", { type: "button" }, fgPrevFoot);
 
 function wireCardBuilder(container) {
   Object.defineProperty(container, "innerHTML", {
@@ -690,7 +705,7 @@ function wireCardBuilder(container) {
         makeNode("div", { class: "mg-overlay-layer", "data-mg-layer": "community-pins", hidden: true }, overlay);
         makeNode("span", { class: "mg-pin mg-pin-user", "data-mg": "result-pin", "data-roi-x": "0.45", "data-roi-y": "0.35" }, overlay);
         const side = makeNode("div", { class: "mg-area-side" }, card);
-        const foot = makeNode("div", { class: "mg-side-footer" }, side);
+        const foot = makeNode("div", { class: "mg-side-footer" }, card);
         const nf = makeNode("form", { "data-mg": "next" }, foot);
         makeNode("button", { type: "button", "data-mg": "back", "data-testid": "mg-back", "aria-disabled": "true" }, nf);
         makeNode("button", { type: "submit", "data-testid": "mg-next" }, nf);
@@ -705,7 +720,7 @@ function wireCardBuilder(container) {
         const card = makeNode("div", { class: "mg-card", "data-testid": "mg-result", "data-mg-row-id": "302", "data-kind": "morph-picker" }, this);
         const side = makeNode("div", { class: "mg-area-side" }, card);
         makeNode("dl", { class: "mg-summary-box", "data-testid": "mg-result-summary" }, side);
-        const foot = makeNode("div", { class: "mg-side-footer" }, side);
+        const foot = makeNode("div", { class: "mg-side-footer" }, card);
         const nf = makeNode("form", { "data-mg": "next" }, foot);
         makeNode("button", { type: "button", "data-mg": "back", "data-testid": "mg-back", "aria-disabled": "true" }, nf);
         makeNode("button", { type: "submit", "data-testid": "mg-next" }, nf);
@@ -917,8 +932,6 @@ const sandbox = {
     querySelector(sel) {
       if (sel === 'meta[name="csrf-token"]') return { content: "tok", getAttribute: () => "tok" };
       if (sel === "dialog[open]") {
-        if (mgPrevDlg.open) return mgPrevDlg;
-        if (fgPrevDlg.open) return fgPrevDlg;
         return null;
       }
       return docBody.querySelector(sel);
@@ -1223,6 +1236,7 @@ function makeEl(tag, attrs = {}, parent = null) {
     get className() { return Array.from(classes).join(" "); },
     set className(v) { classes.clear(); String(v || "").split(/\s+/).filter(Boolean).forEach((c) => classes.add(c)); },
     textContent: attrMap.text || "",
+    get firstChild() { return el.children[0] || null; },
     get isConnected() { return true; },
     getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrMap, k) ? String(attrMap[k]) : null; },
     setAttribute(k, v) { attrMap[k] = String(v); if (k === "open") el.open = true; },
@@ -1286,16 +1300,22 @@ function makeEl(tag, attrs = {}, parent = null) {
 
 const root = makeEl("div", { id: "morph-game" });
 const card = makeEl("div", { id: "mg-card" }, root);
-const prevDlg = makeEl("dialog", { id: "mg-previous-dialog" }, root);
+const prevDlg = makeEl("div", { id: "mg-previous-dialog", class: "mg-previous-page", hidden: true }, root);
+let _prevHidden = true;
+Object.defineProperty(prevDlg, "hidden", {
+  get() { return _prevHidden; },
+  set(v) {
+    _prevHidden = Boolean(v);
+    if (!_prevHidden) {
+      callOrder.push("revealPage");
+      const canvas = prevBody.querySelector("[data-mg='photo-canvas']");
+      if (canvas) { canvas.offsetWidth = 600; canvas.offsetHeight = 450; }
+    }
+  },
+});
 const prevBody = makeEl("div", { id: "mg-previous-body" }, prevDlg);
-const prevDone = makeEl("button", { id: "mg-previous-done", type: "button" }, prevDlg);
-prevDlg.showModal = () => {
-  prevDlg.open = true;
-  callOrder.push("showModal");
-  const canvas = prevBody.querySelector("[data-mg='photo-canvas']");
-  if (canvas) { canvas.offsetWidth = 600; canvas.offsetHeight = 450; }
-};
-prevDlg.close = () => { prevDlg.open = false; };
+const prevFoot = makeEl("div", { "data-mg-previous-foot": "" }, prevDlg);
+const prevDone = makeEl("button", { id: "mg-previous-done", type: "button" }, prevFoot);
 
 function buildLocateResult(container, rowId, startWidth) {
   container.children = [];
@@ -1319,7 +1339,7 @@ function buildLocateResult(container, rowId, startWidth) {
   const side = makeEl("div", { class: "mg-area-side" }, res);
   const flagBtn = makeEl("button", { type: "button", "data-flag-fact-open": "", "data-flag-row-id": rowId }, side);
   makeEl("span", { "data-flag-fact-label": "", text: "Flag this fact for review" }, flagBtn);
-  const foot = makeEl("div", { class: "mg-side-footer" }, side);
+  const foot = makeEl("div", { class: "mg-side-footer" }, res);
   makeEl("form", { "data-mg": "next" }, foot);
   return { res, wrap, canvas, img, overlay, flagBtn };
 }
@@ -1366,11 +1386,11 @@ const sandbox = {
 sandbox.window = sandbox;
 
 vm.runInNewContext(payload.overlayJs, sandbox);
-// Spy on positionOverlayPins to verify it runs STRICTLY AFTER showModal() and re-runs on rAF & load!
+// Spy on positionOverlayPins to verify it runs STRICTLY AFTER page reveal and re-runs on rAF & load!
 const origPos = sandbox.window.MorphPinOverlay.positionOverlayPins;
 sandbox.window.MorphPinOverlay.positionOverlayPins = function (container) {
   const canvas = container && container.querySelector ? container.querySelector("[data-mg='photo-canvas']") : null;
-  callOrder.push("positionOverlayPins:" + (prevDlg.open ? "open" : "closed") + ":" + (canvas ? canvas.offsetWidth : -1));
+  callOrder.push("positionOverlayPins:" + (!prevDlg.hidden ? "open" : "closed") + ":" + (canvas ? canvas.offsetWidth : -1));
   return origPos(container);
 };
 
@@ -1378,9 +1398,12 @@ vm.runInNewContext(payload.morphJs, sandbox);
 
 // 1. Open #mg-previous-dialog with a Morphology Map result
 sandbox.window.MorphGameCard.openPrevious("__LOC:501");
-const lightToggleRemoved = !prevBody.querySelector("[data-mg='light-toggle']");
-const lightPanelRemoved = !prevBody.querySelector("[data-mg='light-panel']");
-const footerRemoved = !prevBody.querySelector(".mg-side-footer");
+const lightTogglePreserved = Boolean(prevBody.querySelector("[data-mg='light-toggle']"));
+const lightPanelPreserved = Boolean(prevBody.querySelector("[data-mg='light-panel']"));
+const nextFormRemoved = !prevBody.querySelector("[data-mg='next']");
+const inlineReturnBtn = prevBody.querySelector("[data-testid='mg-previous-return']");
+const inlineReturnMounted = Boolean(inlineReturnBtn && inlineReturnBtn.textContent === "Back to game");
+const fallbackFootHidden = Boolean(prevFoot.hidden);
 
 // 2. Drain rAF -> re-runs positionOverlayPins with real dimensions
 const rafCountBefore = rafQueue.length;
@@ -1413,9 +1436,11 @@ const prevFlagLabelOnReopen = prevBody.querySelector("[data-flag-fact-label]").t
 
 console.log(JSON.stringify({
   callOrder,
-  lightToggleRemoved,
-  lightPanelRemoved,
-  footerRemoved,
+  lightTogglePreserved,
+  lightPanelPreserved,
+  nextFormRemoved,
+  inlineReturnMounted,
+  fallbackFootHidden,
   rafCountBefore,
   ranOnLoad,
   liveClusterCount,
@@ -1431,14 +1456,16 @@ console.log(JSON.stringify({
             harness,
             json.dumps({"overlayJs": overlay_js, "morphJs": morph_js}),
         )
-        # showModal MUST happen strictly BEFORE the first positionOverlayPins call
-        self.assertEqual(res["callOrder"][0], "showModal")
+        # Revealing the full-viewport Previous round page MUST happen strictly BEFORE the first positionOverlayPins call
+        self.assertEqual(res["callOrder"][0], "revealPage")
         self.assertEqual(res["callOrder"][1], "positionOverlayPins:open:600")
         self.assertGreaterEqual(res["rafCountBefore"], 1)
         self.assertTrue(res["ranOnLoad"])
-        self.assertTrue(res["lightToggleRemoved"])
-        self.assertTrue(res["lightPanelRemoved"])
-        self.assertTrue(res["footerRemoved"])
+        self.assertTrue(res["lightTogglePreserved"])
+        self.assertTrue(res["lightPanelPreserved"])
+        self.assertTrue(res["nextFormRemoved"])
+        self.assertTrue(res["inlineReturnMounted"])
+        self.assertTrue(res["fallbackFootHidden"])
         self.assertGreaterEqual(res["liveClusterCount"], 1)
         self.assertTrue(res["prevFlagDisabledAfterEvent"])
         self.assertEqual(res["prevFlagLabelAfterEvent"], "Flagged for review")
@@ -1489,6 +1516,7 @@ function makeEl(tag, attrs = {}, parent = null) {
     getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrMap, k) ? String(attrMap[k]) : null; },
     setAttribute(k, v) { attrMap[k] = String(v); if (k === "open") el.open = true; },
     removeAttribute(k) { delete attrMap[k]; if (k === "open") el.open = false; },
+    get firstChild() { return el.children[0] || null; },
     appendChild(c) { c.parentNode = el; c.parentElement = el; el.children.push(c); return c; },
     removeChild(c) { el.children = el.children.filter((x) => x !== c); return c; },
     remove() { if (el.parentNode) el.parentNode.removeChild(el); },
@@ -1564,10 +1592,12 @@ const root = makeEl("div", { id: "fact-game", "data-next": "/game/source/next/" 
 const stage = makeEl("div", { id: "fg-stage" }, root);
 const card = makeEl("div", { id: "fg-card", "data-fg-preloaded": "1" }, stage);
 const backBtn = makeEl("button", { id: "fg-back-btn", disabled: true }, root);
-const prevDlg = makeEl("dialog", { id: "fg-previous-dialog" }, root);
+const prevDlg = makeEl("div", { id: "fg-previous-dialog", class: "fg-previous-page", hidden: true }, root);
+prevDlg.hidden = true;
 const prevBody = makeEl("div", { id: "fg-previous-body" }, prevDlg);
 const prevClose = makeEl("button", { id: "fg-previous-close" }, prevDlg);
-const prevDone = makeEl("button", { id: "fg-previous-done" }, prevDlg);
+const prevFoot = makeEl("div", { "data-fg-previous-foot": "" }, prevDlg);
+const prevDone = makeEl("button", { id: "fg-previous-done" }, prevFoot);
 const stateForm = makeEl("form", { id: "fg-state-form", action: "/game/source/next/" }, root);
 makeEl("input", { name: "csrfmiddlewaretoken", value: "tok" }, stateForm);
 
@@ -1644,8 +1674,9 @@ const sandbox = {
     return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ card: "__Q:" + nextQNum }) });
   },
   document: {
+    createElement: (tag) => makeEl(tag),
     getElementById: (id) => byId[id] || null,
-    querySelector: (sel) => (sel === "dialog[open]" && prevDlg.open ? prevDlg : null),
+    querySelector: () => null,
     addEventListener(t, fn) { (docListeners[t] = docListeners[t] || []).push(fn); },
     dispatchEvent(ev) { (docListeners[ev.type] || []).forEach((fn) => fn(ev)); },
   },
@@ -1670,20 +1701,25 @@ function flush() {
   await flush();
   const r2QBackEnabled = !backBtn.disabled && card.querySelector("[data-testid='fg-back']").getAttribute("aria-disabled") === "false";
   backBtn.click();
-  const r2QPrevRow = prevDlg.open ? prevBody.querySelector("[data-testid='fg-result']").getAttribute("data-fg-row-id") : "";
+  const r2QPrevRow = !prevDlg.hidden ? prevBody.querySelector("[data-testid='fg-result']").getAttribute("data-fg-row-id") : "";
+  const r2QInlineReturn = prevBody.querySelector("[data-testid='fg-previous-return']");
+  const r2QInlineReturnMounted = Boolean(r2QInlineReturn && r2QInlineReturn.textContent === "Back to game" && prevFoot.hidden);
   // Flag row 1 while open in #fg-previous-dialog
   sandbox.document.dispatchEvent({ type: "flagfact:submitted", detail: { rowId: "1" } });
   const r1FlaggedInPrev = prevBody.querySelector("[data-flag-fact-open]").disabled
     && prevBody.querySelector("[data-flag-fact-label]").textContent === "Flagged for review";
-  prevDone.click();
+  r2QInlineReturn.click();
+  const r2QClosedByInlineReturn = Boolean(prevDlg.hidden);
 
   // Answer Round 2 -> on Result 2, Back enabled, opens Round 1 (and still flagged!)
   card.querySelector("form[data-fg='answer']").dispatchEvent({ type: "submit", bubbles: true });
   await flush();
   card.querySelector("[data-testid='fg-back']").click();
-  const r2ResPrevRow = prevDlg.open ? prevBody.querySelector("[data-testid='fg-result']").getAttribute("data-fg-row-id") : "";
+  const r2ResPrevRow = !prevDlg.hidden ? prevBody.querySelector("[data-testid='fg-result']").getAttribute("data-fg-row-id") : "";
   const r1StillFlaggedOnReopen = prevBody.querySelector("[data-flag-fact-open]").disabled;
-  prevDone.click();
+  // Escape closes inline #fg-previous-dialog cleanly
+  (docListeners.keydown || []).forEach((fn) => fn({ key: "Escape", target: root, repeat: false, preventDefault() {} }));
+  const r2ResClosedByEscape = Boolean(prevDlg.hidden);
 
   // Advance to Round 3 Question & Answer Round 3 -> on Result 3, Back opens Round 2 (never Round 1!)
   card.querySelector("form[data-fg='next']").dispatchEvent({ type: "submit", bubbles: true });
@@ -1691,7 +1727,7 @@ function flush() {
   card.querySelector("form[data-fg='answer']").dispatchEvent({ type: "submit", bubbles: true });
   await flush();
   backBtn.click();
-  const r3ResPrevRow = prevDlg.open ? prevBody.querySelector("[data-testid='fg-result']").getAttribute("data-fg-row-id") : "";
+  const r3ResPrevRow = !prevDlg.hidden ? prevBody.querySelector("[data-testid='fg-result']").getAttribute("data-fg-row-id") : "";
   // ArrowLeft does NOT page back to Round 1
   (docListeners.keydown || []).forEach((fn) => fn({ key: "ArrowLeft", target: root, repeat: false, preventDefault() {} }));
   const r3ResAfterArrowLeft = prevBody.querySelector("[data-testid='fg-result']").getAttribute("data-fg-row-id");
@@ -1701,9 +1737,12 @@ function flush() {
     r1ResBackDisabled,
     r2QBackEnabled,
     r2QPrevRow,
+    r2QInlineReturnMounted,
+    r2QClosedByInlineReturn,
     r1FlaggedInPrev,
     r2ResPrevRow,
     r1StillFlaggedOnReopen,
+    r2ResClosedByEscape,
     r3ResPrevRow,
     r3ResAfterArrowLeft,
   }));
@@ -1713,9 +1752,12 @@ function flush() {
         self.assertTrue(res["r1ResBackDisabled"])
         self.assertTrue(res["r2QBackEnabled"])
         self.assertEqual(res["r2QPrevRow"], "1")
+        self.assertTrue(res["r2QInlineReturnMounted"])
+        self.assertTrue(res["r2QClosedByInlineReturn"])
         self.assertTrue(res["r1FlaggedInPrev"])
         self.assertEqual(res["r2ResPrevRow"], "1")
         self.assertTrue(res["r1StillFlaggedOnReopen"])
+        self.assertTrue(res["r2ResClosedByEscape"])
         self.assertEqual(res["r3ResPrevRow"], "2")
         self.assertEqual(res["r3ResAfterArrowLeft"], "2")
 
@@ -1770,6 +1812,7 @@ function makeEl(tag, attrs = {}, parent = null) {
       return el.children.map((c) => c.textContent).join("");
     },
     set textContent(v) { el._text = String(v); el.children = []; },
+    get firstChild() { return el.children[0] || null; },
     get isConnected() { return true; },
     getAttribute(k) {
       if (k === "id") return el.id || null;

@@ -94,7 +94,7 @@ class LiteratureExpertiseTreeTests(ReadingCase):
         self.assertEqual(plat["hidden"], 1)
 
         # Rendered page shows the 3rd marker per taxon, screen-reader label for Literature expert, and counts
-        resp = self.client.get(reverse("game_expertise"))
+        resp = self.client.get(f"{reverse('game_expertise')}?panel=1")
         self.assertEqual(resp.status_code, 200)
         page = resp.content.decode()
         self.assertIn('data-testid="legend-literature"', page)
@@ -114,8 +114,12 @@ class LiteratureExpertiseTreeTests(ReadingCase):
 
     @override_settings(GAME_LIT_EXPERT_MIN_CHECKED=15, GAME_LIT_EXPERT_MIN_JUDGED=8, GAME_TRUST_MIN_ACCURACY=0.85)
     def test_what_it_takes_shows_live_literature_thresholds(self):
-        words = text_of(self.client.get(reverse("game_expertise")).content.decode())
-        self.assertIn("Literature expert, in a taxon: proven reader with at least 85% on 8 or more reading checks and 15 or more sources checked.", words)
+        expertise_words = text_of(self.client.get(f"{reverse('game_expertise')}?panel=1").content.decode())
+        self.assertNotIn("Literature expert, in a taxon:", expertise_words)
+        for url in (reverse("game_how"), reverse("game_home"), reverse("game_leaderboard")):
+            with self.subTest(url=url):
+                words = text_of(self.client.get(url).content.decode())
+                self.assertIn("Literature expert, in a taxon: proven reader with at least 85% on 8 or more reading checks and 15 or more sources checked.", words)
 
 
 class LiteratureFocusTests(ReadingCase):
@@ -198,7 +202,9 @@ class LiteratureFocusTests(ReadingCase):
 
     def test_focus_set_on_unlocks_page_appears_and_applies_on_check_the_source_page(self):
         # Elevate Anna so all focus ranks are unlocked
-        PlayerScore.objects.update_or_create(player=self.anna, defaults={"score": 5000.0, "rating": 0.9})
+        PlayerScore.objects.update_or_create(
+            player=self.anna, defaults={"score": 5000.0, "rating": 0.9, "accuracy": 0.9, "judged": 80},
+        )
 
         # Set focus to tribe:Otherini via the standard /game/unlocks/ form
         post_resp = self.client.post(reverse("game_unlocks"), {"focus_rank": "tribe", "focus_value": "Otherini"})

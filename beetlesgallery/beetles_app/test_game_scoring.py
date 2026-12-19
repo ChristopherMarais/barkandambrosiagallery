@@ -307,7 +307,9 @@ class PagesTests(ScoringCase):
         self.client.force_login(self.user)
         page = self.client.get("/game/").content.decode()
         self.assertIn('data-testid="score"><span class="digit-group">15</span> pts<', page)
-        self.assertIn("/game/how-it-works/", page)
+        modal = page[page.index('id="game-info-dialog"'):page.index("</dialog>")]
+        self.assertIn("Naming pays the most", modal)
+        self.assertIn('id="labels"', modal)
 
     def test_the_recap_shows_the_points_of_the_sitting(self):
         from beetlesgallery.beetles_app import game_rewards

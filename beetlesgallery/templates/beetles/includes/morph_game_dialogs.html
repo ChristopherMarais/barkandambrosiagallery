@@ -1,14 +1,23 @@
 {# Shared Morphology interactive dialogs (Inspect lightbox, Flag photo, Morphology terms, Previous round) for solo and All modes. #}
 <dialog id="mg-lightbox" class="mg-dialog mg-lightbox" data-testid="mg-lightbox" data-report-image-url="{% url 'morph_game_report_image' %}" aria-labelledby="mg-lightbox-title">
   <div class="mg-dialog-head">
-    <h2 id="mg-lightbox-title">Inspect specimen</h2>
+    <div class="mg-lightbox-head-copy">
+      <h2 id="mg-lightbox-title">Inspect specimen</h2>
+      <span id="mg-lightbox-count" class="mg-lightbox-count" data-testid="mg-gallery-count" hidden></span>
+    </div>
     <button type="button" id="mg-lightbox-close" class="mg-dialog-close hit-area" aria-label="Close">
       <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
     </button>
   </div>
   <div class="mg-lightbox-body" data-mg="lightbox-wrap">
-    <button type="button" id="mg-lightbox-reset" class="mg-reset-zoom hit-area" data-mg="reset-zoom" hidden>
+    <button type="button" id="mg-lightbox-reset" class="mg-reset-zoom hit-area" data-mg="reset-zoom" aria-label="Reset zoom" title="Reset zoom" hidden>
       <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
+    </button>
+    <button type="button" id="mg-lightbox-prev" class="mg-lb-nav mg-lb-prev hit-area" data-mg="lb-prev" data-testid="mg-lb-prev" hidden aria-label="Previous photo of this specimen" title="Previous photo (A or Left Arrow)">
+      <i class="fi fi-rr-angle-left" aria-hidden="true"></i>
+    </button>
+    <button type="button" id="mg-lightbox-next" class="mg-lb-nav mg-lb-next hit-area" data-mg="lb-next" data-testid="mg-lb-next" hidden aria-label="Next photo of this specimen" title="Next photo (D or Right Arrow)">
+      <i class="fi fi-rr-angle-right" aria-hidden="true"></i>
     </button>
     <div id="mg-lightbox-viewport" class="mg-lightbox-viewport">
       <div id="mg-lightbox-canvas" class="mg-lightbox-canvas">
@@ -26,7 +35,7 @@
         {% endif %}
       </div>
       <button type="button" id="mg-lightbox-light-toggle" class="mg-tool-btn hit-area" data-mg="light-toggle"
-        aria-expanded="false" title="Adjust brightness and contrast (L)">
+        aria-expanded="false" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)">
         <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
       </button>
     </div>
@@ -57,15 +66,15 @@
   </div>
 </dialog>
 
-<dialog id="mg-previous-dialog" class="mg-dialog mg-previous-dialog" data-testid="mg-previous-dialog" aria-labelledby="mg-previous-title">
-  <div class="mg-dialog-head">
-    <h2 id="mg-previous-title">Previous round</h2>
-    <button type="button" id="mg-previous-close" class="mg-dialog-close hit-area" aria-label="Close">
-      <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
+<div id="mg-previous-dialog" class="mg-previous-page" data-testid="mg-previous-dialog" role="region" aria-labelledby="mg-previous-title" hidden>
+  <div class="mg-previous-head">
+    <button type="button" id="mg-previous-close" class="mg-previous-close hit-area" aria-label="Back to game">
+      <i class="fi fi-rr-cross text-base" aria-hidden="true"></i>
     </button>
+    <h2 id="mg-previous-title">Previous round</h2>
   </div>
-  <div id="mg-previous-body" class="mg-dialog-body mg-previous-body" data-testid="mg-previous-body"></div>
-  <div class="mg-dialog-foot">
+  <div id="mg-previous-body" class="mg-previous-body" data-testid="mg-previous-body"></div>
+  <div class="mg-previous-foot" data-mg-previous-foot>
     <button type="button" id="mg-previous-done" class="btn-primary mg-tap" data-testid="mg-previous-done">Back to game</button>
   </div>
-</dialog>
+</div>

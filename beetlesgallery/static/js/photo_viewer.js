@@ -137,8 +137,31 @@
     const img = $("pv-img"), photo = $("roi-photo");
     const zoomIn = $("pv-zoom-in"), zoomOut = $("pv-zoom-out"), level = $("pv-zoom-level");
     const lightBtn = $("pv-light-btn"), lightPanel = $("pv-light-panel");
+    const boxesBtn = $("pv-boxes-btn"), pageBoxesBtn = $("roi-boxes-btn");
     const brightness = $("pv-brightness"), contrast = $("pv-contrast");
     let returnFocus = null, bodyOverflow = "";
+
+    function syncBoxesUI(show) {
+      const boxState = show ? "shown" : "hidden";
+      viewer.dataset.box = boxState;
+      const label = show ? "Hide the boxes" : "Show the boxes";
+      const shortLabel = show ? "Hide boxes" : "Show boxes";
+      if (boxesBtn) {
+        boxesBtn.title = label;
+        boxesBtn.setAttribute("aria-label", label);
+        boxesBtn.setAttribute("aria-pressed", String(show));
+        const span = boxesBtn.querySelector(".pv-boxes-label");
+        if (span) span.textContent = shortLabel;
+      }
+      if (photo && photo.dataset.box !== undefined) {
+        photo.dataset.box = boxState;
+      }
+      if (pageBoxesBtn) {
+        pageBoxesBtn.title = label;
+        pageBoxesBtn.setAttribute("aria-label", label);
+        pageBoxesBtn.setAttribute("aria-pressed", String(show));
+      }
+    }
 
     const zoom = makeZoomable($("pv-frame"), $("pv-zoom"), (z) => {
       level.textContent = Math.round(z * 100) + "%";
@@ -163,7 +186,7 @@
 
     function open() {
       if (!img.getAttribute("src")) img.src = viewer.dataset.src;   // the page's photo: usually in the cache already
-      if (photo && photo.dataset.box) viewer.dataset.box = photo.dataset.box;   // the boxes as on the page
+      if (photo && photo.dataset.box) syncBoxesUI(photo.dataset.box !== "hidden");   // the boxes as on the page
       returnFocus = document.activeElement;
       bodyOverflow = document.body.style.overflow;
       document.body.style.overflow = "hidden";   // the page never scrolls under the viewer
@@ -189,6 +212,12 @@
     zoomIn.addEventListener("click", () => zoom.zoomBy(BUTTON_STEP));
     zoomOut.addEventListener("click", () => zoom.zoomBy(1 / BUTTON_STEP));
     lightBtn.addEventListener("click", (e) => { e.stopPropagation(); setLight(lightPanel.classList.contains("hidden")); });
+    if (boxesBtn) {
+      boxesBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        syncBoxesUI(viewer.dataset.box === "hidden");
+      });
+    }
     [brightness, contrast].forEach((input) => input.addEventListener("input", applyLight));
     $("pv-light-reset").addEventListener("click", resetLight);
 

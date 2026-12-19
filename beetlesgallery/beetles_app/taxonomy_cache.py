@@ -36,6 +36,8 @@ VER_MEDIA_KEY = "taxonomy:ver:media"
 VER_FACTS_KEY = "taxonomy:ver:facts"
 VER_TAXA_KEY = "taxonomy:ver:taxa"
 
+LANDING_STATS_CACHE_KEY = "landing:stats:v2"
+
 LEGACY_TREE_KEY = "taxonomy:browser_payload:v2"
 LEGACY_OVERVIEW_KEY = "taxonomy:overview:v1"
 
@@ -198,8 +200,12 @@ def bump_media_version(*, warm=True):
 
 
 def bump_facts_version(*, warm=True):
-    """Invalidate cached taxon fact panels and the taxonomy search index."""
+    """Invalidate cached taxon fact panels, landing page literature counts, and the taxonomy search index."""
     token = _set_version(VER_FACTS_KEY)
+    try:
+        cache.delete(LANDING_STATS_CACHE_KEY)
+    except Exception:
+        pass
     clear_local_cache(tree=False, overview=False, search=True)
     if warm:
         schedule_warm()
@@ -877,7 +883,7 @@ def get_species_panel_data(species_id):
     from .models import Taxon
 
     media_ver, facts_ver, taxa_ver = get_versions()
-    cache_key = f"taxonomy:sp_panel:v2:{taxa_ver}:{media_ver}:{facts_ver}:{species_id}"
+    cache_key = f"taxonomy:sp_panel:v3:{taxa_ver}:{media_ver}:{facts_ver}:{species_id}"
     try:
         cached = cache.get(cache_key)
         if cached is not None:
@@ -959,7 +965,7 @@ def get_group_panel_data(rank, name):
 
     media_ver, facts_ver, taxa_ver = get_versions()
     norm_name = (name or "").strip().casefold()
-    cache_key = f"taxonomy:grp_panel:v2:{taxa_ver}:{media_ver}:{facts_ver}:{rank}:{norm_name}"
+    cache_key = f"taxonomy:grp_panel:v3:{taxa_ver}:{media_ver}:{facts_ver}:{rank}:{norm_name}"
     try:
         cached = cache.get(cache_key)
         if cached is not None:

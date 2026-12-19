@@ -5,7 +5,7 @@ Tests for PR-T2:
      deterministic fact_id, multi-source facts, taxon_name fallback, glance & shared refresh,
      and preservation of user edits/votes/comments/flags).
   2. Shared MEDIA_ROOT/.knowledge_uploads storage blocked with HTTP 404 + HEAVY_QUEUE Celery route.
-  3. 100% modal-based /taxonomy/data/ hub (Upload bulk facts, Bulk update facts, Species
+  3. 100% modal-based /taxonomy/data/ hub (Bulk upload facts, Bulk update facts, Species
      reference tables, Edit history), 1-click example CSV download, direct AJAX upload/queue,
      zero "Check release", and zero back buttons.
   4. Security rejections (extension, columns, size, gzip, javascript: URLs stripped, zero raw
@@ -179,13 +179,13 @@ class EdgeCsvLoaderTests(PageBehaviourCase):
             {"subject": "species:T-1", "relation": "has_genome_assembly", "object_label": "GCA_000001",
              "object": "assembly:GCA_000001"},
             {"subject": "species:T-1", "relation": "has_reads_in", "object_label": "SRR000001", "object": "sra:SRR000001"},
-            # taxon_name fallback: scientific name, synonym, and higher rank name
+            # taxon_name fallback: scientific name, synonym, and higher rank name (sourced so unanimous rollup qualifies)
             {"taxon_name": "Oldtestus secundus", "relation": "has_host", "object_label": "Pinus alpha",
-             "object": "gbif:10", "group": "Pinaceae"},
+             "object": "gbif:10", "group": "Pinaceae", "citation": "Author A (2020). Host paper.", "doi": "10.1000/host1"},
             {"taxon_name": "Testus tres", "relation": "has_host", "object_label": "Pinus alpha",
-             "object": "gbif:10", "group": "Pinaceae"},
+             "object": "gbif:10", "group": "Pinaceae", "citation": "Author A (2020). Host paper.", "doi": "10.1000/host1"},
             {"taxon_name": "Testus", "relation": "has_host", "object_label": "Pinus alpha",
-             "object": "gbif:10", "group": "Pinaceae"},
+             "object": "gbif:10", "group": "Pinaceae", "citation": "Author A (2020). Host paper.", "doi": "10.1000/host1"},
             # All 4 metadata predicates (including javascript: URL stripping check!)
             {"subject": "species:T-1", "relation": "has_description", "object_label": "Orig (1890). <i>Testus</i>.",
              "year": "1890", "url": "javascript:alert(1)", "extra": json.dumps({"original": True})},
@@ -265,9 +265,9 @@ class EdgeCsvLoaderTests(PageBehaviourCase):
         self.assertIn("shared", kt_genus.glance)
         self.assertIn("hosts", kt_genus.glance["shared"])
 
-        # Taxonomy Browser immediately renders uploaded facts on species & genus pages
+        # Taxonomy Browser immediately renders uploaded facts on species & genus panels
         self.client.force_login(self.user)
-        sp_resp = self.client.get(reverse("species_page", args=["T-1"]))
+        sp_resp = self.client.get(reverse("species_page", args=["T-1"]), {"panel": "1"})
         self.assertContains(sp_resp, "Pinus alpha")
         self.assertContains(sp_resp, "Key to Testus")
 

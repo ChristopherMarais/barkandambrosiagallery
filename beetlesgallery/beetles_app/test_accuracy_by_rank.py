@@ -162,7 +162,7 @@ class RankAccuracyTableTests(RankCase):
         self.assertEqual((week["ok"], week["n"]), (2, 2))
         self.assertEqual((always["ok"], always["n"]), (2, 5))
 
-    def test_the_board_adds_it_in_one_query_for_the_page(self):
+    def test_the_board_adds_mode_briefs_in_constant_queries_for_the_page(self):
         def players(n, start):
             for i in range(start, start + n):
                 p = self.player(f"b{i}")
@@ -173,26 +173,24 @@ class RankAccuracyTableTests(RankCase):
         game_board.board(period="all")   # settings and the like read once
         with CaptureQueriesContext(connection) as few:
             rows = game_board.board(period="all")
-        self.assertTrue(all(len(r["by_rank"]) == 4 for r in rows))
+        self.assertTrue(all(len(r["mode_brief"]) == 8 for r in rows))
         players(12, 3)
         with CaptureQueriesContext(connection) as many:
             game_board.board(period="all")
         self.assertLessEqual(len(many), len(few))   # never one query per player
-        self.assertEqual(sum("game_answer" in q["sql"] and "correct_tribe" in q["sql"] and "GROUP BY" in q["sql"]
-                             for q in many.captured_queries), 1)   # the rank table, once for the page
 
-    def test_the_leaderboard_row_opens_on_the_table(self):
+    def test_the_leaderboard_row_opens_on_compact_8_game_summary_without_rank_table(self):
         PlayerScore.objects.create(player=self.user, score=50, viewed=10, judged=10, accuracy=0.8)
         self.answers(self.user, 5, subfamily=True, tribe=True)
         self.answers(self.user, 5, subfamily=True, tribe=False)
         self.client.force_login(self.user)
         page = self.client.get(reverse("game_leaderboard") + "?period=all").content.decode()
-        table = page[page.index('data-testid="rank-accuracy"'):]
-        table = table[:table.index("</table>")]
-        self.assertIn("Naming", table)
-        self.assertIn("Telling apart", table)
-        self.assertIn(f'scale-{game_board.value_step(0.5)}">50%</span> <span class="text-gray-500">of <span class="digit-group">10</span>', table)
-        self.assertIn("100%", table)
-        self.assertIn("&mdash;", table)   # nothing told apart yet
+        self.assertNotIn('data-testid="rank-accuracy"', page)
+        self.assertIn('data-testid="board-row-modes"', page)
+        self.assertIn('data-testid="orient-accuracy"', page)
+        self.assertIn('data-testid="morph-locate-accuracy"', page)
+        self.assertIn('data-testid="morph-pair-accuracy"', page)
+        self.assertIn('data-testid="source-accuracy"', page)
+        self.assertIn('data-testid="id-accuracy"', page)
         self.assertIn("Naming, all ranks", page)
         self.assertIn("subfamily, tribe, genus and species together", page)

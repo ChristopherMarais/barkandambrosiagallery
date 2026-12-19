@@ -142,7 +142,7 @@ class HelpTests(GridCase):
         self.assertNotIn("odd_count", page)
 
     def test_the_expertise_page_puts_find_them_all_under_naming(self):
-        page = " ".join(html.unescape(strip_tags(self.client.get(reverse("game_expertise")).content.decode())).split())
+        page = " ".join(html.unescape(strip_tags(self.client.get(f"{reverse('game_expertise')}?panel=1").content.decode())).split())
         self.assertIn("Naming expert: names a taxon’s beetles in Naming and Find Them All.", page)
         self.assertIn("Distinction expert: tells them apart in Similarity and Odd One Out.", page)
         self.assertNotIn("Identification expert", page)

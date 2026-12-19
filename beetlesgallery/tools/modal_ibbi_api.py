@@ -77,14 +77,15 @@ class ModelService:
     def process_image(self, image_bytes, architecture, box_threshold=0.25):
         import io
 
-        from PIL import Image
+        from PIL import Image, ImageOps
 
         key = ibbi_models.resolve(architecture)
         if key is None:
             return {"status": "error", "message": f"Unknown model: {architecture}"}
         spec = ibbi_models.MODELS[key]
         try:
-            img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+            with Image.open(io.BytesIO(image_bytes)) as opened:
+                img = ImageOps.exif_transpose(opened).convert("RGB")
             conf = float(box_threshold)
             if spec["kind"] == "pipeline":
                 pipe = self.ibbi.IdentificationPipeline(self._model(spec["detector"]), self._model(spec["classifier"]),
@@ -92,7 +93,7 @@ class ModelService:
                 detections = ibbi_models.from_pipeline(pipe.predict(img))
             else:
                 detections = ibbi_models.from_detector(self._model(spec["detector"]).predict(img, conf=conf))
-            return ibbi_models.response(key, detections)
+            return ibbi_models.response(key, detections, image_size=img.size)
         except Exception:
             import traceback
             traceback.print_exc()   # in the Modal log; the caller only learns that it failed

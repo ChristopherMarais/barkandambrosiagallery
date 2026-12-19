@@ -4,8 +4,21 @@
   "use strict";
 
   var SESSION_KEY = "bag:game-session-since";
+  var SESSION_ACH_KEY = "bag:game-session-achievements";
   var MAX_SESSION_AGE_MS = 12 * 60 * 60 * 1000;
   var switchingMode = false;
+
+  function resetProgressPopover() {
+    if (window.GameProgressPopover && typeof window.GameProgressPopover.resetSession === "function") {
+      window.GameProgressPopover.resetSession();
+      return;
+    }
+    try {
+      window.sessionStorage.removeItem(SESSION_ACH_KEY);
+    } catch (_err) {
+      /* ignore */
+    }
+  }
 
   function readSessionSince() {
     var now = Date.now();
@@ -31,6 +44,7 @@
     } catch (_err) {
       /* ignore */
     }
+    resetProgressPopover();
     return currentSince;
   }
 
@@ -41,6 +55,7 @@
     } catch (_err) {
       /* ignore */
     }
+    resetProgressPopover();
   }
 
   window.GameSession = {
@@ -204,14 +219,9 @@
       return;
     }
 
-    var maxLost = lostModes.reduce(function (acc, m) {
-      var v = Number(m.lost) || 0;
-      return v > acc ? v : acc;
-    }, 0);
     var sumLost = lostModes.reduce(function (acc, m) {
       return acc + (Number(m.lost) || 0);
     }, 0);
-    var topMarked = false;
 
     var card = el("div", "gem-loss-chart");
     card.setAttribute("data-testid", "losses-by-mode");
@@ -226,13 +236,6 @@
       var sharePct = (typeof m.share_pct === "number" && m.share_pct > 0)
         ? m.share_pct
         : (sumLost > 0 ? Math.round(100 * mLost / sumLost) : 0);
-      var barWidth = (typeof m.bar_width_pct === "number" && m.bar_width_pct > 0)
-        ? m.bar_width_pct
-        : (maxLost > 0 ? Math.max(4, Math.round(100 * mLost / maxLost)) : 0);
-      var isTop = (typeof m.is_top === "boolean")
-        ? m.is_top
-        : (maxLost > 0 && mLost === maxLost && !topMarked);
-      if (isTop) topMarked = true;
 
       var row = el("div", "gem-loss-bar-row");
       if (m.key) row.setAttribute("data-testid", "loss-mode-" + m.key);
@@ -245,19 +248,13 @@
       }
       nameWrap.appendChild(el("span", "gem-loss-bar-name-text", m.name || ""));
 
-      var track = el("div", "gem-loss-bar-track");
-      var fill = el("div", isTop ? "gem-loss-bar-fill gem-loss-bar-fill--top" : "gem-loss-bar-fill");
-      if (m.key) fill.setAttribute("data-testid", "loss-bar-" + m.key);
-      fill.style.width = barWidth + "%";
-      track.appendChild(fill);
-
       var valueWrap = el("span", "gem-loss-bar-val");
       valueWrap.append(
         document.createTextNode("\u2212" + formatPts(mLost) + (Math.abs(mLost) === 1 ? " pt " : " pts ")),
         el("span", "gem-loss-bar-share", "(" + formatNum(sharePct) + "%)")
       );
 
-      row.append(nameWrap, track, valueWrap);
+      row.append(nameWrap, valueWrap);
       rowsWrap.appendChild(row);
     });
     card.appendChild(rowsWrap);

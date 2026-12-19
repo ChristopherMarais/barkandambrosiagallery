@@ -10,7 +10,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
-from . import orient_applied
+from . import game_agreement, orient_applied
 from . import orient_game_rules as rules
 from .game import game_setting
 from .models import Beetles, OrientGameAnswer, OrientGamePlayer, OrientReview
@@ -51,19 +51,95 @@ def auto_apply_min_experts():
     return int(game_setting("GAME_AUTO_APPLY_MIN_EXPERTS", rules.AUTO_APPLY_MIN_EXPERTS))
 
 
-def _player_reliability(player_ids):
-    """{player_id: (is_reliable, is_proven)} for these player ids."""
+def agreement_cap():
+    """Share of consensus bonus available via progressive peer agreement before settlement."""
+    return float(game_setting("GAME_POINTS_CONSENSUS_CAP", game_agreement.DEFAULT_AGREEMENT_CAP))
+
+
+def _player_trust(player_ids):
+    """{player_id: (checks, is_reliable, is_proven)} for these player ids."""
     ids = set(player_ids)
     if not ids:
         return {}
     found = {
         p.pk: (
+            int(p.checks or 0),
             rules.is_reliable(p.checks, p.checks_right),
             bool(p.proven),
         )
         for p in OrientGamePlayer.objects.filter(pk__in=ids).only("player_id", "checks", "checks_right", "proven")
     }
-    return {pid: found.get(pid, (True, False)) for pid in ids}
+    return {pid: found.get(pid, (0, True, False)) for pid in ids}
+
+
+def _player_reliability(player_ids):
+    """{player_id: (is_reliable, is_proven)} for these player ids."""
+    return {pid: (rel, prov) for pid, (_chk, rel, prov) in _player_trust(player_ids).items()}
+
+
+def _scoring_judge_weight(checks, reliable_flag, proven_flag):
+    """Weight of a peer's vote for early agreement points before consensus settles (anti-farming)."""
+    if proven_flag:
+        return 1.0
+    if checks >= rules.RELIABLE_GRACE and reliable_flag:
+        return 0.75
+    return 0.0
+
+
+def _visual_peer_weight(checks, reliable_flag, proven_flag):
+    """Weight of a peer's vote for visual gradient feedback on open photos."""
+    if proven_flag:
+        return 1.0
+    if checks >= rules.RELIABLE_GRACE and reliable_flag:
+        return 0.75
+    if reliable_flag:
+        return 0.5
+    return 0.0
+
+
+def peer_votes_by_roi(roi_ids):
+    """
+    Batch-load latest propagatable votes per distinct player for ``roi_ids``:
+    ``{roi_id: [(player_id, choice, checks, is_reliable, is_proven), ...]}``.
+    """
+    ids = list(set(roi_ids))
+    if not ids:
+        return {}
+    rows = list(
+        OrientGameAnswer.objects.filter(beetle_id__in=ids, choice__in=rules.PROPAGATABLE_ORIENTATIONS)
+        .order_by("answered_at", "pk")
+        .values_list("beetle_id", "player_id", "choice")
+    )
+    if not rows:
+        return {}
+    latest = {}
+    pids = set()
+    for bid, pid, choice in rows:
+        norm = rules.normalize_choice(choice)
+        if norm in rules.PROPAGATABLE_ORIENTATIONS:
+            latest[(bid, pid)] = norm
+            pids.add(pid)
+    trust = _player_trust(pids)
+    by_roi = defaultdict(list)
+    for (bid, pid), choice in latest.items():
+        checks, rel, prov = trust[pid]
+        by_roi[bid].append((pid, choice, checks, rel, prov))
+    return by_roi
+
+
+def peer_agreement_for_answer(roi_id, player_id, choice, *, peer_votes_map=None, for_points=False):
+    """
+    Return ``(agree_w, disagree_w)`` for one player's ``choice`` on ``roi_id`` against all other
+    distinct peers. Uses stricter judge weights when ``for_points=True``.
+    """
+    votes_map = peer_votes_by_roi([roi_id]) if peer_votes_map is None else peer_votes_map
+    weight_fn = _scoring_judge_weight if for_points else _visual_peer_weight
+    peers = [
+        (other_choice, weight_fn(checks, rel, prov))
+        for other_pid, other_choice, checks, rel, prov in votes_map.get(roi_id, ())
+        if other_pid != player_id
+    ]
+    return rules.peer_agreement_weights(choice, peers)
 
 
 def _verdicts_for_rois(roi_ids):
@@ -294,7 +370,7 @@ def count_again(players):
     return flipped
 
 
-def _settle_roi_inner(roi_id, *, players=None, verdict=None, latest_decision=None, pts_cfg=None):
+def _settle_roi_inner(roi_id, *, players=None, verdict=None, latest_decision=None, pts_cfg=None, peer_map=None):
     """
     Evaluate orientation consensus (or canonical aspect) for ``roi_id`` and update matching
     OrientGameAnswer rows without syncing player totals yet.
@@ -315,6 +391,8 @@ def _settle_roi_inner(roi_id, *, players=None, verdict=None, latest_decision=Non
         settled_aspect = verdict.aspect if (verdict and verdict.settled) else ""
 
     pts_cfg = point_values() if pts_cfg is None else pts_cfg
+    cap = agreement_cap()
+    resolved_peers = None if settled_aspect else (peer_votes_by_roi([roi_id]) if peer_map is None else peer_map)
     changed = []
     touched_players = set()
     with transaction.atomic():
@@ -323,11 +401,23 @@ def _settle_roi_inner(roi_id, *, players=None, verdict=None, latest_decision=Non
             qs = qs.filter(player_id__in=list(players))
         rows = list(qs.order_by("pk"))
         for row in rows:
+            peer_agree = peer_disagree = 0.0
+            if not settled_aspect and row.kind == OrientGameAnswer.Kind.OPEN and resolved_peers:
+                peer_agree, peer_disagree = peer_agreement_for_answer(
+                    roi_id,
+                    row.player_id,
+                    row.choice,
+                    peer_votes_map=resolved_peers,
+                    for_points=True,
+                )
             outcome = rules.score_answer(
                 row.kind,
                 row.expected,
                 row.choice,
                 settled_aspect=settled_aspect,
+                peer_agree=peer_agree,
+                peer_disagree=peer_disagree,
+                consensus_cap=cap,
                 **pts_cfg,
             )
             if row.correct != outcome.correct or round(row.points, 2) != round(outcome.points, 2):
@@ -428,6 +518,7 @@ def rescore(players=None):
 
     verdicts = _verdicts_for_rois(roi_ids)
     decisions = _latest_review_decisions(roi_ids)
+    all_peers = peer_votes_by_roi(roi_ids)
     changed_total = 0
     touched = set(player_ids)
     for rid in roi_ids:
@@ -437,6 +528,7 @@ def rescore(players=None):
             verdict=verdicts.get(rid),
             latest_decision=decisions.get(rid, ""),
             pts_cfg=pts_cfg,
+            peer_map=all_peers,
         )
         changed_total += changed
         touched |= tp

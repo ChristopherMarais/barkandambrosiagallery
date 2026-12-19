@@ -60,7 +60,7 @@ class NamesTests(PlayPageCase):
     def test_the_experts_are_naming_and_distinction_experts(self):
         self.client.force_login(self.user)
         how = self.client.get(reverse("game_how")).content.decode()
-        self.assertIn("A <strong>Naming expert</strong> names its beetles reliably", how)
+        self.assertIn("A <strong>Naming expert</strong> names its beetles accurately", how)
         self.assertIn("Distinction expert", how)
         self.assertIn("Only Naming experts skip review.", self.client.get(reverse("game_unlocks")).content.decode())
 

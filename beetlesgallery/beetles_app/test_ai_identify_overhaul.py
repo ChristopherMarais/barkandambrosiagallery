@@ -419,8 +419,8 @@ class UploadPredictionsRedesignTests(PageBehaviourCase):
     def test_predictions_page_uses_menu_and_modals_matching_images_data(self):
         self.client.force_login(self.superuser)
         page = self.client.get(reverse("upload_predictions")).content.decode()
-        self.assertIn("<title>Model predictions | Bark &amp; Ambrosia Beetle Gallery</title>", page)
-        self.assertIn('<h1 class="page-title">Upload predictions</h1>', page)
+        self.assertIn("<title>AI data | Bark &amp; Ambrosia Beetle Gallery</title>", page)
+        self.assertIn('<h1 class="page-title">AI data</h1>', page)
         for marker in (
             'data-testid="open-upload-predictions"',
             'data-testid="open-prediction-columns"',

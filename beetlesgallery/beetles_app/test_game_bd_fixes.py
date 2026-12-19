@@ -113,23 +113,39 @@ class GameHomeAndUnlocksTests(GameCase):
         self.assertIn('data-testid="checked-recap"', page)
         self.assertLess(page.index('data-testid="checked-recap"'), page.index('data-testid="home-games"'))
 
-    def test_unlocks_copy_clarifies_points_vs_reliability(self):
-        # Level 2 -> 3 requires points and 60% reliability; if reliability is met, don't say "% to go"
-        lvl3_pts, lvl3_rel, _, _ = game_levels.LEVELS[2]
-        PlayerScore.objects.create(player=self.user, score=lvl3_pts - 25, rating=lvl3_rel + 0.1)
+    def test_unlocks_copy_clarifies_points_vs_accuracy_and_checks(self):
+        # Level 2 -> 3 requires points, 50% accuracy, and 10+ checks
+        lvl3_pts, lvl3_acc, _, _ = game_levels.LEVELS[2]
+        lvl3_checks = game_levels.min_checks_for_level(3)
+        PlayerScore.objects.create(
+            player=self.user, score=lvl3_pts - 25, rating=0.45, accuracy=lvl3_acc + 0.1, judged=lvl3_checks + 2,
+        )
         self.client.force_login(self.user)
         page = self.client.get(reverse("game_unlocks")).content.decode()
         start = page.index('data-testid="level-next"')
         line = page[start:page.index("</p>", start)]
         self.assertIn("pts to go", line)
-        self.assertNotIn("reliability needed", line)
+        self.assertNotIn("accuracy needed", line)
+        self.assertNotIn("more check", line)
+        self.assertIn("60%</strong> accuracy", page)   # displays raw accuracy, NOT shrunken Wilson rating (45%)
+        self.assertNotIn("reliability", page.lower())
 
-        # When reliability is short, clearly explain reliability needed
-        PlayerScore.objects.filter(player=self.user).update(rating=0.1)
+        # When accuracy is short, clearly explain accuracy needed
+        PlayerScore.objects.filter(player=self.user).update(accuracy=0.2, judged=lvl3_checks + 2)
         page2 = self.client.get(reverse("game_unlocks")).content.decode()
         start2 = page2.index('data-testid="level-next"')
         line2 = page2[start2:page2.index("</p>", start2)]
-        self.assertIn("reliability needed", line2)
+        self.assertIn("50% accuracy needed", line2)
+
+        # When accuracy is high (2/2 = 100%) but checks are short, clearly explain remaining checks needed
+        from django.utils.html import strip_tags
+
+        PlayerScore.objects.filter(player=self.user).update(score=lvl3_pts + 50, accuracy=1.0, judged=2)
+        page3 = self.client.get(reverse("game_unlocks")).content.decode()
+        start3 = page3.index('data-testid="level-next"')
+        line3 = strip_tags(page3[start3:page3.index("</p>", start3)])
+        self.assertIn(f"{lvl3_checks - 2} more checks needed", line3)
+        self.assertNotIn("accuracy needed", line3)
 
     def test_rescore_requires_game_admin_not_just_game_play(self):
         self.client.force_login(self.user)
@@ -222,15 +238,15 @@ class PerformanceAndBoardTests(GameCase):
         third = game_board.board(period="all", sort="score")
         self.assertEqual(third[0]["score"], 500)
 
-    def test_reading_board_batches_by_kind_and_uses_wilson_rating(self):
+    def test_reading_board_batches_by_kind_and_uses_accuracy_and_checks(self):
         User = get_user_model()
         users = [self.user, self.staff, self.superuser]
         for i in range(4):
             users.append(User.objects.create_user(username=f"reader{i}", password="pw"))
         now = timezone.now()
-        # 12/20 has raw accuracy 0.60 (would hit Level 3), but Wilson lower bound is ~0.489 (stays Level 2)
+        # 12/20 has 60% accuracy across 20 checks -> hits Level 3 (150 pts, 50% acc, 10+ checks)
         for idx, u in enumerate(users):
-            PlayerScore.objects.create(player=u, score=200.0, rating=0.0)
+            PlayerScore.objects.create(player=u, score=200.0, rating=0.0, accuracy=None, judged=0)
             FactGameReader.objects.create(
                 player=u, points=200.0, answers=20, checks=20, checks_right=12, proven=True,
             )
@@ -245,11 +261,12 @@ class PerformanceAndBoardTests(GameCase):
         fact_ans_queries = sum('fact_game_answer' in q["sql"].lower() for q in ctx.captured_queries)
         # Batched query: constant O(1) queries regardless of user count (7 users here)
         self.assertLessEqual(fact_ans_queries, 3)
-        expected_rating = game_scoring.wilson(12, 20)
-        self.assertLess(expected_rating, 0.60)
-        expected_level = game_levels.level_index(200.0, expected_rating) + 1
+        expected_level = game_levels.level_index(200.0, 12 / 20, checks=20) + 1
+        self.assertEqual(expected_level, 3)
         self.assertEqual(rows[0]["level"], expected_level)
         self.assertEqual(rows[0]["level"], game_levels.for_player(users[0])["level"])
+        # Internal Wilson rating helper remains intact for background consensus/judging math
+        self.assertLess(game_scoring.wilson(12, 20), 0.60)
 
 
 class AntiFarmingAndConsensusIntegrityTests(GameCase):

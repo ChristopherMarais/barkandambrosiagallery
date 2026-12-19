@@ -16,7 +16,7 @@
 <section class="max-w-4xl space-y-6" data-testid="taxonomy-data-page">
   <div>
     <h1 class="page-title">Taxonomy data</h1>
-    <p class="page-intro max-w-2xl">Upload bulk facts, edit facts from a spreadsheet, manage species reference tables, and review edit history.</p>
+    <p class="page-intro max-w-2xl">Bulk upload facts, bulk update facts from a spreadsheet, manage species reference tables, download or upload morphology alignments, and review edit history.</p>
   </div>
 
   {% if areas.load_data %}
@@ -45,7 +45,7 @@
       class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
       <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-database"></i></span>
       <span class="flex-1 min-w-0">
-        <span class="block text-sm font-semibold text-gray-900">Upload bulk facts</span>
+        <span class="block text-sm font-semibold text-gray-900">Bulk upload facts</span>
         <span class="block text-xs text-gray-500">
           Upload an edge-list CSV (.csv or .csv.gz) or legacy release ZIP.
           {% if latest_release %}Loaded: <strong>{{ latest_release.version }}</strong> ({{ latest_release.facts|digit_groups }} facts).{% endif %}
@@ -108,7 +108,7 @@
 </section>
 
 {% if areas.load_data %}
-{# --- MODAL 1: UPLOAD BULK FACTS --- #}
+{# --- MODAL 1: BULK UPLOAD FACTS --- #}
 <div id="modal-upload-bulk-facts" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="upload-bulk-facts-heading" role="dialog" aria-modal="true" data-testid="upload-bulk-facts-modal">
   <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-upload-bulk-facts')"></div>
   <div class="flex min-h-screen items-center justify-center p-4">
@@ -116,7 +116,7 @@
       <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
         <h2 id="upload-bulk-facts-heading" class="text-lg font-bold text-gray-900 flex items-center gap-2">
           <i class="fi fi-rr-database text-gray-500"></i>
-          Upload bulk facts
+          Bulk upload facts
         </h2>
         <button type="button" onclick="closeModal('modal-upload-bulk-facts')" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition hit-area">
           <i class="fi fi-rr-cross text-lg"></i>
@@ -162,7 +162,7 @@
         <div id="bulk-facts-result-card" class="hidden rounded-xl border p-4 text-sm" role="status" aria-live="polite" data-testid="bulk-facts-result"></div>
 
         <form id="form-upload-bulk-facts" method="post" action="{% url 'knowledge_load' %}" enctype="multipart/form-data"
-          data-max-bytes="2147483648" data-chunk-input="data_file" class="space-y-4" data-testid="upload-bulk-facts-form">
+          data-max-bytes="2147483648" data-chunk-input="data_file" data-file-kind="file" data-progress-location="Recent uploads" class="space-y-4" data-testid="upload-bulk-facts-form">
           {% csrf_token %}
           <p class="rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800" data-testid="bulk-facts-size-limit"><strong>Size limit:</strong> the file must be less than 2 GB. Larger datasets need to be split into several uploads (or compressed as <code>.csv.gz</code>).</p>
           <div>
@@ -186,37 +186,7 @@
             </div>
           </div>
 
-          <details class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600" data-testid="bulk-facts-columns-help">
-            <summary class="cursor-pointer font-semibold text-gray-700 hover:text-gray-900">What do the columns mean?</summary>
-            <div class="mt-3 space-y-3 text-xs text-gray-600">
-              <p>Upload a flat edge-list <code>.csv</code> or <code>.csv.gz</code> (UTF-8, column names case-insensitive). Multiple rows with the same <code>fact_id</code> (or identical fact fields) attach multiple sources to one fact automatically.</p>
-              <div class="space-y-1.5">
-                <p class="font-semibold text-gray-800">Required columns</p>
-                <ul class="list-disc pl-5 space-y-1">
-                  <li><code>taxon_id</code> (alias <code>subject</code>): e.g. <code>species:1733</code>, <code>genus:Ips</code>, <code>tribe:Ipini</code>, <code>subfamily:Scolytinae</code>, or bare species ID <code>1733</code>.</li>
-                  <li><code>taxon_name</code>: fallback lookup by accepted scientific name, synonym, or higher taxon name when <code>taxon_id</code> is omitted (at least one of <code>taxon_id</code> or <code>taxon_name</code> is required).</li>
-                  <li><code>predicate</code> (alias <code>relation</code>): fact type (<code>has_host</code>, <code>recorded_on_plant</code>, <code>not_a_host</code>, <code>has_fungal_associate</code>, <code>has_natural_enemy</code>, <code>has_associated_organism</code>, <code>not_associated_with</code>, <code>occurs_in</code>, <code>intercepted_in</code>, <code>regulated_in</code>, <code>has_measurement</code>, <code>larger_than</code>, <code>smaller_than</code>, <code>similar_size_to</code>, <code>has_character_state</code>, <code>has_character_value</code>, <code>has_comparison</code>), genetic resources (<code>has_sequences</code>, <code>has_genome_assembly</code>, <code>has_reads_in</code>), or metadata (<code>has_description</code>, <code>has_key</code>, <code>has_conflict</code>, <code>has_size_summary</code>).</li>
-                  <li><code>value</code> (aliases <code>label</code>, <code>object_label</code>): the host plant, place, measurement, character state, citation, key title, or conflict topic.</li>
-                </ul>
-              </div>
-              <div class="space-y-1.5">
-                <p class="font-semibold text-gray-800">Optional fact detail columns</p>
-                <ul class="list-disc pl-5 space-y-1">
-                  <li><code>fact_id</code>: stable fact ID (auto-hashed deterministically if omitted so re-uploads are idempotent).</li>
-                  <li><code>section</code>: <code>hosts</code>, <code>fungi</code>, <code>organisms</code>, <code>places</code>, <code>size</code>, <code>traits</code>, or <code>dna</code> (auto-inferred from <code>predicate</code> if omitted).</li>
-                  <li><code>target</code> (alias <code>object</code>): canonical ID such as <code>gbif:...</code>, <code>country:MX</code>, <code>subdivision:MX-CHP</code>, or character ID.</li>
-                  <li><code>group</code>, <code>region</code>, <code>aspect</code>, <code>sex</code> (<code>female</code> / <code>male</code>), <code>statement</code> (auto-generated if blank), <code>level</code> (<code>high</code>, <code>medium</code>, <code>low</code>, <code>doubted</code>), <code>works</code>, <code>against</code>, <code>disputed</code> (<code>true</code>/<code>false</code>).</li>
-                </ul>
-              </div>
-              <div class="space-y-1.5">
-                <p class="font-semibold text-gray-800">Optional source and metadata columns</p>
-                <ul class="list-disc pl-5 space-y-1">
-                  <li><code>source_id</code> (auto-derived from DOI, URL, or citation if omitted), <code>source_citation</code> (alias <code>citation</code>), <code>source_year</code> (alias <code>year</code>), <code>source_doi</code> (alias <code>doi</code>), <code>source_url</code> (alias <code>url</code>, <code>http(s)://</code> only), <code>source_kind</code> (<code>paper</code>, <code>abstract</code>, <code>website</code>, <code>dataset</code>, <code>database</code>).</li>
-                  <li><code>supports</code> (default <code>true</code>), <code>where</code> (e.g. <code>p. 12</code>), <code>second_hand</code>, <code>by_computer</code>, and <code>extra</code> (JSON object for <code>has_description</code>, <code>has_key</code>, <code>has_conflict</code>, or <code>has_size_summary</code>).</li>
-                </ul>
-              </div>
-            </div>
-          </details>
+          {% include "beetles/includes/bulk_facts_columns_help.html" %}
 
           <div id="progress-container-bulk-facts" class="hidden">
             <div class="progress-bar h-1.5">
@@ -226,7 +196,7 @@
           </div>
 
           <div class="flex flex-wrap items-center justify-end gap-3">
-            <button type="submit" id="btn-submit-bulk-facts" class="btn-primary" data-testid="submit-bulk-facts-btn" {% if active_load_job %}disabled{% endif %}>Upload bulk facts</button>
+            <button type="submit" id="btn-submit-bulk-facts" class="btn-primary" data-testid="submit-bulk-facts-btn" {% if active_load_job %}disabled{% endif %}>Bulk upload facts</button>
           </div>
         </form>
 
@@ -353,17 +323,7 @@
           </form>
         </div>
 
-        <details class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600" data-testid="bulk-update-columns-help">
-          <summary class="cursor-pointer font-semibold text-gray-700 hover:text-gray-900">What do the columns mean?</summary>
-          <dl class="mt-3 space-y-2 text-xs text-gray-600">
-            <div><dt class="font-semibold text-gray-800 inline">Correct:</dt> <dd class="inline">Change <code>what</code>, <code>how</code>, <code>group</code>, or <code>sex</code>. An empty cell changes nothing; write <code>CLEAR</code> to empty one.</dd></div>
-            <div><dt class="font-semibold text-gray-800 inline">Remove:</dt> <dd class="inline">Write <code>remove</code> in the <code>action</code> column. Deleting a row does nothing.</dd></div>
-            <div><dt class="font-semibold text-gray-800 inline">Add a source:</dt> <dd class="inline">Fill in <code>source</code> (DOI or URL), <code>page</code>, and for a new source its full <code>citation</code>.</dd></div>
-            <div><dt class="font-semibold text-gray-800 inline">Add a fact:</dt> <dd class="inline">Add a new row leaving <code>fact_id</code> and <code>check</code> empty. Fill in <code>taxon</code>, <code>kind</code>, <code>what</code>, and a source. Kinds: {{ bulk_kinds|join:", " }}.</dd></div>
-            <div><dt class="font-semibold text-gray-800 inline">Morphology:</dt> <dd class="inline"><code>group</code> is the body part, <code>how</code> the character, and <code>what</code> the state (e.g. frons, shape, flat).</dd></div>
-            <div><dt class="font-semibold text-gray-800 inline">Leave alone:</dt> <dd class="inline"><code>fact_id</code>, <code>check</code>, <code>works</code>, and <code>statement</code>. Unchanged rows are skipped. Save as CSV UTF-8; at most {{ bulk_max_changes|digit_groups }} updates per file.</dd></div>
-          </dl>
-        </details>
+        {% include "beetles/includes/bulk_update_facts_columns_help.html" with kinds=bulk_kinds max_changes=bulk_max_changes %}
 
         <div class="space-y-3 pt-2 border-t border-gray-200" data-testid="bulk-update-uploads">
           <h3 class="text-base font-semibold text-gray-900">Earlier uploads</h3>
@@ -431,6 +391,8 @@
               beetle to it.</p>
           </div>
         </details>
+
+        {% include "beetles/includes/species_tables_columns_help.html" with table_mode="both" testid="species-tables-columns-help" %}
 
         <div id="version-info">
           <p class="text-sm text-gray-600">
@@ -525,11 +487,11 @@
 <div id="modal-upload-taxonomy" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title-taxonomy" role="dialog" aria-modal="true">
   <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-upload-taxonomy')"></div>
   <div class="flex min-h-screen items-center justify-center p-4 text-center">
-    <div class="relative w-full max-w-md transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all">
+    <div class="relative w-full max-w-lg transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all">
       <button type="button" onclick="closeModal('modal-upload-taxonomy')" aria-label="Close" class="absolute top-4 right-4 z-10 text-gray-400 hover:text-gray-600 transition hit-area"><i class="fi fi-rr-cross text-lg"></i></button>
       <form id="form-upload-taxonomy" data-max-bytes="104857600" method="post" enctype="multipart/form-data">
         {% csrf_token %}
-        <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+        <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4 max-h-[80vh] overflow-y-auto">
           <div class="block">
             <div class="mx-auto flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gray-600 mb-4">
               <i class="fi fi-rr-upload text-white text-lg"></i>
@@ -548,6 +510,9 @@
                   <input type="text" name="label" placeholder="e.g., 2025-01-27 update"
                     class="block w-full text-sm px-4 py-2 border border-gray-300 rounded-lg" />
                   <p class="text-xs text-gray-500 mt-1">Leave blank to use current timestamp</p>
+                </div>
+                <div class="mb-2 text-left">
+                  {% include "beetles/includes/species_tables_columns_help.html" with table_mode="both" testid="species-upload-columns-help" %}
                 </div>
                 <div id="progress-container-taxonomy" class="hidden mt-4">
                   <div class="progress-bar h-1.5">
@@ -702,7 +667,7 @@
       </div>
       <div class="p-6 overflow-y-auto space-y-5">
         <p class="text-sm text-gray-600">Upload body-part pin coordinates for specimen photos. Preview with a dry run first to check every row before saving.</p>
-        <p class="rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800" data-testid="morph-alignments-size-limit"><strong>Max file size: {{ morph_upload_max_mb }} MB.</strong> Larger alignment datasets need to be split into several uploads (or compressed as <code>.csv.gz</code>).</p>
+        <p class="rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800" data-testid="morph-alignments-size-limit"><strong>Size limit:</strong> the file must be less than {{ morph_upload_max_mb }} MB. Larger alignment datasets need to be split into several uploads (or compressed as <code>.csv.gz</code>).</p>
 
         <form id="form-morph-alignments-upload" method="post" action="{% url 'taxonomy_morph_alignments_upload' %}" enctype="multipart/form-data"
           data-max-bytes="{{ morph_upload_max_bytes }}" class="space-y-4" data-testid="morph-alignments-upload-form">
@@ -729,22 +694,23 @@
           <details class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600" data-testid="morph-upload-columns-help">
             <summary class="cursor-pointer font-semibold text-gray-700 hover:text-gray-900">What do the columns mean?</summary>
             <div class="mt-3 space-y-3 text-xs text-gray-600">
-              <p>Upload a UTF-8 <code>.csv</code>, <code>.csv.gz</code>, or <code>.json</code> file (list of objects or an object with an <code>annotations</code> list). Files downloaded from Morphology alignments can be uploaded back directly.</p>
+              <p><strong>Formatting rules:</strong> Upload a UTF-8 <code>.csv</code>, <code>.csv.gz</code>, or <code>.json</code> file (list of objects or an object with an <code>annotations</code> list; up to 100 000 rows). Column names are case-insensitive. Files downloaded from Morphology alignments can be uploaded back directly, and dry-run preview checks every row without saving.</p>
               <div class="space-y-1.5">
                 <p class="font-semibold text-gray-800">Required columns</p>
                 <ul class="list-disc pl-5 space-y-1">
-                  <li><code>beetle_id</code> (aliases <code>roi_id</code>, <code>specimen_id</code>): UUID of a live specimen ROI with a bounding box.</li>
-                  <li><code>body_part</code> (aliases <code>part</code>, <code>landmark</code>, <code>group</code>): anatomical part name (e.g. <code>pronotum</code>, <code>elytral declivity</code>, <code>frons</code>).</li>
-                  <li><code>x</code>, <code>y</code> (aliases <code>pin_x_roi</code>, <code>pin_y_roi</code>): ROI-normalized coordinates within <code>[-0.05, 1.05]</code> (typically <code>0</code> to <code>1</code>). Required unless <code>not_visible</code> is true.</li>
+                  <li><code>beetle_id</code> (aliases <code>roi_id</code>, <code>specimen_id</code>, <code>beetle_uuid</code>, <code>id</code>): UUID of a live specimen ROI with a bounding box.</li>
+                  <li><code>body_part</code> (aliases <code>part</code>, <code>part_name</code>, <code>landmark</code>, <code>structure</code>, <code>anatomy</code>, <code>group</code>): anatomical part name (e.g. <code>pronotum</code>, <code>elytral declivity</code>, <code>frons</code>).</li>
+                  <li><code>x</code>, <code>y</code> (aliases <code>pin_x_roi</code>, <code>pin_y_roi</code>, <code>pin_x</code>, <code>pin_y</code>, <code>roi_x</code>, <code>roi_y</code>): ROI-normalized coordinates within <code>[-0.05, 1.05]</code> (typically <code>0</code> to <code>1</code>). Required unless <code>not_visible</code> is true.</li>
                 </ul>
               </div>
               <div class="space-y-1.5">
-                <p class="font-semibold text-gray-800">Optional columns</p>
+                <p class="font-semibold text-gray-800">Optional and round-trip columns</p>
                 <ul class="list-disc pl-5 space-y-1">
-                  <li><code>region</code> (alias <code>body_region</code>): anatomical region (e.g. <code>head</code>, <code>thorax</code>, <code>elytra</code>). Inferred automatically if omitted.</li>
-                  <li><code>not_visible</code>: <code>true</code>/<code>false</code> or <code>1</code>/<code>0</code> (default <code>false</code>). When true, coordinates may be left blank.</li>
-                  <li><code>curator_verified</code>: <code>true</code>/<code>false</code> or <code>1</code>/<code>0</code> (defaults to the checkbox above).</li>
-                  <li><code>spread</code>: optional non-negative spread value (default <code>0.0</code>).</li>
+                  <li><code>region</code> (aliases <code>body_region</code>, <code>anatomical_region</code>): anatomical region (e.g. <code>head</code>, <code>thorax</code>, <code>elytra</code>). Inferred automatically if omitted.</li>
+                  <li><code>not_visible</code> (aliases <code>is_not_visible</code>, <code>hidden</code>, <code>occluded</code>): <code>true</code>/<code>false</code> or <code>1</code>/<code>0</code> (default <code>false</code>). When true, coordinates may be left blank.</li>
+                  <li><code>curator_verified</code> (aliases <code>verified</code>, <code>gold</code>, <code>is_curator_verified</code>): <code>true</code>/<code>false</code> or <code>1</code>/<code>0</code> (defaults to the checkbox above).</li>
+                  <li><code>spread</code> (alias <code>pin_spread</code>): optional non-negative spread value (default <code>0.0</code>).</li>
+                  <li><code>n_pins</code>, <code>n_not_visible</code>, <code>species_id</code>, and whole-image metadata columns from exports are accepted for round-trip compatibility.</li>
                 </ul>
               </div>
             </div>
@@ -892,7 +858,7 @@
       }
       if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.textContent = 'Upload bulk facts';
+        submitBtn.textContent = 'Bulk upload facts';
       }
 
       function tick() {
@@ -1153,6 +1119,8 @@
       const ref = references[currentSelection];
       document.querySelectorAll('[data-testid="species-table-help"] [data-table]').forEach(
         (p) => p.classList.toggle('hidden', p.dataset.table !== currentSelection));
+      document.querySelectorAll('[data-species-table-panel]').forEach(
+        (el) => el.classList.toggle('hidden', el.dataset.speciesTablePanel !== currentSelection));
       const versionLabel = document.getElementById('version-label');
       const filenamePreview = document.getElementById('filename-preview');
       const downloadBtn = document.getElementById('download-btn');

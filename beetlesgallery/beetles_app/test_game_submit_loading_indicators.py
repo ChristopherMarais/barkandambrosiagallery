@@ -426,7 +426,7 @@ const ids = [
   "odd", "odd-prompt", "select", "select-prompt", "photos", "light-btn", "light-panel",
   "light-brightness", "light-contrast", "light-reset", "wait-bar", "panel", "break-nudge",
   "break-title", "break-text", "break-done", "break-more", "review", "ranks", "ladder",
-  "orient-panel", "orient-tilted-bar", "orient-tilted-toggle", "orient-choices",
+  "orient-panel", "orient-choices",
   "orient-tilted-summary", "rank-lock", "rank-lock-text", "submit-hint", "actions",
   "caughtup", "caughtup-text", "caughtup-focus", "sum-round", "sum-total", "sum-accuracy",
   "review-link", "help-sheet", "open-help", "close-help", "previous", "close-previous",

@@ -14,7 +14,9 @@
 {% if areas.game_flag %}<link rel="stylesheet" href="{% static 'css/flag_roi_modal.css' %}">{% endif %}
 <link rel="stylesheet" href="{% static 'css/flag_fact_modal.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_popups.css' %}">
+<link rel="stylesheet" href="{% static 'css/game_progress_popover.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_shortcuts.css' %}">
+<link rel="stylesheet" href="{% static 'css/game_taxonomy.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -45,14 +47,16 @@
         <span id="mg-goal-text">{{ today_done|default:0 }} today &middot; goal {{ today_goal|default:20 }}</span>
         <i class="fi fi-rr-check mg-goal-check"{% if not goal_met %} hidden{% endif %} aria-hidden="true"></i>
       </span>
-      <button type="button" id="mg-history-btn" data-testid="mg-history-btn"
-        class="btn-secondary h-9 w-9 p-0 justify-center shrink-0 hit-area" aria-haspopup="dialog" aria-controls="mg-history-dialog"
-        title="Your morphology stats and history" aria-label="Your morphology stats and history">
+      <button type="button" id="mg-history-btn" data-testid="mg-history-btn" data-pp-trigger
+        class="btn-secondary h-9 w-9 p-0 justify-center shrink-0 hit-area pp-trigger" aria-haspopup="true" aria-expanded="false" aria-controls="progress-pop"
+        title="Session stats, unlocks &amp; morphology history" aria-label="Session stats, unlocks and morphology history">
         <i class="fi fi-rr-stats text-base leading-none" aria-hidden="true"></i>
+        <span id="progress-dot" class="pp-dot hidden" aria-hidden="true" data-testid="progress-dot"></span>
       </button>
       {% include "beetles/includes/info_button.html" with dialog_id="mg-info-dialog" btn_id="mg-info-btn" testid="mg-info-btn" label="How Morphology works" %}
     </div>
   </header>
+  {% include "beetles/includes/game_progress_popover.html" with pp_chip=progress_chip pp_mode="morph" %}
 
   <div class="mg-level-track" aria-hidden="true">
     <div id="mg-level-bar" class="mg-level-fill" data-testid="mg-level-bar" style="width:{{ level_pct|default:0 }}%"></div>
@@ -152,21 +156,6 @@
   {% include "beetles/includes/morph_game_dialogs.html" %}
   {% endif %}
 
-  <dialog id="mg-history-dialog" class="mg-dialog mg-history-dialog" data-testid="mg-history-dialog" aria-labelledby="mg-history-title">
-    <div class="mg-dialog-head">
-      <h2 id="mg-history-title">Your morphology</h2>
-      <button type="button" id="mg-history-close" class="mg-dialog-close hit-area" aria-label="Close">
-        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
-      </button>
-    </div>
-    <div class="mg-dialog-body">
-      <section id="mg-stats" class="mg-stats">{% include "beetles/includes/morph_game_stats.html" %}</section>
-    </div>
-    <div class="mg-dialog-foot">
-      <button type="button" id="mg-history-close-btn" class="btn-secondary mg-tap">Close</button>
-    </div>
-  </dialog>
-
   <dialog id="mg-info-dialog" class="page-info-dialog" data-testid="mg-info-dialog" aria-labelledby="mg-info-title">
     <div class="page-info-head">
       <h2 id="mg-info-title" class="page-info-title">How Morphology works</h2>
@@ -178,7 +167,7 @@
       <dl class="page-info-list">
         <div>
           <dt>Morphology Map</dt>
-          <dd>Tap the requested body part directly on the specimen photo to place a pin. Tap the pin again to remove it, or tap elsewhere to move it. Points scale by part size (large, medium, fine): open pins earn +{{ morph_pts.open_large|default:"2" }} to +{{ morph_pts.open_fine|default:"4.5" }} pts upfront plus +{{ morph_pts.bonus_large|default:"2" }} to +{{ morph_pts.bonus_fine|default:"4.5" }} pts once consensus settles; verified gold pin checks earn +{{ morph_pts.check_large|default:"3.5" }} to +{{ morph_pts.check_fine|default:"7.5" }} pts (or lose the same amount on a miss).</dd>
+          <dd>Tap the requested body part directly on the specimen photo to place a pin, or on numbered-point rounds pick 1 or 2 points closest to the body part. Tap a pin again to remove it, or tap elsewhere to move it. Points scale by part size (large, medium, fine): open pins earn +{{ morph_pts.open_large|default:"2" }} to +{{ morph_pts.open_fine|default:"4.5" }} pts upfront plus +{{ morph_pts.bonus_large|default:"2" }} to +{{ morph_pts.bonus_fine|default:"4.5" }} pts once consensus settles; verified gold pin checks earn +{{ morph_pts.check_large|default:"3.5" }} to +{{ morph_pts.check_fine|default:"7.5" }} pts (or lose the same amount on a miss).</dd>
         </div>
         <div>
           <dt>Morphology Picker</dt>
@@ -208,6 +197,7 @@
   {% if areas.game_flag %}{% include "beetles/includes/flag_fact_modal.html" %}{% endif %}
   {% include "beetles/includes/game_exit_modal.html" %}
 </div>
+<canvas id="confetti" aria-hidden="true" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:120"></canvas>
 {% endblock %}
 
 {% block extra_js %}
@@ -219,6 +209,7 @@
 <script src="{% static 'js/game_mode_picker.js' %}"></script>
 {% if areas.game_flag %}<script src="{% static 'js/flag_fact_modal.js' %}"></script>{% endif %}
 <script src="{% static 'js/game_popups.js' %}"></script>
+<script src="{% static 'js/game_progress_popover.js' %}"></script>
 <script src="{% static 'js/morph_pin_overlay.js' %}"></script>
 <script src="{% static 'js/game_shortcuts.js' %}"></script>
 <script src="{% static 'js/morph_game.js' %}"></script>

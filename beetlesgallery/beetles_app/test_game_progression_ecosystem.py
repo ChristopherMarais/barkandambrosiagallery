@@ -129,14 +129,16 @@ class DynamicCheckRatioPureTests(SimpleTestCase):
         }
         self.assertEqual(game_levels.LEVEL_TRANSITIONS, expected)
         for idx in range(len(game_levels.LEVELS) - 1):
-            pts, rating, _name, _perks = game_levels.LEVELS[idx]
-            desc = game_levels.describe(pts, rating)
+            pts, acc, _name, _perks = game_levels.LEVELS[idx]
+            checks = game_levels.LEVEL_MIN_CHECKS[idx]
+            desc = game_levels.describe(pts, acc if acc > 0 else None, checks=checks)
             self.assertEqual(desc["level"], idx + 1)
             self.assertEqual(desc["next"]["level"], idx + 2)
             self.assertEqual(desc["next"]["transition"], expected[idx + 2])
             self.assertNotIn("\u2014", desc["next"]["transition"])
-        top_pts, top_rating, _, _ = game_levels.LEVELS[-1]
-        self.assertIsNone(game_levels.describe(top_pts, top_rating)["next"])
+        top_pts, top_acc, _, _ = game_levels.LEVELS[-1]
+        top_checks = game_levels.LEVEL_MIN_CHECKS[-1]
+        self.assertIsNone(game_levels.describe(top_pts, top_acc, checks=top_checks)["next"])
 
 
 class UnlockOrderAndShuffleEcosystemTests(GameCase):
@@ -176,18 +178,18 @@ class UnlockOrderAndShuffleEcosystemTests(GameCase):
         l1_modes = game_levels.unlocked_game_modes(self.user, available_extra={"orient", "morph", "fact"})
         self.assertEqual(l1_modes, ["orient", "pair", "morph_locate"])
 
-        # Level 2 (50 pts, 0% reliability) unlocks Odd One Out and Fact Check immediately
-        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 50.0, "rating": 0.0})
+        # Level 2 (50 pts, 0 checks) unlocks Odd One Out and Fact Check immediately
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 50.0, "rating": 0.0, "accuracy": None, "judged": 0})
         l2_modes = game_levels.unlocked_game_modes(self.user, available_extra={"orient", "morph", "fact"})
         self.assertEqual(l2_modes, ["orient", "pair", "morph_locate", "odd", "source"])
 
-        # Level 3 (150 pts, 35% reliability) unlocks Find Them All and Morpho Pair
-        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 150.0, "rating": 0.35})
+        # Level 3 (150 pts, 50% accuracy, 10+ checks) unlocks Find Them All and Morpho Pair
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 150.0, "rating": 0.35, "accuracy": 0.50, "judged": 10})
         l3_modes = game_levels.unlocked_game_modes(self.user, available_extra={"orient", "morph", "fact"})
         self.assertEqual(l3_modes, ["orient", "pair", "morph_locate", "odd", "source", "select", "morph_pair"])
 
-        # Level 4 (400 pts, 50% reliability) unlocks Naming
-        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 400.0, "rating": 0.50})
+        # Level 4 (400 pts, 60% accuracy, 20+ checks) unlocks Naming
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 400.0, "rating": 0.50, "accuracy": 0.60, "judged": 20})
         l4_modes = game_levels.unlocked_game_modes(self.user, available_extra={"orient", "morph", "fact"})
         self.assertEqual(list(l4_modes), list(game_levels.ALL_GAME_MODE_KEYS))
 
@@ -228,13 +230,13 @@ class UnlockOrderAndShuffleEcosystemTests(GameCase):
         extra = {"orient", "morph", "fact"}
 
         s1 = game_levels.all_mode_shares(self.user, available_extra=extra)
-        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 60.0, "rating": 0.0})
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 60.0, "rating": 0.0, "accuracy": None, "judged": 0})
         s2 = game_levels.all_mode_shares(self.user, available_extra=extra)
-        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 200.0, "rating": 0.4})
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 200.0, "rating": 0.4, "accuracy": 0.55, "judged": 15})
         s3 = game_levels.all_mode_shares(self.user, available_extra=extra)
-        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 500.0, "rating": 0.55})
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 500.0, "rating": 0.55, "accuracy": 0.65, "judged": 25})
         s4 = game_levels.all_mode_shares(self.user, available_extra=extra)
-        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 3500.0, "rating": 0.80})
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 3500.0, "rating": 0.80, "accuracy": 0.82, "judged": 70})
         s7 = game_levels.all_mode_shares(self.user, available_extra=extra)
 
         # morph_locate tapers down from ~0.20 (L1) -> ~0.15 (L2) -> ~0.10 (L4) -> ~0.06 (L7+)
@@ -284,17 +286,58 @@ class UnlockOrderAndShuffleEcosystemTests(GameCase):
         self.assertEqual(line_l2, "44 pts to pupate")
         self.assertNotIn(": unlocks", line_l2)
 
-        # Level 2 with enough points for Pupa (200 pts) but short on reliability -> "35% reliability to pupate"
-        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 200.0, "rating": 0.1})
-        self.assertEqual(next_line(), "35% reliability to pupate")
+        # Level 2 with enough points & checks for Pupa (200 pts, 15 checks) but short on accuracy -> "50% accuracy to pupate"
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 200.0, "rating": 0.1, "accuracy": 0.30, "judged": 15})
+        self.assertEqual(next_line(), "50% accuracy to pupate")
 
-        # Level 9 (Colony founder, 24880 pts, 0.90 rating) -> "120 pts until crowned the king"
-        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 24880.0, "rating": 0.90})
+        # Level 2 with enough points & 100% accuracy but only 2 checks -> "8 more checks to pupate"
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 200.0, "rating": 0.5, "accuracy": 1.0, "judged": 2})
+        self.assertEqual(next_line(), "8 more checks to pupate")
+
+        # Level 2 with enough points but short on both accuracy and checks -> "50% accuracy and 5 more checks to pupate"
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 200.0, "rating": 0.1, "accuracy": 0.2, "judged": 5})
+        self.assertEqual(next_line(), "50% accuracy and 5 more checks to pupate")
+
+        # Level 9 (Colony founder, 24880 pts, 92% acc, 160 checks) -> "120 pts until crowned the king"
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 24880.0, "rating": 0.90, "accuracy": 0.92, "judged": 160})
         self.assertEqual(next_line(), "120 pts until crowned the king")
 
         # Level 10 (King of Bark and Ambrosia) -> "Top level"
-        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 30000.0, "rating": 0.95})
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 30000.0, "rating": 0.95, "accuracy": 0.95, "judged": 150})
         self.assertEqual(next_line(), "Top level")
+
+    def test_game_unlocks_level_bar_renders_developmental_stage_transitions(self):
+        self.client.force_login(self.user)
+
+        def unlocks_bar_line():
+            html = self.client.get(reverse("game_unlocks")).content.decode()
+            m = re.search(r'data-testid="level-progress-detail"[^>]*>(.*?)</p>', html, re.S)
+            self.assertIsNotNone(m)
+            return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", m.group(1))).strip()
+
+        # Level 1 (Egg, 6 pts) -> "44 pts to hatch"
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 6.0, "rating": 0.0, "accuracy": None, "judged": 0})
+        self.assertEqual(unlocks_bar_line(), "44 pts to hatch")
+
+        # Level 2 (Larva, 106 pts, 0 checks) -> includes points, accuracy, checks + "to pupate"
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 106.0, "rating": 0.0, "accuracy": None, "judged": 0})
+        self.assertEqual(unlocks_bar_line(), "44 pts + 50% accuracy + 10 more checks to pupate")
+
+        # Level 2 short only on accuracy -> "50% accuracy to pupate"
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 200.0, "rating": 0.1, "accuracy": 0.30, "judged": 15})
+        self.assertEqual(unlocks_bar_line(), "50% accuracy to pupate")
+
+        # Level 2 short only on checks -> "8 more checks to pupate"
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 200.0, "rating": 0.5, "accuracy": 1.0, "judged": 2})
+        self.assertEqual(unlocks_bar_line(), "8 more checks to pupate")
+
+        # Level 3 (Pupa, 200 pts, 60% acc, 20 checks) -> "200 pts to eclose"
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 200.0, "rating": 0.5, "accuracy": 0.60, "judged": 20})
+        self.assertEqual(unlocks_bar_line(), "200 pts to eclose")
+
+        # Level 9 (Colony founder, 24880 pts, 95% acc, 160 checks) -> "120 pts until crowned the king"
+        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": 24880.0, "rating": 0.90, "accuracy": 0.95, "judged": 160})
+        self.assertEqual(unlocks_bar_line(), "120 pts until crowned the king")
 
 
 class ClassicCheckRatioExpertStepDownTests(GameCase):

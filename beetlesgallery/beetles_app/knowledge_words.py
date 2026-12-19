@@ -10,7 +10,7 @@ from django.core.cache import cache
 from django.db.models import Count
 
 from .knowledge_glance import split_name
-from .knowledge_load import decimal, number, span, subdivision_names
+from .knowledge_load import PLAIN, SECTIONS, decimal, number, span, subdivision_names
 from .knowledge_models import KnowledgeFact, KnowledgeSource
 from .knowledge_people import Refused
 
@@ -47,6 +47,18 @@ ADDABLE = [
     Addable("has_character_state", S.TRAITS, "Morphology", ("shape", "colour", "sculpture", "length")),
 ]
 ADD = {one.predicate: one for one in ADDABLE}
+# Closed KG relationship vocabularies for the "How" dropdown (S.HOSTS / S.FUNGI / S.ORGANISMS / S.PLACES).
+# Predicates with no relationship subtype omit the "How" field on add/edit.
+HOW_PREDICATES = {
+    "has_host": ADD["has_host"].hows,
+    "recorded_on_plant": ("recorded on the plant",),
+    "has_fungal_associate": ADD["has_fungal_associate"].hows,
+    "has_natural_enemy": ADD["has_natural_enemy"].hows,
+    "has_associated_organism": ADD["has_associated_organism"].hows,
+    "occurs_in": ADD["occurs_in"].hows,
+}
+NO_HOW_PREDICATES = frozenset({"not_a_host", "not_associated_with"})
+DEFAULT_NO_HOW_ASPECTS = frozenset({"", "not a host", "not associated"})
 # What the boxes of a form are called, by section: the parts of a fact people can write
 BOXES = {
     S.HOSTS: {"label": "Plant", "aspect": "How"},
@@ -56,6 +68,63 @@ BOXES = {
     S.SIZE: {"label": "Size in mm", "aspect": "Measured", "sex": "Sex"},
     S.TRAITS: {"group": "Body part", "aspect": "Character", "label": "What it is like", "sex": "Sex"},
 }
+PLACEHOLDERS = {
+    (S.HOSTS, "label"): "e.g. Picea abies",
+    (S.FUNGI, "label"): "e.g. Raffaelea lauricola",
+    (S.ORGANISMS, "label"): "e.g. Thanasimus formicarius",
+    (S.PLACES, "label"): "e.g. Germany or Chiapas",
+    (S.SIZE, "label"): "e.g. 4.5 or 4.5-5",
+    (S.TRAITS, "group"): "e.g. elytral declivity",
+    (S.TRAITS, "label"): "e.g. convex, finely punctate",
+}
+_GLOSSARY_BODY_PARTS = (
+    ("body", "body"),
+    ("head", "head"),
+    ("frons", "head"),
+    ("epistoma", "head"),
+    ("eye", "head"),
+    ("vertex", "head"),
+    ("gena", "head"),
+    ("mandible", "head"),
+    ("rostrum", "head"),
+    ("antenna", "antenna"),
+    ("antennal scape", "antenna"),
+    ("antennal funicle", "antenna"),
+    ("antennal club", "antenna"),
+    ("thorax", "thorax"),
+    ("pronotum", "thorax"),
+    ("pronotal anterior slope", "thorax"),
+    ("pronotal disc", "thorax"),
+    ("pronotal summit", "thorax"),
+    ("prosternum", "thorax"),
+    ("metasternum", "thorax"),
+    ("mycangium", "thorax"),
+    ("scutellum", "scutellum"),
+    ("elytra", "elytra"),
+    ("elytral disc", "elytra"),
+    ("elytral declivity", "elytra"),
+    ("elytral apex", "elytra"),
+    ("elytral suture", "elytra"),
+    ("striae", "elytra"),
+    ("interstriae", "elytra"),
+    ("abdomen", "abdomen"),
+    ("sternite", "abdomen"),
+    ("tergite", "abdomen"),
+    ("pygidium", "abdomen"),
+    ("legs", "legs"),
+    ("coxa", "legs"),
+    ("femur", "legs"),
+    ("tibia", "legs"),
+    ("protibia", "legs"),
+    ("mesotibia", "legs"),
+    ("metatibia", "legs"),
+    ("tarsus", "legs"),
+    ("wings", "wings"),
+    ("genitalia", "genitalia"),
+    ("aedeagus", "genitalia"),
+    ("spermatheca", "genitalia"),
+    ("proventriculus", "internal"),
+)
 WRITTEN = ("label", "group", "aspect", "sex")                       # people write these...
 PARTS = ("label", "group", "region", "aspect", "sex", "target")    # ...and a fact has these
 PARTNERS = (S.HOSTS, S.FUNGI, S.ORGANISMS)
@@ -119,10 +188,20 @@ class Known:
     def countries(self):
         """{"DE": ("Germany", "Europe")}"""
         if self._countries is None:
-            self._countries = {
+            found = {
                 target.partition(":")[2]: (label, region) for target, label, region in
                 KnowledgeFact.objects.filter(predicate="occurs_in", target__startswith="country:", by_people=False)
-                .values_list("target", "label", "region").distinct()}
+                .values_list("target", "label", "region").distinct()
+            }
+            for target, group, region in (
+                KnowledgeFact.objects.filter(predicate="occurs_in", target__startswith="subdivision:", by_people=False)
+                .exclude(group="")
+                .values_list("target", "group", "region").distinct()
+            ):
+                iso = target.partition(":")[2].split("-")[0]
+                if iso and iso not in found:
+                    found[iso] = (group, region)
+            self._countries = found
         return self._countries
 
     def place(self, text):
@@ -162,6 +241,8 @@ class Known:
                     .values_list("group", "region", "aspect", "target").distinct()):
                 parts[group.lower()] = (group, region)
                 characters[(group, aspect)] = target
+            for name, region in _GLOSSARY_BODY_PARTS:
+                parts.setdefault(name.lower(), (name, region))
             self._body = parts, characters
         return self._body
 
@@ -250,15 +331,55 @@ def read_source(text, citation, known):
     return Source(source_id, doi, url, citation)
 
 
+def how_choices(predicate):
+    """Canonical KG relationship types for ``predicate``: curated defaults plus distinct release values."""
+    if predicate in NO_HOW_PREDICATES:
+        return ()
+    base = list(HOW_PREDICATES.get(predicate, ()))
+    seen = {one.lower() for one in base}
+    extra = _kept(
+        f"hows-{predicate}",
+        lambda: sorted(
+            KnowledgeFact.objects.filter(predicate=predicate, by_people=False, in_release=True)
+            .exclude(aspect="")
+            .values_list("aspect", flat=True)
+            .distinct()[:200]
+        ),
+    )
+    for one in extra:
+        clean_one = " ".join(str(one or "").split())
+        low = clean_one.lower()
+        if not clean_one or len(clean_one) > 60 or low in PLAIN or low in seen:
+            continue
+        seen.add(low)
+        base.append(clean_one)
+    return tuple(base)
+
+
 def suggestions(predicate, known=None):
     """What a form proposes for each box: {"label": [...], "group": [...], "aspect": [...]}"""
     if predicate == "occurs_in":
         return {"label": _kept("countries", lambda: sorted(name for name, _ in (known or Known()).countries.values())),
-                "aspect": ADD[predicate].hows}
+                "aspect": how_choices(predicate)}
     if predicate.startswith("has_character"):
         return {"group": _kept("body", lambda: sorted(part for part, _ in (known or Known()).body[0].values())),
                 "aspect": ADD["has_character_state"].hows}
-    return {"aspect": ADD[predicate].hows if predicate in ADD else ()}
+    add_info = ADD.get(predicate)
+    sec = add_info.section if add_info else SECTIONS.get(predicate)
+    if sec in PARTNERS:
+        return {
+            "label": _kept(
+                f"partners-{sec}",
+                lambda: sorted(
+                    KnowledgeFact.objects.filter(section=sec, by_people=False)
+                    .exclude(label="")
+                    .values_list("label", flat=True)
+                    .distinct()[:500]
+                ),
+            ),
+            "aspect": how_choices(predicate),
+        }
+    return {"aspect": add_info.hows if add_info else ()}
 
 
 def _kept(name, make):
@@ -269,9 +390,43 @@ def _kept(name, make):
 def boxes(predicate, section, now=None):
     """The boxes of a form: [{"name": "label", "title": "Plant", "value": ..., "choices": or "suggestions": [...]}]"""
     proposed = suggestions(predicate)
-    return [{"name": name, "title": title, "value": (now or {}).get(name, ""), "suggestions": proposed.get(name, ()),
-             "choices": SEXES[1:] if name == "sex" else ()}
-            for name, title in BOXES[section].items()]
+    out = []
+    for name, title in BOXES[section].items():
+        value = (now or {}).get(name, "")
+        choices = ()
+        allow_blank = True
+        if name == "sex":
+            choices = SEXES[1:]
+        elif section == S.SIZE and name == "aspect":
+            choices = MEASURES
+            allow_blank = False
+            if not value:
+                value = MEASURES[0]
+        elif name == "aspect" and section in (*PARTNERS, S.PLACES):
+            if predicate in NO_HOW_PREDICATES:
+                if (value or "").strip().lower() in DEFAULT_NO_HOW_ASPECTS:
+                    continue
+                choices = (value,)
+            else:
+                hows = list(how_choices(predicate))
+                if value and value not in hows:
+                    hows.append(value)
+                choices = tuple(hows)
+        sugg = () if choices else proposed.get(name, ())
+        if name == "aspect" and sugg:
+            placeholder = f"such as {sugg[0]}"
+        else:
+            placeholder = PLACEHOLDERS.get((section, name), "")
+        out.append({
+            "name": name,
+            "title": title,
+            "value": value,
+            "suggestions": sugg,
+            "choices": choices,
+            "allow_blank": allow_blank,
+            "placeholder": placeholder,
+        })
+    return out
 
 
 def year_of(citation):

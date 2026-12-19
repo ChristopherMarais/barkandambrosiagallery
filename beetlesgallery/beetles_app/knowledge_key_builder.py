@@ -134,6 +134,7 @@ class CharacterData:
     aspect: str
     kind: str  # "categorical" or "numeric"
     unit: str = ""
+    ratio_explanation: str = ""
     is_visible: bool = True
     # Primary (clean) postings: ONLY positive states in ``states``; explicit negations in ``excluded_states``
     states: dict = field(default_factory=dict)  # positive state_str -> frozenset[int]
@@ -420,13 +421,142 @@ def parse_comparison(label, group="", target=""):
     return f"cmp:{fallback_group}", f"{title_first(fallback_group)} · comparison", state
 
 
+# Explicit numerator / denominator definitions for standard scolytine ratios so users
+# always see what is divided by what rather than an ambiguous "Pronotum · ratio" heading.
+RATIO_CHARACTER_SPECS = {
+    "val:body|ratio": (
+        "Body length / width ratio",
+        "Total body length divided by body width",
+    ),
+    "val:pronotum|ratio": (
+        "Pronotum length / width ratio",
+        "Pronotum length divided by pronotum width",
+    ),
+    "val:elytra|ratio": (
+        "Elytra length / width ratio",
+        "Elytra length divided by combined elytra width",
+    ),
+    "val:elytral declivity|ratio": (
+        "Elytral declivity / elytra length ratio",
+        "Elytral declivity length divided by total elytra length",
+    ),
+    "val:elytral disc|ratio": (
+        "Elytral disc / elytra length ratio",
+        "Elytral disc length divided by total elytra length",
+    ),
+    "val:pronotal disc|ratio": (
+        "Pronotal disc / pronotum length ratio",
+        "Pronotal disc length divided by total pronotum length",
+    ),
+    "val:antennal club|ratio": (
+        "Antennal club length / width ratio",
+        "Antennal club length divided by antennal club width",
+    ),
+    "val:eye|ratio": (
+        "Eye length / width ratio",
+        "Compound eye length divided by eye width",
+    ),
+    "val:scutellum|ratio": (
+        "Scutellum length / width ratio",
+        "Scutellum length divided by scutellum width",
+    ),
+    "val:aedeagus|ratio": (
+        "Aedeagus length / width ratio",
+        "Aedeagus length divided by aedeagus width",
+    ),
+    "val:penis|ratio": (
+        "Penis length / width ratio",
+        "Penis length divided by penis width",
+    ),
+    "val:procoxa|ratio": (
+        "Procoxa separation / width ratio",
+        "Distance between procoxae divided by procoxa width",
+    ),
+    "val:mesocoxa|ratio": (
+        "Mesocoxa separation / width ratio",
+        "Distance between mesocoxae divided by mesocoxa width",
+    ),
+    "val:metacoxa|ratio": (
+        "Metacoxa separation / width ratio",
+        "Distance between metacoxae divided by metacoxa width",
+    ),
+}
+
+
+def format_ratio_character(char_id, group, aspect):
+    """
+    Return ``(display_label, ratio_explanation)`` for numeric ratio characters so
+    every ratio clearly states what is divided by what (or notes when source literature
+    records a relative proportion without a fixed denominator).
+    """
+    cid = (char_id or "").lower()
+    if cid in RATIO_CHARACTER_SPECS:
+        return RATIO_CHARACTER_SPECS[cid]
+
+    grp = norm_text(group)
+    asp = norm_text(aspect)
+    asp_low = asp.lower()
+    if asp_low != "ratio" and not asp_low.endswith(" ratio"):
+        return "", ""
+
+    grp_title = title_first(grp)
+    if asp_low == "ratio":
+        if grp:
+            return (
+                f"{grp_title} · relative ratio",
+                f"Relative proportion of {grp.lower()} (length / width or ratio to an adjacent structure in source descriptions)",
+            )
+        return "", ""
+
+    subpart = asp[:-6].strip()
+    sub_low = subpart.lower()
+    if sub_low == "scales":
+        label = f"{grp_title} · scale length / width ratio" if grp else "Scale length / width ratio"
+        expl = f"Scale length divided by scale width on {grp.lower()}" if grp else "Scale length divided by scale width"
+        return label, expl
+
+    if "interstria" in sub_low:
+        label = f"{grp_title} · {subpart} / stria width ratio" if grp else f"{title_first(subpart)} / stria width ratio"
+        expl = f"Width of {sub_low} divided by adjacent stria width"
+        return label, expl
+
+    if "puncture" in sub_low:
+        label = f"{grp_title} · {subpart} spacing / diameter ratio" if grp else f"{title_first(subpart)} spacing / diameter ratio"
+        expl = f"Spacing or size of {sub_low} relative to puncture diameter or adjacent punctures"
+        return label, expl
+
+    if sub_low in ("setae", "hairs", "bristles"):
+        label = f"{grp_title} · {subpart} relative length ratio" if grp else f"{title_first(subpart)} relative length ratio"
+        expl = (
+            f"Length of {sub_low} on {grp.lower()} relative to interstria width or adjacent structures"
+            if grp
+            else f"Length of {sub_low} relative to adjacent structures"
+        )
+        return label, expl
+
+    if sub_low == "striae":
+        label = f"{grp_title} · stria / interstria width ratio" if grp else "Stria / interstria width ratio"
+        expl = "Stria width divided by adjacent interstria width"
+        return label, expl
+
+    if grp:
+        return (
+            f"{grp_title} · {subpart} relative ratio",
+            f"Relative proportion of {sub_low} on {grp.lower()} as reported in source literature",
+        )
+    return (
+        f"{title_first(subpart)} relative ratio",
+        f"Relative proportion of {sub_low} as reported in source literature",
+    )
+
+
 def classify_fact_character(section, predicate, target, label, group, region, aspect):
     """
     Map one raw fact row to a normalized character specification, or ``None`` if unusable.
 
     Returns dict with keys:
-      ``char_id``, ``char_label``, ``group``, ``region``, ``aspect``, ``kind``,
-      ``state`` (categorical) or ``interval`` (numeric), ``unit``, ``is_visible``.
+      ``char_id``, ``char_label``, ``ratio_explanation``, ``group``, ``region``, ``aspect``,
+      ``kind``, ``state`` (categorical) or ``interval`` (numeric), ``unit``, ``is_visible``.
     """
     grp = norm_text(group)
     reg = norm_text(region)
@@ -443,6 +573,7 @@ def classify_fact_character(section, predicate, target, label, group, region, as
         return {
             "char_id": f"size:{dim}",
             "char_label": title_first(dim),
+            "ratio_explanation": "",
             "group": "body",
             "region": "body",
             "aspect": dim,
@@ -472,6 +603,7 @@ def classify_fact_character(section, predicate, target, label, group, region, as
         return {
             "char_id": char_id,
             "char_label": char_label,
+            "ratio_explanation": "",
             "group": grp or tgt.split(".", 1)[0],
             "region": reg,
             "aspect": asp,
@@ -494,9 +626,13 @@ def classify_fact_character(section, predicate, target, label, group, region, as
             char_label = title_first(tgt.replace(".", " · ").replace("_", " "))
         else:
             return None
+        ratio_label, ratio_expl = format_ratio_character(char_id, grp, asp)
+        if ratio_label:
+            char_label = ratio_label
         return {
             "char_id": char_id,
             "char_label": char_label,
+            "ratio_explanation": ratio_expl,
             "group": grp or tgt.split(".", 1)[0],
             "region": reg,
             "aspect": asp,
@@ -514,6 +650,7 @@ def classify_fact_character(section, predicate, target, label, group, region, as
         return {
             "char_id": char_id,
             "char_label": char_label,
+            "ratio_explanation": "",
             "group": grp or "body",
             "region": reg,
             "aspect": asp or "comparison",
@@ -816,26 +953,26 @@ def register_signals():
 
 
 def _matrix_cache_key(ver, norm_scope, sex, source_mode):
-    raw_tag = f"v4|{norm_scope.lower()}|{sex}|{source_mode}"
+    raw_tag = f"v5|{norm_scope.lower()}|{sex}|{source_mode}"
     digest = hashlib.sha256(raw_tag.encode("utf-8")).hexdigest()[:24]
     return f"taxonomy_key:matrix:{ver}:{digest}"
 
 
 def _matrix_catalog_cache_key(ver, norm_scope, sex, source_mode):
-    raw_tag = f"v4|{norm_scope.lower()}|{sex}|{source_mode}"
+    raw_tag = f"v5|{norm_scope.lower()}|{sex}|{source_mode}"
     digest = hashlib.sha256(raw_tag.encode("utf-8")).hexdigest()[:24]
     return f"taxonomy_key:catalog:{ver}:{digest}"
 
 
 def _init_step_cache_key(ver, norm_scope, sex, source_mode):
-    raw_tag = f"v4|{norm_scope.lower()}|{sex}|{source_mode}"
+    raw_tag = f"v5|{norm_scope.lower()}|{sex}|{source_mode}"
     digest = hashlib.sha256(raw_tag.encode("utf-8")).hexdigest()[:24]
     return f"taxonomy_key:init_step:{ver}:{digest}"
 
 
 def _tree_cache_key(ver, norm_scope, sex, source_mode, include_unrecorded, max_species, max_depth):
     raw_tag = (
-        f"v3|{norm_scope.lower()}|{sex}|{source_mode}|"
+        f"v4|{norm_scope.lower()}|{sex}|{source_mode}|"
         f"{int(bool(include_unrecorded))}|{int(max_species)}|{int(max_depth)}"
     )
     digest = hashlib.sha256(raw_tag.encode("utf-8")).hexdigest()[:24]
@@ -1300,6 +1437,7 @@ def build_scope_matrix(scope="", sex="", source_mode="all"):
         if cid not in char_meta:
             char_meta[cid] = {
                 "label": spec["char_label"],
+                "ratio_explanation": spec.get("ratio_explanation", ""),
                 "group": spec["group"],
                 "region": spec["region"],
                 "aspect": spec["aspect"],
@@ -1417,6 +1555,7 @@ def build_scope_matrix(scope="", sex="", source_mode="all"):
                 aspect=meta["aspect"],
                 kind="categorical",
                 unit=unit,
+                ratio_explanation=meta.get("ratio_explanation", ""),
                 is_visible=meta["is_visible"],
                 states=c_states,
                 excluded_states=c_excluded,
@@ -1455,6 +1594,7 @@ def build_scope_matrix(scope="", sex="", source_mode="all"):
                 aspect=meta["aspect"],
                 kind="numeric",
                 unit=unit,
+                ratio_explanation=meta.get("ratio_explanation", ""),
                 is_visible=meta["is_visible"],
                 intervals=c_intervals,
                 known_species=known_sp,
@@ -1850,6 +1990,7 @@ def _categorical_split(
             best = {
                 "char_id": char_obj.char_id,
                 "char_label": char_obj.label,
+                "ratio_explanation": char_obj.ratio_explanation,
                 "group": char_obj.group,
                 "region": char_obj.region,
                 "aspect": char_obj.aspect,
@@ -2182,6 +2323,7 @@ def _numeric_split(
     return {
         "char_id": char_obj.char_id,
         "char_label": char_obj.label,
+        "ratio_explanation": char_obj.ratio_explanation,
         "group": char_obj.group,
         "region": char_obj.region,
         "aspect": char_obj.aspect,
@@ -2388,6 +2530,7 @@ def serialize_couplet(split):
     return {
         "char_id": split["char_id"],
         "char_label": split["char_label"],
+        "ratio_explanation": split.get("ratio_explanation", ""),
         "group": split["group"],
         "region": split["region"],
         "aspect": split["aspect"],
@@ -2406,6 +2549,7 @@ def serialize_couplet(split):
 
 
 def _species_summary(rec):
+    browser_url = f"{reverse('taxonomy_browser')}?{urlencode({'species': rec.species_id})}"
     return {
         "species_id": rec.species_id,
         "subject": rec.subject,
@@ -2415,8 +2559,8 @@ def _species_summary(rec):
         "tribe": rec.tribe,
         "subfamily": rec.subfamily,
         "key_count": rec.key_count,
-        "species_url": reverse("species_page", args=[rec.species_id]),
-        "browser_url": f"{reverse('taxonomy_browser')}?{urlencode({'species': rec.species_id})}",
+        "species_url": browser_url,
+        "browser_url": browser_url,
     }
 
 
@@ -2701,25 +2845,61 @@ def build_size_measurements_metadata(matrix, rules=None):
     return items
 
 
+def _parse_obs_enabled(raw):
+    """Parse optional boolean ``enabled`` flag on an observation (defaults to True)."""
+    if "enabled" not in raw or raw.get("enabled") is None:
+        return True
+    val = raw.get("enabled")
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        return bool(val)
+    return str(val).strip().lower() not in ("0", "false", "no", "off")
+
+
+def _parse_obs_confidence(raw):
+    """
+    Parse optional observation confidence in ``[0.0, 1.0]`` (defaults to ``1.0``).
+    Also accepts percentage numbers above ``1.0`` (for example ``75`` -> ``0.75``).
+    """
+    raw_conf = raw.get("confidence", 1.0)
+    if raw_conf is None or raw_conf == "":
+        return 1.0
+    try:
+        conf = float(raw_conf)
+    except (TypeError, ValueError):
+        return 1.0
+    if not math.isfinite(conf):
+        return 1.0
+    if conf > 1.0:
+        conf = conf / 100.0
+    return round(max(0.0, min(1.0, conf)), 2)
+
+
 def derive_measurement_observations(matrix, observations):
     """
-    Derive ratio and comparison observations automatically from raw positive macro mm
+    Derive ratio and comparison observations automatically from active positive macro mm
     measurements entered by the user.
 
-    Returns ``(derived_observations, derived_ratios_summary)``. Never overrides a derived
-    character that the user already supplied explicitly.
+    Returns ``(derived_observations, derived_ratios_summary)``. Never overrides an active
+    derived character that the user already supplied explicitly. Derived observations inherit
+    the minimum confidence of their source measurements.
     """
     raw_mm = {}
-    explicit_cids = set()
+    explicit_active_cids = set()
     for obs in observations or ():
         cid = obs.get("char_id") or ""
         if not cid:
             continue
-        explicit_cids.add(cid)
+        enabled = bool(obs.get("enabled", True))
+        conf = float(obs.get("confidence", 1.0))
+        if not enabled or conf <= 0.0:
+            continue
+        explicit_active_cids.add(cid)
         if cid in MACRO_SIZE_BY_ID and obs.get("kind") == "numeric" and obs.get("op") == "eq":
             val = obs.get("value")
             if isinstance(val, (int, float)) and math.isfinite(val) and val > 0:
-                raw_mm[cid] = float(val)
+                raw_mm[cid] = (float(val), conf)
 
     if len(raw_mm) < 2:
         return [], []
@@ -2728,17 +2908,18 @@ def derive_measurement_observations(matrix, observations):
     derived_summary = []
 
     for num_id, den_id, target_id in DERIVED_RATIO_SPECS:
-        if target_id in explicit_cids:
+        if target_id in explicit_active_cids:
             continue
         if num_id not in raw_mm or den_id not in raw_mm:
             continue
         target_char = matrix.char_by_id.get(target_id)
         if target_char is None or target_char.kind != "numeric":
             continue
-        num_val = raw_mm[num_id]
-        den_val = raw_mm[den_id]
+        num_val, num_conf = raw_mm[num_id]
+        den_val, den_conf = raw_mm[den_id]
         if den_val <= 0:
             continue
+        derived_conf = round(min(num_conf, den_conf), 2)
         if target_char.unit == "%":
             ratio_val = round((num_val / den_val) * 100.0, 1)
         else:
@@ -2748,6 +2929,7 @@ def derive_measurement_observations(matrix, observations):
             {
                 "char_id": target_id,
                 "char_label": target_char.label,
+                "ratio_explanation": target_char.ratio_explanation,
                 "kind": "numeric",
                 "op": "eq",
                 "value": ratio_val,
@@ -2755,6 +2937,8 @@ def derive_measurement_observations(matrix, observations):
                 "label": display_val,
                 "source": "matrix",
                 "branch": "a",
+                "enabled": True,
+                "confidence": derived_conf,
                 "derived": True,
                 "source_char_ids": [num_id, den_id],
             }
@@ -2763,32 +2947,40 @@ def derive_measurement_observations(matrix, observations):
             {
                 "char_id": target_id,
                 "char_label": target_char.label,
+                "ratio_explanation": target_char.ratio_explanation,
                 "display_value": display_val,
                 "value": ratio_val,
+                "confidence": derived_conf,
             }
         )
 
     for a_id, b_id, target_id, lhs_name, rhs_name in DERIVED_COMPARISON_SPECS:
-        if target_id in explicit_cids:
+        if target_id in explicit_active_cids:
             continue
         if a_id not in raw_mm or b_id not in raw_mm:
             continue
         target_char = matrix.char_by_id.get(target_id)
         if target_char is None or target_char.kind != "categorical":
             continue
-        state_str = _compare_pair_state(lhs_name, raw_mm[a_id], rhs_name, raw_mm[b_id])
+        a_val, a_conf = raw_mm[a_id]
+        b_val, b_conf = raw_mm[b_id]
+        derived_conf = round(min(a_conf, b_conf), 2)
+        state_str = _compare_pair_state(lhs_name, a_val, rhs_name, b_val)
         if not state_str:
             continue
         derived_obs.append(
             {
                 "char_id": target_id,
                 "char_label": target_char.label,
+                "ratio_explanation": target_char.ratio_explanation,
                 "kind": "categorical",
                 "states": [state_str],
                 "exclude_states": [],
                 "label": state_str,
                 "source": "matrix",
                 "branch": "a",
+                "enabled": True,
+                "confidence": derived_conf,
                 "derived": True,
                 "source_char_ids": [a_id, b_id],
             }
@@ -2797,7 +2989,9 @@ def derive_measurement_observations(matrix, observations):
             {
                 "char_id": target_id,
                 "char_label": target_char.label,
+                "ratio_explanation": target_char.ratio_explanation,
                 "display_value": state_str,
+                "confidence": derived_conf,
             }
         )
 
@@ -2961,6 +3155,7 @@ def build_matrix_catalog(matrix):
                     {
                         "char_id": char_obj.char_id,
                         "label": char_obj.label,
+                        "ratio_explanation": char_obj.ratio_explanation,
                         "kind": "numeric",
                         "region_key": region_key,
                         "group": char_obj.group,
@@ -3047,6 +3242,8 @@ def normalize_observations(matrix, path=None, observations=None):
     for raw, default_source in raw_items:
         if raw.get("derived"):
             continue
+        enabled = _parse_obs_enabled(raw)
+        confidence = _parse_obs_confidence(raw)
         char_id = str(raw.get("char_id") or "")
         char_obj = matrix.char_by_id.get(char_id)
         if char_obj is None:
@@ -3070,6 +3267,7 @@ def normalize_observations(matrix, path=None, observations=None):
                 {
                     "char_id": char_id,
                     "char_label": macro_spec["label"],
+                    "ratio_explanation": "",
                     "kind": "numeric",
                     "op": "eq",
                     "value": val,
@@ -3077,6 +3275,8 @@ def normalize_observations(matrix, path=None, observations=None):
                     "label": _format_numeric_obs_label("eq", value=val, unit=macro_spec["unit"]),
                     "source": "matrix",
                     "branch": "a",
+                    "enabled": enabled,
+                    "confidence": confidence,
                 }
             )
             continue
@@ -3144,12 +3344,15 @@ def normalize_observations(matrix, path=None, observations=None):
                 {
                     "char_id": char_id,
                     "char_label": char_obj.label,
+                    "ratio_explanation": char_obj.ratio_explanation,
                     "kind": "categorical",
                     "states": states,
                     "exclude_states": exclude_states,
                     "label": label,
                     "source": source,
                     "branch": branch,
+                    "enabled": enabled,
+                    "confidence": confidence,
                 }
             )
             continue
@@ -3186,6 +3389,7 @@ def normalize_observations(matrix, path=None, observations=None):
                     {
                         "char_id": char_id,
                         "char_label": char_obj.label,
+                        "ratio_explanation": char_obj.ratio_explanation,
                         "kind": "numeric",
                         "op": "range",
                         "min_value": min_v,
@@ -3195,6 +3399,8 @@ def normalize_observations(matrix, path=None, observations=None):
                         "label": label,
                         "source": source,
                         "branch": branch,
+                        "enabled": enabled,
+                        "confidence": confidence,
                     }
                 )
             else:
@@ -3220,6 +3426,7 @@ def normalize_observations(matrix, path=None, observations=None):
                     {
                         "char_id": char_id,
                         "char_label": char_obj.label,
+                        "ratio_explanation": char_obj.ratio_explanation,
                         "kind": "numeric",
                         "op": op,
                         "value": val,
@@ -3227,6 +3434,8 @@ def normalize_observations(matrix, path=None, observations=None):
                         "label": label,
                         "source": source,
                         "branch": branch,
+                        "enabled": enabled,
+                        "confidence": confidence,
                     }
                 )
 
@@ -3394,76 +3603,146 @@ def _evaluate_numeric_observation(char_obj, obs, pool_indices):
     return outcomes, mismatch_recorded, n_match, n_eval
 
 
-def score_observations(matrix, pool_indices, observations):
+def score_observations(matrix, pool_indices, observations, user_obs_count=None):
     """
-    Compute calibrated soft Bayesian log-likelihoods, normalized posterior probabilities,
-    per-species conflict lists, suspected conflicting observations, and open-set novelty alerts.
+    Compute confidence-weighted Bayesian log-likelihoods, normalized posterior probabilities,
+    per-species conflict lists, suspected conflicting observations, open-set novelty alerts,
+    and exact leave-one-out choice impact diagnostics.
     """
     pool = set(pool_indices)
     n_pool = len(pool)
+    obs_list = list(observations or ())
+    n_user = len(obs_list) if user_obs_count is None else max(0, min(len(obs_list), int(user_obs_count)))
     if n_pool == 0:
         return {
             "scores": {},
             "ranked_indices": [],
             "exact_indices": [],
             "zero_conflict_indices": [],
+            "hard_zero_conflict_indices": [],
             "has_conflicts": False,
+            "has_soft_weights": False,
+            "active_obs_count": 0,
             "suspected_conflicts": [],
             "unusual_combination": False,
             "novelty_alert": "",
+            "observation_impacts": [],
         }
 
-    log_liks = {sp: 0.0 for sp in pool}
-    matched_counts = {sp: 0 for sp in pool}
-    near_counts = {sp: 0 for sp in pool}
-    eval_counts = {sp: 0 for sp in pool}
-    mismatch_counts = {sp: 0 for sp in pool}
-    conflicts_by_sp = {sp: [] for sp in pool}
+    pool_list = sorted(pool)
+    log_liks = {sp: 0.0 for sp in pool_list}
+    matched_counts = {sp: 0 for sp in pool_list}
+    near_counts = {sp: 0 for sp in pool_list}
+    eval_counts = {sp: 0 for sp in pool_list}
+    mismatch_counts = {sp: 0 for sp in pool_list}
+    hard_mismatch_counts = {sp: 0 for sp in pool_list}
+    weighted_mismatches = {sp: 0.0 for sp in pool_list}
+    conflicts_by_sp = {sp: [] for sp in pool_list}
 
-    for obs in observations:
+    obs_weights = []
+    obs_scored_flags = []
+    obs_shift_deltas = []
+    obs_all_mismatches = []
+    obs_all_matches = []
+    obs_scored_mismatches = []
+    active_obs_count = 0
+    has_soft_weights = False
+
+    for obs in obs_list:
+        enabled = bool(obs.get("enabled", True))
+        conf = float(obs.get("confidence", 1.0))
+        if not math.isfinite(conf):
+            conf = 1.0
+        conf = max(0.0, min(1.0, conf))
+        weight = conf if enabled else 0.0
+        obs_weights.append(weight)
+
         char_obj = matrix.char_by_id.get(obs["char_id"])
         if char_obj is None:
+            obs_scored_flags.append(False)
+            obs_shift_deltas.append({})
+            obs_all_mismatches.append(frozenset())
+            obs_all_matches.append(frozenset())
+            obs_scored_mismatches.append(frozenset())
             continue
-        eps = OBS_ERROR_VISIBLE if char_obj.is_visible else OBS_ERROR_INTERNAL
-        log_match = math.log(1.0 - eps)
-        log_mismatch = math.log(eps)
-        log_near = math.log(NUMERIC_NEAR_LIKELIHOOD)
 
         if obs["kind"] == "categorical":
             outcomes, mismatch_recorded, n_match, n_eval = _evaluate_categorical_observation(char_obj, obs, pool)
         else:
             outcomes, mismatch_recorded, n_match, n_eval = _evaluate_numeric_observation(char_obj, obs, pool)
 
+        mm_set = frozenset(sp for sp, oc in outcomes.items() if oc == "mismatch")
+        mt_set = frozenset(sp for sp, oc in outcomes.items() if oc == "match")
+        obs_all_mismatches.append(mm_set)
+        obs_all_matches.append(mt_set)
+
+        if weight <= 0.0:
+            obs_scored_flags.append(False)
+            obs_shift_deltas.append({})
+            obs_scored_mismatches.append(frozenset())
+            continue
+
+        active_obs_count += 1
+        if weight < 0.99:
+            has_soft_weights = True
+        is_hard = weight >= 0.99
+
+        eps = OBS_ERROR_VISIBLE if char_obj.is_visible else OBS_ERROR_INTERNAL
+        base_log_match = math.log(1.0 - eps)
+        base_log_mismatch = math.log(eps)
+        base_log_near = math.log(NUMERIC_NEAR_LIKELIHOOD)
+
         # Calibrated Bayesian marginal likelihood for unrecorded characters:
         # strictly below confirmed match (1 - eps) and well above contradiction (eps).
         q_o = (n_match / n_eval) if n_eval > 0 else 0.35
         p_missing = min(0.55, max(0.16, q_o * (1.0 - eps) + (1.0 - q_o) * eps))
-        log_missing = math.log(p_missing)
+        base_log_missing = math.log(p_missing)
 
-        for sp in pool:
+        log_match = weight * base_log_match
+        log_mismatch = weight * base_log_mismatch
+        log_near = weight * base_log_near
+        log_missing = weight * base_log_missing
+
+        d_match = log_match - log_missing
+        d_near = log_near - log_missing
+        d_mismatch = log_mismatch - log_missing
+        shift_delta = {}
+
+        for sp in pool_list:
             outcome = outcomes.get(sp, "unrecorded")
             if outcome == "match":
                 log_liks[sp] += log_match
                 matched_counts[sp] += 1
                 eval_counts[sp] += 1
+                shift_delta[sp] = d_match
             elif outcome == "near":
                 log_liks[sp] += log_near
                 near_counts[sp] += 1
                 eval_counts[sp] += 1
+                shift_delta[sp] = d_near
             elif outcome == "mismatch":
                 log_liks[sp] += log_mismatch
                 mismatch_counts[sp] += 1
+                if is_hard:
+                    hard_mismatch_counts[sp] += 1
+                weighted_mismatches[sp] += weight
                 eval_counts[sp] += 1
+                shift_delta[sp] = d_mismatch
                 conflicts_by_sp[sp].append(
                     {
                         "char_id": obs["char_id"],
                         "char_label": obs["char_label"],
                         "observed": obs["label"],
                         "recorded": mismatch_recorded.get(sp, ""),
+                        "confidence": round(weight, 2),
                     }
                 )
             else:
                 log_liks[sp] += log_missing
+
+        obs_scored_flags.append(True)
+        obs_shift_deltas.append(shift_delta)
+        obs_scored_mismatches.append(mm_set)
 
     # Softmax normalization into posterior probabilities P(s | observations)
     max_ll = max(log_liks.values())
@@ -3471,7 +3750,7 @@ def score_observations(matrix, pool_indices, observations):
     total_mass = sum(unnorm.values()) or 1.0
 
     scores = {}
-    for sp in pool:
+    for sp in pool_list:
         post = unnorm[sp] / total_mass
         scores[sp] = {
             "log_lik": log_liks[sp],
@@ -3481,13 +3760,16 @@ def score_observations(matrix, pool_indices, observations):
             "near_count": near_counts[sp],
             "evaluated_count": eval_counts[sp],
             "mismatch_count": mismatch_counts[sp],
+            "hard_mismatch_count": hard_mismatch_counts[sp],
+            "weighted_mismatch": round(weighted_mismatches[sp], 4),
             "conflicts": conflicts_by_sp[sp],
         }
 
     ranked_indices = sorted(
-        pool,
+        pool_list,
         key=lambda sp: (
             -round(scores[sp]["log_lik"], 9),
+            round(scores[sp]["weighted_mismatch"], 6),
             scores[sp]["mismatch_count"],
             -scores[sp]["matched_count"],
             matrix.species[sp].scientific_name.casefold(),
@@ -3495,16 +3777,59 @@ def score_observations(matrix, pool_indices, observations):
         ),
     )
 
-    if not observations:
+    # Map derived observations (indices >= n_user) back to their source user observations
+    derived_by_user = defaultdict(list)
+    if n_user < len(obs_list):
+        user_idxs_by_cid = defaultdict(list)
+        for u_idx in range(n_user):
+            user_idxs_by_cid[obs_list[u_idx]["char_id"]].append(u_idx)
+        for d_idx in range(n_user, len(obs_list)):
+            for src_cid in obs_list[d_idx].get("source_char_ids", ()):
+                for u_idx in user_idxs_by_cid.get(src_cid, ()):
+                    derived_by_user[u_idx].append(d_idx)
+
+    if active_obs_count == 0:
+        impacts = []
+        for u_idx in range(n_user):
+            group_idxs = [u_idx, *derived_by_user.get(u_idx, ())]
+            st_mm = set()
+            st_mt = set()
+            for g in group_idxs:
+                st_mm.update(obs_all_mismatches[g])
+                st_mt.update(obs_all_matches[g])
+            impacts.append(
+                {
+                    "standalone_matched": len(st_mt),
+                    "standalone_eliminated": len(st_mm),
+                    "standalone_eliminated_pct": round(100.0 * len(st_mm) / max(1, n_pool), 1),
+                    "narrowed_species": 0,
+                    "resolves_conflict_matches": 0,
+                    "posterior_shift_pct": 0.0,
+                    "top_prob_delta_pct": 0.0,
+                    "changes_top_species": False,
+                    "alt_top_species": None,
+                    "impact_share_pct": 0.0,
+                    "impact_rank": None,
+                    "impact_level": "off",
+                    "drives_labels": [
+                        obs_list[d_idx]["char_label"]
+                        for d_idx in derived_by_user.get(u_idx, ())
+                    ],
+                }
+            )
         return {
             "scores": scores,
             "ranked_indices": ranked_indices,
             "exact_indices": list(ranked_indices),
             "zero_conflict_indices": list(ranked_indices),
+            "hard_zero_conflict_indices": list(ranked_indices),
             "has_conflicts": False,
+            "has_soft_weights": False,
+            "active_obs_count": 0,
             "suspected_conflicts": [],
             "unusual_combination": False,
             "novelty_alert": "",
+            "observation_impacts": impacts,
         }
 
     exact_indices = [
@@ -3512,6 +3837,7 @@ def score_observations(matrix, pool_indices, observations):
         if scores[sp]["mismatch_count"] == 0 and scores[sp]["near_count"] == 0 and scores[sp]["matched_count"] >= 1
     ]
     zero_conflict_indices = [sp for sp in ranked_indices if scores[sp]["mismatch_count"] == 0]
+    hard_zero_conflict_indices = [sp for sp in ranked_indices if scores[sp]["hard_mismatch_count"] == 0]
     evaluated_species = [sp for sp in ranked_indices if scores[sp]["evaluated_count"] >= 1]
     has_conflicts = (
         len(exact_indices) == 0
@@ -3546,13 +3872,19 @@ def score_observations(matrix, pool_indices, observations):
         if not suspected_conflicts and char_conflict_mass:
             suspected_conflicts = [char_conflict_mass.most_common(1)[0][0]]
 
-    # Open-set / novel species detection: >= 3 distinct evaluated characters and even best evaluated species has >= 2 contradictions
-    n_distinct_obs_chars = len({obs["char_id"] for obs in observations if obs["char_id"] in matrix.char_by_id})
+    # Open-set / novel species detection: >= 3 distinct active evaluated characters and >= 2 contradictions
+    n_distinct_obs_chars = len(
+        {
+            obs["char_id"]
+            for idx, obs in enumerate(obs_list)
+            if obs_scored_flags[idx]
+        }
+    )
     has_clean_or_single_conflict = any(
         scores[sp]["matched_count"] >= 1 and scores[sp]["mismatch_count"] <= 1
-        for sp in pool
+        for sp in pool_list
     )
-    eval2_species = [sp for sp in pool if scores[sp]["evaluated_count"] >= 2]
+    eval2_species = [sp for sp in pool_list if scores[sp]["evaluated_count"] >= 2]
     best_eval_min_mm = min((scores[sp]["mismatch_count"] for sp in eval2_species), default=0)
     unusual_combination = (
         n_distinct_obs_chars >= 3
@@ -3562,15 +3894,183 @@ def score_observations(matrix, pool_indices, observations):
     )
     novelty_alert = NOVELTY_ALERT_MESSAGE if unusual_combination else ""
 
+    # Exact leave-one-out counterfactual impact for every picked user observation
+    top_sp = ranked_indices[0]
+    zero_mm_with = len(zero_conflict_indices)
+    active_user_groups = sum(
+        1
+        for u_idx in range(n_user)
+        if obs_weights[u_idx] > 0.0
+        and (
+            obs_scored_flags[u_idx]
+            or any(obs_scored_flags[d_idx] for d_idx in derived_by_user.get(u_idx, ()))
+        )
+    )
+
+    impacts = []
+    raw_tvds = []
+    for u_idx in range(n_user):
+        group_idxs = [u_idx, *derived_by_user.get(u_idx, ())]
+        drives_labels = [obs_list[d_idx]["char_label"] for d_idx in derived_by_user.get(u_idx, ())]
+        st_mm = set()
+        st_mt = set()
+        for g in group_idxs:
+            st_mm.update(obs_all_mismatches[g])
+            st_mt.update(obs_all_matches[g])
+        st_elim = len(st_mm)
+        st_elim_pct = round(100.0 * st_elim / max(1, n_pool), 1)
+        st_match = len(st_mt)
+
+        is_group_active = obs_weights[u_idx] > 0.0 and any(obs_scored_flags[g] for g in group_idxs)
+        if not is_group_active:
+            raw_tvds.append(0.0)
+            impacts.append(
+                {
+                    "standalone_matched": st_match,
+                    "standalone_eliminated": st_elim,
+                    "standalone_eliminated_pct": st_elim_pct,
+                    "narrowed_species": 0,
+                    "resolves_conflict_matches": 0,
+                    "posterior_shift_pct": 0.0,
+                    "top_prob_delta_pct": 0.0,
+                    "changes_top_species": False,
+                    "alt_top_species": None,
+                    "impact_share_pct": 0.0,
+                    "impact_rank": None,
+                    "impact_level": "off",
+                    "drives_labels": drives_labels,
+                }
+            )
+            continue
+
+        combined_shift = {}
+        group_mm_counts = Counter()
+        for g in group_idxs:
+            if not obs_scored_flags[g]:
+                continue
+            for sp, delta in obs_shift_deltas[g].items():
+                combined_shift[sp] = combined_shift.get(sp, 0.0) + delta
+            for sp in obs_scored_mismatches[g]:
+                group_mm_counts[sp] += 1
+
+        ll_wo = {}
+        max_wo = -1e300
+        for sp in pool_list:
+            v = log_liks[sp] - combined_shift.get(sp, 0.0)
+            ll_wo[sp] = v
+            if v > max_wo:
+                max_wo = v
+
+        unnorm_wo = {sp: math.exp(max(-700.0, ll_wo[sp] - max_wo)) for sp in pool_list}
+        tot_wo = sum(unnorm_wo.values()) or 1.0
+        post_wo = {sp: unnorm_wo[sp] / tot_wo for sp in pool_list}
+
+        tvd = 0.5 * sum(abs(scores[sp]["posterior"] - post_wo[sp]) for sp in pool_list)
+        tvd = max(0.0, min(1.0, tvd))
+        raw_tvds.append(tvd)
+
+        top_prob_delta_pct = round((scores[top_sp]["posterior"] - post_wo[top_sp]) * 100.0, 1)
+
+        zero_mm_without = sum(
+            1
+            for sp in pool_list
+            if (mismatch_counts[sp] - group_mm_counts.get(sp, 0)) <= 0
+        )
+        narrowed_species = max(0, zero_mm_without - zero_mm_with)
+        resolves_conflict_matches = (
+            zero_mm_without if (has_conflicts and zero_mm_with == 0 and zero_mm_without > 0) else 0
+        )
+
+        changes_top = False
+        alt_top_info = None
+        if active_user_groups >= 2 and n_pool >= 2:
+            alt_sp = min(
+                pool_list,
+                key=lambda sp: (
+                    -round(ll_wo[sp], 9),
+                    matrix.species[sp].scientific_name.casefold(),
+                    matrix.species[sp].species_id,
+                ),
+            )
+            if alt_sp != top_sp and post_wo[alt_sp] > (1.0 / n_pool) + 1e-6:
+                changes_top = True
+                alt_rec = matrix.species[alt_sp]
+                alt_top_info = {
+                    "species_id": alt_rec.species_id,
+                    "scientific_name": alt_rec.scientific_name,
+                    "score_pct": round(post_wo[alt_sp] * 100.0, 1),
+                }
+
+        impacts.append(
+            {
+                "standalone_matched": st_match,
+                "standalone_eliminated": st_elim,
+                "standalone_eliminated_pct": st_elim_pct,
+                "narrowed_species": narrowed_species,
+                "resolves_conflict_matches": resolves_conflict_matches,
+                "posterior_shift_pct": round(tvd * 100.0, 1),
+                "top_prob_delta_pct": top_prob_delta_pct,
+                "changes_top_species": changes_top,
+                "alt_top_species": alt_top_info,
+                "impact_share_pct": 0.0,
+                "impact_rank": None,
+                "impact_level": "low",
+                "drives_labels": drives_labels,
+            }
+        )
+
+    # Normalize contribution share across active observations and assign impact rank/tier
+    active_idxs = [
+        idx
+        for idx in range(n_user)
+        if impacts[idx]["impact_level"] != "off"
+    ]
+    total_tvd = sum(raw_tvds[idx] for idx in active_idxs)
+    if total_tvd > 1e-9:
+        for idx in active_idxs:
+            impacts[idx]["impact_share_pct"] = round(100.0 * raw_tvds[idx] / total_tvd, 1)
+    elif active_idxs:
+        total_elim = sum(impacts[idx]["standalone_eliminated"] for idx in active_idxs)
+        if total_elim > 0:
+            for idx in active_idxs:
+                impacts[idx]["impact_share_pct"] = round(
+                    100.0 * impacts[idx]["standalone_eliminated"] / total_elim, 1
+                )
+
+    ranked_active = sorted(
+        active_idxs,
+        key=lambda idx: (
+            -raw_tvds[idx],
+            -impacts[idx]["narrowed_species"],
+            -impacts[idx]["standalone_eliminated"],
+            idx,
+        ),
+    )
+    for rank_pos, idx in enumerate(ranked_active, start=1):
+        imp = impacts[idx]
+        imp["impact_rank"] = rank_pos
+        if imp["changes_top_species"] or imp["posterior_shift_pct"] >= 30.0 or (
+            len(ranked_active) >= 2 and imp["impact_share_pct"] >= 35.0
+        ):
+            imp["impact_level"] = "high"
+        elif imp["posterior_shift_pct"] >= 10.0 or imp["narrowed_species"] > 0:
+            imp["impact_level"] = "medium"
+        else:
+            imp["impact_level"] = "low"
+
     return {
         "scores": scores,
         "ranked_indices": ranked_indices,
         "exact_indices": exact_indices,
         "zero_conflict_indices": zero_conflict_indices,
+        "hard_zero_conflict_indices": hard_zero_conflict_indices,
         "has_conflicts": has_conflicts,
+        "has_soft_weights": has_soft_weights,
+        "active_obs_count": active_obs_count,
         "suspected_conflicts": suspected_conflicts,
         "unusual_combination": unusual_combination,
         "novelty_alert": novelty_alert,
+        "observation_impacts": impacts,
     }
 
 
@@ -3688,13 +4188,22 @@ def evaluate_step(
     applied_observations = normalize_observations(matrix, path=path, observations=observations)
     derived_observations, derived_ratios = derive_measurement_observations(matrix, applied_observations)
     scoring_observations = applied_observations + derived_observations
-    scoring = score_observations(matrix, initial_pool, scoring_observations)
+    scoring = score_observations(
+        matrix,
+        initial_pool,
+        scoring_observations,
+        user_obs_count=len(applied_observations),
+    )
     scores = scoring["scores"]
     ranked_indices = scoring["ranked_indices"]
     exact_indices = scoring["exact_indices"]
     zero_conflict_indices = scoring["zero_conflict_indices"]
+    hard_zero_conflict_indices = scoring.get("hard_zero_conflict_indices", zero_conflict_indices)
     has_conflicts = scoring["has_conflicts"]
+    has_soft_weights = bool(scoring.get("has_soft_weights", False))
+    active_obs_count = int(scoring.get("active_obs_count", 0))
     suspected_conflicts = scoring["suspected_conflicts"]
+    observation_impacts = scoring.get("observation_impacts", [])
     suspected_set = set(suspected_conflicts)
     for d_obs in derived_observations:
         if d_obs["char_id"] in suspected_set:
@@ -3702,6 +4211,22 @@ def evaluate_step(
                 suspected_set.add(src_cid)
     unusual_combination = scoring["unusual_combination"]
     novelty_alert = scoring["novelty_alert"]
+
+    for idx, obs in enumerate(applied_observations):
+        imp = observation_impacts[idx] if idx < len(observation_impacts) else None
+        if imp is not None:
+            obs["impact"] = imp
+            obs["impact_share_pct"] = imp["impact_share_pct"]
+            obs["posterior_shift_pct"] = imp["posterior_shift_pct"]
+            obs["narrowed_species"] = imp["narrowed_species"]
+            obs["standalone_eliminated"] = imp["standalone_eliminated"]
+            obs["standalone_eliminated_pct"] = imp["standalone_eliminated_pct"]
+            obs["top_prob_delta_pct"] = imp["top_prob_delta_pct"]
+            obs["changes_top_species"] = imp["changes_top_species"]
+            obs["alt_top_species"] = imp["alt_top_species"]
+            obs["impact_rank"] = imp["impact_rank"]
+            obs["impact_level"] = imp["impact_level"]
+            obs["drives_labels"] = imp["drives_labels"]
 
     # Build refinement constraints for choosing the next Guided Question
     exhausted_chars = set()
@@ -3712,14 +4237,19 @@ def evaluate_step(
     for obs in scoring_observations:
         cid = obs["char_id"]
         is_derived = bool(obs.get("derived"))
+        is_active = bool(obs.get("enabled", True)) and float(obs.get("confidence", 1.0)) > 0.0
         if not is_derived:
-            obs["suspected_conflict"] = cid in suspected_set
+            obs["suspected_conflict"] = bool(is_active and cid in suspected_set)
+        if not is_active:
+            # Keep paused or zero-confidence choices from being immediately re-asked
+            exhausted_chars.add(cid)
+            continue
         if is_derived:
             exhausted_chars.add(cid)
         if obs["kind"] == "categorical":
             states = obs["states"]
             excl_st = obs["exclude_states"]
-            if has_conflicts or is_derived or len(states) <= 1:
+            if has_conflicts or has_soft_weights or is_derived or len(states) <= 1:
                 exhausted_chars.add(cid)
             else:
                 prev = allowed_states.get(cid)
@@ -3732,11 +4262,12 @@ def evaluate_step(
                     "lead": {"kind": "categorical", "states": list(states), "exclude_states": list(excl_st)},
                     "lead_label": obs["label"],
                     "source": obs["source"],
+                    "confidence": obs.get("confidence", 1.0),
                 }
             )
         else:
             op = obs["op"]
-            if has_conflicts or is_derived or op in ("eq", "range"):
+            if has_conflicts or has_soft_weights or is_derived or op in ("eq", "range"):
                 exhausted_chars.add(cid)
             elif op in ("le", "lt"):
                 prev_lo, prev_hi = numeric_bounds.get(cid, (None, None))
@@ -3759,16 +4290,49 @@ def evaluate_step(
                     },
                     "lead_label": obs["label"],
                     "source": obs["source"],
+                    "confidence": obs.get("confidence", 1.0),
                 }
             )
 
     # Determine displayed Likely Species list and posterior-weighted active pool for next question
     q_conflict_sigs = None
-    if not applied_observations:
+    if active_obs_count == 0:
         display_indices = sorted(initial_pool, key=lambda i: matrix.species[i].scientific_name.casefold())
         q_pool = initial_pool
         q_weights = None
         exact_match_count = len(initial_pool)
+        runner_up_indices = []
+    elif has_soft_weights:
+        exact_match_count = len(exact_indices)
+        if hard_zero_conflict_indices:
+            if include_unrec:
+                display_indices = hard_zero_conflict_indices
+            else:
+                eval_hard = [sp for sp in hard_zero_conflict_indices if scores[sp]["evaluated_count"] >= 1]
+                display_indices = eval_hard or hard_zero_conflict_indices
+        else:
+            eval_ranked = [sp for sp in ranked_indices if scores[sp]["evaluated_count"] >= 1]
+            if eval_ranked:
+                min_hard = min(scores[sp]["hard_mismatch_count"] for sp in eval_ranked)
+                display_indices = [sp for sp in eval_ranked if scores[sp]["hard_mismatch_count"] <= min_hard]
+                if len(display_indices) < 2:
+                    display_indices = [sp for sp in eval_ranked if scores[sp]["hard_mismatch_count"] <= min_hard + 1]
+            else:
+                display_indices = ranked_indices
+
+        # Build posterior-weighted question pool from the highest-probability species
+        q_list = []
+        cum_mass = 0.0
+        for sp in display_indices[:120]:
+            q_list.append(sp)
+            cum_mass += scores[sp]["posterior"]
+            if len(q_list) >= 2 and cum_mass >= 0.98:
+                break
+        if len(q_list) == 1 and len(display_indices) >= 2:
+            q_list.append(display_indices[1])
+        q_pool = set(q_list)
+        q_mass = sum(scores[sp]["posterior"] for sp in q_list) or 1.0
+        q_weights = {sp: scores[sp]["posterior"] / q_mass for sp in q_list} if len(q_list) >= 2 else None
         runner_up_indices = []
     elif exact_indices:
         exact_match_count = len(exact_indices)
@@ -3804,7 +4368,7 @@ def evaluate_step(
                 q_weights = None
 
         runner_up_indices = []
-        if len(exact_indices) <= 3 and len(applied_observations) >= 2:
+        if len(exact_indices) <= 3 and active_obs_count >= 2:
             exact_set = set(display_indices)
             runner_up_indices = [
                 sp for sp in ranked_indices
@@ -3918,7 +4482,7 @@ def evaluate_step(
 
     # Determine clean single dominant top_match confirmation card
     top_match = None
-    if applied_observations and display_indices:
+    if active_obs_count > 0 and display_indices:
         lead_sp = display_indices[0]
         lead_score = scores[lead_sp]
         clean_dominant = (
@@ -3926,13 +4490,46 @@ def evaluate_step(
             and lead_score["matched_count"] >= 1
             and (exact_match_count == 1 or lead_score["posterior"] >= 0.90)
         )
-        if clean_dominant:
+        soft_dominant = (
+            has_soft_weights
+            and lead_score["hard_mismatch_count"] == 0
+            and lead_score["matched_count"] >= 1
+            and lead_score["posterior"] >= 0.85
+        )
+        if clean_dominant or soft_dominant:
             top_match = _species_ranked_summary(matrix.species[lead_sp], lead_score)
-    elif not applied_observations and len(initial_pool) == 1:
+    elif active_obs_count == 0 and len(initial_pool) == 1:
         only_sp = next(iter(initial_pool))
         top_match = _species_ranked_summary(matrix.species[only_sp], scores.get(only_sp))
 
     is_terminal = (top_match is not None) or (remaining_count <= 1) or (active_split is None)
+
+    active_ranked_obs = [
+        obs
+        for obs in applied_observations
+        if obs.get("impact_rank") is not None
+    ]
+    active_ranked_obs.sort(key=lambda o: o["impact_rank"])
+    choices_summary = {
+        "total_picked": len(applied_observations),
+        "active_count": sum(
+            1
+            for obs in applied_observations
+            if obs.get("enabled", True) and float(obs.get("confidence", 1.0)) > 0.0
+        ),
+        "disabled_count": sum(
+            1
+            for obs in applied_observations
+            if (not obs.get("enabled", True)) or float(obs.get("confidence", 1.0)) <= 0.0
+        ),
+        "uncertain_count": sum(
+            1
+            for obs in applied_observations
+            if obs.get("enabled", True) and 0.0 < float(obs.get("confidence", 1.0)) < 0.99
+        ),
+        "highest_impact_label": active_ranked_obs[0]["char_label"] if active_ranked_obs else "",
+        "lowest_impact_label": active_ranked_obs[-1]["char_label"] if len(active_ranked_obs) >= 2 else "",
+    }
 
     terminal_details = []
     if is_terminal or remaining_count <= MAX_TERMINAL_DETAILS:
@@ -3978,6 +4575,8 @@ def evaluate_step(
         "include_unrecorded": include_unrec,
         "path": applied_path,
         "observations": applied_observations,
+        "choices_summary": choices_summary,
+        "has_soft_weights": has_soft_weights,
         "derived_ratios": derived_ratios,
         "size_measurements": build_size_measurements_metadata(matrix, rules=rules),
         "skipped": user_skipped,

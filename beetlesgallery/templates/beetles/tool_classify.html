@@ -22,6 +22,9 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
     .cls-pill { display: flex; align-items: center; justify-content: center; gap: 0.375rem; height: 2.25rem; padding: 0 0.875rem; border-radius: 9999px; line-height: 1; white-space: nowrap; }
     .cls-subtitle { margin-top: -0.75rem; }   /* right under the title, which keeps its own spacing */
     .cls-round { display: flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; padding: 0; border-radius: 9999px; line-height: 1; }
+    @media (min-width: 640px) {
+      .cls-slider-label { width: 14rem; }
+    }
   }
   /* Wheel zoom (owner): the photo and its canvas scale together inside the wrapper; a drag moves the zoomed photo */
   #clsZoom { position: relative; transform-origin: 0 0; }
@@ -73,6 +76,10 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
     </div>
     <div class="page-info-body">
         <dl class="page-info-list">
+            <div data-testid="ibbi-about">
+                <dt>About IBBI-AI</dt>
+                <dd>IBBI-AI is our Intelligent Bark Beetle Identifier. Its models come from <a href="{{ ibbi_docs_url }}" target="_blank" rel="noopener" class="underline hover:text-black">IBBI</a>, our open-source package for detecting and identifying bark and ambrosia beetles (<a href="https://joss.theoj.org/papers/10.21105/joss.08796" target="_blank" rel="noopener" class="underline hover:text-black">paper</a>, <a href="https://github.com/ChristopherMarais/IBBI" target="_blank" rel="noopener" class="underline hover:text-black">code</a>). The IBBI documentation lists what each model can name and how accurate it is. Treat the answer as a screening tool and have important identifications checked by a taxonomist.</dd>
+            </div>
             <div>
                 <dt>Upload or gallery photo</dt>
                 <dd>Drop an image, take a photo with your camera, try an example, or open a gallery specimen via <strong>Generate AI recommendation</strong>. Use <strong>Crop</strong> before identifying to focus on a single beetle, and scroll over the photo to zoom in.</dd>
@@ -83,7 +90,7 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
             </div>
             <div>
                 <dt>Box colours &amp; confidence vibrancy</dt>
-                <dd>Detected boxes are coloured by taxonomic group and modulated by prediction confidence: brighter, more vibrant borders indicate higher confidence, while faded borders reflect lower confidence. Two-stage models provide separate Detection and Classification sliders to filter box and taxonomic confidence independently, while one-stage detectors use a single Confidence slider.</dd>
+                <dd>Detected boxes are coloured by taxonomic group and modulated by prediction confidence: brighter, more vibrant borders indicate higher confidence, while faded borders reflect lower confidence. Two-stage models provide separate Detection confidence and Classification confidence sliders to filter box and taxonomic confidence independently, while one-stage detectors use a single Confidence slider.</dd>
             </div>
             <div>
                 <dt>Confidence and uncertain species (?)</dt>
@@ -229,7 +236,7 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
             <div id="imageWrapper" class="relative hidden inline-block cursor-default overflow-hidden" style="line-height: 0;">
                 {# The zoom layer: the photo and its boxes, scaled together by the mouse wheel (owner) #}
                 <div id="clsZoom" data-testid="cls-zoom">
-                <img id="previewImage" class="max-w-full max-h-[75vh] object-contain block opacity-0 transition-opacity duration-300" alt="Preview">
+                <img id="previewImage" class="w-auto h-auto max-w-full max-h-[75vh] object-contain block opacity-0 transition-opacity duration-300" alt="Preview">
                 <canvas id="detectionCanvas" class="absolute inset-0 cursor-crosshair w-full h-full"></canvas>
                 </div>
                 <button type="button" id="zoomReset" class="hidden cls-pill absolute bottom-3 left-3 z-10 bg-white/90 border border-gray-200 shadow-md text-sm font-semibold text-gray-700 hover:bg-gray-50" data-testid="zoom-reset"><i class="fi fi-rr-zoom-out cls-icon"></i><span>Reset zoom</span></button>
@@ -261,7 +268,7 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
                 <span id="confValue" class="ml-auto sm:ml-0 w-10 shrink-0 text-right text-sm font-mono tabular-nums text-gray-700" aria-hidden="true">{% widthratio keep_threshold 1 100 %}%</span>
             </div>
             <div id="clsConfRow" class="hidden mt-2 flex flex-wrap sm:flex-nowrap items-center gap-x-3" data-testid="classification-confidence-row">
-                <label for="clsConfRange" class="shrink-0 w-32 text-xs font-bold text-gray-500 uppercase tracking-wide whitespace-nowrap">Classification</label>
+                <label for="clsConfRange" class="shrink-0 cls-slider-label text-xs font-bold text-gray-500 uppercase tracking-wide whitespace-nowrap">Classification confidence</label>
                 <input type="range" id="clsConfRange" min="0" max="0.99" step="0.01" value="0"
                     aria-describedby="confCount" data-testid="classification-slider"
                     class="order-last sm:order-none w-full sm:w-auto sm:flex-1 min-w-0 h-8 cursor-pointer accent-gray-600 rounded-sm">
@@ -290,7 +297,7 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
                 <div class="flex flex-wrap items-center gap-3">
                     <button type="button" id="aiFlagBtn" class="btn-secondary text-xs" aria-haspopup="dialog" aria-controls="flag-roi-dialog" data-testid="ai-flag-btn">
                         <i class="fi fi-rr-flag cls-icon" aria-hidden="true"></i>
-                        <span>Flag wrong box or name</span>
+                        <span>Flag region of interest (ROI)</span>
                     </button>
                     <span id="aiFlagStatus" class="hidden text-xs text-gray-600" role="status" aria-live="polite" data-testid="ai-flag-status"></span>
                 </div>
@@ -304,20 +311,6 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
         </div>
 
     </div>
-
-    {# About IBBI-AI, under the tool #}
-    <section class="max-w-3xl mt-12 text-md text-gray-600 space-y-2" data-testid="ibbi-about">
-        <h2 class="section-heading">About IBBI-AI</h2>
-        <p>
-            IBBI-AI is our Intelligent Bark Beetle Identifier. Its models come from <a href="{{ ibbi_docs_url }}" target="_blank" rel="noopener" class="text-gray-600 hover:text-gray-800 underline">IBBI</a>, our open-source package for detecting and identifying bark and ambrosia beetles
-            (<a href="https://joss.theoj.org/papers/10.21105/joss.08796" target="_blank" rel="noopener" class="text-gray-600 hover:text-gray-800 underline">paper</a>,
-            <a href="https://github.com/ChristopherMarais/IBBI" target="_blank" rel="noopener" class="text-gray-600 hover:text-gray-800 underline">code</a>).
-            The IBBI documentation lists what each model can name and how accurate it is.
-        </p>
-        <p>
-            Treat the answer as a screening tool and have important identifications checked by a taxonomist. Images you submit that contain a bark or ambrosia beetle are added to the gallery as unvalidated images, with the proposed names, for experts to check.
-        </p>
-    </section>
 </div>
 
 <div id="termsModal" class="hidden fixed inset-0 z-100 flex items-center justify-center p-4 bg-gray-900/60" role="dialog" aria-modal="true" aria-labelledby="termsTitle">
@@ -582,8 +575,8 @@ document.addEventListener('DOMContentLoaded', () => {
     function syncConfidenceSliders(hasSeparate) {
         state.hasSeparateClassification = !!hasSeparate;
         if (ui.confLabel) {
-            ui.confLabel.textContent = state.hasSeparateClassification ? 'Detection' : 'Confidence';
-            ui.confLabel.classList.toggle('w-32', state.hasSeparateClassification);
+            ui.confLabel.textContent = state.hasSeparateClassification ? 'Detection confidence' : 'Confidence';
+            ui.confLabel.classList.toggle('cls-slider-label', state.hasSeparateClassification);
         }
         if (ui.clsConfRow) {
             ui.clsConfRow.classList.toggle('hidden', !state.hasSeparateClassification);
@@ -607,11 +600,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const shown = state.detections.filter((_, i) => isShown(i)).length;
         const noun = total === 1 ? 'beetle' : 'beetles';
         if (!state.hasSeparateClassification) {
-            ui.confCount.textContent = `${shown} of ${total} ${noun} above ${pct}%`;
+            ui.confCount.textContent = `${shown} of ${total} ${noun} above ${pct}% confidence`;
         } else if (clsPct === 0) {
-            ui.confCount.textContent = `${shown} of ${total} ${noun} above ${pct}% detection`;
+            ui.confCount.textContent = `${shown} of ${total} ${noun} above ${pct}% detection confidence`;
         } else {
-            ui.confCount.textContent = `${shown} of ${total} ${noun} above ${pct}% detection, ${clsPct}% classification`;
+            ui.confCount.textContent = `${shown} of ${total} ${noun} above ${pct}% detection confidence, ${clsPct}% classification confidence`;
         }
         ui.tagsContainer.querySelectorAll('[data-index]').forEach(tag => {
             tag.classList.toggle('hidden', !isShown(Number(tag.dataset.index)));
@@ -978,8 +971,50 @@ document.addEventListener('DOMContentLoaded', () => {
         return getDetectionColor(state.detections[index], alpha);
     }
 
+    function getPaintedImageRect() {
+        const boxW = ui.previewImage.clientWidth;
+        const boxH = ui.previewImage.clientHeight;
+        const natW = ui.previewImage.naturalWidth;
+        const natH = ui.previewImage.naturalHeight;
+        if (!boxW || !boxH || !natW || !natH) {
+            return { left: 0, top: 0, width: boxW, height: boxH };
+        }
+        const boxRatio = boxW / boxH;
+        const natRatio = natW / natH;
+        if (Math.abs(boxRatio - natRatio) <= 0.002) {
+            return { left: 0, top: 0, width: boxW, height: boxH };
+        }
+        if (natRatio > boxRatio) {
+            const paintedH = boxW / natRatio;
+            return { left: 0, top: (boxH - paintedH) / 2, width: boxW, height: paintedH };
+        }
+        const paintedW = boxH * natRatio;
+        return { left: (boxW - paintedW) / 2, top: 0, width: paintedW, height: boxH };
+    }
+
+    function syncCanvasOverlay() {
+        const box = getPaintedImageRect();
+        if (!box.width || !box.height) return;
+        const fullMatch = box.left === 0 && box.top === 0
+            && box.width === ui.previewImage.clientWidth
+            && box.height === ui.previewImage.clientHeight;
+        if (fullMatch) {
+            ui.canvas.style.left = '';
+            ui.canvas.style.top = '';
+            ui.canvas.style.width = '';
+            ui.canvas.style.height = '';
+        } else {
+            ui.canvas.style.left = `${box.left}px`;
+            ui.canvas.style.top = `${box.top}px`;
+            ui.canvas.style.width = `${box.width}px`;
+            ui.canvas.style.height = `${box.height}px`;
+        }
+    }
+
     function getNaturalCoords(clientX, clientY) {
+        syncCanvasOverlay();
         const rect = ui.canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return { x: 0, y: 0 };
         const scaleX = ui.previewImage.naturalWidth / rect.width;
         const scaleY = ui.previewImage.naturalHeight / rect.height;
         return {
@@ -991,9 +1026,11 @@ document.addEventListener('DOMContentLoaded', () => {
     function draw() {
         const ctx = ui.canvas.getContext('2d');
 
-        // 1. Sync Resolution
+        // 1. Sync Resolution and ensure canvas hugs the painted image pixels
         const imgW = ui.previewImage.naturalWidth;
         const imgH = ui.previewImage.naturalHeight;
+        if (!imgW || !imgH) return;
+        syncCanvasOverlay();
 
         if (ui.canvas.width !== imgW || ui.canvas.height !== imgH) {
             ui.canvas.width = imgW;
@@ -1425,11 +1462,16 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    let fileLoadSeq = 0;
+
     async function handleFile(original, options) {
+        const seq = ++fileLoadSeq;
         clearMessage();
         // A gallery photo is classified from the server's copy, so its preview stays as it is. Any other photo is
         // shrunk first, which also keeps its preview small enough for a phone.
         const file = options && options.asset ? original : await shrink(original);
+        if (seq !== fileLoadSeq) return;
+        resetZoom();
         state.currentFile = file;
         state.fullFile = file;
         state.cropMode = false;
@@ -1441,6 +1483,7 @@ document.addEventListener('DOMContentLoaded', () => {
         state.fullExampleAssetId = state.exampleAssetId;
 
         ui.previewImage.onerror = () => {
+            if (seq !== fileLoadSeq) return;
             state.currentFile = null;
             ui.imageWrapper.classList.add('hidden');
             ui.placeholder.classList.remove('hidden');
@@ -1448,11 +1491,16 @@ document.addEventListener('DOMContentLoaded', () => {
             updateCropUi();
             showMessage(MESSAGES.unreadable);
         };
-        ui.previewImage.src = await readAsUrl(file);
+        const dataUrl = await readAsUrl(file);
+        if (seq !== fileLoadSeq) return;
         if (ui.previewImage.dataset.thumb) {   // the thumbnail shown while it loaded: once the photo is in, it sizes itself
             delete ui.previewImage.dataset.thumb;
-            ui.previewImage.addEventListener('load', () => { ui.previewImage.style.aspectRatio = ui.previewImage.style.width = ''; }, { once: true });
         }
+        ui.previewImage.src = dataUrl;
+        try { await ui.previewImage.decode(); } catch (e) { /* onerror handles unreadable photos */ }
+        if (seq !== fileLoadSeq) return;
+        ui.previewImage.style.aspectRatio = '';
+        ui.previewImage.style.width = '';
 
         // Reset state
         clearResults();
@@ -1467,12 +1515,22 @@ document.addEventListener('DOMContentLoaded', () => {
         ui.submitBtn.disabled = false;
         if (window.innerWidth < 1024) ui.form.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-        // Clear canvas
-        setTimeout(() => {
-            const ctx = ui.canvas.getContext('2d');
-            ctx.clearRect(0,0,ui.canvas.width, ui.canvas.height);
-        }, 50);
+        // Clear canvas and keep overlay aligned with the decoded photo
+        syncCanvasOverlay();
+        const ctx = ui.canvas.getContext('2d');
+        ctx.clearRect(0, 0, ui.canvas.width, ui.canvas.height);
     }
+
+    ui.previewImage.addEventListener('load', () => {
+        if (!ui.previewImage.dataset.thumb) {
+            ui.previewImage.style.aspectRatio = '';
+            ui.previewImage.style.width = '';
+        }
+        if (state.detections.length || state.cropMode) requestAnimationFrame(draw);
+    });
+    window.addEventListener('resize', () => {
+        if (state.detections.length || state.cropMode) requestAnimationFrame(draw);
+    });
 
     // --- A gallery photo, from its specimen page (?asset=<image id>) ---
     // Only pages for specimens that have not been identified yet link here. The preview is the photo as the gallery
@@ -1509,13 +1567,21 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Examples and the "keep my image" choice ---
     document.querySelectorAll('.example-btn').forEach(btn => {
         btn.addEventListener('click', () => {
+            const pickSeq = ++fileLoadSeq;
             btn.classList.add('opacity-60', 'cursor-wait');   // a large example takes a moment on a phone
             const exampleAsset = btn.dataset.exampleAsset || null;
             fetch(btn.dataset.src).then(r => {
                 if (!r.ok) throw new Error(`HTTP ${r.status}`);
                 return r.blob();
-            }).then(blob => handleFile(new File([blob], btn.dataset.name, { type: blob.type || 'image/jpeg' }), { example: true, exampleAsset }))
-              .catch(err => { console.error('Could not load the example:', err); showMessage(MESSAGES.failed); })
+            }).then(blob => {
+                if (pickSeq !== fileLoadSeq) return;
+                return handleFile(new File([blob], btn.dataset.name, { type: blob.type || 'image/jpeg' }), { example: true, exampleAsset });
+            })
+              .catch(err => {
+                  if (pickSeq !== fileLoadSeq) return;
+                  console.error('Could not load the example:', err);
+                  showMessage(MESSAGES.failed);
+              })
               .finally(() => btn.classList.remove('opacity-60', 'cursor-wait'));
         });
     });
@@ -1597,6 +1663,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     ui.clearBtn.addEventListener('click', (e) => {
         e.stopPropagation();
+        fileLoadSeq++;
         state.currentFile = null;
         state.fullFile = null;
         state.cropMode = false;
@@ -1607,6 +1674,9 @@ document.addEventListener('DOMContentLoaded', () => {
         state.exampleAssetId = null;
         state.fullExampleAssetId = null;
         ui.fileInput.value = '';
+        delete ui.previewImage.dataset.thumb;
+        ui.previewImage.style.aspectRatio = '';
+        ui.previewImage.style.width = '';
         clearMessage();
         clearResults();
 
@@ -1758,6 +1828,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (data) {
                 clearMessage();
+                if ((!ui.previewImage.complete || !ui.previewImage.naturalWidth) && ui.previewImage.decode) {
+                    try { await ui.previewImage.decode(); } catch (e) { /* keep existing dims */ }
+                }
+                if (!ui.previewImage.dataset.thumb) {
+                    ui.previewImage.style.aspectRatio = '';
+                    ui.previewImage.style.width = '';
+                }
                 // Map full-resolution server box coordinates onto the displayed preview when their sizes differ
                 const previewW = ui.previewImage.naturalWidth;
                 const previewH = ui.previewImage.naturalHeight;

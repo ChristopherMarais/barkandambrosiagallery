@@ -1,0 +1,32 @@
+<details class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600" data-testid="bulk-facts-columns-help">
+  <summary class="cursor-pointer font-semibold text-gray-700 hover:text-gray-900">What do the columns mean?</summary>
+  <div class="mt-3 space-y-3 text-xs text-gray-600">
+    <p>Upload a flat edge-list <code>.csv</code> or <code>.csv.gz</code> (UTF-8, comma-delimited, column names case-insensitive) or a legacy release <code>.zip</code>. Multiple rows with the same <code>fact_id</code> (or identical fact fields) attach multiple sources to one fact automatically. Re-uploading matching facts updates them without removing unrelated existing facts.</p>
+    <div class="space-y-1.5">
+      <p class="font-semibold text-gray-800">Required columns</p>
+      <ul class="list-disc pl-5 space-y-1">
+        <li><code>taxon_id</code> (alias <code>subject</code>): canonical ID such as <code>species:1733</code>, <code>genus:Ips</code>, <code>tribe:Ipini</code>, <code>subfamily:Scolytinae</code>, or bare species ID <code>1733</code>.</li>
+        <li><code>taxon_name</code>: fallback lookup by accepted scientific name, synonym, or higher taxon name when <code>taxon_id</code> is omitted (at least one of <code>taxon_id</code> or <code>taxon_name</code> is required).</li>
+        <li><code>predicate</code> (alias <code>relation</code>): fact type (<code>has_host</code>, <code>recorded_on_plant</code>, <code>not_a_host</code>, <code>has_fungal_associate</code>, <code>has_natural_enemy</code>, <code>has_associated_organism</code>, <code>not_associated_with</code>, <code>occurs_in</code>, <code>intercepted_in</code>, <code>regulated_in</code>, <code>has_measurement</code>, <code>larger_than</code>, <code>smaller_than</code>, <code>similar_size_to</code>, <code>has_character_state</code>, <code>has_character_value</code>, <code>has_comparison</code>), genetic resources (<code>has_sequences</code>, <code>has_genome_assembly</code>, <code>has_reads_in</code>), or metadata (<code>has_description</code>, <code>has_key</code>, <code>has_conflict</code>, <code>has_size_summary</code>).</li>
+        <li><code>value</code> (aliases <code>label</code>, <code>object_label</code>): the host plant, place, measurement, character state, citation, key title, or conflict topic.</li>
+      </ul>
+    </div>
+    <div class="space-y-1.5">
+      <p class="font-semibold text-gray-800">Optional fact detail columns</p>
+      <ul class="list-disc pl-5 space-y-1">
+        <li><code>fact_id</code>: stable fact ID (auto-hashed deterministically if omitted so re-uploads are idempotent).</li>
+        <li><code>section</code>: <code>hosts</code>, <code>fungi</code>, <code>organisms</code>, <code>places</code>, <code>size</code>, <code>traits</code>, or <code>dna</code> (auto-inferred from <code>predicate</code> if omitted).</li>
+        <li><code>target</code> (alias <code>object</code>): canonical ID such as <code>gbif:...</code>, <code>country:MX</code>, <code>subdivision:MX-CHP</code>, or character ID.</li>
+        <li><code>group</code> (category or body part), <code>region</code> (anatomical or geographic region), <code>aspect</code> (relationship or character), <code>sex</code> (<code>female</code> / <code>male</code>), <code>statement</code> (auto-generated if blank), <code>level</code> (<code>high</code>, <code>medium</code>, <code>low</code>, <code>doubted</code>), <code>works</code> (count of supporting works), <code>against</code> (count of contradicting works), <code>disputed</code> (<code>true</code>/<code>false</code>).</li>
+      </ul>
+    </div>
+    <div class="space-y-1.5">
+      <p class="font-semibold text-gray-800">Optional source and metadata columns</p>
+      <ul class="list-disc pl-5 space-y-1">
+        <li><code>source_id</code> (auto-derived from DOI, URL, or citation if omitted), <code>source_citation</code> (alias <code>citation</code>), <code>source_year</code> (alias <code>year</code>, 4-digit year), <code>source_doi</code> (alias <code>doi</code>), <code>source_url</code> (alias <code>url</code>, <code>http(s)://</code> only), <code>source_kind</code> (<code>paper</code>, <code>abstract</code>, <code>website</code>, <code>dataset</code>, <code>database</code>).</li>
+        <li><code>supports</code> (<code>true</code>/<code>false</code>, default <code>true</code>), <code>where</code> (e.g. <code>p. 12</code>), <code>second_hand</code> (<code>true</code>/<code>false</code>), <code>by_computer</code> (<code>true</code>/<code>false</code>), and <code>extra</code> (JSON object for <code>has_description</code>, <code>has_key</code>, <code>has_conflict</code>, or <code>has_size_summary</code>).</li>
+      </ul>
+    </div>
+  </div>
+</details>
+

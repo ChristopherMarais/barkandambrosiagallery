@@ -6,6 +6,7 @@ Uses only synthetic made-up facts from ReadingCase (never real knowledge-graph d
 from datetime import timedelta
 from unittest import mock
 
+from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
 
@@ -245,11 +246,17 @@ class AccuracyByKindTests(ReadingCase):
         self.assertEqual(by_kind["hosts"]["recall_n"], 1)
         self.assertEqual(by_kind["hosts"]["recall_ok"], 1)
 
-        for url in (reverse("game_report"), reverse("game_leaderboard"), reverse("game_profile", args=[self.anna.pk])):
+        for url in (reverse("game_report"), reverse("game_leaderboard")):
             resp = self.client.get(url)
             self.assertEqual(resp.status_code, 200)
             self.assertContains(resp, 'data-testid="fact-kind-accuracy"')
             self.assertContains(resp, "Host plants")
+        viewer = get_user_model().objects.create_user("fact-viewer", password="pw")
+        self.client.force_login(viewer)
+        resp = self.client.get(reverse("game_profile", args=[self.anna.pk]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'data-testid="fact-kind-accuracy"')
+        self.assertContains(resp, "Host plants")
 
 
 class ProgressionRewardsAndExpertiseTests(ReadingCase):
@@ -275,8 +282,10 @@ class ProgressionRewardsAndExpertiseTests(ReadingCase):
         self.assertContains(page, 'data-testid="fg-group-locked"')
         self.assertNotContains(page, 'id="fg-focus-ranks"')
 
-        # Elevate Anna to Level 4 (score + rating)
-        PlayerScore.objects.update_or_create(player=self.anna, defaults={"score": 5000.0, "rating": 0.9})
+        # Elevate Anna to Level 4+ (score + accuracy + checks)
+        PlayerScore.objects.update_or_create(
+            player=self.anna, defaults={"score": 5000.0, "rating": 0.9, "accuracy": 0.9, "judged": 80},
+        )
         u4 = fact_game.unlocks_for(self.anna)
         self.assertGreaterEqual(u4["level"], 4)
         self.assertEqual(u4["unlocked_sections"], {"hosts", "places", "fungi", "organisms", "size"})
@@ -347,8 +356,7 @@ class ProgressionRewardsAndExpertiseTests(ReadingCase):
             self.assertIn("complete_expert", game_rewards.earned_badges(self.anna))
 
             for url in (
-                reverse("game_profile", args=[self.anna.pk]),
-                reverse("game_expertise"),
+                f"{reverse('game_expertise')}?panel=1",
                 reverse("game_report"),
             ):
                 resp = self.client.get(url)
@@ -356,6 +364,13 @@ class ProgressionRewardsAndExpertiseTests(ReadingCase):
                 self.assertContains(resp, "Literature expert in")
                 self.assertContains(resp, "Complete expert in")
                 self.assertContains(resp, "Testus")
+            viewer = get_user_model().objects.create_user("comp-viewer", password="pw")
+            self.client.force_login(viewer)
+            resp = self.client.get(reverse("game_profile", args=[self.anna.pk]))
+            self.assertEqual(resp.status_code, 200)
+            self.assertContains(resp, "Literature expert in")
+            self.assertContains(resp, "Complete expert in")
+            self.assertContains(resp, "Testus")
 
     def test_recall_answers_are_excluded_from_literature_expert_trust(self):
         # Anna is a proven reader via made-up checks on another genus/species or globally,

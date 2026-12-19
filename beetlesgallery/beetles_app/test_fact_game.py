@@ -511,8 +511,8 @@ class OtherReadersTests(ReadingCase):
         theirs = [self.read(reader, "yes") for reader in self.readers[:3]]
         mine = FactGameAnswer.objects.get(pk=self.mine.pk)
         self.assertEqual((mine.right, mine.confidence, mine.points, mine.settled, mine.why, mine.points_first), (True, 1.0, WORK + BONUS, "readers", "readers", WORK))
-        # each of them has only two others, so far: not settled for them
-        self.assertEqual(stands(theirs[0]), (None, "", None, WORK))
+        # each of them has only two others, so far: not settled for them, but earns progressive agreement credit
+        self.assertEqual(stands(theirs[0]), (None, "", None, 51.0))
         self.read(self.readers[3], "yes")
         self.assertEqual({stands(one) for one in theirs}, {(True, "readers", None, WORK + BONUS)})   # whenever they answered
         self.assertEqual(self.totals(self.anna), (1, 0, 0, WORK + BONUS))
@@ -532,7 +532,7 @@ class OtherReadersTests(ReadingCase):
         for reader, what in zip(self.readers, ("yes", "yes", "yes", "absent")):
             self.read(reader, what)
         mine = FactGameAnswer.objects.get(pk=self.mine.pk)
-        self.assertEqual((mine.settled, mine.confidence, mine.points), ("", 0.7, WORK))   # (1.2 + 3) / (2 + 3 + 1)
+        self.assertEqual((mine.settled, mine.confidence, mine.points), ("", 0.7, 48.6))   # open with net 3 vs 1 proven agreement credit
 
     def test_what_readers_settled_is_a_check_for_the_next_reader(self):
         self.prove(*self.readers)

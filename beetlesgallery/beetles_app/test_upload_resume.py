@@ -134,7 +134,11 @@ class ResumeInThePageTests(PageBehaviourCase):
                         self.script.index("window.location.reload();", done))
 
     def test_a_failure_says_how_to_carry_on_and_promises_only_what_the_cleanup_keeps(self):
-        self.assertIn("again with the same ZIP within a day to continue where it stopped", self.script)
+        self.assertIn("again with the same ' + fileKind + ' within a day to continue where it stopped", self.script)
+        images_html = (settings.BASE_DIR / "beetlesgallery" / "templates" / "beetles" / "images_data.html").read_text(encoding="utf-8")
+        taxonomy_html = (settings.BASE_DIR / "beetlesgallery" / "templates" / "beetles" / "taxonomy_data.html").read_text(encoding="utf-8")
+        self.assertIn('data-file-kind="ZIP" data-progress-location="My data"', images_html)
+        self.assertIn('data-file-kind="file" data-progress-location="Recent uploads"', taxonomy_html)
         # the nightly sweep_upload_temp_files keeps a stopped upload that long after its last piece
         self.assertGreaterEqual(settings.TEMP_FILE_KEEP_HOURS, 24)
 

@@ -38,7 +38,7 @@ body.consent-showing #og-shell {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.375rem;
   height: 3.5rem;
   padding: 0 0.5rem;
   border-bottom: 1px solid #e5e7eb;
@@ -125,7 +125,8 @@ body.consent-showing #og-shell {
   margin: 0;
   font-size: 1rem;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
   color: #111827;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -143,7 +144,7 @@ body.consent-showing #og-shell {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.3rem;
+  gap: 0.25rem;
   height: 2rem;
   padding: 0 0.625rem;
   border-radius: 9999px;
@@ -300,7 +301,22 @@ body.consent-showing #og-shell {
   -webkit-user-drag: none;
 }
 
-/* Photo corner controls: Flag (bottom-left), Expand (top-right), Lighting (bottom-right) */
+/* Photo corner controls: Flag (bottom-left), Reset zoom + Expand (top-right), Lighting (bottom-right) */
+.og-photo-top-right {
+  position: absolute;
+  right: 0.5rem;
+  top: 0.5rem;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  pointer-events: none;
+}
+
+.og-photo-top-right > button {
+  pointer-events: auto;
+}
+
 .og-flag-btn {
   position: absolute;
   left: 0.5rem;
@@ -313,57 +329,97 @@ body.consent-showing #og-shell {
   height: 2.5rem;
   border-radius: 9999px;
   border: 1px solid #d1d5db;
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
   color: #374151;
   font-size: 1rem;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
 .og-flag-btn:hover {
+  background: #ffffff;
   border-color: #6b7280;
   color: #111827;
 }
 
-.og-expand-btn {
-  position: absolute;
-  right: 0.5rem;
-  top: 0.5rem;
-  z-index: 4;
+.og-more-chip {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.125rem;
+  gap: 0.35rem;
   height: 2.125rem;
+  padding: 0 0.65rem;
   border-radius: 9999px;
   border: 1px solid #d1d5db;
   background: rgba(255, 255, 255, 0.96);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
   color: #374151;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.og-more-chip:hover {
+  border-color: #6b7280;
+  color: #111827;
+}
+
+.og-more-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.1rem 0.4rem;
+  border-radius: 9999px;
+  background: #f3f4f6;
+  color: #111827;
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.og-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 9999px;
+  border: 1px solid #d1d5db;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  color: #374151;
+  font-size: 0.75rem;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
 .og-expand-btn:hover {
+  background: #ffffff;
   border-color: #6b7280;
   color: #111827;
 }
 
 .og-zoom-reset {
-  position: absolute;
-  left: 0.5rem;
-  top: 0.5rem;
-  z-index: 4;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.3rem;
   height: 2rem;
   padding: 0 0.65rem;
   border-radius: 9999px;
   border: 1px solid #d1d5db;
-  background: rgba(255, 255, 255, 0.96);
+  background: rgba(255, 255, 255, 0.94);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
   color: #374151;
   font-size: 0.75rem;
   font-weight: 600;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.og-zoom-reset:hover {
+  background: #ffffff;
+  border-color: #6b7280;
+  color: #111827;
 }
 
 .og-zoom-reset[hidden] {
@@ -377,22 +433,36 @@ body.consent-showing #og-shell {
   z-index: 4;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.3rem;
   height: 2rem;
-  padding: 0 0.75rem;
+  padding: 0 0.65rem;
   border-radius: 9999px;
   border: 1px solid #d1d5db;
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
   color: #374151;
   font-size: 0.75rem;
   font-weight: 600;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
-.og-light-btn:hover,
+.og-light-btn:hover {
+  background: #ffffff;
+  border-color: #6b7280;
+  color: #111827;
+}
+
 .og-light-btn.is-on {
   border-color: #4b5563;
+  background: #f3f4f6;
   color: #111827;
+}
+
+@media (hover: hover) {
+  .og-photo-area:hover :is(.og-flag-btn, .og-expand-btn, .og-zoom-reset, .og-light-btn):not(:hover):not(:focus-visible):not(.is-on) {
+    opacity: 0.25;
+  }
 }
 
 .og-light-panel {
@@ -499,79 +569,12 @@ body.consent-showing #og-shell {
   color: #111827;
 }
 
-/* Always-open Orientation dropdown card + Tilted toggle switch */
+/* Always-open Aspect choice card */
 .og-orient-menu {
   border: 1px solid #d1d5db;
   border-radius: 0.75rem;
   background: #ffffff;
   overflow: hidden;
-}
-
-.og-tilted-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.55rem 0.75rem;
-  background: #f9fafb;
-  border-bottom: 1px solid #e5e7eb;
-  cursor: pointer;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.og-tilted-label {
-  display: inline-flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0.15rem 0.4rem;
-  min-width: 0;
-}
-
-.og-tilted-title {
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: #111827;
-}
-
-.og-tilted-sub {
-  font-size: 0.75rem;
-  color: #6b7280;
-}
-
-.og-switch {
-  position: relative;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  width: 2.25rem;
-  height: 1.25rem;
-  padding: 0.125rem;
-  border: 0;
-  border-radius: 9999px;
-  background: #d1d5db;
-  cursor: pointer;
-  transition: background-color 0.15s ease;
-}
-
-.og-switch.is-on,
-.og-switch[aria-checked="true"] {
-  background: #4b5563;
-}
-
-.og-switch-thumb {
-  display: block;
-  width: 1rem;
-  height: 1rem;
-  border-radius: 9999px;
-  background: #ffffff;
-  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.22);
-  transition: transform 0.15s ease;
-}
-
-.og-switch.is-on .og-switch-thumb,
-.og-switch[aria-checked="true"] .og-switch-thumb {
-  transform: translateX(1rem);
 }
 
 /* Orientation choice list */
@@ -609,7 +612,6 @@ body.consent-showing #og-shell {
 }
 
 .og-choice-btn:focus-visible,
-.og-switch:focus-visible,
 .og-exit:focus-visible,
 .og-back-btn:focus-visible,
 .og-skip-btn:focus-visible,
@@ -636,7 +638,7 @@ body.consent-showing #og-shell {
 }
 
 .og-choice-check {
-  display: none;
+  display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
@@ -650,24 +652,24 @@ body.consent-showing #og-shell {
   line-height: 1;
 }
 
-.og-choices.is-tilted-mode .og-choice-btn[data-cardinal="1"] .og-choice-check {
-  display: inline-flex;
-}
-
-.og-choices.is-tilted-mode .og-choice-btn.is-multi-selected,
-.og-choices.is-tilted-mode .og-choice-btn.is-multi-selected:hover {
+.og-choice-btn.is-multi-selected,
+.og-choice-btn.is-multi-selected:hover {
   border-color: #4b5563;
   box-shadow: inset 0 0 0 0.5px #4b5563;
-  background: #f3f4f6;
+  background: #e5e7eb;
   color: #111827;
 }
 
-.og-choices.is-tilted-mode .og-choice-btn.is-multi-selected .og-choice-label {
+.og-choice-btn.is-multi-selected .og-choice-label {
   color: #111827;
   font-weight: 600;
 }
 
-.og-choices.is-tilted-mode .og-choice-btn.is-multi-selected .og-choice-check {
+.og-choice-btn.is-multi-selected .og-choice-hint {
+  color: #4b5563;
+}
+
+.og-choice-btn.is-multi-selected .og-choice-check {
   border-color: #4b5563;
   background: #4b5563;
   color: #ffffff;
@@ -945,18 +947,34 @@ body.consent-showing #og-shell {
 .og-verdict-dot {
   flex: none;
   display: inline-block;
-  width: 0.875rem;
-  height: 0.875rem;
+  width: 0.75rem;
+  height: 0.75rem;
   border-radius: 9999px;
-  background: #6b7280;
+  background: #9ca3af;
 }
 
 .og-verdict-right .og-verdict-icon {
   color: #16a34a;
 }
 
+.og-verdict-right .og-verdict-dot {
+  background: #22c55e;
+}
+
+.og-consensus-players .og-verdict-icon {
+  color: #9333ea;
+}
+
+.og-consensus-players .og-verdict-dot {
+  background: #9333ea;
+}
+
 .og-verdict-wrong .og-verdict-icon {
   color: #dc2626;
+}
+
+.og-verdict-wrong .og-verdict-dot {
+  background: #ef4444;
 }
 
 .og-result-title {
@@ -969,19 +987,32 @@ body.consent-showing #og-shell {
 .og-points-pill {
   flex: none;
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 0.2rem 0.625rem;
   border-radius: 9999px;
   background: #f3f4f6;
-  color: #111827;
+  color: #374151;
   font-size: 0.8125rem;
   font-weight: 700;
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.og-points-pill:empty {
+  display: none;
 }
 
 .og-points-pill.is-gain {
   background: #dcfce7;
   color: #166534;
+}
+
+.og-consensus-players .og-points-pill.is-gain {
+  background: #f3e8ff;
+  color: #7e22ce;
 }
 
 .og-points-pill.is-loss {
@@ -1207,10 +1238,75 @@ body.consent-showing #og-shell {
   max-height: calc(100vh - 2rem);
 }
 
+.og-lightbox-head-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.og-lightbox-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.6rem;
+  border-radius: 9999px;
+  border: 1px solid #d1d5db;
+  background: #ffffff;
+  color: #374151;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.og-lightbox-count.is-primary {
+  border-color: #4b5563;
+  background: #111827;
+  color: #ffffff;
+}
+
+.og-lightbox-count[hidden] {
+  display: none;
+}
+
 .og-lightbox-actions {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.4rem;
+  flex: none;
+}
+
+.og-lb-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  height: 2rem;
+  padding: 0 0.65rem;
+  border-radius: 9999px;
+  border: 1px solid #d1d5db;
+  background: #ffffff;
+  color: #374151;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.og-lb-tool-btn:hover,
+.og-lb-tool-btn.is-on {
+  border-color: #4b5563;
+  color: #111827;
+}
+
+.og-lb-light-panel {
+  flex: none;
+  padding: 0.65rem 1.25rem;
+  border-bottom: 1px solid #e5e7eb;
+  background: #ffffff;
+}
+
+.og-lb-light-panel[hidden] {
+  display: none;
 }
 
 .og-zoom-reset-inline {
@@ -1219,6 +1315,7 @@ body.consent-showing #og-shell {
 }
 
 .og-lightbox-body {
+  position: relative;
   padding: 0.75rem;
   background: #f3f4f6;
   display: flex;
@@ -1230,6 +1327,41 @@ body.consent-showing #og-shell {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.og-lb-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 9999px;
+  border: 1px solid #d1d5db;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+  color: #111827;
+  font-size: 1rem;
+}
+
+.og-lb-nav:hover {
+  border-color: #4b5563;
+  background: #ffffff;
+}
+
+.og-lb-nav[hidden] {
+  display: none;
+}
+
+.og-lb-prev {
+  left: 0.75rem;
+}
+
+.og-lb-next {
+  right: 0.75rem;
 }
 
 .og-lightbox-body.is-zoomed {
@@ -1283,6 +1415,24 @@ body.consent-showing #og-shell {
 }
 
 @media (max-width: 479px) {
+  .og-more-chip .og-more-word,
+  .og-lb-tool-btn span {
+    display: none;
+  }
+  .og-lb-tool-btn {
+    width: 2rem;
+    padding: 0;
+  }
+  .og-header {
+    gap: 0.25rem;
+  }
+  .og-chip {
+    padding: 0 0.5rem;
+    font-size: 0.6875rem;
+    max-width: 46vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .og-actions-bar {
     gap: 0.375rem;
   }
@@ -1370,9 +1520,7 @@ body.consent-showing #og-shell {
 @media (prefers-reduced-motion: reduce) {
   .og-level-fill,
   .og-photo-img,
-  .og-choice-btn,
-  .og-switch,
-  .og-switch-thumb {
+  .og-choice-btn {
     transition: none;
   }
 }

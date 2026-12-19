@@ -19,6 +19,38 @@ logger = logging.getLogger(__name__)
 
 LEVELS = ibbi_models.LEVELS   # subfamily, tribe, genus, species
 RANKS = LEVELS[:-1]           # the ranks above the species, top first
+_GROUP_RANKS = ("subfamily", "tribe", "subtribe", "genus")
+
+
+def species_browser_url(species_id, *, anchor="", edit=False):
+    """Taxonomy Browser (or Taxonomy Edit) URL focused on one valid species ID."""
+    if not species_id:
+        return ""
+    base = reverse("taxonomy_edit" if edit else "taxonomy_browser")
+    url = f"{base}?{urlencode({'species': species_id})}"
+    return f"{url}#{anchor}" if anchor else url
+
+
+def subject_browser_url(subject, *, anchor="", edit=False):
+    """Taxonomy Browser (or Taxonomy Edit) URL focused on a KG subject (species:<id> or <rank>:<name>)."""
+    if not subject:
+        return ""
+    rank, _, ident = str(subject).partition(":")
+    if not ident:
+        return ""
+    if rank == "species":
+        return species_browser_url(ident, anchor=anchor, edit=edit)
+    if rank in _GROUP_RANKS:
+        first = Taxon.objects.filter(**{rank: ident}).first()
+        above = [
+            (r, getattr(first, r))
+            for r in _GROUP_RANKS
+            if first and _GROUP_RANKS.index(r) < _GROUP_RANKS.index(rank) and getattr(first, r)
+        ]
+        base = reverse("taxonomy_edit" if edit else "taxonomy_browser")
+        url = f"{base}?{urlencode([*above, (rank, ident)])}"
+        return f"{url}#{anchor}" if anchor else url
+    return species_browser_url(ident, anchor=anchor, edit=edit)
 
 
 def taxon_url(rank, species_id="", subfamily="", tribe="", genus=""):

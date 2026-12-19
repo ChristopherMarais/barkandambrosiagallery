@@ -15,7 +15,9 @@
 <link rel="stylesheet" href="{% static 'css/flag_roi_modal.css' %}">
 <link rel="stylesheet" href="{% static 'css/flag_fact_modal.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_popups.css' %}">
+<link rel="stylesheet" href="{% static 'css/game_progress_popover.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_shortcuts.css' %}">
+<link rel="stylesheet" href="{% static 'css/game_taxonomy.css' %}">
 <style>
   /* The game is one fixed screen: header, photos, answer panel. Nothing moves between beetles, so the buttons are
      always exactly where your thumb left them. */
@@ -55,9 +57,10 @@
   #photos canvas, #lightbox-img { filter: var(--photo-filter, none); }
   /* bottom right of the photo area, as in the whole-photo view: the bottom left of each photo is its Flag */
   #light-btn { position: absolute; right: 0.375rem; bottom: 0.375rem; z-index: 3; display: inline-flex; align-items: center; gap: 0.3rem;
-               height: 1.875rem; padding: 0 0.7rem; border-radius: 9999px; background: #fff; border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0,0,0,.15);
-               color: #374151; font-size: 0.75rem; font-weight: 600; }
-  #light-btn.on { border-color: #4b5563; color: #111827; }
+               height: 2rem; padding: 0 0.65rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+               color: #374151; font-size: 0.75rem; font-weight: 600; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease; }
+  #light-btn:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
+  #light-btn.on { border-color: #4b5563; background: #f3f4f6; color: #111827; }
   #light-btn.hidden { display: none; }
   #light-panel { position: absolute; right: 0.375rem; bottom: 2.75rem; z-index: 4; width: min(18rem, calc(100% - 1rem)); padding: 0.75rem;
                  background: #fff; border: 1px solid #d1d5db; border-radius: 0.75rem; box-shadow: 0 8px 24px rgba(0,0,0,.15); }
@@ -114,24 +117,16 @@
   /* The relatedness ladder: a meter that fills from "strangers" down to "same species" */
   #ladder.hidden, #ranks.hidden, #orient-panel.hidden { display: none; }   /* the panel of the other game, while this one is on screen */
   .orient-menu { border: 1px solid #d1d5db; border-radius: 0.75rem; background: #fff; overflow: hidden; }
-  .orient-tilted-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0.75rem; background: #f9fafb; border-bottom: 1px solid #e5e7eb; cursor: pointer; user-select: none; -webkit-user-select: none; }
-  .orient-tilted-label { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 0.15rem 0.4rem; min-width: 0; }
-  .orient-tilted-title { font-size: 0.875rem; font-weight: 600; color: #111827; }
-  .orient-tilted-sub { font-size: 0.75rem; color: #6b7280; }
-  .orient-switch { position: relative; flex: none; display: inline-flex; align-items: center; width: 2.25rem; height: 1.25rem; padding: 0.125rem; border: 0; border-radius: 9999px; background: #d1d5db; cursor: pointer; transition: background-color 0.15s ease; }
-  .orient-switch.is-on, .orient-switch[aria-checked="true"] { background: #4b5563; }
-  .orient-switch-thumb { display: block; width: 1rem; height: 1rem; border-radius: 9999px; background: #fff; box-shadow: 0 1px 2px rgba(17, 24, 39, 0.22); transition: transform 0.15s ease; }
-  .orient-switch.is-on .orient-switch-thumb, .orient-switch[aria-checked="true"] .orient-switch-thumb { transform: translateX(1rem); }
   #orient-choices { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.375rem; }
   .orient-opt { display: flex; align-items: center; gap: 0.625rem; width: 100%; min-height: 2.45rem; padding: 0.4rem 0.65rem; border: 1px solid #e5e7eb; border-radius: 0.5rem; background: #fff; color: #374151; text-align: left; font-size: 0.875rem; font-weight: 600; transition: background-color 0.12s ease, border-color 0.12s ease; }
   .orient-opt:hover { background: #f3f4f6; border-color: #9ca3af; color: #111827; }
   .orient-opt[data-orient="label"] { margin-top: 0.25rem; background: #f9fafb; }
   .orient-opt[data-orient="unclear"] { background: #f9fafb; }
   .orient-opt.is-key-focus { border-color: #4b5563; background: #f3f4f6; box-shadow: 0 0 0 2px rgba(75, 85, 99, 0.22); }
-  .orient-check { display: none; flex: none; align-items: center; justify-content: center; width: 1.0625rem; height: 1.0625rem; border: 1.5px solid #9ca3af; border-radius: 0.25rem; background: #fff; color: transparent; font-size: 0.625rem; line-height: 1; }
-  #orient-choices.is-tilted-mode .orient-opt[data-cardinal="1"] .orient-check { display: inline-flex; }
-  #orient-choices.is-tilted-mode .orient-opt.multi-selected, #orient-choices.is-tilted-mode .orient-opt.multi-selected:hover { border-color: #4b5563; box-shadow: inset 0 0 0 0.5px #4b5563; background: #f3f4f6; color: #111827; }
-  #orient-choices.is-tilted-mode .orient-opt.multi-selected .orient-check { border-color: #4b5563; background: #4b5563; color: #fff; }
+  .orient-check { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 1.0625rem; height: 1.0625rem; border: 1.5px solid #9ca3af; border-radius: 0.25rem; background: #fff; color: transparent; font-size: 0.625rem; line-height: 1; }
+  .orient-opt.multi-selected, .orient-opt.multi-selected:hover { border-color: #4b5563; box-shadow: inset 0 0 0 0.5px #4b5563; background: #e5e7eb; color: #111827; }
+  .orient-opt.multi-selected small { color: #4b5563; }
+  .orient-opt.multi-selected .orient-check { border-color: #4b5563; background: #4b5563; color: #fff; }
   .orient-opt.is-disabled, .orient-opt.is-disabled:hover { opacity: 0.4; border-color: #e5e7eb; background: #f9fafb; cursor: not-allowed; }
   .orient-opt.selected, .orient-opt.selected:hover { background: #e5e7eb; border-color: #4b5563; box-shadow: inset 0 0 0 0.5px #4b5563; color: #111827; }
   .orient-opt.selected small { color: #4b5563; }
@@ -185,7 +180,7 @@
     #game.has-kbd #exit { gap: 0.375rem; padding: 0 0.625rem 0 0.375rem; }
     #game.has-kbd #exit .kbd { margin-left: 0; }
   }
-  #exit:hover { border-color: #6b7280; }
+  #exit:hover { border-color: #6b7280; background: #f9fafb; }
   /* Rounder photos */
   #photos .cell { border-radius: 1rem; }
   /* A and B side by side: the letters at the top corners that face each other, Flag at the bottom left of each.
@@ -241,13 +236,65 @@
      the corner, clearly inside the tile on its white circle (#play-expand: it used to read as floating above the
      corner, outside the tile). */
   .zoom-chip { position: absolute; right: 0.5rem; top: 0.5rem; z-index: 3; display: inline-flex; align-items: center; justify-content: center;
-               width: 1.875rem; height: 1.875rem; border-radius: 9999px; background: #fff; border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0,0,0,.15); color: #374151; font-size: 0.75rem; }
+               width: 2rem; height: 2rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); color: #374151; font-size: 0.75rem;
+               transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease; }
+  .zoom-chip:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
+  .reset-zoom-chip { position: absolute; right: 2.875rem; top: 0.5rem; z-index: 5; display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem;
+                     height: 2rem; padding: 0 0.65rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+                     color: #374151; font-size: 0.75rem; font-weight: 600; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease; }
+  .reset-zoom-chip:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
+  .reset-zoom-chip[hidden] { display: none; }
+  #game[data-mode="pair"] #photos .cell .reset-zoom-chip { left: 50%; right: auto; top: 0.5rem; transform: translateX(-50%); }
+  #previous-photos .cell .reset-zoom-chip { right: 0.5rem; top: 0.5rem; }
+  #lb-reset-zoom { right: 0.5rem; top: 0.5rem; z-index: 5; }
+  #lb-light { height: 2rem; padding: 0 0.65rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); color: #374151; font-size: 0.75rem; font-weight: 600; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
+  #lb-light:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
+  #lb-light.on { border-color: #4b5563; background: #f3f4f6; color: #111827; }
   #odd.hidden, #select.hidden { display: none; }
   /* The question in a band above the images, not a line below the grid (#play-prompt) */
   #odd, #select { position: absolute; left: 0; right: 0; top: 0; z-index: 2; display: flex; align-items: center;
                   justify-content: center; height: 2.25rem; padding: 0 2.25rem; background: rgba(255,255,255,.92);
                   border-bottom: 1px solid #e5e7eb; }
   #odd p, #select p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  #select.has-lineage { flex-direction: column; gap: 0.0625rem; height: auto; min-height: 2.25rem; padding: 0.25rem 0.75rem; }
+  #select.tax-open { z-index: 12; }
+  #game[data-mode="select"].has-select-lineage #photos { --prompt: 3.35rem; }
+  .select-lineage { display: flex; align-items: center; justify-content: center; max-width: 100%; min-width: 0; }
+  .select-lineage.hidden { display: none; }
+  .select-lineage-btn { display: inline-flex; align-items: center; flex-wrap: nowrap; gap: 0.25rem; max-width: 100%; min-width: 0;
+                        padding: 0.05rem 0.4rem; border: 0; border-radius: 9999px; background: transparent; color: #4b5563;
+                        font-size: 0.75rem; font-weight: 500; line-height: 1.25; cursor: pointer; transition: background-color 0.15s, color 0.15s; }
+  .select-lineage-btn:hover, .select-lineage-btn:focus-visible { background: #f3f4f6; color: #111827; outline: none; }
+  .select-lineage-btn:focus-visible { box-shadow: 0 0 0 2px #4b5563; }
+  .select-lineage-part { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .select-lineage-sep { flex: none; color: #9ca3af; font-weight: 400; }
+  .select-target-btn { display: inline; padding: 0 0.15rem; border: 0; border-bottom: 1.5px dotted #9ca3af; border-radius: 0.25rem;
+                       background: transparent; color: inherit; font: inherit; cursor: pointer; vertical-align: baseline;
+                       transition: border-color 0.15s, background-color 0.15s; }
+  .select-target-btn:hover, .select-target-btn:focus-visible, .select-target-btn[aria-expanded="true"] {
+                       border-bottom-color: #374151; background: #f3f4f6; outline: none; }
+  .select-target-btn:focus-visible { box-shadow: 0 0 0 2px #4b5563; }
+  .select-target-chev { display: inline-flex; align-items: center; justify-content: center; margin-left: 0.15rem; font-size: 0.8em;
+                        color: #6b7280; vertical-align: middle; transition: transform 0.15s ease; }
+  .select-target-btn[aria-expanded="true"] .select-target-chev { transform: rotate(180deg); }
+  .select-tax-pop { position: absolute; top: calc(100% + 0.25rem); left: 50%; transform: translateX(-50%); z-index: 15;
+                    width: min(20rem, calc(100vw - 1.5rem)); padding: 0.625rem 0.75rem; border: 1px solid #d1d5db;
+                    border-radius: 0.75rem; background: #fff; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.14); text-align: left; }
+  .select-tax-pop.hidden { display: none; }
+  .select-tax-pop.is-inline { position: static; transform: none; left: auto; top: auto; width: 100%; margin-top: 0.45rem;
+                              box-shadow: none; background: #f9fafb; border-color: #e5e7eb; }
+  .select-tax-head { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #6b7280; margin-bottom: 0.375rem; }
+  .select-tax-list { margin: 0; display: flex; flex-direction: column; gap: 0.2rem; }
+  .select-tax-row { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; padding: 0.2rem 0.4rem;
+                    border-radius: 0.375rem; font-size: 0.8125rem; line-height: 1.3; }
+  .select-tax-row.is-target { background: #f3f4f6; font-weight: 600; }
+  .select-tax-pop.is-inline .select-tax-row.is-target { background: #fff; border: 1px solid #d1d5db; }
+  .select-tax-rank { font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #6b7280; flex: none; }
+  .select-tax-name { margin: 0; color: #111827; text-align: right; overflow-wrap: anywhere; }
+  .rv-select-prompt { margin-bottom: 0.625rem; padding-bottom: 0.625rem; border-bottom: 1px solid #e5e7eb; }
+  .rv-select-prompt .select-lineage { justify-content: flex-start; margin-bottom: 0.15rem; }
+  .rv-select-prompt .select-lineage-btn { padding-left: 0; flex-wrap: wrap; border-radius: 0.375rem; }
+  .rv-select-prompt-line { font-size: 1rem; font-weight: 600; color: #111827; line-height: 1.35; }
   .tap-mark { position: absolute; left: 0.375rem; top: 0.375rem; z-index: 3; display: none; align-items: center; justify-content: center;
               width: 1.5rem; height: 1.5rem; border-radius: 9999px; background: #374151; color: #fff; font-size: 0.75rem; pointer-events: none; }
   .cell.tapped .tap-mark { display: inline-flex; }
@@ -351,15 +398,20 @@
   :is(#game, #lightbox, #recap) :is(button:not(:disabled), .rank-row):active, :is(#game, #lightbox, #recap) :is(button, .rank-row).pressed { filter: brightness(0.9); }
   .icon-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 2.75rem; height: 2.75rem; border-radius: 0.75rem; color: #374151; }
   .icon-btn:active { background: #f3f4f6; }
-  #open-help { border: 0; background: transparent; box-shadow: none; border-radius: 9999px; color: #4b5563; transition: background-color 0.15s, color 0.15s; }
+  #open-help { width: 2.75rem; height: 2.75rem; border: 0; background: transparent; box-shadow: none; border-radius: 9999px; color: #4b5563; transition: background-color 0.15s, color 0.15s; }
+  #open-help i { display: flex; align-items: center; justify-content: center; font-size: 1.25rem; line-height: 1; }
   #open-help:hover, #open-help:focus-visible { background: #f3f4f6; color: #111827; }
+  #progress-btn { width: 2.25rem; height: 2.25rem; min-width: 2.25rem; border: 1px solid #d1d5db; border-radius: 0.5rem; background: #fff; color: #374151; transition: background-color 0.15s, border-color 0.15s, color 0.15s; }
+  #progress-btn:hover { background: #f9fafb; border-color: #9ca3af; color: #111827; }
+  #progress-btn[aria-expanded="true"] { background: #f3f4f6; border-color: #6b7280; color: #111827; }
   /* Flag a bad photo: always on the photo itself, bottom left, so nobody has to hunt for it. The same icon-button
      look as the detail page's Flag (#play-flag: it used to be a pale pill with small text, easy to miss on the
      photo): a solid 40px circle, gray-700 icon, no label (its name is in the aria-label and title). */
   .report-chip { position: absolute; left: 0.375rem; bottom: 0.375rem; z-index: 3; display: inline-flex; align-items: center; justify-content: center;
-                 width: 2.5rem; height: 2.5rem; border-radius: 9999px; background: #fff; border: 1px solid #d1d5db;
-                 box-shadow: 0 1px 4px rgba(0,0,0,.2); color: #374151; font-size: 1.0625rem; }
-  .report-chip:hover { border-color: #6b7280; color: #111827; }
+                 width: 2.5rem; height: 2.5rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db;
+                 box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); color: #374151; font-size: 1.0625rem;
+                 transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease; }
+  .report-chip:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
   /* Keyboard hints: only on a computer (see HAS_KEYBOARD) */
   .kbd { display: none; align-items: center; justify-content: center; min-width: 1.25rem; height: 1.25rem; padding: 0 0.3rem; margin-left: 0.4rem; border: 1px solid currentColor; border-radius: 0.3rem;
          font-size: 0.625rem; font-weight: 600; line-height: 1; opacity: 0.55; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
@@ -381,6 +433,10 @@
   #review.hidden { display: none; }
   #panel.reviewing :is(#ranks, #ladder, #orient-panel, #rank-lock) { display: none; }
   .rv-head { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9375rem; font-weight: 600; color: #111827; }
+  .rv-points { flex: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; padding: 0.2rem 0.625rem; border-radius: 9999px; background: #f3f4f6; color: #374151; font-size: 0.8125rem; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rv-points.is-gain { background: #dcfce7; color: #166534; }
+  .rv-points.is-loss { background: #fee2e2; color: #991b1b; }
+  .rv-points:empty { display: none; }
   /* the headline's dot (#569), on the site's scale: red not correct, orange partly, green correct, grey not known yet */
   .rv-verdict { flex: none; width: 0.625rem; height: 0.625rem; border-radius: 9999px; background: #9ca3af; }
   .rv-verdict.wrong { background: #ef4444; }
@@ -497,9 +553,10 @@
   /* With a mouse, pointing at a photo clears what is drawn over it, in play as on the review (#569): the marks and
      tags go, the buttons dim but stay where they are and light up again under the pointer. Touch is unchanged. */
   @media (hover: hover) {
-    .cell > :is(.rv-marks, .rv-num, .rv-badge, .ab-tag, .flag-badge, .more-chip, .report-chip, .zoom-chip) { transition: opacity .15s; }
+    .cell > :is(.rv-marks, .rv-num, .rv-badge, .ab-tag, .flag-badge, .more-chip, .report-chip, .zoom-chip, .reset-zoom-chip) { transition: opacity .15s; }
     .cell:hover > :is(.rv-marks, .rv-num, .rv-badge, .ab-tag, .flag-badge) { opacity: 0; }
-    .cell:hover > :is(.more-chip, .report-chip, .zoom-chip):not(:hover) { opacity: 0.25; }
+    .cell:hover > :is(.more-chip, .report-chip, .zoom-chip, .reset-zoom-chip):not(:hover):not(:focus-visible) { opacity: 0.25; }
+    #photo-area:has(.cell:hover) > #light-btn:not(:hover):not(:focus-visible):not(.on) { opacity: 0.25; }
     #photos > .peers-tag { transition: opacity .15s; }
     #photos:has(.cell:hover) > .peers-tag { opacity: 0; }
   }
@@ -606,8 +663,12 @@
   #lb-photo.soft #lb-soft { opacity: 1; transition: none; }
   @media (prefers-reduced-motion: reduce) { #lb-soft { transition: none; } }
   #lightbox-box { border-radius: 0.5rem; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.7), inset 0 0 0 1px rgba(0,0,0,.7), 0 0 0 9999px rgba(0,0,0,.35); }
-  .more-chip { position: absolute; right: 0.375rem; top: 0.375rem; z-index: 2; display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem;
-               border-radius: 9999px; background: rgba(17,24,39,.78); color: #fff; font-size: 0.75rem; font-weight: 600; }
+  .more-chip { position: absolute; right: 0.375rem; top: 0.375rem; z-index: 2; display: inline-flex; align-items: center; gap: 0.3rem; height: 2rem; padding: 0 0.65rem;
+               border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); color: #374151; font-size: 0.75rem; font-weight: 600;
+               transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease; }
+  .more-chip:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
+  #game[data-mode="classify"] #photos .more-chip,
+  #game[data-mode="orient"] #photos .more-chip { right: auto; left: 0.5rem; top: 0.5rem; }
   @media (max-width: 639px) { .more-chip .more-word { display: none; } }
   .more-chip.locked { background: rgba(255,255,255,.92); color: #6b7280; border: 1px solid #d1d5db; }
   .lb-nav { position: absolute; top: 50%; transform: translateY(-50%); padding: 0.75rem; color: #fff; font-size: 1.5rem; }
@@ -673,6 +734,14 @@
     #panel.reviewing > :is(#odd, #select):not(.hidden) { margin-top: auto; }
     #panel.reviewing > #review:not(.hidden) { margin-top: 0; padding-bottom: 0.75rem; }
     #panel.reviewing:not(:has(> :is(#odd, #select):not(.hidden))) > #review:not(.hidden) { margin-top: auto; }
+    #game[data-mode="select"].has-select-lineage #photos { --prompt: 0px; }
+    #panel > #select.has-lineage { align-items: flex-start; gap: 0.2rem; padding: 0 0 0.75rem; }
+    #panel:not(.reviewing) > #select.has-lineage { padding-bottom: 0; }
+    #panel > #select .select-lineage { width: 100%; justify-content: flex-start; }
+    #panel > #select .select-lineage-btn { flex-wrap: wrap; padding-left: 0; border-radius: 0.375rem; font-size: 0.8125rem; }
+    #panel > #select .select-lineage-part { white-space: normal; overflow: visible; }
+    #panel > #select .select-tax-pop { position: static; transform: none; left: auto; top: auto; width: 100%; margin-top: 0.5rem; box-shadow: none; background: #f9fafb; border-color: #e5e7eb; }
+    #panel > #select .select-tax-row.is-target { background: #fff; border: 1px solid #d1d5db; }
     /* Back: the photos on the left and the card on the right, as in play */
     #previous:not(.hidden) { display: grid; grid-template-columns: minmax(0, 1fr) var(--side); grid-template-rows: auto minmax(0, 1fr); }
     #previous > :first-child { grid-column: 1 / -1; }
@@ -700,7 +769,9 @@
 
   /* Compact phone polish (360px to 479px): keep header chips, toolbar controls, and action bar overflow-free */
   #toolbar { min-width: 0; }
-  #focus-btn { min-width: 0; }
+  #focus-btn { min-width: 0; background: #fff; transition: background-color 0.15s, border-color 0.15s, color 0.15s; }
+  #focus-btn:hover { background: #f9fafb; border-color: #9ca3af; color: #111827; }
+  #focus-btn.is-active { background: #f3f4f6; border-color: #6b7280; color: #111827; }
   @media (max-width: 479px) {
     #game > header { gap: 0.25rem; }
     #chip { padding: 0 0.5rem; font-size: 0.6875rem; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -709,38 +780,6 @@
     #actions { gap: 0.375rem; }
     #actions button { font-size: 0.9375rem; padding: 0 0.375rem; gap: 0.3rem; }
   }
-
-  /* Session stats popover (#progress-pop): clear one-word metric labels + unlocks/badges earned this session */
-  #progress-btn { position: relative; }
-  #progress-dot { position: absolute; top: 0.4rem; right: 0.4rem; width: 0.5rem; height: 0.5rem; border-radius: 9999px; background: #16a34a; box-shadow: 0 0 0 2px #fff; pointer-events: none; }
-  #progress-dot.hidden { display: none; }
-  #progress-pop { width: min(19.5rem, calc(100vw - 1rem)); max-height: min(74vh, 30rem); overflow-y: auto; }
-  .pp-level-box { display: flex; flex-direction: column; gap: 0.45rem; }
-  #progress-pop #level-chip { width: 100%; height: auto; min-height: 2rem; padding: 0.375rem 0.625rem; justify-content: space-between; flex-wrap: wrap; row-gap: 0.15rem; }
-  .pp-level-left { display: inline-flex; align-items: center; gap: 0.35rem; color: #111827; }
-  .pp-level-pts { font-weight: 600; color: #4b5563; }
-  .pp-bar-row { display: flex; align-items: center; gap: 0.45rem; font-size: 0.6875rem; font-weight: 600; color: #6b7280; }
-  .pp-bar-track { flex: 1 1 0; height: 0.375rem; border-radius: 9999px; background: #e5e7eb; overflow: hidden; }
-  .pp-bar-fill { height: 100%; border-radius: 9999px; background: #374151; transition: width 0.4s ease; }
-  .pp-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.375rem; }
-  .pp-metric { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0.45rem 0.25rem; border-radius: 0.625rem; background: #f9fafb; border: 1px solid #f3f4f6; text-align: center; }
-  .pp-metric-k { font-size: 0.625rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #6b7280; line-height: 1.2; }
-  .pp-metric-v { font-size: 0.875rem; font-weight: 700; color: #111827; line-height: 1.25; margin-top: 0.1rem; font-variant-numeric: tabular-nums; }
-  .pp-metric-u { font-size: 0.6875rem; color: #6b7280; line-height: 1.2; }
-  .pp-combo-note { font-weight: 500; opacity: 0.8; margin-left: 0.15rem; }
-  .pp-ach-section { border-top: 1px solid #e5e7eb; padding-top: 0.55rem; margin-top: 0.1rem; }
-  .pp-ach-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.4rem; font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #4b5563; }
-  .pp-ach-count { display: inline-flex; align-items: center; justify-content: center; min-width: 1.25rem; height: 1.15rem; padding: 0 0.35rem; border-radius: 9999px; background: #e5e7eb; color: #1f2937; font-size: 0.6875rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .pp-ach-count.hidden { display: none; }
-  .pp-ach-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; max-height: 11.5rem; overflow-y: auto; }
-  .pp-ach-item { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.4rem 0.5rem; border-radius: 0.5rem; background: #f9fafb; border: 1px solid #e5e7eb; }
-  .pp-ach-icon { width: 1.5rem; height: 1.5rem; border-radius: 9999px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; background: #e5e7eb; color: #374151; font-size: 0.75rem; margin-top: 0.05rem; }
-  .pp-ach-body { flex: 1 1 0; min-width: 0; }
-  .pp-ach-top { display: flex; align-items: center; justify-content: space-between; gap: 0.35rem; }
-  .pp-ach-title { font-size: 0.75rem; font-weight: 600; color: #111827; line-height: 1.3; overflow-wrap: anywhere; }
-  .pp-ach-kind { flex-shrink: 0; font-size: 0.625rem; font-weight: 600; padding: 0.05rem 0.4rem; border-radius: 9999px; background: #ffffff; border: 1px solid #d1d5db; color: #4b5563; }
-  .pp-ach-desc { font-size: 0.6875rem; color: #6b7280; line-height: 1.3; margin-top: 0.1rem; }
-  .pp-ach-empty { font-size: 0.75rem; color: #6b7280; margin: 0; line-height: 1.35; }
 </style>
 {% endblock %}
 
@@ -768,7 +807,7 @@
   <!-- Header: leave any time; your score is on the game home, not here. Exit is icon-only, the mode name keeps the
        room it needs, and the combo/level details that used to crowd this row now live behind one tap-to-open chip
        (#play-header), so they never squeeze the mode name down to a single letter. -->
-  <header class="relative flex items-center gap-1 px-2 h-14 border-b border-gray-200 bg-white">
+  <header class="relative flex items-center gap-1.5 px-2 h-14 border-b border-gray-200 bg-white">
     <button type="button" id="exit" class="inline-flex items-center justify-center" aria-label="Exit the game">
       <i class="fi fi-rr-cross-small text-lg"></i><span class="sr-only">Exit</span><kbd class="kbd">Esc</kbd>
     </button>
@@ -777,15 +816,15 @@
       <div id="focus-line" class="hidden text-[11px] text-gray-500 truncate"></div>
     </div>
     <span id="chip" class="hidden items-center justify-center gap-1 px-2.5 h-8 rounded-full bg-gray-100 text-xs font-semibold leading-none text-gray-600 tabular-nums" title="Today's beetles and your daily goal">
-      <i class="fi fi-rr-bullseye" id="chip-flame"></i><span id="chip-text"></span><i class="fi fi-rr-check hidden" id="chip-check" aria-hidden="true" data-testid="chip-check"></i>
+      <i class="fi fi-rr-flame" id="chip-flame"></i><span id="chip-text"></span><i class="fi fi-rr-check hidden" id="chip-check" aria-hidden="true" data-testid="chip-check"></i>
     </span>
-    <button type="button" id="progress-btn" class="hidden icon-btn" aria-haspopup="true" aria-expanded="false" aria-controls="progress-pop" title="Session stats, unlocks &amp; badges" data-testid="progress-btn">
-      <i class="fi fi-rr-stats text-lg"></i>
-      <span id="progress-dot" class="hidden" aria-hidden="true" data-testid="progress-dot"></span>
+    <button type="button" id="progress-btn" class="hidden btn-secondary h-9 w-9 p-0 justify-center shrink-0 hit-area pp-trigger" aria-haspopup="true" aria-expanded="false" aria-controls="progress-pop" title="Session stats, unlocks &amp; badges" aria-label="Session stats, unlocks and badges" data-testid="progress-btn">
+      <i class="fi fi-rr-stats text-base leading-none" aria-hidden="true"></i>
+      <span id="progress-dot" class="pp-dot hidden" aria-hidden="true" data-testid="progress-dot"></span>
     </button>
-    <button type="button" id="open-help" class="icon-btn" aria-label="How to play" title="How to play and shortcuts (?)" data-testid="open-help"><i class="fi fi-rr-info text-lg"></i></button>
+    <button type="button" id="open-help" class="icon-btn" aria-label="How to play" title="How to play and shortcuts (?)" data-testid="open-help"><i class="fi fi-rr-info text-xl"></i></button>
   </header>
-  <div id="progress-pop" class="hidden absolute right-2 top-14 z-10 flex flex-col gap-2.5 p-3 rounded-xl border border-gray-200 bg-white shadow-lg" role="group" aria-label="Session stats, unlocks and badges" data-testid="progress-pop">
+  <div id="progress-pop" class="hidden pp-popover" role="group" aria-label="Session stats, unlocks and badges" data-testid="progress-pop">
     <div class="pp-level-box">
       <span id="level-chip" class="hidden items-center justify-center gap-1 px-2.5 h-8 rounded-full bg-gray-100 text-xs font-semibold leading-none text-gray-700 tabular-nums" title="Points toward the next level" data-testid="level-chip"></span>
       <div id="pp-bar-row" class="pp-bar-row hidden" data-testid="progress-level-bar">
@@ -852,10 +891,12 @@
         <p id="odd-prompt" class="text-base font-semibold text-gray-900"></p>
       </div>
       <div id="select" class="hidden" data-testid="select-panel">
+        <div id="select-lineage" class="select-lineage hidden" data-testid="select-lineage"></div>
         <p id="select-prompt" class="text-base font-semibold text-gray-900"></p>
+        <div id="select-taxonomy-pop" class="select-tax-pop hidden" role="region" aria-label="Taxonomic lineage" data-testid="select-taxonomy-pop"></div>
       </div>
       <div id="photos"></div>
-      <button type="button" id="light-btn" class="hidden" aria-expanded="false" aria-controls="light-panel" title="Adjust photo brightness and contrast (L)"><i class="fi fi-rr-brightness"></i><span>Lighting</span></button>
+      <button type="button" id="light-btn" class="hidden" aria-expanded="false" aria-controls="light-panel" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)"><i class="fi fi-rr-brightness"></i><span>Lighting</span></button>
       <div id="light-panel" class="hidden" role="group" aria-label="Photo brightness and contrast">
         <label><span>Brightness</span><input type="range" id="light-brightness" min="50" max="250" step="5" value="100" aria-label="Brightness"></label>
         <label><span>Contrast</span><input type="range" id="light-contrast" min="50" max="200" step="5" value="100" aria-label="Contrast"></label>
@@ -891,22 +932,19 @@
       <div id="orient-panel" class="hidden" data-testid="mixed-orient-panel">
         <p class="text-sm font-semibold text-gray-900 mb-2">Which aspect is shown?</p>
         <div class="orient-menu" data-testid="mixed-orient-menu">
-          <div id="orient-tilted-bar" class="orient-tilted-bar">
-            <span class="orient-tilted-label" id="orient-tilted-label">
-              <span class="orient-tilted-title">Tilted</span>
-              <span class="orient-tilted-sub">2 or 3 angles</span>
-            </span>
-            <button type="button" id="orient-tilted-toggle" role="switch" aria-checked="false" aria-labelledby="orient-tilted-label" class="orient-switch" data-testid="mixed-orient-tilted-toggle" title="Toggle tilted multi-angle mode (T)">
-              <span class="orient-switch-thumb" aria-hidden="true"></span>
-            </button>
-          </div>
-          <div id="orient-choices" role="radiogroup" aria-label="Aspect choices">
+          <div id="orient-choices" role="group" aria-label="Aspect choices">
             {% for key, label, hint in orientations %}
-            <button type="button" role="radio" aria-checked="false" data-orient="{{ key }}" data-shortcut="{{ forloop.counter }}"{% if key == 'dorsal' or key == 'lateral' or key == 'ventral' or key == 'frontal' or key == 'posterior' %} data-cardinal="1"{% endif %} class="orient-opt">
-              {% if key == 'dorsal' or key == 'lateral' or key == 'ventral' or key == 'frontal' or key == 'posterior' %}<span class="orient-check" aria-hidden="true"><i class="fi fi-rr-check"></i></span>{% endif %}
+            {% if key == 'dorsal' or key == 'lateral' or key == 'ventral' or key == 'frontal' or key == 'posterior' %}
+            <button type="button" role="checkbox" aria-checked="false" data-orient="{{ key }}" data-shortcut="{{ forloop.counter }}" data-cardinal="1" class="orient-opt">
+              <span class="orient-check" aria-hidden="true"><i class="fi fi-rr-check"></i></span>
+              <span class="orient-opt-text"><span>{{ label }}</span>{% if hint %}<small>{{ hint }}</small>{% endif %}</span>
+            </button>
+            {% else %}
+            <button type="button" role="radio" aria-checked="false" data-orient="{{ key }}" data-shortcut="{{ forloop.counter }}" class="orient-opt">
               <span class="orient-opt-text"><span>{{ label }}</span>{% if hint %}<small>{{ hint }}</small>{% endif %}</span>
               <span class="orient-tick" aria-hidden="true"><i class="fi fi-rr-check"></i></span>
             </button>
+            {% endif %}
             {% endfor %}
           </div>
         </div>
@@ -951,7 +989,7 @@
         <h2 class="font-semibold text-gray-900">How to play</h2>
       </div>
       <div class="p-5 text-gray-700 space-y-4 overflow-y-auto flex-1 min-h-0">
-        <p class="hidden" data-help-mode="orient">Select the camera angle of the beetle photo (or press keys 1 to 7; press T for Tilted), then <strong>Submit</strong>.</p>
+        <p class="hidden" data-help-mode="orient">Tick 1 to 3 non-opposite camera angles of the beetle photo (or press keys 1 to 7), then <strong>Submit</strong>.</p>
         <p class="hidden" data-help-mode="classify">Name it as far as you're sure: subfamily, tribe, genus, species.</p>
         <p class="hidden" data-help-mode="pair">How related are <strong>A</strong> and <strong>B</strong>? Pick the lowest line you're sure of.</p>
         <p class="hidden" data-help-mode="odd">All but one share a name (bigger grids hide up to four). Select the ones that don't, at least as many as the question says, then <strong>Submit</strong>. The grid grows as you get better. A photo's corner button shows it whole, with its Flag.</p>
@@ -1015,16 +1053,16 @@
 {% if areas.game_flag %}{% include "beetles/includes/flag_fact_modal.html" %}{% endif %}
 {% include "beetles/includes/morph_game_dialogs.html" %}
 
-<dialog id="fg-previous-dialog" class="fg-dialog fg-previous-dialog" data-testid="fg-previous-dialog" aria-labelledby="fg-previous-title">
-  <div class="fg-dialog-head">
+<div id="fg-previous-dialog" class="fg-previous-page" data-testid="fg-previous-dialog" role="region" aria-labelledby="fg-previous-title" hidden>
+  <div class="fg-previous-head">
+    <button type="button" id="fg-previous-close" class="fg-previous-close hit-area" aria-label="Back to game"><i class="fi fi-rr-cross text-base" aria-hidden="true"></i></button>
     <h2 id="fg-previous-title">Previous round</h2>
-    <button type="button" id="fg-previous-close" class="fg-dialog-close hit-area" aria-label="Close"><i class="fi fi-rr-cross text-xs" aria-hidden="true"></i></button>
   </div>
-  <div id="fg-previous-body" class="fg-dialog-body fg-previous-body" data-testid="fg-previous-body"></div>
-  <div class="fg-dialog-foot">
+  <div id="fg-previous-body" class="fg-previous-body" data-testid="fg-previous-body"></div>
+  <div class="fg-previous-foot" data-fg-previous-foot>
     <button type="button" id="fg-previous-done" class="btn-primary fg-tap" data-testid="fg-previous-done">Back to game</button>
   </div>
-</dialog>
+</div>
 
 <canvas id="confetti" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:120"></canvas>
 
@@ -1040,11 +1078,13 @@
         <div id="lightbox-box" class="absolute pointer-events-none"></div>
       </div>
     </div>
+    <!-- Reset zoom when zoomed in: top-right corner -->
+    <button type="button" id="lb-reset-zoom" class="reset-zoom-chip" data-testid="lb-reset-zoom" aria-label="Reset zoom" title="Reset zoom" hidden><i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span></button>
     <!-- Flag a photo that looks wrong: bottom left of the photo, the same corner as on the photos in play -->
-    <button type="button" id="report-cog" class="report-chip" aria-label="Flag this photo" title="Flag a bad photo"><i class="fi fi-rr-flag"></i><span class="sr-only">Flag</span></button>
+    <button type="button" id="report-cog" class="report-chip" aria-label="Flag photo" title="Flag photo (R)"><i class="fi fi-rr-flag"></i><span class="sr-only">Flag</span></button>
   </div>
   <div id="lb-names" class="hidden"></div>
-  <button type="button" id="lb-light" class="hidden absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-gray-900 text-sm font-semibold shadow-lg" aria-label="Lighting" data-testid="lightbox-lighting"><i class="fi fi-rr-brightness"></i><span>Lighting</span></button>
+  <button type="button" id="lb-light" class="hidden absolute bottom-3 right-3 inline-flex items-center gap-1.5" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)" data-testid="lightbox-lighting"><i class="fi fi-rr-brightness"></i><span>Lighting</span></button>
   <button type="button" id="lb-prev" class="lb-nav hidden" aria-label="Previous photo of this beetle"><i class="fi fi-rr-angle-left"></i></button>
   <button type="button" id="lb-next" class="lb-nav hidden" aria-label="Next photo of this beetle"><i class="fi fi-rr-angle-right"></i></button>
   <div id="lb-count" class="hidden" data-testid="gallery-count"></div>
@@ -1215,6 +1255,7 @@
       raf = 0;
       canvas.style.transform = z > 1 ? `translate3d(${tx}px, ${ty}px, 0) scale(${z})` : "";
       frame.classList.toggle("zoomed", z > 1);
+      frame.dispatchEvent(new CustomEvent("zoomchange", { detail: z > 1 }));
       if (z > 1 && onZoom) { const zoomed = onZoom; onZoom = null; zoomed(); }
     };
     // Keep the photo covering the frame, then draw on the next frame. ``animate``: a short ease, for the
@@ -1332,6 +1373,7 @@
     const changed = b !== 100 || c !== 100;
     document.documentElement.style.setProperty("--photo-filter", changed ? `brightness(${b}%) contrast(${c}%)` : "none");
     $("light-btn").classList.toggle("on", changed);
+    if ($("lb-light")) $("lb-light").classList.toggle("on", changed);
   }
   function resetLight() {
     $("light-brightness").value = 100;
@@ -1388,7 +1430,7 @@
       fingers.add(e.pointerId);
       if (fingers.size > 1) { start = null; return; }   // two fingers: a pinch
       const edge = e.clientX < SWIPE_EDGE || e.clientX > innerWidth - SWIPE_EDGE;
-      const busyHere = e.target.closest && e.target.closest("input, select, #light-panel, #flag-roi-dialog");
+      const busyHere = e.target.closest && e.target.closest("input, select, #light-panel, #flag-roi-dialog, #select-taxonomy-pop");
       start = edge || busyHere || !when(e) ? null : { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp };
     }, true);
     const end = (e) => {
@@ -1456,11 +1498,18 @@
   let galleryAt = 0;
   let photoShown = 0;       // the whole photo asked for last: a slower one that arrives after it is dropped
   // The whole photo zooms like the crops (scroll, pinch, double-click, drag); a single tap closes it
+  const lbResetBtn = $("lb-reset-zoom");
   const lbZoom = makeZoomable($("lb-frame"), $("lb-zoom"), () => { $("lightbox").classList.add("hidden"); toggleLight(false); });
+  if (lbResetBtn) {
+    $("lb-frame").addEventListener("zoomchange", (e) => { lbResetBtn.hidden = !e.detail; });
+    lbResetBtn.addEventListener("click", (e) => { e.stopPropagation(); lbZoom.reset(); });
+  }
   $("lb-frame").addEventListener("click", (e) => e.stopPropagation());
   // A beetle's whole photos (#601): this one first, then the specimen's other photos once they are unlocked
   function galleryOf(im) {
-    return im && im.photos ? [{ url: im.url, box: im.box, thumb: im.thumb, aspect: im.aspect || "" }].concat(im.photos) : [];
+    return im && im.photos
+      ? [{ url: im.url, box: im.box, thumb: im.thumb || im.small || "", aspect: im.aspect || "", isOrient: Boolean(im.isOrient), photo: 0 }].concat(im.photos)
+      : [];
   }
   // One whole photo (#601): its box only once a picture of that photo is on screen, so the next photo's box never
   // shows over the one before; the photo before stays, faded, until then. Round 7 (owner): the photo takes its full
@@ -1520,6 +1569,12 @@
   }
   function showCount() {
     const p = gallery[galleryAt] || {};
+    if (MODE === "orient" || p.isOrient) {
+      $("lb-count").textContent = galleryAt === 0
+        ? "Photo in question (1 / " + gallery.length + ")"
+        : "Other view of same specimen (" + (galleryAt + 1) + " / " + gallery.length + ")";
+      return;
+    }
     $("lb-count").textContent = "Photo " + (galleryAt + 1) + " of " + gallery.length + (p.aspect ? " · " + p.aspect : "");
   }
   function showLightboxNames(p) {
@@ -1565,6 +1620,10 @@
     lbAspect = 0;
     showPhoto(gallery[0] || { url, box, thumb: own ? own.thumb : "" });
     gallery.forEach((p) => { if (p.thumb) loadImage(p.thumb).catch(() => {}); });   // the others' thumbnails, ready
+    const isOrientGallery = MODE === "orient" || Boolean(gallery[0] && gallery[0].isOrient);
+    const primaryLabel = isOrientGallery ? "Photo in question" : "The photo to name";
+    $("lb-primary").title = primaryLabel;
+    $("lb-primary").setAttribute("aria-label", primaryLabel);
     $("lb-primary").classList.toggle("hidden", gallery.length < 2);
     ["lb-prev", "lb-next", "lb-count"].forEach((id) => $(id).classList.toggle("hidden", gallery.length < 2));
     if (gallery.length > 1) showCount();
@@ -1601,8 +1660,8 @@
   $("lb-next").addEventListener("click", (e) => { e.stopPropagation(); stepGallery(1); });
   document.addEventListener("keydown", (e) => {
     if ($("lightbox").classList.contains("hidden") || gallery.length < 2 || flagModalOpen()) return;
-    if (e.key === "ArrowLeft") stepGallery(-1);
-    if (e.key === "ArrowRight") stepGallery(1);
+    if (e.key === "ArrowLeft") { e.preventDefault(); stepGallery(-1); }
+    if (e.key === "ArrowRight") { e.preventDefault(); stepGallery(1); }
   });
   $("lightbox").addEventListener("click", () => $("lightbox").classList.add("hidden"));
   // ---------- Flag photo modal: one canonical <dialog> for every Flag (photos in play, grid tiles, lightbox, review) ----------
@@ -1618,9 +1677,11 @@
     if (!window.FlagRoiModal || !target) return;
     if (toggle && flagModalOpen()) { closeReportMenu(); return; }
     if (target.review && target.review.orientRowId && prefs && prefs.all_modes && prefs.all_modes.orient_report_url) {
+      const photoIdx = Number(target.photo) || 0;
+      const payload = photoIdx > 0 ? { id: target.review.orientRowId, photo: photoIdx } : { id: target.review.orientRowId };
       window.FlagRoiModal.open({
         url: prefs.all_modes.orient_report_url,
-        payload: { id: target.review.orientRowId },
+        payload,
         contentType: "json",
         includeWrongName: false,
         onSuccess: () => {
@@ -1631,15 +1692,17 @@
       return;
     }
     if (!target.review && MODE === "orient" && orientRowId && prefs && prefs.all_modes && prefs.all_modes.orient_report_url) {
+      const photoIdx = Number(target.photo) || 0;
+      const payload = photoIdx > 0 ? { id: orientRowId, photo: photoIdx } : { id: orientRowId };
       window.FlagRoiModal.open({
         url: prefs.all_modes.orient_report_url,
-        payload: { id: orientRowId },
+        payload,
         contentType: "json",
         includeWrongName: false,
-        onSuccess: () => {
+        onSuccess: (data) => {
           $("lightbox").classList.add("hidden");
           toast({ kind: "report", title: "Thanks!", text: "Sent to the curators to check." });
-          if (phase === "answer") advanceMixed();
+          if (phase === "answer" && photoIdx === 0 && (!data || data.advanced !== false)) advanceMixed();
         },
       });
       return;
@@ -2020,7 +2083,7 @@
     if (event.kind === "level" || event.kind === "badge") {
       if (window.GameConfetti && window.GameConfetti.prepareCanvas) window.GameConfetti.prepareCanvas($("confetti"));
       if (!reduceMotion && window.beetleConfetti) window.beetleConfetti($("confetti"), "level", 1, event.colour);
-    } else if (event.kind === "goal") {
+    } else if (event.kind === "goal" || event.kind === "milestone") {
       confetti("validated");
     }
   }
@@ -2102,6 +2165,10 @@
     if ($("orient-panel")) $("orient-panel").classList.toggle("hidden", mode !== "orient");
     $("odd").classList.toggle("hidden", mode !== "odd");
     $("select").classList.toggle("hidden", mode !== "select");
+    if (mode !== "select") {
+      root.classList.remove("has-select-lineage");
+      if (typeof toggleSelectTaxPop === "function") toggleSelectTaxPop(false);
+    }
     $("skip-text").textContent = "Skip";
     $("game-title").textContent = GAME_NAMES[mode] || "Beetle Detective";
     document.querySelectorAll("#help-sheet [data-help-mode]").forEach((el) => el.classList.toggle("hidden", !el.dataset.helpMode.split(" ").includes(mode)));
@@ -2111,12 +2178,23 @@
     if (!prog) return;
     if (prog.today !== undefined && prog.goal !== undefined) {
       goalMet = !!prog.goal_met;
-      updateChip({
+      const chipPatch = {
         today: prog.today,
         goal: prog.goal,
         streak: prog.streak || 0,
         goal_met: !!prog.goal_met,
-      });
+      };
+      if (prog.level) {
+        chipPatch.level = prog.level;
+        chipPatch.level_name = prog.level_name || "";
+        chipPatch.level_icon = prog.level_icon || "";
+        chipPatch.score = prog.score !== undefined ? prog.score : 0;
+        chipPatch.next_at = prog.next_at !== undefined ? prog.next_at : null;
+        chipPatch.level_progress = typeof prog.level_progress === "number"
+          ? prog.level_progress
+          : (typeof prog.level_pct === "number" ? prog.level_pct / 100 : 0);
+      }
+      updateChip(chipPatch);
     }
     if (typeof prog.level_pct === "number" && $("level-bar")) {
       $("level-bar").style.width = Math.max(0, Math.min(100, prog.level_pct)) + "%";
@@ -2126,8 +2204,7 @@
   // ---------- smart dynamic All modes shuffle (Orientation L1-L3, Morphology Map L1+, Fact Check L2+, Morphology Picker L3+) ----------
   let orientRowId = "";
   let orientChoice = "";
-  let orientTilted = false;
-  let orientTiltedPicks = [];
+  let orientPicks = [];
   let orientCursor = -1;
   let orientButtons = [];
   const ORIENT_CARDINAL_ORDER = ["dorsal", "lateral", "ventral", "frontal", "posterior"];
@@ -2182,31 +2259,25 @@
   }
 
   function isOrientCardinalBlocked(key) {
-    if (!orientTilted || !ORIENT_CARDINAL_SET.has(key)) return false;
-    if (orientTiltedPicks.includes(key)) return false;
+    if (!ORIENT_CARDINAL_SET.has(key)) return false;
+    if (orientPicks.includes(key)) return false;
     const opp = ORIENT_OPPOSITES[key];
-    if (opp && orientTiltedPicks.includes(opp)) return true;
-    return orientTiltedPicks.length >= 3;
+    if (opp && orientPicks.includes(opp)) return true;
+    return orientPicks.length >= 3;
   }
 
   function syncOrientUi() {
     const grid = $("orient-choices");
     if (grid) {
-      grid.classList.toggle("is-tilted-mode", orientTilted);
-      grid.setAttribute("role", orientTilted ? "group" : "radiogroup");
-    }
-    const toggleBtn = $("orient-tilted-toggle");
-    if (toggleBtn) {
-      toggleBtn.classList.toggle("is-on", orientTilted);
-      toggleBtn.setAttribute("aria-checked", orientTilted ? "true" : "false");
+      grid.setAttribute("role", "group");
     }
     orientButtons.forEach((btn, idx) => {
       const k = btn.dataset.orient;
       const isCard = ORIENT_CARDINAL_SET.has(k);
-      const multiOn = orientTilted && isCard && orientTiltedPicks.includes(k);
-      const singleOn = !orientTilted && k === orientChoice;
+      const multiOn = isCard && orientPicks.includes(k);
+      const singleOn = !isCard && k === orientChoice;
       const blocked = isOrientCardinalBlocked(k);
-      btn.setAttribute("role", (orientTilted && isCard) ? "checkbox" : "radio");
+      btn.setAttribute("role", isCard ? "checkbox" : "radio");
       btn.classList.toggle("multi-selected", multiOn);
       btn.classList.toggle("selected", singleOn);
       btn.classList.toggle("is-disabled", blocked);
@@ -2217,19 +2288,11 @@
     });
     const summary = $("orient-tilted-summary");
     if (summary) {
-      if (orientTilted) {
+      if (orientPicks.length >= 2) {
+        const ordered = ORIENT_CARDINAL_ORDER.filter((k) => orientPicks.includes(k)).map((k) => ORIENT_CARDINAL_LABELS[k]);
         summary.classList.remove("hidden");
-        const ordered = ORIENT_CARDINAL_ORDER.filter((k) => orientTiltedPicks.includes(k)).map((k) => ORIENT_CARDINAL_LABELS[k]);
-        if (ordered.length >= 2) {
-          summary.textContent = "Tilted: " + ordered.join(" + ");
-          summary.classList.add("is-ready");
-        } else if (ordered.length === 1) {
-          summary.textContent = "Tilted: " + ordered[0] + " (pick 1 or 2 more)";
-          summary.classList.remove("is-ready");
-        } else {
-          summary.textContent = "Pick 2 or 3 angles";
-          summary.classList.remove("is-ready");
-        }
+        summary.textContent = "Tilted: " + ordered.join(" + ");
+        summary.classList.add("is-ready");
       } else {
         summary.classList.add("hidden");
         summary.classList.remove("is-ready");
@@ -2239,48 +2302,59 @@
     updateSubmit();
   }
 
-  function toggleOrientTilted() {
-    if (MODE !== "orient" || busy) return;
-    if (!orientTilted) {
-      orientTilted = true;
-      orientTiltedPicks = ORIENT_CARDINAL_SET.has(orientChoice) ? [orientChoice] : [];
-      orientChoice = "";
-    } else {
-      orientTilted = false;
-      orientChoice = orientTiltedPicks.length === 1 ? orientTiltedPicks[0] : "";
-      orientTiltedPicks = [];
-    }
-    syncOrientUi();
-  }
-
   function setOrientChoice(key) {
     const k = key || "";
     if (!k) {
-      orientTilted = false;
-      orientTiltedPicks = [];
+      orientPicks = [];
       orientChoice = "";
       orientCursor = -1;
       syncOrientUi();
       return;
     }
     const btnIdx = orientButtons.findIndex((b) => b.dataset.orient === k);
-    if (orientTilted && ORIENT_CARDINAL_SET.has(k)) {
+    if (ORIENT_CARDINAL_SET.has(k)) {
       if (isOrientCardinalBlocked(k)) return;
-      const idx = orientTiltedPicks.indexOf(k);
-      if (idx >= 0) orientTiltedPicks.splice(idx, 1);
-      else if (orientTiltedPicks.length < 3) orientTiltedPicks.push(k);
-      orientChoice = orientTiltedPicks.length >= 2 && orientTiltedPicks.length <= 3
-        ? orientTiltedPicks.slice().sort().join("+")
-        : "";
+      const idx = orientPicks.indexOf(k);
+      if (idx >= 0) orientPicks.splice(idx, 1);
+      else if (orientPicks.length < 3) orientPicks.push(k);
+      if (orientPicks.length === 1) orientChoice = orientPicks[0];
+      else if (orientPicks.length >= 2 && orientPicks.length <= 3) orientChoice = orientPicks.slice().sort().join("+");
+      else orientChoice = "";
       if (btnIdx >= 0) orientCursor = btnIdx;
       syncOrientUi();
       return;
     }
-    orientTilted = false;
-    orientTiltedPicks = [];
-    orientChoice = k;
+    orientPicks = [];
+    orientChoice = orientChoice === k ? "" : k;
     if (btnIdx >= 0) orientCursor = btnIdx;
     syncOrientUi();
+  }
+
+  function buildOrientImage(q) {
+    const img = {
+      url: q.crop_large || q.crop_small,
+      small: q.crop_small,
+      large: q.crop_large,
+      thumb: q.crop_small || "",
+      box: null,
+      ar: q.aspect_ratio || 1.3333,
+      isOrient: true,
+    };
+    const extras = Array.isArray(q.extra_photos) ? q.extra_photos : [];
+    if (extras.length) {
+      img.more = extras.length;
+      img.photos = extras.map((ep) => ({
+        url: ep.large || ep.small || "",
+        small: ep.small || "",
+        large: ep.large || "",
+        thumb: ep.small || "",
+        box: null,
+        aspect: "",
+        photo: Number(ep.photo) || 0,
+        isOrient: true,
+      }));
+    }
+    return img;
   }
 
   async function startOrientCard() {
@@ -2295,13 +2369,12 @@
       }
       orientRowId = String(q.id);
       orientChoice = "";
-      orientTilted = false;
-      orientTiltedPicks = [];
+      orientPicks = [];
       lastMixedKind = "orient";
       const syntheticItem = {
         index: 0,
         mode: "orient",
-        images: [{ url: q.crop_large || q.crop_small, small: q.crop_small, large: q.crop_large, box: null, ar: q.aspect_ratio || 1.3333 }],
+        images: [buildOrientImage(q)],
         prefetch: [],
       };
       await present(syntheticItem);
@@ -2319,6 +2392,7 @@
     if (performance.now() < readyAt) return;
     const skipping = choice === "skip";
     skipBusy = skipping;
+    toggleSelectTaxPop(false);
     setPhase("send");
     if (!skipping) showPending();
     showError("");
@@ -2351,10 +2425,17 @@
     if (!skipping) {
       if (data.celebrate) {
         confetti(data.celebrate.kind, data.celebrate.size, data.celebrate.colour);
-      } else if (data.result && Number(data.result.points) > 0 && window.GameConfetti) {
+      } else if (
+        data.celebrate === undefined &&
+        data.result &&
+        data.result.verdict !== "wrong" &&
+        Number(data.result.points) > 0 &&
+        window.GameConfetti
+      ) {
         window.GameConfetti.celebrateForPoints({
           points: data.result.points,
           verified: data.result.kind === "check" && (data.result.verdict === "right" || data.result.verdict === "partly"),
+          complete: data.result.verdict === "right",
           canvas: $("confetti"),
         });
       }
@@ -2368,22 +2449,25 @@
     const rv = $("review");
     rv.replaceChildren();
     const head = node("div", "rv-head");
+    const isOrientCommunity = r.consensus_source === "players" && (r.verdict === "right" || r.verdict === "partly");
     const dot = node("span", "rv-verdict " + (r.verdict === "right" ? "right" : r.verdict === "wrong" ? "wrong" : r.verdict === "partly" ? "partly" : ""));
-    if (r.verdict === "partly" && r.verdict_color) dot.style.background = r.verdict_color;
-    head.append(dot, node("span", "", r.headline || "Recorded"), node("span", "ml-auto text-sm font-bold tabular-nums", r.points_text || ""));
+    const orientColor = safeHsl(r.verdict_color);
+    if (isOrientCommunity) dot.style.backgroundColor = "#9333ea";
+    else if (orientColor) dot.style.backgroundColor = orientColor;
+    head.append(dot, node("span", "", r.headline || "Recorded"), pointsPill(r.points_text || "", r.points));
     rv.append(head);
     if (r.detail) rv.append(node("p", "rv-line", r.detail));
     const meta = [];
     if (r.choice_label) meta.push("Your pick: " + r.choice_label);
-    if (r.expected_label) meta.push("Recorded aspect: " + r.expected_label);
-    if (r.species_name) meta.push(r.species_name);
+    if (r.expected_label) meta.push((r.consensus_source === "players" ? "Community consensus: " : "Recorded aspect: ") + r.expected_label);
+    if (!r.taxonomy && r.species_name) meta.push(r.species_name);
     if (meta.length) rv.append(node("p", "rv-line text-gray-500", meta.join(" · ")));
+    const taxBlock = buildTaxonomyBlock(r.taxonomy, true, "og-taxonomy");
+    if (taxBlock) rv.append(taxBlock);
     rv.classList.remove("hidden");
     $("panel").classList.add("reviewing");
     const orientImg = (item && item.images && item.images[0])
-      || ((r.crop_small || r.crop_large)
-        ? { url: r.crop_large || r.crop_small, small: r.crop_small, large: r.crop_large, box: null, ar: r.aspect_ratio || 1.3333 }
-        : null);
+      || ((r.crop_small || r.crop_large) ? buildOrientImage(r) : null);
     lastMixedReviewKind = "orient";
     pushMixedHistory({
       kind: "orient",
@@ -2459,12 +2543,15 @@
     rv.replaceChildren();
     const head = node("div", "rv-head");
     const verdictCls = r.verdict === "right" ? "right" : r.verdict === "wrong" ? "wrong" : r.verdict === "partly" ? "partly" : "none";
+    const isOrientCommunity = r.consensus_source === "players" && (r.verdict === "right" || r.verdict === "partly");
     const dot = node("span", "rv-verdict " + verdictCls);
-    if (r.verdict === "partly" && r.verdict_color) dot.style.background = r.verdict_color;
+    const orientColor = safeHsl(r.verdict_color);
+    if (isOrientCommunity) dot.style.backgroundColor = "#9333ea";
+    else if (orientColor) dot.style.backgroundColor = orientColor;
     dot.setAttribute("aria-hidden", "true");
     head.append(dot, node("span", "", r.headline || "Recorded"));
     if (r.points_text) {
-      head.append(node("span", "ml-auto text-sm font-bold tabular-nums", r.points_text));
+      head.append(pointsPill(r.points_text, r.points));
     }
     rv.append(head);
     if (r.detail) rv.append(node("p", "rv-line", r.detail));
@@ -2473,12 +2560,20 @@
       dl.append(node("div", "rv-orient-row", node("dt", "", "Your pick"), node("dd", "", r.choice_label)));
     }
     if (r.expected_label) {
-      dl.append(node("div", "rv-orient-row", node("dt", "", "Recorded aspect"), node("dd", "", r.expected_label)));
+      const expLabel = r.consensus_source === "players" ? "Community consensus" : "Recorded aspect";
+      const expDd = node("dd", "");
+      if (r.consensus_source === "players" || r.consensus_source === "truth") {
+        expDd.append(node("span", "gtax-dot gtax-dot--" + r.consensus_source), " ");
+      }
+      expDd.append(r.expected_label);
+      dl.append(node("div", "rv-orient-row", node("dt", "", expLabel), expDd));
     }
-    if (r.species_name) {
+    if (!r.taxonomy && r.species_name) {
       dl.append(node("div", "rv-orient-row", node("dt", "", "Species"), node("dd", "", node("em", "", r.species_name))));
     }
     if (dl.childNodes.length) rv.append(dl);
+    const prevTaxBlock = buildTaxonomyBlock(r.taxonomy, true, "og-taxonomy");
+    if (prevTaxBlock) rv.append(prevTaxBlock);
     $("previous").classList.remove("hidden");
     if ($("previous-side")) $("previous-side").scrollTop = 0;
     return true;
@@ -2544,7 +2639,7 @@
       }
       if (payload && payload.celebrate) {
         confetti(payload.celebrate.kind, payload.celebrate.size, payload.celebrate.colour);
-      } else if (payload && Number(payload.points) > 0 && window.GameConfetti) {
+      } else if (payload && payload.celebrate === undefined && Number(payload.points) > 0 && window.GameConfetti) {
         window.GameConfetti.celebrateForPoints({ points: payload.points, canvas: $("confetti") });
       }
     }
@@ -2730,6 +2825,7 @@
     $("focus-btn").classList.toggle("text-gray-400", !anyFocus);
     $("focus-btn").classList.toggle("text-gray-700", anyFocus);
     $("focus-btn").classList.toggle("border-gray-600", !!p.focus);
+    $("focus-btn").classList.toggle("is-active", !!p.focus);
   }
   async function savePrefs(body) {
     switching(true);   // the old game fades out at once, before the server has answered
@@ -2986,6 +3082,241 @@
   placePrompts();
   WIDE_SCREEN.addEventListener("change", placePrompts);
 
+  // Find Them All mother-taxa lineage: show parent taxa from subfamily down to target rank (never deeper).
+  const RANK_TITLE = { subfamily: "Subfamily", tribe: "Tribe", genus: "Genus", species: "Species" };
+  function normalizeSelectLineage(rawLineage, rank, target) {
+    const maxIdx = RANKS.indexOf(rank);
+    if (maxIdx < 0) return [];
+    const byRank = {};
+    if (Array.isArray(rawLineage)) {
+      rawLineage.forEach((entry) => {
+        if (!entry || typeof entry !== "object") return;
+        const idx = RANKS.indexOf(entry.rank);
+        const nm = String(entry.name || "").trim();
+        if (idx >= 0 && idx <= maxIdx && nm) byRank[entry.rank] = nm;
+      });
+    }
+    const cleanTarget = String(target || "").trim();
+    if (cleanTarget && !byRank[rank]) byRank[rank] = cleanTarget;
+    return RANKS.slice(0, maxIdx + 1)
+      .filter((r) => byRank[r])
+      .map((r) => ({ rank: r, name: byRank[r] }));
+  }
+  function buildTaxonWord(name, rank) {
+    const el = document.createElement(rank === "genus" || rank === "species" ? "em" : "span");
+    el.textContent = name;
+    return el;
+  }
+  function buildParentTrailNodes(parents) {
+    const out = [];
+    parents.forEach((entry, i) => {
+      if (i > 0) {
+        const sep = document.createElement("span");
+        sep.className = "select-lineage-sep";
+        sep.setAttribute("aria-hidden", "true");
+        sep.textContent = "\u203A";
+        out.push(sep);
+      }
+      const part = document.createElement("span");
+      part.className = "select-lineage-part";
+      part.dataset.rank = entry.rank;
+      part.title = (RANK_TITLE[entry.rank] || entry.rank) + ": " + entry.name;
+      part.append(buildTaxonWord(entry.name, entry.rank));
+      out.push(part);
+    });
+    return out;
+  }
+  function buildTaxonomyPopNodes(entries, targetRank) {
+    const head = document.createElement("div");
+    head.className = "select-tax-head";
+    head.textContent = "Taxonomy from subfamily";
+    const list = document.createElement("dl");
+    list.className = "select-tax-list";
+    entries.forEach((entry) => {
+      const row = document.createElement("div");
+      row.className = "select-tax-row" + (entry.rank === targetRank ? " is-target" : "");
+      row.dataset.rank = entry.rank;
+      const dt = document.createElement("dt");
+      dt.className = "select-tax-rank";
+      dt.textContent = RANK_TITLE[entry.rank] || entry.rank;
+      const dd = document.createElement("dd");
+      dd.className = "select-tax-name";
+      dd.append(buildTaxonWord(entry.name, entry.rank));
+      row.append(dt, dd);
+      list.append(row);
+    });
+    return [head, list];
+  }
+  function selectTaxPopOpen() {
+    const pop = $("select-taxonomy-pop");
+    if (pop && !pop.classList.contains("hidden")) return true;
+    const prev = $("previous-review");
+    if (prev && typeof prev.querySelector === "function") {
+      return Boolean(prev.querySelector(".select-tax-pop:not(.hidden)"));
+    }
+    return false;
+  }
+  function toggleSelectTaxPop(open) {
+    const pop = $("select-taxonomy-pop");
+    const box = $("select");
+    if (pop) {
+      const show = open === undefined ? pop.classList.contains("hidden") : Boolean(open);
+      pop.classList.toggle("hidden", !show);
+      if (box) {
+        box.classList.toggle("tax-open", show);
+        if (typeof box.querySelectorAll === "function") {
+          box.querySelectorAll("[data-select-tax-toggle]").forEach((btn) => btn.setAttribute("aria-expanded", String(show)));
+        }
+      }
+    }
+    if (open === false) {
+      const prev = $("previous-review");
+      if (prev && typeof prev.querySelectorAll === "function") {
+        prev.querySelectorAll(".select-tax-pop").forEach((el) => el.classList.add("hidden"));
+        prev.querySelectorAll("[data-select-tax-toggle]").forEach((btn) => btn.setAttribute("aria-expanded", "false"));
+      }
+    }
+  }
+  function renderSelectPrompt(target, rank, rawLineage) {
+    toggleSelectTaxPop(false);
+    const entries = normalizeSelectLineage(rawLineage, rank, target);
+    const parents = entries.filter((e) => e.rank !== rank);
+    const hasParents = parents.length > 0;
+    const selectBox = $("select");
+    const lineageEl = $("select-lineage");
+    const popEl = $("select-taxonomy-pop");
+    if (selectBox) selectBox.classList.toggle("has-lineage", hasParents);
+    root.classList.toggle("has-select-lineage", hasParents);
+    if (lineageEl) {
+      if (hasParents) {
+        const trailBtn = document.createElement("button");
+        trailBtn.type = "button";
+        trailBtn.className = "select-lineage-btn";
+        trailBtn.dataset.selectTaxToggle = "active";
+        trailBtn.dataset.testid = "select-lineage-btn";
+        trailBtn.setAttribute("aria-expanded", "false");
+        trailBtn.setAttribute("aria-controls", "select-taxonomy-pop");
+        trailBtn.title = "Show taxonomy from subfamily";
+        trailBtn.append(...buildParentTrailNodes(parents));
+        trailBtn.addEventListener("click", (e) => { e.stopPropagation(); toggleSelectTaxPop(); });
+        lineageEl.replaceChildren(trailBtn);
+        lineageEl.classList.remove("hidden");
+      } else {
+        lineageEl.replaceChildren();
+        lineageEl.classList.add("hidden");
+      }
+    }
+    if (popEl) {
+      if (hasParents) popEl.replaceChildren(...buildTaxonomyPopNodes(entries, rank));
+      else popEl.replaceChildren();
+      popEl.classList.add("hidden");
+    }
+    if (!hasParents) return buildTaxonWord(target, rank);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "select-target-btn";
+    btn.dataset.selectTaxToggle = "active";
+    btn.dataset.testid = "select-target-btn";
+    btn.setAttribute("aria-expanded", "false");
+    btn.setAttribute("aria-controls", "select-taxonomy-pop");
+    btn.title = "Show taxonomy from subfamily";
+    const chev = document.createElement("i");
+    chev.className = "fi fi-rr-angle-small-down select-target-chev";
+    chev.setAttribute("aria-hidden", "true");
+    btn.append(buildTaxonWord(target, rank), chev);
+    btn.addEventListener("click", (e) => { e.stopPropagation(); toggleSelectTaxPop(); });
+    return btn;
+  }
+  function buildReviewSelectPrompt(grid) {
+    const rank = grid.rank;
+    const target = grid.target;
+    const entries = normalizeSelectLineage(grid.lineage, rank, target);
+    const parents = entries.filter((e) => e.rank !== rank);
+    const hasParents = parents.length > 0;
+    const wrap = document.createElement("div");
+    wrap.className = "rv-select-prompt";
+    wrap.dataset.testid = "previous-select-prompt";
+    const popId = "prev-select-taxonomy-pop";
+    let pop = null;
+    const togglePrevPop = () => {
+      if (!pop) return;
+      const show = pop.classList.contains("hidden");
+      pop.classList.toggle("hidden", !show);
+      if (typeof wrap.querySelectorAll === "function") {
+        wrap.querySelectorAll("[data-select-tax-toggle]").forEach((b) => b.setAttribute("aria-expanded", String(show)));
+      }
+    };
+    if (hasParents) {
+      const lineageRow = document.createElement("div");
+      lineageRow.className = "select-lineage";
+      lineageRow.dataset.testid = "previous-select-lineage";
+      const trailBtn = document.createElement("button");
+      trailBtn.type = "button";
+      trailBtn.className = "select-lineage-btn";
+      trailBtn.dataset.selectTaxToggle = "previous";
+      trailBtn.setAttribute("aria-expanded", "false");
+      trailBtn.setAttribute("aria-controls", popId);
+      trailBtn.title = "Show taxonomy from subfamily";
+      trailBtn.append(...buildParentTrailNodes(parents));
+      trailBtn.addEventListener("click", (e) => { e.stopPropagation(); togglePrevPop(); });
+      lineageRow.append(trailBtn);
+      wrap.append(lineageRow);
+    }
+    const line = document.createElement("p");
+    line.className = "rv-select-prompt-line";
+    if (hasParents) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "select-target-btn";
+      btn.dataset.selectTaxToggle = "previous";
+      btn.dataset.testid = "previous-select-target-btn";
+      btn.setAttribute("aria-expanded", "false");
+      btn.setAttribute("aria-controls", popId);
+      btn.title = "Show taxonomy from subfamily";
+      const chev = document.createElement("i");
+      chev.className = "fi fi-rr-angle-small-down select-target-chev";
+      chev.setAttribute("aria-hidden", "true");
+      btn.append(buildTaxonWord(target, rank), chev);
+      btn.addEventListener("click", (e) => { e.stopPropagation(); togglePrevPop(); });
+      line.append("Select every ", btn);
+      pop = document.createElement("div");
+      pop.id = popId;
+      pop.className = "select-tax-pop is-inline";
+      pop.classList.add("hidden");
+      pop.setAttribute("role", "region");
+      pop.setAttribute("aria-label", "Taxonomic lineage");
+      pop.dataset.testid = "previous-select-taxonomy-pop";
+      pop.append(...buildTaxonomyPopNodes(entries, rank));
+      wrap.append(line, pop);
+    } else {
+      line.append("Select every ", buildTaxonWord(target, rank));
+      wrap.append(line);
+    }
+    return wrap;
+  }
+  if ($("select-taxonomy-pop")) {
+    $("select-taxonomy-pop").addEventListener("click", (e) => e.stopPropagation());
+  }
+  let selectTaxPointerInside = false;
+  function closeSelectTaxPopOnOutside(e) {
+    const pop = $("select-taxonomy-pop");
+    const box = $("select");
+    if (!pop || pop.classList.contains("hidden")) { selectTaxPointerInside = false; return; }
+    const target = e.target;
+    const inside = Boolean(target && ((box && box.contains(target)) || pop.contains(target)));
+    if (e.type === "pointerdown") {
+      selectTaxPointerInside = inside;
+      if (!inside) toggleSelectTaxPop(false);
+      return;
+    }
+    const wasInside = selectTaxPointerInside;
+    selectTaxPointerInside = false;
+    if (!inside && !wasInside) toggleSelectTaxPop(false);
+  }
+  document.addEventListener("pointerdown", closeSelectTaxPopOnOutside, true);
+  document.addEventListener("click", closeSelectTaxPopOnOutside, true);
+  document.addEventListener("game:close-overlays", () => toggleSelectTaxPop(false));
+
   // Lay the tiles (#602): the new beetle's empty tiles go down at once, quickly one after another, and each photo
   // lands in its tile as soon as it is decoded (the small crop, then the sharp one). Usually the photos are in already
   // (loaded ahead); otherwise the laying covers the wait. The answer opens once every photo is in.
@@ -3060,12 +3391,35 @@
         zoom.type = "button";
         zoom.className = "zoom-chip";
         zoom.dataset.testid = "whole-photo";
-        zoom.setAttribute("aria-label", "See the whole photo");
+        zoom.setAttribute("aria-label", "Inspect specimen");
+        zoom.title = "Inspect specimen (Q)";
         zoom.innerHTML = '<i class="fi fi-rr-expand"></i>';
         zoom.addEventListener("click", (e) => { e.stopPropagation(); openTile(i); });
         cell.appendChild(zoom);
       } else {
-        makeZoomable(frame, canvas, () => openLightbox(im.url, im.box, i));
+        const resetZoom = document.createElement("button");
+        resetZoom.type = "button";
+        resetZoom.className = "reset-zoom-chip";
+        resetZoom.dataset.testid = "reset-zoom-chip";
+        resetZoom.setAttribute("aria-label", "Reset zoom");
+        resetZoom.title = "Reset zoom";
+        resetZoom.hidden = true;
+        resetZoom.innerHTML = '<i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>';
+        const ctrl = makeZoomable(frame, canvas, () => openLightbox(im.url, im.box, i));
+        frame.addEventListener("zoomchange", (e) => { resetZoom.hidden = !e.detail; });
+        resetZoom.addEventListener("click", (e) => { e.stopPropagation(); ctrl.reset(); });
+        cell.appendChild(resetZoom);
+        if (MODE !== "pair") {
+          const zoom = document.createElement("button");
+          zoom.type = "button";
+          zoom.className = "zoom-chip";
+          zoom.dataset.testid = "whole-photo";
+          zoom.setAttribute("aria-label", "Inspect specimen");
+          zoom.title = "Inspect specimen (Q)";
+          zoom.innerHTML = '<i class="fi fi-rr-expand"></i>';
+          zoom.addEventListener("click", (e) => { e.stopPropagation(); openLightbox(im.url, im.box, i); });
+          cell.appendChild(zoom);
+        }
       }
       cell.appendChild(frame);
       if (im.more) {   // on a grid tile it shows while the pointer is on the tile, or on the tile last tapped (r7)
@@ -3105,8 +3459,8 @@
       report.className = "report-chip";
       report.id = "report-chip-" + i;
       report.dataset.testid = "report-chip";
-      report.setAttribute("aria-label", "Flag this photo");
-      report.title = "Flag a bad photo";
+      report.setAttribute("aria-label", "Flag photo");
+      report.title = "Flag photo (R)";
       report.innerHTML = '<i class="fi fi-rr-flag"></i><span class="sr-only">Flag</span>';
       report.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -3119,8 +3473,7 @@
       $("odd-prompt").textContent = oddPrompt(item.rank, oddWant);
     }
     if (MODE === "select") {
-      const name = document.createElement(item.rank === "genus" || item.rank === "species" ? "em" : "span");
-      name.textContent = item.target;
+      const name = renderSelectPrompt(item.target, item.rank, item.lineage);
       $("select-prompt").replaceChildren("Select every ", name);
     }
 
@@ -3197,6 +3550,7 @@
     const skipping = !!extra.skipped || extra.pair_answer === "unsure";
     const where = { round: roundId, index: item.index };   // the answer's place, for a Flag from its review
     skipBusy = skipping;
+    toggleSelectTaxPop(false);
     setPhase("send");
     if (!skipping) showPending();   // the review's card at once, with the answer; the real review replaces it (round 5)
     showError("");
@@ -3360,8 +3714,8 @@
     if (MODE === "classify") return pick.species ? pick.genus + " " + pick.species : pick.genus || pick.tribe || pick.subfamily;
     if (MODE === "pair") { const on = rungs.find((r) => r.classList.contains("selected")); return on ? on.firstChild.textContent : ""; }
     if (MODE === "orient") {
-      if (orientTilted && orientTiltedPicks.length) {
-        return "Tilted: " + ORIENT_CARDINAL_ORDER.filter((k) => orientTiltedPicks.includes(k)).map((k) => ORIENT_CARDINAL_LABELS[k]).join(" + ");
+      if (orientPicks.length >= 2) {
+        return "Tilted: " + ORIENT_CARDINAL_ORDER.filter((k) => orientPicks.includes(k)).map((k) => ORIENT_CARDINAL_LABELS[k]).join(" + ");
       }
       const btn = orientButtons.find((b) => b.dataset.orient === orientChoice);
       const lbl = btn && btn.querySelector(".orient-opt-text span");
@@ -3389,7 +3743,21 @@
     return el;
   }
   const taxonName = (name, rank) => node(rank === "genus" || rank === "species" ? "em" : "span", "", name);
-  const pts = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + digitGroupsText(Math.abs(n), Number.isInteger(n) ? 0 : 1) + " pts";
+  const pts = (n) => {
+    const raw = Number(n) || 0;
+    const abs = Math.round(Math.abs(raw) * 10) / 10;
+    if (abs === 0) return "0 pts";
+    return (raw > 0 ? "+" : "−") + digitGroupsText(abs, Number.isInteger(abs) ? 0 : 1) + " pts";
+  };
+  function pointsPill(text, amount) {
+    const num = Number(amount);
+    const tone = Number.isFinite(num)
+      ? (num > 0 ? " is-gain" : num < 0 ? " is-loss" : "")
+      : (text && text.startsWith("+") ? " is-gain" : text && text.startsWith("−") ? " is-loss" : "");
+    const el = node("span", "rv-points" + tone, text || "");
+    el.dataset.testid = "rv-points";
+    return el;
+  }
   function tick(ok, yes, no) {   // green tick, red cross, or nothing when it can't be said
     if (ok !== true && ok !== false) return null;
     const i = node("i", ok ? "fi fi-rr-check rv-yes" : "fi fi-rr-cross-small rv-no");
@@ -3445,17 +3813,19 @@
 
   // Find Them All (select) and multi-target Odd One Out (odd) verdict gradient:
   // Fully right -> vibrant green; fully wrong (0 right) -> vibrant red; in-between -> continuous green-to-grey / red-to-grey.
+  const safeHsl = (raw) => (/^hsl\(\s*\d{1,3}\s*,\s*\d{1,3}%\s*,\s*\d{1,3}%\s*\)$/.test(String(raw || "")) ? String(raw) : "");
+
   function selectVerdictColor(review) {
     if (!review || review.skipped || review.held) return null;
     const mode = review.mode;
     const g = review.grid || review.truth_select || null;
     const isSelect = mode === "select" || Boolean(review.truth_select);
     const isOddMulti = mode === "odd" && g && (Number(g.count) > 1 || (Array.isArray(g.odds) && g.odds.length > 1));
-    if (!isSelect && !(isOddMulti && review.verdict === "partly")) return null;
     if (!g) return null;
     const right = Number(isSelect ? g.right : g.found);
     const members = Number(isSelect ? g.members : (Array.isArray(g.odds) && g.odds.length ? g.odds.length : g.count));
     const wrong = Number(g.wrong || 0);
+    if (!isSelect && !(isOddMulti && (review.verdict === "partly" || (right > 0 && wrong > 0)))) return null;
     if (!Number.isFinite(right) || !Number.isFinite(members) || members <= 0) return null;
     if (review.verdict == null && right === 0 && wrong === 0) return null;
     const missed = Math.max(0, members - right);
@@ -3473,12 +3843,123 @@
     const score = denom > 0 ? (2 * right) / denom : 0;
     if (score >= 0.5) {
       const t = Math.max(0, Math.min(1, (score - 0.5) * 2));
-      return `hsl(142, ${Math.round(10 + 61 * t)}%, ${Math.round(53 - 8 * t)}%)`;
+      return `hsl(142, ${Math.round(71 * t)}%, ${Math.round(53 - 8 * t)}%)`;
     }
     const t = Math.max(0, Math.min(1, (0.5 - score) * 2));
-    return `hsl(0, ${Math.round(10 + 74 * t)}%, ${Math.round(53 + 7 * t)}%)`;
+    return `hsl(0, ${Math.round(84 * t)}%, ${Math.round(53 + 7 * t)}%)`;
   }
   window.selectVerdictColor = selectVerdictColor;
+
+  function safeTaxUrl(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    try {
+      const parsed = new URL(s, window.location.origin);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") return parsed.href;
+    } catch (_) {}
+    return "";
+  }
+  function buildTaxonomyBlock(tax, showSource, testid) {
+    if (!tax || !tax.has_any || !Array.isArray(tax.ranks)) return null;
+    const wrap = node("div", "gtax-block");
+    wrap.dataset.testid = testid || "game-taxonomy";
+    if (tax.source) wrap.dataset.taxSource = tax.source;
+    const head = node("div", "gtax-head", node("span", "gtax-heading", "Taxonomy"));
+    if (showSource && tax.source_label) {
+      const src = node("span", "gtax-source gtax-source--" + (tax.source || "unverified"));
+      src.dataset.testid = "game-taxonomy-source";
+      (tax.dots || []).forEach((d) => {
+        const dot = node("span", "gtax-dot gtax-dot--" + d);
+        dot.setAttribute("role", "img");
+        const lbl = SOURCE_DOT[d] || "ID";
+        dot.setAttribute("aria-label", lbl);
+        dot.title = lbl;
+        src.append(dot);
+      });
+      const txt = tax.source_label + (!tax.validated && tax.sure != null ? " · " + tax.sure + "%" : "");
+      src.append(node("span", "", txt));
+      head.append(src);
+    }
+    wrap.append(head);
+    const dl = node("dl", "gtax-list");
+    const safeUrl = safeTaxUrl(tax.species_url);
+    tax.ranks.forEach((rk) => {
+      if (!rk || !rk.name) return;
+      const row = node("div", "gtax-row");
+      row.dataset.taxRank = rk.rank;
+      const dd = node("dd", "");
+      if (showSource && !tax.validated && Array.isArray(rk.dots) && rk.dots.length) {
+        const rd = node("span", "gtax-row-dots");
+        rk.dots.forEach((d) => rd.append(node("span", "gtax-dot gtax-dot--" + d)));
+        dd.append(rd);
+      }
+      if (rk.rank === "species" && safeUrl) {
+        const a = node("a", "gtax-link", node("i", "", rk.name));
+        a.href = safeUrl;
+        a.target = "_blank";
+        a.rel = "noopener";
+        dd.append(a);
+      } else if (rk.italic) {
+        dd.append(node("i", "", rk.name));
+      } else {
+        dd.append(rk.name);
+      }
+      if (showSource && !tax.validated && rk.sure != null) {
+        dd.append(node("span", "gtax-sure gtax-sure--" + (rk.source || ""), rk.sure + "%"));
+      }
+      row.append(node("dt", "", rk.label || rk.rank), dd);
+      dl.append(row);
+    });
+    if (!dl.childNodes.length) return null;
+    wrap.append(dl);
+    return wrap;
+  }
+  function buildGridTaxonomyDetails(review) {
+    if (!review || !review.grid || !Array.isArray(review.beetles)) return null;
+    const rows = [];
+    review.beetles.forEach((b, i) => {
+      if (!b || !Array.isArray(b.ranks)) return;
+      const filled = b.ranks.filter((rk) => rk && rk.name);
+      const li = node("li", "gtax-grid-item");
+      li.append(node("span", "gtax-grid-num", "#" + (i + 1)));
+      const lineage = node("span", "gtax-grid-lineage");
+      if (!filled.length) {
+        lineage.append(node("span", "text-gray-500", "Not named yet"));
+      } else {
+        const deepest = filled[filled.length - 1];
+        const dots = b.validated ? ["truth"] : (deepest.dots || (deepest.source ? [deepest.source] : []));
+        if (dots.length) {
+          const dWrap = node("span", "gtax-inline-dots");
+          dots.forEach((d) => {
+            const dot = node("span", "gtax-dot gtax-dot--" + d);
+            const lbl = SOURCE_DOT[d] || "ID";
+            dot.title = lbl;
+            dot.setAttribute("aria-label", lbl);
+            dWrap.append(dot);
+          });
+          lineage.append(dWrap);
+        }
+        filled.forEach((rk, idx) => {
+          if (idx) lineage.append(" · ");
+          lineage.append(taxonName(rk.name, rk.rank));
+        });
+        if (!b.validated && deepest.sure != null && deepest.source) {
+          lineage.append(node("span", "gtax-sure gtax-sure--" + deepest.source, deepest.sure + "%"));
+        }
+      }
+      li.append(lineage);
+      rows.push(li);
+    });
+    if (!rows.length) return null;
+    const details = document.createElement("details");
+    details.className = "gtax-grid-details";
+    details.dataset.testid = "rv-grid-taxonomy";
+    if (rows.length <= 9) details.open = true;
+    const sum = node("summary", "", node("span", "", "Full taxonomy (" + rows.length + ")"), node("i", "fi fi-rr-angle-small-down"));
+    const ul = node("ul", "gtax-grid-list", ...rows);
+    details.append(sum, ul);
+    return details;
+  }
 
   function renderReview(r, holder) {
     // a small dot before the headline, on the site's scale from red (not correct) to green (correct); grey while
@@ -3496,10 +3977,24 @@
         dot.classList.remove("partly", "right", "wrong", "none");
         dot.classList.add(selectColor.startsWith("hsl(0,") ? "wrong" : "right");
         dot.style.backgroundColor = selectColor;
+      } else {
+        const agreedColor = !r.skipped && !r.held ? safeHsl(r.verdict_color) : "";
+        if (agreedColor) {
+          if (verdict) {
+            dot.classList.remove("partly", "right", "wrong", "none");
+            dot.classList.add(agreedColor.startsWith("hsl(0,") ? "wrong" : "right");
+          }
+          dot.style.backgroundColor = agreedColor;
+        }
       }
     }
     dot.setAttribute("aria-hidden", "true");
-    const head = node("p", "rv-head", dot, node("span", "", r.headline));
+    const rawHeadline = String(r.headline || "");
+    const ptsMatch = rawHeadline.match(/^(.*?)\s*·\s*([+−]?[0-9\u202f.,]+ pts(?: so far)?)$/);
+    const headTitle = ptsMatch ? ptsMatch[1] : rawHeadline;
+    const headPts = ptsMatch ? ptsMatch[2] : "";
+    const earned = r.points && r.points.earned !== undefined ? r.points.earned : null;
+    const head = node("p", "rv-head", dot, node("span", "", headTitle), headPts ? pointsPill(headPts, earned) : null);
     // Under the headline at most one short line of what matters (#569): the names are on the photos, the points on
     // the tiles, and the rings and dots need no legend
     const line = r.classify ? classifyLine(r.classify) : r.pair ? pairLine(r.pair) : r.grid ? parts(r.grid.note || []) : [];
@@ -3508,7 +4003,11 @@
     const voted = votes ? [node("p", "rv-line", votes === 1 ? "1 pick is on a beetle in review: it earns as stronger players or the AI agree."
                                                  : votes + " picks are on beetles in review: they earn as stronger players or the AI agree.")] : [];
     voted.forEach((p) => { p.dataset.testid = "vote-line"; });
-    holder.replaceChildren(head, ...(line.length ? [node("p", "rv-line", ...line)] : []), ...voted);
+    const prevSelectPrompt = holder && holder.id === "previous-review" && r && r.mode === "select" && r.grid && r.grid.target
+      ? [buildReviewSelectPrompt(r.grid)]
+      : [];
+    const gridTax = !r.skipped && !r.held ? buildGridTaxonomyDetails(r) : null;
+    holder.replaceChildren(...prevSelectPrompt, head, ...(line.length ? [node("p", "rv-line", ...line)] : []), ...voted, ...(gridTax ? [gridTax] : []));
   }
 
   // Where a name comes from, as a coloured dot (#569): green validated, blue IBBI-AI, purple the players, glowing
@@ -3584,6 +4083,15 @@
         cells.forEach((cellEl) => {
           cellEl.classList.add(cls);
           cellEl.style.setProperty("--ring", namingColor);
+        });
+        return;
+      }
+      const pairColor = review.mode === "pair" && review.verdict && !review.skipped && !review.held ? safeHsl(review.verdict_color) : "";
+      if (pairColor) {
+        const cls = pairColor.startsWith("hsl(0,") ? "ring-wrong" : "ring-right";
+        cells.forEach((cellEl) => {
+          cellEl.classList.add(cls);
+          cellEl.style.setProperty("--ring", pairColor);
         });
         return;
       }
@@ -3829,7 +4337,8 @@
       const whole = node("button", "zoom-chip rv-whole", node("i", "fi fi-rr-expand"));
       whole.type = "button";
       whole.dataset.testid = "review-whole-photo";
-      whole.setAttribute("aria-label", "See the whole photo");
+      whole.setAttribute("aria-label", "Inspect specimen");
+      whole.title = "Inspect specimen (Q)";
       whole.addEventListener("click", (e) => { e.stopPropagation(); openReviewPhoto(c); });
       c.appendChild(whole);
     }
@@ -3842,7 +4351,7 @@
   function openReviewPhoto(c) {
     if (viewingPreviousOrient && c && c.closest && c.closest("#previous-photos")) {
       const oim = viewingPreviousOrient.image;
-      if (oim) openLightbox(oim.url, oim.box || null, 0, null, { orientRowId: viewingPreviousOrient.rowId });
+      if (oim) openLightbox(oim.url, oim.box || null, 0, galleryOf(oim), { orientRowId: viewingPreviousOrient.rowId });
       return;
     }
     const i = [...c.parentElement.querySelectorAll(".cell")].indexOf(c), im = previous && (previous.images || [])[i];
@@ -3945,7 +4454,18 @@
     const sharpen = () => loaded && loaded.then((got) => {   // the sharp crop, over the small one
       if (got.cut && im.large) loadImage(im.large).then((big) => { if (canvas.isConnected) drawCrop(canvas, big, im.box, true); }).catch(() => {});
     }).catch(() => {});
-    makeZoomable(frame, canvas, () => openReviewPhoto(c), false, sharpOnZoom ? sharpen : null);
+    const resetZoom = document.createElement("button");
+    resetZoom.type = "button";
+    resetZoom.className = "reset-zoom-chip";
+    resetZoom.dataset.testid = "reset-zoom-chip";
+    resetZoom.setAttribute("aria-label", "Reset zoom");
+    resetZoom.title = "Reset zoom";
+    resetZoom.hidden = true;
+    resetZoom.innerHTML = '<i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>';
+    const ctrl = makeZoomable(frame, canvas, () => openReviewPhoto(c), false, sharpOnZoom ? sharpen : null);
+    frame.addEventListener("zoomchange", (e) => { resetZoom.hidden = !e.detail; });
+    resetZoom.addEventListener("click", (e) => { e.stopPropagation(); ctrl.reset(); });
+    c.appendChild(resetZoom);
     if (n === 2) c.appendChild(node("span", "rv-marks", node("span", "rv-num", i === 0 ? "Image A" : "Image B")));
     if (loaded) loaded.then((got) => {
       if (!canvas.isConnected) return;   // Back closed, or another beetle's
@@ -4108,9 +4628,6 @@
     if (MODE !== "orient" || busy) return;
     setOrientChoice(b.dataset.orient);
   }));
-  if ($("orient-tilted-bar")) {
-    $("orient-tilted-bar").addEventListener("click", () => toggleOrientTilted());
-  }
   if ($("open-help")) {
     $("open-help").addEventListener("click", () => { toggleProgress(false); $("help-sheet").classList.remove("hidden"); $("help-sheet").classList.add("flex"); });
     $("close-help").addEventListener("click", () => { $("help-sheet").classList.add("hidden"); $("help-sheet").classList.remove("flex"); });
@@ -4133,7 +4650,6 @@
     $("progress-btn").classList.toggle("hidden", !show);
   }
   $("progress-btn").addEventListener("click", () => toggleProgress());
-  $("progress-pop").addEventListener("click", (e) => e.stopPropagation());
   let progressPointerInside = false;
   function closeProgressOnOutside(e) {
     const pop = $("progress-pop");
@@ -4465,7 +4981,7 @@
   function submitHint() {
     if (MODE === "classify") return "Pick a subfamily first";
     if (MODE === "pair") return "Pick how closely related";
-    if (MODE === "orient") return orientTilted ? "Pick 2 or 3 angles" : "Choose an aspect";
+    if (MODE === "orient") return "Pick 1 to 3 angles";
     if (MODE === "odd") return "Pick at least " + (oddWant > 1 ? oddWant : "one");
     if (MODE === "select") return "Select at least one";
     return "";
@@ -4499,8 +5015,7 @@
   function resetAnswer() {
     pairChoice = null;
     orientChoice = "";
-    orientTilted = false;
-    orientTiltedPicks = [];
+    orientPicks = [];
     orientCursor = -1;
     syncOrientUi();
     oddPicks.clear();
@@ -4549,6 +5064,7 @@
       return;
     }
     catchBack();
+    if (selectTaxPopOpen()) { toggleSelectTaxPop(false); return; }
     if (!$("light-panel").classList.contains("hidden")) { toggleLight(false); return; }
     if (!$("progress-pop").classList.contains("hidden")) { toggleProgress(false); return; }
     if (closeOverlays()) return;   // your last beetle's review, the whole photo, a sheet
@@ -4607,10 +5123,14 @@
     const mgLb = $("mg-lightbox");
     const mgTerm = $("mg-term-dialog");
     if ((mgLb && mgLb.open) || (mgTerm && mgTerm.open)) return;
-    const mgPrev = $("mg-previous-dialog");
-    if (mgPrev && mgPrev.open) { if (mixedMorphHost) mixedMorphHost.closePrevious(); return; }
-    const fgPrev = $("fg-previous-dialog");
-    if (fgPrev && fgPrev.open) { if (mixedFactHost) mixedFactHost.closePrevious(); return; }
+    const mgPrevOpen = window.MorphGameCard && typeof window.MorphGameCard.isPreviousOpen === "function"
+      ? window.MorphGameCard.isPreviousOpen()
+      : Boolean($("mg-previous-dialog") && $("mg-previous-dialog").open);
+    if (mgPrevOpen) { if (mixedMorphHost) mixedMorphHost.closePrevious(); return; }
+    const fgPrevOpen = window.FactGameCard && typeof window.FactGameCard.isPreviousOpen === "function"
+      ? window.FactGameCard.isPreviousOpen()
+      : Boolean($("fg-previous-dialog") && $("fg-previous-dialog").open);
+    if (fgPrevOpen) { if (mixedFactHost) mixedFactHost.closePrevious(); return; }
     if (!$("previous").classList.contains("hidden")) { hidePrevious(); return; }
     if (document.querySelector("dialog[open]") || document.querySelector("[data-overlay-open]") || $("stage").classList.contains("hidden")) return;
     if ($("focus-sheet") && $("focus-sheet").classList.contains("flex")) return;
@@ -4625,13 +5145,19 @@
   window.addEventListener("blur", () => { ctrlAlone = false; });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      if (mixedMorphHost && mixedMorphHost.handleEscape()) return;
-      if (mixedFactHost && mixedFactHost.handleEscape()) return;
       if (lossesModalOpen()) { closeLossesModal(); return; }
       if (flagModalOpen()) { closeReportMenu(); return; }   // the Flag modal first
       if (recapIsOpen()) return;
+      if (document.querySelector("dialog[open]")) {
+        if (mixedMorphHost && mixedMorphHost.handleEscape()) return;
+        if (mixedFactHost && mixedFactHost.handleEscape()) return;
+        return;
+      }
+      if (selectTaxPopOpen()) { toggleSelectTaxPop(false); return; }
       if (!$("light-panel").classList.contains("hidden")) { toggleLight(false); return; }
       if (!$("progress-pop").classList.contains("hidden")) { toggleProgress(false); return; }
+      if (mixedMorphHost && mixedMorphHost.handleEscape()) return;
+      if (mixedFactHost && mixedFactHost.handleEscape()) return;
       if (!closeOverlays()) $("exit").click();   // nothing open: Esc leaves
       return;
     }
@@ -4650,26 +5176,37 @@
       return;
     }
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (!$("lightbox").classList.contains("hidden")) {
+      if (key === "a" || key === "d") { e.preventDefault(); stepGallery(key === "a" ? -1 : 1); }
+      else if (is("light", key) && !$("lb-light").classList.contains("hidden")) toggleLight();
+      else if (is("report", key)) openLightboxReport(true);
+      else if (is("photo", key)) { $("lightbox").classList.add("hidden"); toggleLight(false); }
+      return;
+    }
     if (!$("previous").classList.contains("hidden")) {
+      if (t && t.closest && t.closest("[data-select-tax-toggle]") && (key === "Enter" || key === " ")) return;
       if (is("back", key) || is("next", key)) {
         e.preventDefault();
         if (!e.repeat) hidePrevious();
       }
       return;
     }
-    if ($("mg-previous-dialog") && $("mg-previous-dialog").open && mixedMorphHost) {
+    if ($("mg-lightbox") && $("mg-lightbox").open && mixedMorphHost) {
       mixedMorphHost.handleKeydown(e);
       return;
     }
-    if ($("fg-previous-dialog") && $("fg-previous-dialog").open && mixedFactHost) {
-      mixedFactHost.handleKeydown(e);
+    const mgPrevIsOpen = window.MorphGameCard && typeof window.MorphGameCard.isPreviousOpen === "function"
+      ? window.MorphGameCard.isPreviousOpen()
+      : Boolean($("mg-previous-dialog") && $("mg-previous-dialog").open);
+    if (mgPrevIsOpen && mixedMorphHost) {
+      mixedMorphHost.handleKeydown(e);
       return;
     }
-    if (!$("lightbox").classList.contains("hidden")) {
-      if (key === "a" || key === "d") stepGallery(key === "a" ? -1 : 1);
-      else if (is("light", key) && !$("lb-light").classList.contains("hidden")) toggleLight();
-      else if (is("report", key)) openLightboxReport(true);
-      else if (is("photo", key)) { $("lightbox").classList.add("hidden"); toggleLight(false); }
+    const fgPrevIsOpen = window.FactGameCard && typeof window.FactGameCard.isPreviousOpen === "function"
+      ? window.FactGameCard.isPreviousOpen()
+      : Boolean($("fg-previous-dialog") && $("fg-previous-dialog").open);
+    if (fgPrevIsOpen && mixedFactHost) {
+      mixedFactHost.handleKeydown(e);
       return;
     }
     if (flagModalOpen() || document.querySelector("[data-overlay-open]")) return;
@@ -4713,18 +5250,16 @@
         return;
       }
     }
-    // T toggles Tilted multi-angle mode in Orientation; Space/Enter on the focused switch toggles it
-    if (!busy && MODE === "orient" && (key === "t" || (t && t.id === "orient-tilted-toggle" && (key === " " || key === "Enter")))) {
-      e.preventDefault();
-      if (!e.repeat) toggleOrientTilted();
-      return;
-    }
+    if (t && t.closest && t.closest("[data-select-tax-toggle]") && (key === "Enter" || key === " ")) return;
     const pressed = Object.keys(KEYS).find((name) => is(name, key));
     if (!pressed) return;
     e.preventDefault();   // also keeps a focused list from opening, and Space from scrolling
     if ((pressed === "next" || pressed === "skip" || pressed === "back") && e.repeat) return;   // a held key is not a burst of answers
-    if (MODE === "orient" && orientTilted && key === " " && !busy && orientCursor >= 0 && orientButtons[orientCursor]) {
-      setOrientChoice(orientButtons[orientCursor].dataset.orient);
+    if (MODE === "orient" && key === " " && !busy) {
+      const focusIdx = orientCursor >= 0 ? orientCursor : orientButtons.indexOf(t);
+      if (focusIdx >= 0 && orientButtons[focusIdx]) {
+        setOrientChoice(orientButtons[focusIdx].dataset.orient);
+      }
       return;
     }
     // Select all, and Odd One Out with several odd ones: Space taps the beetle the arrows are on (Enter is Submit); on
@@ -4761,15 +5296,11 @@
       const at = from === null ? nextTile(-1, 1, count) : nextTile(from, step, count);
       if (count && step !== undefined && at >= 0) (multiPick() ? moveCursor : pickTile)(at);
     } else if (MODE === "orient" && (pressed === "up" || pressed === "down" || pressed === "left" || pressed === "right")) {
-      const baseIdx = orientCursor >= 0 ? orientCursor : orientButtons.findIndex((b) => b.classList.contains("selected"));
+      const baseIdx = orientCursor >= 0 ? orientCursor : orientButtons.findIndex((b) => b.classList.contains("multi-selected") || b.classList.contains("selected"));
       const step = { left: -1, right: 1, up: -1, down: 1 }[pressed];
       const nextIdx = baseIdx < 0 ? 0 : ((baseIdx + step) % orientButtons.length + orientButtons.length) % orientButtons.length;
-      if (orientTilted) {
-        orientCursor = nextIdx;
-        syncOrientUi();
-      } else if (orientButtons[nextIdx]) {
-        setOrientChoice(orientButtons[nextIdx].dataset.orient);
-      }
+      orientCursor = nextIdx;
+      syncOrientUi();
     } else if (MODE === "pair" && (pressed === "up" || pressed === "down")) {
       const now = rungs.findIndex((r) => r.classList.contains("selected"));
       const open = rungs.filter((r) => !r.classList.contains("locked")).length;
