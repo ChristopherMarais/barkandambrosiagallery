@@ -2073,10 +2073,10 @@ function fireKey(type, key) {
   await flush();
   card.querySelector("[data-og-back]").click();
   const rev12RowId = reviewEl.querySelector(".og-stage").dataset.rowId;
-  // ArrowLeft does NOT step back to Row 11; B exits back to game!
+  // ArrowLeft does NOT step back to Row 11; Backspace exits back to game!
   fireKey("keydown", "ArrowLeft");
   const rev12AfterArrowLeft = reviewEl.querySelector(".og-stage").dataset.rowId;
-  fireKey("keydown", "b");
+  fireKey("keydown", "Backspace");
   const bExitedReview = reviewEl.hidden && !card.hidden;
 
   // Answer Question 13 -> on Result 13, Back opens Row 12!

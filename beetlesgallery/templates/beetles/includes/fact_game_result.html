@@ -118,7 +118,7 @@ what other readers answered (numbers only), and where the answer went. Only ever
       </div>
       <div class="fg-side-footer">
         <form method="post" action="{% url 'fact_game_next' %}" data-fg="next" class="fg-actions fg-actions-result">{% csrf_token %}
-          <button type="button" data-fg="back" class="btn-secondary fg-tap fg-back-btn" data-testid="fg-back" aria-disabled="true" title="Last round (B)"><span>Last</span><kbd class="kbd" aria-hidden="true">B</kbd></button>
+          <button type="button" data-fg="back" class="btn-secondary fg-tap fg-back-btn" data-testid="fg-back" aria-disabled="true" title="Previous round (Backspace)"><span>Previous</span><kbd class="kbd" aria-hidden="true">&#9003;</kbd></button>
           <button type="submit" class="btn-primary fg-tap" data-testid="fg-next"><span>Next</span><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
         </form>
       </div>

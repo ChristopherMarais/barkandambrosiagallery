@@ -238,6 +238,8 @@ def page(request):
         "play_modes": play_modes,
         "choose_game": choose_game,
         "choose_game_level": game_levels.perk_level(game_levels.CHOOSE_GAME),
+        "tour": request.GET.get("tour") == "1",
+        "report_tip": False,
         **fact_game.reading(request.user),
     }
     return render(request, "beetles/fact_game.html", context)

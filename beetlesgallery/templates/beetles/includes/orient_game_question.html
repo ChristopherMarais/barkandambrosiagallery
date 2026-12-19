@@ -110,8 +110,8 @@
       <button type="button" class="btn-secondary og-skip-btn" data-choice="skip" data-testid="og-skip-btn" title="Skip (X)">
         <span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd>
       </button>
-      <button type="button" class="btn-secondary og-back-btn" data-og-back data-testid="og-back-btn" disabled aria-disabled="true" title="Last round (B)">
-        <span>Last</span><kbd class="kbd" aria-hidden="true">B</kbd>
+      <button type="button" class="btn-secondary og-back-btn" data-og-back data-testid="og-back-btn" disabled aria-disabled="true" title="Previous round (Backspace)">
+        <span>Previous</span><kbd class="kbd" aria-hidden="true">&#9003;</kbd>
       </button>
       <button type="submit" class="btn-primary og-submit-btn" data-og-submit data-testid="og-submit" disabled>
         <span>Submit</span><kbd class="kbd" aria-hidden="true">Enter</kbd>
@@ -125,8 +125,8 @@
   <h2>You&rsquo;re all caught up</h2>
   <p>You have classified every available specimen photo. New photos appear here as specimens are added.</p>
   <div class="og-empty-actions">
-    <button type="button" class="btn-secondary og-back-btn og-empty-back" data-og-back data-testid="og-back-btn" hidden disabled aria-disabled="true" title="Last round (B)">
-      <span>Last</span><kbd class="kbd" aria-hidden="true">B</kbd>
+    <button type="button" class="btn-secondary og-back-btn og-empty-back" data-og-back data-testid="og-back-btn" hidden disabled aria-disabled="true" title="Previous round (Backspace)">
+      <span>Previous</span><kbd class="kbd" aria-hidden="true">&#9003;</kbd>
     </button>
     <a href="{% url 'game_home' %}" class="btn-primary">Exit</a>
   </div>

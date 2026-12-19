@@ -38,7 +38,7 @@
   };
   const COLOURS = { green: GREEN, blue: BLUE, purple: PURPLE };   // the ID type that gave the points (#615)
   // How each kind's pieces look: [base size, how much it varies]; paper is the only kind that isn't beetles
-  const LOOK = { pop: [12, 5], partial: [14, 7], level: [26, 16], plain: [6, 6], accent: [22, 12] };
+  const LOOK = { pop: [16, 8], partial: [18, 10], level: [26, 16], plain: [6, 6], accent: [22, 12] };
   const BEETLE_LOOK = [18, 12];
   const GLOWS = { expert: "rgba(168, 85, 247, 0.9)" };   // these pieces shine
   const MASK_HEIGHT = 96;
@@ -72,11 +72,30 @@
       if (y > 0) stack.push(i - w);
       if (y < h - 1) stack.push(i + w);
     }
+    let minX = w, minY = h, maxX = -1, maxY = -1;
     for (let i = 0; i < w * h; i++) {
       px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = 0;
-      px[i * 4 + 3] = outside[i] ? 0 : 255;
+      const solid = !outside[i];
+      px[i * 4 + 3] = solid ? 255 : 0;
+      if (solid) {
+        const x = i % w, y = (i / w) | 0;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
     }
     ctx.putImageData(data, 0, 0);
+    if (minX <= maxX && minY <= maxY) {
+      const pad = 1;
+      const sx = Math.max(0, minX - pad), sy = Math.max(0, minY - pad);
+      const sw = Math.min(w - sx, maxX - minX + 1 + pad * 2);
+      const sh = Math.min(h - sy, maxY - minY + 1 + pad * 2);
+      const out = document.createElement("canvas");
+      out.width = sw; out.height = sh;
+      out.getContext("2d").drawImage(c, sx, sy, sw, sh, 0, 0, sw, sh);
+      return out;
+    }
     return c;
   }
 
@@ -173,8 +192,8 @@
       if (accent) list.push(["accent", 24, "centre", 300, 3200]);
       return list;
     }
-    if (kind === "pop") return [["pop", 8 + Math.round(8 * size), "centre", 0, 1400]];
-    if (kind === "partial") return [["partial", 10 + Math.round(16 * size), "centre", 0, 1600]];
+    if (kind === "pop") return [["pop", 16 + Math.round(14 * size), "centre", 0, 1800]];
+    if (kind === "partial") return [["partial", 18 + Math.round(22 * size), "centre", 0, 2000]];
     if (kind === "plain") return [["plain", 40 + Math.round(60 * size), "centre", 0, 2000]];
     if (kind === "ai" || kind === "players" || kind === "ai_players") return [[kind, 16 + Math.round(40 * size), "centre", 0, 2000]];
     if (kind === "expert") return [["expert", 14 + Math.round(36 * size), "centre", 0, 2400]];
@@ -189,7 +208,7 @@
   function fit(scene) {
     const canvas = scene.canvas;
     const dpr = window.devicePixelRatio || 1;
-    const w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
+    const w = Math.max(1, Math.round(innerWidth * dpr)), h = Math.max(1, Math.round(innerHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
@@ -226,6 +245,7 @@
     scene.running = true;
     let last = performance.now();
     function frame(now) {
+      if (typeof now !== "number") now = performance.now();
       const step = Math.min(3, Math.max(0, (now - last) / (1000 / 60)));   // frames at 60 a second; steady on 120 Hz
       last = now;
       fit(scene);

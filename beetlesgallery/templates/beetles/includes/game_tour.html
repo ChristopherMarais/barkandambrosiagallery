@@ -1,8 +1,9 @@
-{% load static %}{# New players: a walkthrough of the buttons (first game, or ?tour=1), and for their first days how to report a bad photo. See static/js/game_tour.js #}
+{% load static %}{# New players: a walkthrough of the buttons and all 8 game modes (first game, or ?tour=1), and for their first days how to report a bad photo. See static/js/game_tour.js #}
 <div id="tour" class="hidden" data-first="{{ tour|yesno:'1,0' }}" data-report-tip="{{ report_tip|yesno:'1,0' }}" role="dialog" aria-modal="true" aria-labelledby="tour-text">
   <div id="tour-spot"></div>
   <div id="tour-bubble">
     <p id="tour-text"></p>
+    <div id="tour-extra" class="hidden" data-testid="tour-extra"></div>
     <div class="tour-row">
       <span id="tour-count"></span>
       <button type="button" id="tour-skip">Skip tour</button>
@@ -30,12 +31,19 @@
 
 <style>
   #tour { position: fixed; inset: 0; z-index: 110; }
-  #tour.hidden, #report-tip.hidden { display: none; }
+  #tour.hidden, #report-tip.hidden, #tour-extra.hidden { display: none; }
   #tour-spot { position: fixed; border-radius: 0.875rem; box-shadow: 0 0 0 200vmax rgba(17,24,39,.62); transition: all .25s ease; pointer-events: none; }
-  #tour-spot.none { box-shadow: 0 0 0 200vmax rgba(17,24,39,.62); width: 0 !important; height: 0 !important; }
-  #tour-bubble { position: fixed; left: 50%; transform: translateX(-50%); width: min(22rem, calc(100vw - 2rem)); padding: 0.875rem 1rem; background: #fff; border-radius: 0.875rem;
+  #tour-spot.none { box-shadow: 0 0 0 200vmax rgba(17,24,39,.62); width: 0 !important; height: 0 !important; left: 50% !important; top: 50% !important; }
+  #tour-bubble { position: fixed; left: 50%; transform: translateX(-50%); width: min(22rem, calc(100vw - 2rem)); max-height: calc(100vh - 1.5rem); max-height: calc(100dvh - 1.5rem); overflow-y: auto; padding: 0.875rem 1rem; background: #fff; border-radius: 0.875rem;
                  box-shadow: 0 10px 30px rgba(0,0,0,.25); transition: top .25s ease; }
+  #tour-bubble.tour-wide { width: min(30rem, calc(100vw - 2rem)); }
+  #tour-bubble.tour-center { top: 50% !important; transform: translate(-50%, -50%); }
   #tour-text { margin: 0 0 0.75rem; font-size: 0.9375rem; line-height: 1.45; color: #111827; }
+  #tour-extra { margin: -0.25rem 0 0.75rem; }
+  .tour-modes-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.35rem; }
+  .tour-modes-list li { display: grid; grid-template-columns: 1.35rem minmax(0, 1fr); gap: 0.45rem; align-items: start; font-size: 0.8125rem; line-height: 1.35; color: #374151; }
+  .tour-mode-num { display: inline-flex; align-items: center; justify-content: center; width: 1.35rem; height: 1.35rem; border-radius: 9999px; background: #f3f4f6; font-size: 0.6875rem; font-weight: 700; color: #374151; font-variant-numeric: tabular-nums; margin-top: 0.05rem; }
+  .tour-mode-name { font-weight: 600; color: #111827; }
   .tour-row { display: flex; align-items: center; gap: 0.5rem; }
   #tour-count { margin-right: auto; font-size: 0.75rem; color: #6b7280; font-variant-numeric: tabular-nums; }
   .tour-row button { height: 2.25rem; padding: 0 0.875rem; border-radius: 0.625rem; font-size: 0.875rem; font-weight: 600; }

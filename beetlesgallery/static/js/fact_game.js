@@ -9,8 +9,8 @@
         left: ["ArrowLeft", "a"],
         right: ["ArrowRight", "d"],
         next: ["Enter", " "],
-        skip: ["Backspace", "Delete", "End", "x"],
-        back: ["b", "z"],
+        skip: ["Delete", "End", "x"],
+        back: ["Backspace", "z"],
         report: ["PageDown", "r"],
         open: ["o"],
     };
@@ -717,6 +717,8 @@
                 return true;
             }
             var target = event.target;
+            if (isTyping(target) || (target && target.tagName === "OPTION")) return false;
+            if (event.key === "Backspace" && (event.shiftKey || (target && target.tagName === "SELECT"))) return false;
             var key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
             if (isPreviousViewOpen(prevDialog)) {
                 var prevBodyEl = document.getElementById("fg-previous-body") || prevDialog;
@@ -1192,6 +1194,9 @@
             if (card.querySelector("[data-fg='next']")) {
                 prefetchNext();
             }
+            if (typeof document.dispatchEvent === "function" && typeof CustomEvent === "function") {
+                document.dispatchEvent(new CustomEvent("game:item-shown"));
+            }
         }
         if (body.reading !== undefined && reading) {
             reading.innerHTML = body.reading;
@@ -1588,6 +1593,7 @@
         if (event.key !== "Control" || !ctrlAlone) return;
         ctrlAlone = false;
         if (isTyping(event.target)) return;
+        if (document.querySelector("[data-overlay-open]")) return;
         if (window.FlagFactModal && window.FlagFactModal.isOpen()) return;
         if (isPreviousViewOpen(prevDialog)) {
             closePreviousDialog();
@@ -1645,7 +1651,14 @@
             return;
         }
         if (isPreviousViewOpen(previousDialog)) {
-            if (!event.ctrlKey && !event.metaKey && !event.altKey && !isTyping(event.target)) {
+            if (
+                !event.ctrlKey
+                && !event.metaKey
+                && !event.altKey
+                && !isTyping(event.target)
+                && !(event.target && event.target.tagName === "OPTION")
+                && !(event.key === "Backspace" && (event.shiftKey || (event.target && event.target.tagName === "SELECT")))
+            ) {
                 var pkey = event.key.length === 1 ? event.key.toLowerCase() : event.key;
                 var prevBodyEl = document.getElementById("fg-previous-body") || previousDialog;
                 if (isKey("back", pkey) || (isKey("next", pkey) && !isInteractive(event.target))) {
@@ -1667,7 +1680,7 @@
             }
             return;
         }
-        if (document.querySelector("dialog[open]")) {
+        if (document.querySelector("dialog[open]") || document.querySelector("[data-overlay-open]")) {
             return;
         }
         var modePicker = document.getElementById("game-mode-picker");
@@ -2074,6 +2087,9 @@
         var initForm = card.querySelector("form[data-fg='answer']");
         if (initForm) {
             syncOptionSelection(initForm);
+        }
+        if (typeof document.dispatchEvent === "function" && typeof CustomEvent === "function") {
+            document.dispatchEvent(new CustomEvent("game:item-shown"));
         }
     } else if (nextUrl) {
         sendNextOnly(stateForm);

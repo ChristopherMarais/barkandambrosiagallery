@@ -358,7 +358,7 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
 
     <div class="mg-side-footer">
       <form method="post" action="{% url 'morph_game_next' %}" data-mg="next" class="mg-actions mg-actions-result">{% csrf_token %}
-        <button type="button" data-mg="back" class="btn-secondary mg-tap mg-back-btn" data-testid="mg-back" aria-disabled="true" title="Last round (B)"><span>Last</span><kbd class="kbd" aria-hidden="true">B</kbd></button>
+        <button type="button" data-mg="back" class="btn-secondary mg-tap mg-back-btn" data-testid="mg-back" aria-disabled="true" title="Previous round (Backspace)"><span>Previous</span><kbd class="kbd" aria-hidden="true">&#9003;</kbd></button>
         <button type="submit" class="btn-primary mg-tap" data-testid="mg-next"><span>Next</span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
       </form>
     </div>

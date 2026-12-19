@@ -155,6 +155,8 @@ def page(request):
         "orient_pts": orient_pts,
         "chip": _chip(request.user, state=rewards),
         "rewards": rewards,
+        "tour": request.GET.get("tour") == "1",
+        "report_tip": False,
     }
     return render(request, "beetles/orient_game.html", context)
 

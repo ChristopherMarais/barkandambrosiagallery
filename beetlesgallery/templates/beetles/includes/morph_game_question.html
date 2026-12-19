@@ -214,7 +214,7 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
       <p class="mg-submit-hint" data-mg="submit-hint" data-testid="mg-submit-hint">{% if q.is_pin_review %}{% if q.review_max_picks and q.review_max_picks > 1 %}Pick 1 or {{ q.review_max_picks }} points{% else %}Pick the closest point{% endif %}{% elif q.needs_pin %}Tap the body part{% else %}Pick one option{% endif %}</p>
       <div class="mg-actions mg-actions-bar">
         <button type="button" data-pick="skip" class="btn-secondary mg-tap" data-testid="mg-skip" title="Skip (X)"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
-        <button type="button" data-mg="back" class="btn-secondary mg-tap mg-back-btn" data-testid="mg-back" aria-disabled="true" title="Last round (B)"><span>Last</span><kbd class="kbd" aria-hidden="true">B</kbd></button>
+        <button type="button" data-mg="back" class="btn-secondary mg-tap mg-back-btn" data-testid="mg-back" aria-disabled="true" title="Previous round (Backspace)"><span>Previous</span><kbd class="kbd" aria-hidden="true">&#9003;</kbd></button>
         <button type="submit" class="btn-primary mg-tap" data-testid="mg-answer" disabled><span>Submit</span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
       </div>
     </div>
@@ -341,7 +341,7 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
       <p class="mg-submit-hint" data-mg="submit-hint" data-testid="mg-submit-hint">Pick all that match, or none</p>
       <div class="mg-actions mg-actions-bar">
         <button type="button" data-pick="skip" class="btn-secondary mg-tap" data-testid="mg-skip" title="Skip (X)"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
-        <button type="button" data-mg="back" class="btn-secondary mg-tap mg-back-btn" data-testid="mg-back" aria-disabled="true" title="Last round (B)"><span>Last</span><kbd class="kbd" aria-hidden="true">B</kbd></button>
+        <button type="button" data-mg="back" class="btn-secondary mg-tap mg-back-btn" data-testid="mg-back" aria-disabled="true" title="Previous round (Backspace)"><span>Previous</span><kbd class="kbd" aria-hidden="true">&#9003;</kbd></button>
         <button type="submit" class="btn-primary mg-tap" data-testid="mg-answer" disabled><span>Submit</span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
       </div>
     </div>

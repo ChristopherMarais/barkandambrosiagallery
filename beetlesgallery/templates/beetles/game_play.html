@@ -153,7 +153,7 @@
   .rung.selected small { color: #d1d5db; }
   .rung.selected::before { background: #fff; border-color: #fff; }
 
-  /* Skip, Last and Submit in one grid, 1fr/1fr/2fr, the same gap between each pair (#play-buttons: they used to be
+  /* Skip, Previous and Submit in one grid, 1fr/1fr/2fr, the same gap between each pair (#play-buttons: they used to be
      three different widths with an uneven gap) */
   #actions { position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 0.5rem; margin-top: 0.5rem; padding: 0 0 calc(0.625rem + env(safe-area-inset-bottom)); background: #fff; }
   #actions button { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; min-width: 0; overflow: hidden; height: 3rem; padding: 0 0.5rem; border-radius: 0.75rem; font-size: 1rem; white-space: nowrap; }
@@ -778,7 +778,7 @@
     #toolbar { gap: 0.375rem; }
     #focus-btn { padding: 0 0.625rem; font-size: 0.8125rem; }
     #actions { gap: 0.375rem; }
-    #actions button { font-size: 0.9375rem; padding: 0 0.375rem; gap: 0.3rem; }
+    #actions button { font-size: 0.875rem; padding: 0 0.3rem; gap: 0.25rem; }
   }
 </style>
 {% endblock %}
@@ -954,8 +954,8 @@
 
       <p id="submit-hint" class="hidden text-center text-xs text-gray-500 mt-1" data-testid="submit-hint"></p>
       <div id="actions">
-        <button type="button" id="skip"><span id="skip-text">Skip</span><kbd class="kbd" title="Backspace">&#9003;</kbd><span id="skip-spin" class="loading-spinner loading-spinner-xs loading-spinner-current hidden" aria-hidden="true"></span></button>
-        <button type="button" id="back" aria-disabled="true" title="Last round (B)">Last<kbd class="kbd">B</kbd></button>
+        <button type="button" title="Skip (X)" id="skip"><span id="skip-text">Skip</span><kbd class="kbd" aria-hidden="true">X</kbd><span id="skip-spin" class="loading-spinner loading-spinner-xs loading-spinner-current hidden" aria-hidden="true"></span></button>
+        <button type="button" id="back" aria-disabled="true" title="Previous round (Backspace)"><span>Previous</span><kbd class="kbd" aria-hidden="true">&#9003;</kbd></button>
         <button type="button" id="submit" disabled><span id="submit-text">Submit</span><span id="submit-spin" class="loading-spinner loading-spinner-sm loading-spinner-current hidden" aria-hidden="true"></span><kbd class="kbd">Enter</kbd></button>
       </div>
     </div>
@@ -1805,6 +1805,7 @@
     if (reduceMotion || !window.beetleConfetti) return;
     if (window.GameConfetti && window.GameConfetti.prepareCanvas) window.GameConfetti.prepareCanvas($("confetti"));
     window.beetleConfetti($("confetti"), kind || "validated", size, null, colour);
+    if (window.GameConfetti && window.GameConfetti.scheduleCleanup) window.GameConfetti.scheduleCleanup($("confetti"));
   }
 
   // ---------- the chip and the toasts: counts and celebrations, never the score ----------
@@ -2083,6 +2084,7 @@
     if (event.kind === "level" || event.kind === "badge") {
       if (window.GameConfetti && window.GameConfetti.prepareCanvas) window.GameConfetti.prepareCanvas($("confetti"));
       if (!reduceMotion && window.beetleConfetti) window.beetleConfetti($("confetti"), "level", 1, event.colour);
+      if (window.GameConfetti && window.GameConfetti.scheduleCleanup) window.GameConfetti.scheduleCleanup($("confetti"), 4000);
     } else if (event.kind === "goal" || event.kind === "milestone") {
       confetti("validated");
     }
@@ -2735,6 +2737,7 @@
       shownAt = Date.now();
       show("stage");
       if (!wireExtraCard(kind, data.card)) return false;
+      document.dispatchEvent(new CustomEvent("game:item-shown"));
       return true;
     } catch (_err) {
       extraExhausted[kind] = true;
@@ -5075,12 +5078,12 @@
   //   arrows                     WASD
   //   Up/Down: rank or line      W/S: rank or line
   //   Left/Right: change it      A/D: change it
-  //   Enter or Space: Submit, then Next (on the review)    Backspace (or Delete, End, X): Skip    Ctrl (or B, Z): Back, your last beetle
+  //   Enter or Space: Submit, then Next (on the review)    X (or Delete, End): Skip    Backspace (or Z, tap Ctrl): Previous round
   //   Home (or Q, V): whole photo    Page Up (or E, L): Lighting    Page Down (or R): Flag    Esc: close, or exit
-  // A letter typed on a focused list still searches it (the lists keep their own keys). Backspace is the game's only
-  // away from the form fields: in a search box and on a list it still deletes a letter. Tab is never the game's: it
-  // always moves between the buttons (owner), so Back is a tap of Ctrl (owner's choice), or B or Z. Ctrl counts only
-  // when it is let go with no other key pressed meanwhile, so Ctrl+C and the other shortcuts are untouched.
+  // A letter typed on a focused list still searches it (the lists keep their own keys). Backspace only triggers Previous
+  // away from form fields: in a search box and on a list it still deletes a letter. Tab is never the game's: it
+  // always moves between the buttons (owner), while Ctrl counts only when released with no other key pressed meanwhile,
+  // so Ctrl+C and other shortcuts are untouched.
   function isTyping(el) {
     if (!el) return false;
     if (el.isContentEditable || el.tagName === "TEXTAREA") return true;
@@ -5109,11 +5112,11 @@
   }
   const KEYS = {
     up: ["ArrowUp", "w"], down: ["ArrowDown", "s"], left: ["ArrowLeft", "a"], right: ["ArrowRight", "d"],
-    next: ["Enter", " "], skip: ["Backspace", "Delete", "End", "x"], back: ["b", "z"],
+    next: ["Enter", " "], skip: ["Delete", "End", "x"], back: ["Backspace", "z"],
     photo: ["Home", "q", "v"], light: ["PageUp", "e", "l"], report: ["PageDown", "r"],
   };
   const is = (name, key) => KEYS[name].includes(key);
-  // Ctrl on its own, tapped and let go: Back (or close Back again), as B and Z do
+  // Ctrl on its own, tapped and let go: Previous (or close Previous again), as Backspace and Z do
   let ctrlAlone = false;
   document.addEventListener("keydown", (e) => { ctrlAlone = e.key === "Control" && !e.repeat ? true : (e.key === "Control" && ctrlAlone); }, true);
   document.addEventListener("keyup", (e) => {
