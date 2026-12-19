@@ -226,7 +226,6 @@ body.has-kbd .fg-previous-page .kbd { display: inline-flex; }
 .fg-dialog-select:disabled { background-color: #f9fafb; color: #9ca3af; }
 .fg-dialog-foot { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; padding: 0.75rem 1.25rem; border-top: 1px solid #e5e7eb; background: #f9fafb; flex-shrink: 0; }
 .fg-info-foot { align-items: center; justify-content: space-between; gap: 0.75rem; }
-.fg-history-dialog { width: min(44rem, calc(100vw - 1.5rem)); }
 
 /* Flattened edge-to-edge card container for play stage (empty/wait cards keep centered box) */
 .fg-card {
@@ -509,7 +508,7 @@ body.has-kbd .fg-previous-page .kbd { display: inline-flex; }
 .fg-flag-row { margin-top: 0.875rem; padding-top: 0.75rem; border-top: 1px solid #f3f4f6; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .fg-flag-btn { display: inline-flex; align-items: center; gap: 0.45rem; max-width: 100%; }
 
-/* Reading stats & history inside #fg-history-dialog */
+/* Reading stats and history inside #progress-pop */
 .fg-reading { margin: 0; }
 .fg-reading .section-heading { margin-top: 0; }
 .fg-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin: 0; }

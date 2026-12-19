@@ -55,6 +55,7 @@ def _chip(player, state=None):
     state = game_rewards.progress(player) if state is None else state
     streak = state["streak"]
     streak_step = game_scale.streak_step(streak)
+    level_progress = float(state["level_progress"])
     return {
         "today": state["today"],
         "goal": state["goal"],
@@ -64,8 +65,10 @@ def _chip(player, state=None):
         "level": state["level"],
         "level_name": state["level_name"],
         "level_icon": game_levels.level_icon(state["level"]),
-        "level_progress": round(state["level_progress"], 3),
+        "level_progress": round(level_progress, 3),
+        "level_pct": round(level_progress * 100),
         "score": state["score"],
+        "next_at": state["next_at"],
     }
 
 

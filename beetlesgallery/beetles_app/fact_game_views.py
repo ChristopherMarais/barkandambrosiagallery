@@ -144,6 +144,26 @@ def _result(request, row):
     return render_to_string("beetles/includes/fact_game_result.html", fact_game.look(row), request)
 
 
+def _progress_payload(prog):
+    streak = int(prog.get("streak") or 0)
+    level = int(prog.get("level") or 1)
+    level_progress = float(prog.get("level_progress") or 0.0)
+    return {
+        "today": int(prog.get("today") or 0),
+        "goal": int(prog.get("goal") or 0),
+        "goal_met": bool(prog.get("goal_met")),
+        "streak": streak,
+        "streak_step": game_scale.streak_step(streak),
+        "level": level,
+        "level_name": prog.get("level_name") or "",
+        "level_icon": game_levels.level_icon(level),
+        "level_progress": round(level_progress, 3),
+        "level_pct": round(level_progress * 100),
+        "score": prog.get("score") if prog.get("score") is not None else 0,
+        "next_at": prog.get("next_at"),
+    }
+
+
 def _orient_url():
     """Defensively resolve Orientation mode URL when present (activates automatically with Orientation)."""
     try:
@@ -190,6 +210,7 @@ def page(request):
         for g in game_levels.GAMES
     ]
     prog = game_rewards.progress(request.user)
+    prog_payload = _progress_payload(prog)
     initial_card = (
         _question(request, info=info, focus=focus, group=group, unlocks=unlocks, index=index)
         if is_available
@@ -204,6 +225,7 @@ def page(request):
         "goal_met": prog["goal_met"],
         "streak": prog["streak"],
         "streak_step": game_scale.streak_step(prog["streak"]),
+        "progress_chip": prog_payload,
         "orient_url": _orient_url(),
         "morph_on": morph_game.available(),
         "focus": focus,
@@ -274,14 +296,7 @@ def answer(request):
     celebrate = None
     if fresh and row.choice in JUDGED and before is not None:
         now = game_rewards.progress(request.user)
-        progress_payload = {
-            "today": now["today"],
-            "goal": now["goal"],
-            "goal_met": now["goal_met"],
-            "level_pct": round(now["level_progress"] * 100),
-            "streak": now["streak"],
-            "streak_step": game_scale.streak_step(now["streak"]),
-        }
+        progress_payload = _progress_payload(now)
         events = game_rewards.play_events(request.user, before, now=now)
         seen_badges = {e.get("title") for e in events if e.get("kind") == "badge"}
         gained_badges = game_rewards._fact_badges(request.user) - (had_fact_badges or set())

@@ -1,0 +1,84 @@
+{% load beetle_tags %}
+{# Shared non-blocking session stats, unlocks, and optional mode history popover anchored under the game header. #}
+<div
+  id="progress-pop"
+  class="hidden pp-popover{% if pp_mode == 'morph' or pp_mode == 'fact' %} pp-popover--wide{% endif %}"
+  role="group"
+  aria-label="{% if pp_mode == 'morph' %}Session stats, unlocks and morphology history{% elif pp_mode == 'fact' %}Session stats, unlocks and reading history{% else %}Session stats, unlocks and badges{% endif %}"
+  data-testid="progress-pop"
+  data-session-singular="{% if pp_mode == 'fact' %}answer{% else %}beetle{% endif %}"
+  data-session-plural="{% if pp_mode == 'fact' %}answers{% else %}beetles{% endif %}"
+>
+  <div class="pp-level-box">
+    <span
+      id="level-chip"
+      class="pp-level-chip{% if not pp_chip or not pp_chip.level %} hidden{% endif %}"
+      title="{% if pp_chip and pp_chip.next_at %}Points toward Level {{ pp_chip.level|add:1 }}{% elif pp_chip and pp_chip.level %}Top level{% else %}Points toward the next level{% endif %}"
+      data-testid="level-chip"
+    >{% if pp_chip and pp_chip.level %}<span class="pp-level-left"><i class="fi {{ pp_chip.level_icon|default:'fi-rr-egg' }}" aria-hidden="true"></i>Level {{ pp_chip.level }}{% if pp_chip.level_name %} &middot; {{ pp_chip.level_name }}{% endif %}</span><span class="pp-level-pts">{% if pp_chip.next_at %}{{ pp_chip.score|default:0|digit_groups }}/{{ pp_chip.next_at|digit_groups }} points{% else %}{{ pp_chip.score|default:0|digit_groups }} points &middot; Top level{% endif %}</span>{% endif %}</span>
+    <div id="pp-bar-row" class="pp-bar-row{% if not pp_chip or not pp_chip.level %} hidden{% endif %}" data-testid="progress-level-bar">
+      <span id="pp-lv-from">Level {{ pp_chip.level|default:1 }}</span>
+      <div class="pp-bar-track"><div id="pp-lv-fill" class="pp-bar-fill" style="width:{% if pp_chip %}{% if pp_chip.next_at %}{{ pp_chip.level_pct|default:0 }}{% else %}100{% endif %}{% else %}0{% endif %}%"></div></div>
+      <span id="pp-lv-to">{% if pp_chip and not pp_chip.next_at %}Top{% else %}Level {{ pp_chip.level|default:1|add:1 }}{% endif %}</span>
+    </div>
+  </div>
+
+  <div class="pp-metrics" data-testid="session-metrics">
+    <div class="pp-metric">
+      <span class="pp-metric-k">Session</span>
+      <span class="pp-metric-v" id="pp-session-val">0</span>
+      <span class="pp-metric-u" id="pp-session-unit">{% if pp_mode == 'fact' %}answers{% else %}beetles{% endif %}</span>
+    </div>
+    <div class="pp-metric">
+      <span class="pp-metric-k">Today</span>
+      <span class="pp-metric-v" id="pp-today-val">{{ pp_chip.today|default:0|digit_groups }}/{{ pp_chip.goal|default:20|digit_groups }}{% if pp_chip and pp_chip.goal_met %} &#10003;{% endif %}</span>
+      <span class="pp-metric-u">beetles</span>
+    </div>
+    <div class="pp-metric">
+      <span class="pp-metric-k">Streak</span>
+      <span class="pp-metric-v" id="pp-streak-val">{{ pp_chip.streak|default:0|digit_groups }}</span>
+      <span class="pp-metric-u" id="pp-streak-unit">{% if pp_chip and pp_chip.streak == 1 %}day{% else %}days{% endif %}</span>
+    </div>
+  </div>
+
+  <span
+    id="combo"
+    class="hidden pp-combo"
+    title="Answers in a row without skipping"
+    data-testid="combo"
+  ><i class="fi fi-rr-bolt" aria-hidden="true"></i><span id="combo-text"></span><span class="pp-combo-note">&middot; no skips</span></span>
+
+  <div id="session-achievements" class="pp-ach-section" data-testid="session-achievements">
+    <div class="pp-ach-head">
+      <span>Session unlocks &amp; badges</span>
+      <span id="pp-ach-count" class="pp-ach-count hidden" data-testid="session-achievements-count">0</span>
+    </div>
+    <ul id="session-achievements-list" class="pp-ach-list hidden" data-testid="session-achievements-list"></ul>
+    <p id="session-achievements-empty" class="pp-ach-empty" data-testid="session-achievements-empty">Unlocks, badges and achievements from this session appear here.</p>
+  </div>
+
+  {% if pp_mode == "morph" %}
+  <details class="pp-mode-details" data-testid="mg-mode-stats-section" open>
+    <summary class="pp-mode-summary">
+      <span>Morphology stats &amp; history</span>
+      <i class="fi fi-rr-angle-small-down pp-mode-chev" aria-hidden="true"></i>
+    </summary>
+    <div class="pp-mode-body">
+      <section id="mg-stats" class="mg-stats">{% include "beetles/includes/morph_game_stats.html" %}</section>
+    </div>
+  </details>
+  {% elif pp_mode == "fact" %}
+  <details class="pp-mode-details" data-testid="fg-mode-stats-section" open>
+    <summary class="pp-mode-summary">
+      <span>Reading stats &amp; history</span>
+      <i class="fi fi-rr-angle-small-down pp-mode-chev" aria-hidden="true"></i>
+    </summary>
+    <div class="pp-mode-body">
+      <section id="fg-reading" class="fg-reading">{% include "beetles/includes/fact_game_reading.html" %}</section>
+      <div class="pp-mode-foot">
+        <a href="{% url 'game_report' %}" class="pp-mode-link">Full report</a>
+      </div>
+    </div>
+  </details>
+  {% endif %}
+</div>

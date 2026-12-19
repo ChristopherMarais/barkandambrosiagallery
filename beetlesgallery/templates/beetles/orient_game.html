@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="{% static 'css/game_exit_modal.css' %}">
 <link rel="stylesheet" href="{% static 'css/flag_roi_modal.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_popups.css' %}">
+<link rel="stylesheet" href="{% static 'css/game_progress_popover.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_shortcuts.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_taxonomy.css' %}">
 {% endblock %}
@@ -53,9 +54,25 @@
           <i class="fi fi-rr-flame" aria-hidden="true"></i><span id="og-streak-n">{{ chip.streak }}</span>
         </span>
       </span>
+      <button
+        type="button"
+        id="og-progress-btn"
+        data-testid="og-progress-btn"
+        data-pp-trigger
+        class="btn-secondary h-9 w-9 p-0 justify-center shrink-0 hit-area pp-trigger"
+        aria-haspopup="true"
+        aria-expanded="false"
+        aria-controls="progress-pop"
+        title="Session stats, unlocks &amp; badges"
+        aria-label="Session stats, unlocks and badges"
+      >
+        <i class="fi fi-rr-stats text-base leading-none" aria-hidden="true"></i>
+        <span id="progress-dot" class="pp-dot hidden" aria-hidden="true" data-testid="progress-dot"></span>
+      </button>
       {% include "beetles/includes/info_button.html" with btn_id="og-info-btn" testid="og-info-btn" dialog_id="og-info-dialog" label="How Aspect works" %}
     </div>
   </header>
+  {% include "beetles/includes/game_progress_popover.html" with pp_chip=chip %}
 
   <div class="og-level-track" role="progressbar" aria-label="Progress toward next level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{% widthratio chip.level_progress 1 100 %}">
     <div id="og-level-bar" class="og-level-fill" style="width: {% widthratio chip.level_progress 1 100 %}%"></div>
@@ -217,6 +234,7 @@
 <script src="{% static 'js/flag_roi_modal.js' %}"></script>
 <script src="{% static 'js/game_mode_picker.js' %}"></script>
 <script src="{% static 'js/game_popups.js' %}"></script>
+<script src="{% static 'js/game_progress_popover.js' %}"></script>
 <script src="{% static 'js/game_shortcuts.js' %}"></script>
 <script src="{% static 'js/orient_game.js' %}"></script>
 {% endblock %}
