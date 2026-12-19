@@ -1,11 +1,11 @@
-{% extends "base.html" %}
+{% extends game_how_base|default:"base.html" %}
 {% load beetle_tags %}
 {% block title %}How the game works | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {% block content %}
 {% load fact_game_tags %}{% source_game_available as source_on %}
-<div class="max-w-3xl">
-  <h1 class="page-title">How the game works</h1>
+<div class="{% if not in_modal %}max-w-3xl{% endif %}">
+  {% if not in_modal %}<h1 class="page-title">How the game works</h1>{% endif %}
   <a href="{% url 'game_play' 'mixed' %}?tour=1" class="inline-flex items-center gap-2 mt-1 px-4 py-2 text-sm font-semibold text-gray-800 border border-gray-300 rounded-xl hover:bg-gray-50" data-testid="tour-link">
     <i class="fi fi-rr-route"></i> Show me around the game
   </a>
@@ -32,7 +32,7 @@
   contents bar stays at the top: chips on a wider screen, a "Jump to" select on a phone (static/js/jump_to.js opens
   the part it jumps to).
   {% endcomment %}
-  <div class="sticky top-14 lg:top-0 z-10 bg-white/95 backdrop-blur py-2 mb-6 -mx-4 px-4 sm:mx-0 sm:px-0 border-b border-gray-100" data-testid="how-toc">
+  <div class="{% if in_modal %}py-2 mb-5 border-b border-gray-100{% else %}sticky top-14 lg:top-0 z-10 bg-white/95 backdrop-blur py-2 mb-6 -mx-4 px-4 sm:mx-0 sm:px-0 border-b border-gray-100{% endif %}" data-testid="how-toc">
     <nav class="hidden sm:flex flex-wrap gap-2 text-sm" aria-label="On this page">
       <a href="#scoring" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Scoring</a>
       <a href="#known" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Known beetles</a>
@@ -180,6 +180,8 @@
         <li>Then, when {{ min_experts }} or more such Naming experts give the same species for a beetle with no name yet, and no other Naming expert disagrees, it is written to the database. It stays marked unvalidated until a curator checks it.</li>
         <li>Expertise is earned one taxon at a time (a subfamily, a tribe, a genus). You can be a Naming expert on one genus and not on another, so some of your labels may skip review and others not. Being good in neighbouring taxa only makes your labels suggestions. Your <a href="{% url 'game_expertise' %}" class="underline">expertise tree</a> shows where you stand.</li>
         <li>Telling a taxon&rsquo;s beetles apart just as well, in Similarity and Odd One Out, makes you a <strong>Distinction expert</strong> there. It shows on your tree but doesn&rsquo;t change where your labels go.</li>
+        <li data-testid="how-expertise-thresholds"><strong>Naming or Distinction expert, in a taxon:</strong> at least {% widthratio trust_accuracy 1 100 %}% correct over {{ min_judged|digit_groups }} or more checked answers, covering {% widthratio children_share 1 100 %}% of its members (a tribe&rsquo;s genera, a genus&rsquo;s species) with at least {{ per_species|digit_groups }} answers each. Your answers on validated beetles count toward every taxon the beetle belongs to, and setting a <a href="{% url 'game_unlocks' %}" class="underline">focus</a> helps light up a taxon faster.</li>
+        <li data-testid="how-literature-thresholds"><strong>Literature expert, in a taxon:</strong> proven reader with at least {% widthratio lit_min_accuracy 1 100 %}% on {{ lit_min_judged|digit_groups }} or more reading checks and {{ lit_min_checked|digit_groups }} or more sources checked. Holding Naming, Distinction and Literature expertise in one group makes you a <strong>Complete expert</strong>.</li>
         <li>Expertise is checked again all the time, so it can be lost as well as earned.</li>
         <li><strong>Found a new species?</strong> If you name a species the gallery has no validated images of yet, and a curator later confirms you were correct, you get a pop-up and a <em>New species finder</em> badge on your profile.</li>
       </ul>
@@ -220,6 +222,6 @@
     </dl>
   </section>
 
-  {% include "beetles/includes/game_discussions.html" %}
+  {% if not in_modal %}{% include "beetles/includes/game_discussions.html" %}{% endif %}
 </div>
 {% endblock %}

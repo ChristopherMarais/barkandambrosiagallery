@@ -296,6 +296,8 @@ class FeedAndHomeTests(RewardsCase):
         page = self.client.get(reverse("game_home")).content.decode()
         for text in ("Larva", "Level 2", "day streak", "goal 20"):   # "12 today · goal 20" (#gh-today), not a fraction
             self.assertIn(text, page)
+        from django.contrib.auth import get_user_model
+        self.client.force_login(get_user_model().objects.create_user("viewer", password="pw"))
         profile = self.client.get(reverse("game_profile", args=[self.user.id])).content.decode()
         for text in ("Warming up", "First steps"):
             self.assertIn(text, profile)

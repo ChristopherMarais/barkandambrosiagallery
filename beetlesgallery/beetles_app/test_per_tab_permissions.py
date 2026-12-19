@@ -54,7 +54,6 @@ class PerTabPermissionsTests(PageBehaviourCase):
             "Game: Play",
             "Game: Statistics",
             "Game: Unlocks",
-            "Game: Expertise",
             "Game: History",
             "Game: Settings",
             "Account: My data",
@@ -134,21 +133,14 @@ class PerTabPermissionsTests(PageBehaviourCase):
                     reverse("game_report"),
                     reverse("game_profile", args=[self.target.id]),
                 ],
-                [reverse("game_home"), reverse("game_unlocks"), reverse("game_expertise"), reverse("game_history")],
+                [reverse("game_home"), reverse("game_unlocks"), f"{reverse('game_expertise')}?panel=1", reverse("game_history")],
             ),
             (
                 areas.GAME_UNLOCKS,
                 "unlocks",
                 "game_home",
                 [reverse("game_unlocks")],
-                [reverse("game_home"), reverse("game_leaderboard"), reverse("game_expertise"), reverse("game_history")],
-            ),
-            (
-                areas.GAME_EXPERTISE,
-                "expertise",
-                "game_home",
-                [reverse("game_expertise"), reverse("game_player_expertise", args=[self.target.id])],
-                [reverse("game_home"), reverse("game_leaderboard"), reverse("game_unlocks"), reverse("game_history")],
+                [reverse("game_home"), reverse("game_leaderboard"), f"{reverse('game_expertise')}?panel=1", reverse("game_history")],
             ),
             (
                 areas.GAME_HISTORY,
@@ -159,14 +151,14 @@ class PerTabPermissionsTests(PageBehaviourCase):
                     reverse("game_checked"),
                     reverse("game_round_review", args=[finished_round.id]),
                 ],
-                [reverse("game_home"), reverse("game_leaderboard"), reverse("game_unlocks"), reverse("game_expertise")],
+                [reverse("game_home"), reverse("game_leaderboard"), reverse("game_unlocks"), f"{reverse('game_expertise')}?panel=1"],
             ),
             (
                 areas.GAME_PLAY,
                 "play",
                 "game_leaderboard",
                 [reverse("game_home")],
-                [reverse("game_leaderboard"), reverse("game_unlocks"), reverse("game_expertise"), reverse("game_history")],
+                [reverse("game_leaderboard"), reverse("game_unlocks"), f"{reverse('game_expertise')}?panel=1", reverse("game_history")],
             ),
         ]
 
@@ -242,15 +234,15 @@ class PerTabPermissionsTests(PageBehaviourCase):
 
         # Each of the 5 new READING switches can be narrowed sitewide to TICKED and opened back to ACCOUNTS
         reading_switches = [
-            (areas.GAME_STATISTICS, "game_leaderboard"),
-            (areas.GAME_UNLOCKS, "game_unlocks"),
-            (areas.GAME_EXPERTISE, "game_expertise"),
-            (areas.GAME_HISTORY, "game_history"),
-            (areas.MY_DATA, "data_management"),
+            (areas.GAME_STATISTICS, reverse("game_leaderboard")),
+            (areas.GAME_UNLOCKS, reverse("game_unlocks")),
+            (areas.GAME_EXPERTISE, f"{reverse('game_expertise')}?panel=1"),
+            (areas.GAME_HISTORY, reverse("game_history")),
+            (areas.MY_DATA, reverse("data_management")),
         ]
         granted_user = User.objects.create_user("tab-granted", password="pw")
 
-        for key, url_name in reading_switches:
+        for key, url in reading_switches:
             with self.subTest(switch=key):
                 access_switches.set_person(granted_user, {key: GIVEN}, self.superuser, access_switches.ACCOUNT)
                 resp = self.client.post(
@@ -261,15 +253,15 @@ class PerTabPermissionsTests(PageBehaviourCase):
 
                 # Default account loses access
                 self.client.force_login(self._fresh(self.target))
-                self.assertEqual(self.client.get(reverse(url_name)).status_code, 403)
+                self.assertEqual(self.client.get(url).status_code, 403)
 
                 # Explicitly granted account keeps access
                 self.client.force_login(self._fresh(granted_user))
-                self.assertEqual(self.client.get(reverse(url_name)).status_code, 200)
+                self.assertEqual(self.client.get(url).status_code, 200)
 
                 # Superuser always keeps access
                 self.client.force_login(self.superuser)
-                self.assertEqual(self.client.get(reverse(url_name)).status_code, 200)
+                self.assertEqual(self.client.get(url).status_code, 200)
 
                 # Restore default to ACCOUNTS
                 self.client.post(
@@ -277,7 +269,7 @@ class PerTabPermissionsTests(PageBehaviourCase):
                     {"switch": key, "level": ACCOUNTS, "confirmed": "yes"},
                 )
                 self.client.force_login(self._fresh(self.target))
-                self.assertEqual(self.client.get(reverse(url_name)).status_code, 200)
+                self.assertEqual(self.client.get(url).status_code, 200)
                 self.client.force_login(self.superuser)
 
     def test_every_controllable_tab_enforces_individual_grant_and_revoke(self):
@@ -296,7 +288,6 @@ class PerTabPermissionsTests(PageBehaviourCase):
             ("game", "play", areas.GAME_PLAY, "game_home", True),
             ("game", "statistics", areas.GAME_STATISTICS, "game_leaderboard", True),
             ("game", "unlocks", areas.GAME_UNLOCKS, "game_unlocks", True),
-            ("game", "expertise", areas.GAME_EXPERTISE, "game_expertise", True),
             ("game", "history", areas.GAME_HISTORY, "game_history", True),
             ("game", "settings", areas.GAME_ADMIN, "game_settings", False),
             ("account", "data", areas.MY_DATA, "data_management", True),

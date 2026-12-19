@@ -60,9 +60,12 @@ class HomeLinksTests(HistoryFilterCase):
         self.assertIn(f'href="{reverse("game_history")}?day=today"', page)
 
     def test_the_profile_cards_stay_plain(self):
+        from django.contrib.auth import get_user_model
+        self.client.force_login(get_user_model().objects.create_user("viewer", password="pw"))
         page = self.client.get(reverse("game_profile", args=[self.user.id])).content.decode()
-        self.assertIn('data-testid="game-split"', page)
+        self.assertIn('data-testid="stats-game-modes"', page)
         self.assertNotIn('data-testid="game-card-pair"', page)
+        self.assertNotIn('data-testid="mode-modal-play-pair"', page)
 
 
 class GameFilterTests(HistoryFilterCase):

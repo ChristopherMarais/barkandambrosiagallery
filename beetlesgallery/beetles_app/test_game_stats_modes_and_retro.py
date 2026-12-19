@@ -14,6 +14,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
 
@@ -144,10 +145,15 @@ class TerminologyAndModalLayoutTests(ReadingCase):
         self.assertFalse(inspector.open_retro_details)
 
         # Report and Profile also show "Fact type" (never "Kind")
-        for url in (reverse("game_report"), reverse("game_profile", args=[self.anna.pk])):
-            html = self.client.get(url).content.decode()
-            self.assertIn(">Fact type</th>", html)
-            self.assertNotIn(">Kind</th>", html)
+        html = self.client.get(reverse("game_report")).content.decode()
+        self.assertIn(">Fact type</th>", html)
+        self.assertNotIn(">Kind</th>", html)
+        viewer = get_user_model().objects.create_user("stats-fact-viewer", password="pw")
+        self.client.force_login(viewer)
+        prof_html = self.client.get(reverse("game_profile", args=[self.anna.pk])).content.decode()
+        self.assertIn(">Fact type</th>", prof_html)
+        self.assertNotIn(">Kind</th>", prof_html)
+        self.client.force_login(self.anna)
 
         report_html = self.client.get(reverse("game_report")).content.decode()
         self.assertIn("Submitted for review", report_html)

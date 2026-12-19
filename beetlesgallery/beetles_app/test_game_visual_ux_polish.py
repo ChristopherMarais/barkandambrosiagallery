@@ -91,16 +91,11 @@ class TemplateVisualPolishStaticTests(SimpleTestCase):
         self.assertIn('data-testid="last-session-dismiss"', home)
         self.assertIn("data-last-session-dismiss", home)
         self.assertEqual(home.count('data-testid="last-session"'), 1)
-        # Updated modal copy with full mode ladder (easiest to hardest) and zero prose em-dashes
+        # Info dialog embeds the full "How the game works" content directly (no separate stub link)
         modal = home[home.index('id="game-info-dialog"'):home.index("</dialog>")]
-        for mode in (
-            "Aspect", "Similarity", "morph_locate_card", "Odd One Out",
-            "Fact Check", "Find Them All", "morph_pair_card", "Naming",
-        ):
-            self.assertIn(mode, modal)
+        self.assertIn("{{ game_how_modal_html }}", modal)
+        self.assertNotIn('data-testid="game-how-full-link"', modal)
         self.assertNotIn("literature questions", modal)
-        self.assertNotIn("&mdash;", modal)
-        self.assertIn("There is no timer. Keys and references are welcome.", modal)
         # Also zero prose em-dash in last-session losses dialog
         losses_dlg = home[home.index('id="last-session-losses-dialog"'):home.index("</dialog>", home.index('id="last-session-losses-dialog"'))]
         self.assertNotIn("&mdash;", losses_dlg)
@@ -193,14 +188,24 @@ class LeaderboardAndReportViewTests(ScoringCase):
         self.assertNotIn("without review &mdash;", html)
 
     def test_expertise_page_distinguishes_expert_legend_header_and_empty_placeholder(self):
-        html = self.client.get(reverse("game_expertise")).content.decode()
-        self.assertIn('bg-green-100 border border-green-200 font-semibold text-green-900" data-testid="legend-expert"', html)
+        html = self.client.get(f"{reverse('game_expertise')}?panel=1").content.decode()
+        self.assertIn('data-testid="legend-not-yet"', html)
+        self.assertIn('data-testid="expertise-gradient"', html)
+        self.assertIn('linear-gradient(90deg, #ef4444 0%, #f97316 33%, #facc15 66%, #22c55e 100%)', html)
+        self.assertIn('inline-flex items-center gap-2 py-1 font-semibold text-gray-900" data-testid="legend-expert"', html)
+        self.assertNotIn('bg-green-100 border border-green-200 font-semibold text-green-900" data-testid="legend-expert"', html)
+        self.assertLess(html.index('data-testid="legend-not-yet"'), html.index('data-testid="expertise-gradient"'))
+        self.assertLess(html.index('data-testid="expertise-gradient"'), html.index('data-testid="legend-expert"'))
         self.assertIn('data-testid="expertise-root"', html)
         self.assertIn('class="space-y-2 pl-3 border-l-2 border-gray-200" id="tree"', html)
         self.assertIn('data-testid="no-checks">No checks yet</span>', html)
         self.assertNotIn("&ndash;", html[html.index('data-testid="expertise-root"'):])
-        self.assertIn("Naming or Distinction expert, in a taxon:", html)
+        self.assertNotIn('data-testid="expertise-rule"', html)
+        self.assertNotIn('data-testid="expertise-why"', html)
         self.assertNotIn("Either one, in a taxon:", html)
+        home_html = self.client.get(reverse("game_home")).content.decode()
+        modal = home_html[home_html.index('id="game-info-dialog"'):home_html.index("</dialog>")]
+        self.assertIn("Naming or Distinction expert, in a taxon:", modal)
 
     def test_home_streak_and_goal_match_weight_when_both_zero(self):
         html = self.client.get(reverse("game_home")).content.decode()
