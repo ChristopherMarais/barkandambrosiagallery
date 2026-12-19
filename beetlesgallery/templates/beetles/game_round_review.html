@@ -117,7 +117,7 @@
     <p id="review-summary" class="mt-2 text-sm text-gray-700" data-testid="review-summary"></p>
   </div>
 
-  {% if feedback.losses.answers or feedback.losses.lost or feedback.losses.wrong %}<div class="mb-4">{% include "beetles/includes/game_losses.html" with losses=feedback.losses %}</div>{% endif %}
+  {% if feedback.losses.answers or feedback.losses.lost or feedback.losses.wrong %}<div class="mb-4">{% include "beetles/includes/game_losses.html" with losses=feedback.losses hide_bars=True %}</div>{% endif %}
   </div>
   <div class="rv-main">
 

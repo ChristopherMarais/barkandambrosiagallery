@@ -66,7 +66,8 @@ class SummaryTests(ScoringCase):
         self.assertIn("Where you lost points", review)
         self.assertIn('data-testid="losses-by-mode"', review)
         self.assertIn('data-testid="loss-mode-classify"', review)
-        self.assertIn('bg-red-700" data-testid="loss-bar-classify"', review)
+        # Round review sidebar omits cramped horizontal bars and shows numbers directly
+        self.assertNotIn('data-testid="loss-bar-classify"', review)
         self.assertIn('data-testid="losses-info-btn"', review)
         self.assertEqual(review.count('<dialog id="losses-info-dialog"'), 1)
         self.assertNotIn('data-testid="losses-worst-mode"', review)
@@ -75,6 +76,7 @@ class SummaryTests(ScoringCase):
         report = self.client.get(reverse("game_report")).content.decode()
         self.assertIn("Where you lost points", report)
         self.assertIn('data-testid="losses-by-mode"', report)
+        self.assertIn('bg-red-700" data-testid="loss-bar-classify"', report)
         self.assertIn('data-testid="losses-info-btn"', report)
         self.assertEqual(report.count('<dialog id="losses-info-dialog"'), 1)
         self.assertIn("last 30 days", report)

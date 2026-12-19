@@ -257,11 +257,12 @@ class RoundReviewCleanupAndMixedVisualTests(GameCase):
         self.assertEqual(items[4]["fact"]["source_link"], "https://example.org/paper/mix")
         self.assertIn("Smith et al. (2025)", items[4]["fact"]["citation"])
 
-        # Sidebar losses red bar plot includes Naming, Aspect, and Morphology Picker losses
+        # Sidebar losses list includes Naming, Aspect, and Morphology Picker numbers directly without cramped bars
         self.assertIn('data-testid="losses-by-mode"', html)
-        self.assertIn('data-testid="loss-bar-classify"', html)
-        self.assertIn('data-testid="loss-bar-orient"', html)
-        self.assertIn('data-testid="loss-bar-morph_pair"', html)
+        self.assertIn('data-testid="loss-mode-classify"', html)
+        self.assertIn('data-testid="loss-mode-orient"', html)
+        self.assertIn('data-testid="loss-mode-morph_pair"', html)
+        self.assertNotIn('data-testid="loss-bar-', html)
 
         # Single classic mode filter (?game=classify) still restricts strictly to classic Naming
         only_res = self.client.get(reverse("game_round_review", args=[rnd.id]) + "?game=classify")
@@ -318,7 +319,8 @@ class StandaloneSittingVisualReviewTests(GameCase):
         self.assertNotIn(">Keep playing</a>", html)
         self.assertNotIn(">My performance</a>", html)
         self.assertNotIn("orientation", _visible_copy(html).lower())
-        self.assertIn('data-testid="loss-bar-orient"', html)
+        self.assertIn('data-testid="loss-mode-orient"', html)
+        self.assertNotIn('data-testid="loss-bar-orient"', html)
 
         items = _extract_json_script(html, "feedback-data")
         self.assertEqual(len(items), 4)
@@ -466,7 +468,8 @@ class StandaloneSittingVisualReviewTests(GameCase):
         res = self.client.get(review_url)
         self.assertEqual(res.status_code, 200)
         html = res.content.decode("utf-8")
-        self.assertIn('data-testid="loss-bar-source"', html)
+        self.assertIn('data-testid="loss-mode-source"', html)
+        self.assertNotIn('data-testid="loss-bar-source"', html)
         items = _extract_json_script(html, "feedback-data")
         self.assertEqual(len(items), 2)
 
