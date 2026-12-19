@@ -4,7 +4,7 @@ Tests for the Fact Check source-scope reminder:
    source link (data-testid="fg-open") inside .fg-source.
 2. Memory check (is_recall) cards do NOT render fg-source-scope-note (they have no source link).
 3. The Fact Check info dialog (fact_game.html) and /game/how/ (includes/fact_game_how.html) both
-   reinforce that players check whether the paper states the fact, not whether its findings are true.
+   reinforce that players check whether the source states the fact, not whether its findings are true.
 4. Zero prose dashes (em-dash, en-dash, spaced hyphen) in the added copy and touched templates.
 """
 from datetime import timedelta
@@ -27,8 +27,8 @@ BASE = Path(settings.BASE_DIR) / "beetlesgallery"
 TEMPLATES = BASE / "templates" / "beetles"
 STATIC_CSS = BASE / "static" / "css"
 
-CARD_REMINDER_TEXT = "Check whether the paper states this fact, not whether the paper's findings are true."
-RULES_REMINDER_TEXT = "You are checking whether the paper states the fact, not whether the paper's findings are true."
+CARD_REMINDER_TEXT = "Check whether the source states this fact, not whether the source's findings are true."
+RULES_REMINDER_TEXT = "You are checking whether the source states the fact, not whether the source's findings are true."
 
 _PROSE_DASH_RE = re.compile(r"\u2014|\u2013|&mdash;|&ndash;| - ")
 _COMMENT_RE = re.compile(r"\{#.*?#\}|\{%\s*comment\s*%\}.*?\{%\s*endcomment\s*%\}|/\*.*?\*/|<!--.*?-->", re.DOTALL)
@@ -151,6 +151,7 @@ class FactCheckSourceScopeReminderTests(ReadingCase):
         info_end = fact_html.index("</dialog>", info_start)
         info_dialog_html = fact_html[info_start:info_end]
         self.assertIn(RULES_REMINDER_TEXT, info_dialog_html)
+        self.assertNotIn("whether the paper", info_dialog_html)
 
         # /game/how/ Fact Check section (#source / data-testid="how-source")
         how_page = self.client.get(reverse("game_how"))
@@ -160,6 +161,7 @@ class FactCheckSourceScopeReminderTests(ReadingCase):
         source_end = how_html.index("</section>", source_start)
         how_source_html = how_html[source_start:source_end]
         self.assertIn(RULES_REMINDER_TEXT, how_source_html)
+        self.assertNotIn("whether the paper", how_source_html)
 
 
 class SourceScopeCopyAndStyleGuardsTests(SimpleTestCase):

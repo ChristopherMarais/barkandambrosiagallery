@@ -12,8 +12,6 @@ Used by both /game/rounds/<uuid:round_id>/ (classic & mixed sittings) and
 from collections import defaultdict
 from urllib.parse import urlsplit
 
-from django.urls import reverse
-
 from . import (
     fact_game,
     fact_game_rules,
@@ -27,6 +25,7 @@ from . import (
     orient_game,
     orient_game_rules,
     orient_game_scores,
+    taxon_links,
 )
 from .fact_game_models import FactGameAnswer
 from .knowledge_models import KnowledgeFact
@@ -432,13 +431,9 @@ def _morph_pair_item(ans, player_reports, beetles_by_id, viewer_user):
 def _fact_species_url(ans):
     if not ans.subject:
         return ""
-    rank, _, ident = ans.subject.partition(":")
-    if not ident:
-        return ""
     try:
-        if rank in ("genus", "subtribe", "tribe", "subfamily"):
-            return reverse("group_page", kwargs={"rank": rank, "name": ident}) + f"#kg-{ans.section}"
-        return reverse("species_page", args=[ident]) + f"#kg-{ans.section}"
+        anchor = f"kg-{ans.section}" if ans.section else ""
+        return taxon_links.subject_browser_url(ans.subject, anchor=anchor)
     except Exception:
         return ""
 

@@ -1119,12 +1119,12 @@ class ScopedTaxonomyBranchSecurityTests(KnowledgeCase):
         self.assertFalse(KnowledgeEdit.objects.filter(kind=KnowledgeEdit.Kind.VALIDATE).exists())
 
         # UI panel & card checks: assigned species shows edit button & NO validate button; sibling shows neither
-        own_panel = self.client.get(reverse("species_page", args=["S-A1"]), {"edit": "1"})
+        own_panel = self.client.get(reverse("species_page", args=["S-A1"]), {"panel": "1", "edit": "1"})
         self.assertEqual(own_panel.status_code, 200)
         self.assertContains(own_panel, "Add a fact")
         self.assertNotContains(own_panel, 'data-testid="fact-validate-btn"')
 
-        sib_panel = self.client.get(reverse("species_page", args=["S-A3"]), {"edit": "1"})
+        sib_panel = self.client.get(reverse("species_page", args=["S-A3"]), {"panel": "1", "edit": "1"})
         self.assertEqual(sib_panel.status_code, 200)
         self.assertNotContains(sib_panel, "Add a fact")
         self.assertNotContains(sib_panel, 'data-testid="fact-validate-btn"')

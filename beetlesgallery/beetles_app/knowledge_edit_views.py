@@ -25,7 +25,7 @@ from django.utils import dateformat, timezone
 from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.views.decorators.http import require_GET, require_POST
 
-from . import knowledge_edits as edits, scoped_access
+from . import knowledge_edits as edits, scoped_access, taxon_links
 from .areas import FACT_EDIT_AREAS, FACTS, LABELS, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, area_required
 from .knowledge_models import KnowledgeComment, KnowledgeEdit, KnowledgeVote, TaxonEditLock
 from .knowledge_people import Refused, SECTION_AREAS, can_edit_any_facts, can_edit_section, is_editor, shown_name
@@ -378,13 +378,16 @@ def _questioned(facts):
         fact.says = fact.statement or fact.label
         fact.reasons = [(words, n) for key, words in KnowledgeVote.Reason.choices if (n := getattr(fact, f"q_{key}"))]
         fact.notes = notes_by_fact.get(fact.pk, [])
-        fact.link = f"{page_of(fact.subject)}?edit=1#fact={quote(fact.pk, safe='')}"
         fact.browser_link = f"{reverse('taxonomy_edit')}?{tree_at(fact.subject)}"
+        if fact.subject.startswith("species:"):
+            fact.link = f"{fact.browser_link}#fact={quote(fact.pk, safe='')}"
+        else:
+            fact.link = f"{page_of(fact.subject)}?edit=1#fact={quote(fact.pk, safe='')}"
 
 
 def page_of(subject):
     kind, _, name = subject.partition(":")
-    return reverse("species_page", args=[name]) if kind == "species" else reverse("group_page", args=[kind, name])
+    return taxon_links.species_browser_url(name) if kind == "species" else reverse("group_page", args=[kind, name])
 
 
 @area_required(TAXONOMY_BROWSE)

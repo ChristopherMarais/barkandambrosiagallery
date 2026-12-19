@@ -38,7 +38,7 @@ from django.utils import timezone
 from . import fact_game, game, game_crops, game_difficulty, game_levels, knowledge, knowledge_people
 from . import morph_game_rules as rules
 from . import morph_game_scores as scores
-from . import roi_reports
+from . import roi_reports, taxon_links
 from .knowledge_edits import put_on
 from .knowledge_load import RANKS
 from .knowledge_models import KnowledgeFact, KnowledgeVote
@@ -2209,7 +2209,7 @@ def flag(player, row_id, reason, text=""):
     if fact is None:
         raise Refused("There is no fact to flag here.")
     if not row.paid:
-        raise Refused("Your flags are not sent just now. You can still question the fact on its species page.")
+        raise Refused("Your flags are not sent just now. You can still question the fact in the Taxonomy browser.")
     fact = put_on([fact], keep_removed=True, fact=fact.pk)[0]
     knowledge_people.vote(fact, player, "question", reason, text, require_open=True)
     MorphGameAnswer.objects.filter(pk=row.pk).update(flag=Flag.SENT)
@@ -2218,9 +2218,9 @@ def flag(player, row_id, reason, text=""):
 
 
 def species_link(row):
-    """Species page link anchored at the Morphology section."""
+    """Taxonomy Browser link anchored at the Morphology section."""
     sp_id = row.subject.partition(":")[2] if row.subject else ""
-    return (reverse("species_page", args=[sp_id]) + "#kg-traits") if sp_id else ""
+    return taxon_links.species_browser_url(sp_id, anchor="kg-traits") if sp_id else ""
 
 
 def _bin_community_pins(points, raw_limit=COMMUNITY_PIN_RAW_LIMIT, grids=COMMUNITY_PIN_GRIDS):
@@ -2392,7 +2392,7 @@ def look(row):
             match_photos.append({
                 "slot": idx,
                 "species_name": s.get("species_name", ""),
-                "species_url": (reverse("species_page", args=[s_sp]) + "#kg-traits") if s_sp else "",
+                "species_url": taxon_links.species_browser_url(s_sp, anchor="kg-traits") if s_sp else "",
                 "recorded_state": s.get("state", ""),
                 "state": s.get("state", ""),
                 "view": s_view,

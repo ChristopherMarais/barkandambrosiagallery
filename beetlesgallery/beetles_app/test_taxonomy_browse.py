@@ -39,30 +39,47 @@ class BrowseCase(KnowledgeCase):
 class EditSideWithoutFactsTests(BrowseCase):
     def test_an_editor_is_on_the_edit_side_and_is_told_why_it_is_empty(self):
         self.client.force_login(self.editor)
-        for url in (self.species, self.genus):
-            html = self.html(url, edit=1)
-            self.assertEqual(self.current(html), ["browse"], url)
-            for mark in ("data-kg-edit", 'data-testid="edit-side"', NO_FACTS, f'href="{self.updates}"'):
-                self.assertIn(mark, html, url)
-            reading = self.html(url)
-            self.assertEqual(self.current(reading), ["browse"], url)
-            for mark in ("data-kg-edit", 'data-testid="edit-side"', NO_FACTS):
-                self.assertNotIn(mark, reading, url)
+        self.assertRedirects(
+            self.client.get(self.species, {"edit": 1}),
+            f"{self.edit_tab}?species=T-1",
+            fetch_redirect_response=False,
+        )
+        self.assertRedirects(
+            self.client.get(self.species),
+            f"{self.browser}?species=T-1",
+            fetch_redirect_response=False,
+        )
+        html = self.html(self.genus, edit=1)
+        self.assertEqual(self.current(html), ["browse"], self.genus)
+        for mark in ("data-kg-edit", 'data-testid="edit-side"', NO_FACTS, f'href="{self.updates}"'):
+            self.assertIn(mark, html, self.genus)
+        reading = self.html(self.genus)
+        self.assertEqual(self.current(reading), ["browse"], self.genus)
+        for mark in ("data-kg-edit", 'data-testid="edit-side"', NO_FACTS):
+            self.assertNotIn(mark, reading, self.genus)
 
     def test_the_address_alone_still_gives_it_to_nobody(self):
-        for url in (self.species, self.genus):
-            html = self.html(url, edit=1)
-            for mark in ("data-kg-edit", 'data-testid="edit-side"', NO_FACTS):
-                self.assertNotIn(mark, html, url)
+        self.assertRedirects(
+            self.client.get(self.species, {"edit": 1}),
+            f"{self.browser}?species=T-1",
+            fetch_redirect_response=False,
+        )
+        html = self.html(self.genus, edit=1)
+        for mark in ("data-kg-edit", 'data-testid="edit-side"', NO_FACTS):
+            self.assertNotIn(mark, html, self.genus)
 
     def test_with_facts_the_edit_side_links_to_the_updates_and_says_nothing_of_missing_facts(self):
         self.load(small_release())
         self.client.force_login(self.editor)
-        for url in (self.species, self.genus):
-            html = self.html(url, edit=1)
-            self.assertIn('data-testid="edit-side"', html, url)
-            self.assertIn(f'href="{self.updates}"', html.split('data-testid="edit-side"')[1].split("</p>")[0], url)
-            self.assertNotIn(NO_FACTS, html, url)
+        self.assertRedirects(
+            self.client.get(self.species, {"edit": 1}),
+            f"{self.edit_tab}?species=T-1",
+            fetch_redirect_response=False,
+        )
+        html = self.html(self.genus, edit=1)
+        self.assertIn('data-testid="edit-side"', html, self.genus)
+        self.assertIn(f'href="{self.updates}"', html.split('data-testid="edit-side"')[1].split("</p>")[0], self.genus)
+        self.assertNotIn(NO_FACTS, html, self.genus)
 
 
 class BrowserPanelTests(BrowseCase):

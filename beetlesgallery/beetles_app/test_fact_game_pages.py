@@ -484,7 +484,7 @@ class PageTests(ReadingCase):
         self.settle()
         for pick, which, said in (
                 ("no", {"kind": "made", "says": ALBA}, ("Right. This was a check: we made this statement up.", "+45 pts")),
-                ("yes", {"kind": "made", "says": ALBA}, ("This was a check: we made this statement up.", "−45 pts", "add the fact on the species page")),
+                ("yes", {"kind": "made", "says": ALBA}, ("This was a check: we made this statement up.", "−45 pts", "View in Taxonomy browser")),
                 ("yes", {"kind": "settled", "fact_id": "h2", "source": SCHEDL}, ("Right. This was a check: this fact is validated.", "+45 pts")),
                 ("absent", {"kind": "settled", "fact_id": "h2", "source": SCHEDL},
                  ("this fact was validated by an editor.", "−45 pts", "Still sure? Flag this fact for review",
@@ -764,7 +764,7 @@ class PageTests(ReadingCase):
         self.assertNotIn("Trusted expert", badge_titles)
         self.assertNotIn("Royalty", badge_titles)
 
-    def test_signed_points_groups_thousands_and_higher_taxon_species_link_uses_group_page(self):
+    def test_signed_points_groups_thousands_and_species_links_use_taxonomy_browser(self):
         from beetlesgallery.beetles_app.templatetags.fact_game_tags import signed_points
 
         self.assertEqual(signed_points(1200), "+1\u202f200")
@@ -773,10 +773,10 @@ class PageTests(ReadingCase):
         self.assertEqual(signed_points(0), "0")
 
         row = self.hand(self.anna, fact_id="h1", source=WOOD)
-        self.assertEqual(fact_game.species_link(row), reverse("species_page", args=["T-1"]) + "#kg-hosts")
+        self.assertEqual(fact_game.species_link(row), f"{reverse('taxonomy_browser')}?species=T-1#kg-hosts")
         self.assertEqual(
             fact_game.species_link(row, subject="genus:Testus", section="places"),
-            reverse("group_page", kwargs={"rank": "genus", "name": "Testus"}) + "#kg-places",
+            f"{reverse('taxonomy_browser')}?subfamily=Scolytinae&tribe=Testini&genus=Testus#kg-places",
         )
 
     def test_answer_denial_respects_game_flag_area_and_double_flag_is_refused(self):

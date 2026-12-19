@@ -422,7 +422,7 @@ class WhereTheLinksLeadTests(LinkCase):
         browser = (TEMPLATES / "taxonomy_browser.html").read_text(encoding="utf-8")
         self.assertIn('new URLSearchParams(window.location.search).get("species")', browser)
         self.assertIn('btn.dataset.speciesId = node.species_id;', browser)
-        self.assertIn('["subfamily", "tribe", "genus"].forEach(function (level) {', browser)
+        self.assertIn('["subfamily", "tribe", "subtribe", "genus"].forEach(function (level) {', browser)
         self.assertIn("return li.dataset.name === name;", browser)   # by our spelling, exactly
         self.client.force_login(self.user)
         self.assertEqual(self.client.get(IPS_LINKS["species"]).status_code, 200)

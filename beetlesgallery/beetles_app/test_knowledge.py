@@ -140,7 +140,8 @@ class KnowledgeCase(PageBehaviourCase):
             call_command("load_knowledge", folder, release=version, stdout=io.StringIO())
 
     def page(self, species_id="T-1", **query):
-        return self.client.get(reverse("species_page", args=[species_id]), query)
+        params = {"panel": "1", **query}
+        return self.client.get(reverse("species_page", args=[species_id]), params)
 
 
 class LoadTests(KnowledgeCase):
@@ -225,11 +226,17 @@ class SpeciesPageTests(KnowledgeCase):
         make_beetle(taxon=self.one)
         Synonym.objects.create(taxon=self.one, name_id="N-9", described_scientific_name="Bostrichus unus")
         page = self.page()
-        for text in ("Wood, 1990", "in the image browser", "Pinus radiata", "Chiapas", "tuberculate", "2.2 mm",
-                     "Key to Testus", "First description", "COI", "Bostrichus unus"):
+        for text in ("Pinus radiata", "Chiapas", "tuberculate", "2.2 mm",
+                     "Key to Testus", "First description", "COI"):
             self.assertContains(page, text)
         self.assertContains(page, 'data-fact="f1"')
+        self.assertEqual(page.context["authority"], "Wood, 1990")
         self.assertEqual(page.context["n_images"], 1)
+        self.assertRedirects(
+            self.client.get(reverse("species_page", args=["T-1"])),
+            f"{reverse('taxonomy_browser')}?species=T-1",
+            fetch_redirect_response=False,
+        )
 
     def test_where_sources_differ(self):
         self.load()
@@ -238,9 +245,11 @@ class SpeciesPageTests(KnowledgeCase):
                          [("Pinus radiata", ["a host", "not a host"]), ("frons shape", ["flat", "convex"])])
 
     def test_without_a_release_the_page_still_shows_the_species(self):
-        page = self.page()
-        self.assertContains(page, "Testus unus")
-        self.assertNotContains(page, 'data-testid="taxon-facts"')
+        self.assertRedirects(
+            self.client.get(reverse("species_page", args=["T-1"])),
+            f"{reverse('taxonomy_browser')}?species=T-1",
+            fetch_redirect_response=False,
+        )
         self.assertEqual(self.page(panel=1).content.strip(), b"")
 
     def test_a_species_with_no_facts_says_so(self):
@@ -262,6 +271,7 @@ class SpeciesPageTests(KnowledgeCase):
         self.assertNotContains(panel, "<html")
 
     def test_unknown_species(self):
+        self.assertEqual(self.client.get(reverse("species_page", args=["nope"])).status_code, 404)
         self.assertEqual(self.page("nope").status_code, 404)
 
     def test_the_pages_need_an_account_like_the_taxonomy_browser(self):

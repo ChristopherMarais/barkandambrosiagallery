@@ -40,9 +40,9 @@ what other readers answered (numbers only), and where the answer went. Only ever
           <span>{% if verdict == "recall_right" %}Right. You remembered this fact from your earlier reading.
             {% elif verdict == "recall_wrong" %}Not quite. {% if truth_says %}The source states this fact.{% else %}The source does not state this fact.{% endif %} Missing a memory check costs nothing.
             {% elif verdict == "passed" %}Right. This was a check: {% if made %}{% if is_mcq %}{% if mcq_count == 4 %}all four options{% else %}all of those options{% endif %} were made up.{% else %}we made this statement up.{% endif %}{% elif settled %}this fact is validated.{% else %}we are fairly sure of this fact.{% endif %}
-            {% elif verdict == "failed" %}This was a check: {% if made %}{% if is_mcq %}{% if mcq_count == 4 %}all four options{% else %}all of those options{% endif %} were made up. We have no record that this source states {% if picked_opt %}<i>{{ picked_opt.species }}</i>{% if picked_opt.sex %} ({{ picked_opt.sex }}){% endif %} {{ picked_opt.relation }} {% if picked_opt.italic %}<i>{{ picked_opt.value }}</i>{% else %}{{ picked_opt.value }}{% endif %}{% else %}{{ picked_text }}{% endif %}.{% else %}we made this statement up. We have no record that this source says it.{% endif %}{% elif settled == "editor" %}this fact was validated by an editor.{% else %}this fact was validated by readers.{% endif %}
+            {% elif verdict == "failed" %}This was a check: {% if made %}{% if is_mcq %}{% if mcq_count == 4 %}all four options{% else %}all of those options{% endif %} were made up.{% else %}we made this statement up.{% endif %}{% elif settled == "editor" %}this fact was validated by an editor.{% else %}this fact was validated by readers.{% endif %}
             {% elif verdict == "missed" %}This was a check: we are fairly sure the source says this. The release can be wrong, so it costs nothing.
-            {% elif verdict == "wrong_opt" %}You picked {% if picked_opt %}<i>{{ picked_opt.species }}</i>{% if picked_opt.sex %} ({{ picked_opt.sex }}){% endif %} {{ picked_opt.relation }} {% if picked_opt.italic %}<i>{{ picked_opt.value }}</i>{% else %}{{ picked_opt.value }}{% endif %}{% else %}{{ picked_text }}{% endif %}. Our record has {% if record_opt %}<i>{{ record_opt.species }}</i>{% if record_opt.sex %} ({{ record_opt.sex }}){% endif %} {{ record_opt.relation }} {% if record_opt.italic %}<i>{{ record_opt.value }}</i>{% else %}{{ record_opt.value }}{% endif %}{% else %}{{ says.value }}{% endif %}. That costs nothing.
+            {% elif verdict == "wrong_opt" %}Did not match our record.
             {% elif verdict == "matched" %}Thank you. This fact was validated the way you answered{% if settled == "editor" %}: validated by an editor{% else %}: readers agree{% endif %}.
             {% elif verdict == "other" %}Thank you. This fact was validated the other way{% if settled == "editor" %}: validated by an editor{% else %}: readers agree{% endif %}. That costs nothing.
             {% else %}Thank you. This fact is not validated yet.{% endif %}</span>
@@ -51,12 +51,14 @@ what other readers answered (numbers only), and where the answer went. Only ever
         {% if not row.paid and verdict != "failed" and verdict != "recall_wrong" and verdict != "wrong_opt" %}<p class="fg-sure" data-testid="fg-unpaid">Your answer is saved. You will receive points once it is reviewed or when other players agree with your choice.</p>{% endif %}
         {% if not is_recall %}
         {% if row.paid and verdict == "open" %}<p class="fg-sure">These pts are for the reading. If it is validated the way you answered, you get {{ bonus }} more pts.</p>{% endif %}
-        {% if sent %}<p class="fg-sure" data-testid="fg-sent">Your answer{% if row.text %} and your note{% endif %} went to the editors, and show beside the fact on its species page.</p>
+        {% if sent %}<p class="fg-sure" data-testid="fg-sent">Your answer{% if row.text %} and your note{% endif %} went to the editors, and show beside the fact in the Taxonomy browser.</p>
         {% elif held %}<p class="fg-sure" data-testid="fg-held">Your answer is saved and will be shared with editors once confirmed by review or other players.</p>{% endif %}
-        {% if is_wrong_opt and picked_text %}
-        <p class="fg-hint" data-testid="fg-wrong-opt-hint">If the source really states {% if picked_opt %}<i>{{ picked_opt.species }}</i>{% if picked_opt.sex %} ({{ picked_opt.sex }}){% endif %} {{ picked_opt.relation }} {% if picked_opt.italic %}<i>{{ picked_opt.value }}</i>{% else %}{{ picked_opt.value }}{% endif %}{% else %}{{ picked_text }}{% endif %}, you can <a href="{{ picked_species }}" target="_blank" rel="noopener" class="fg-link">add it on the species page</a>.{% if verdict == "failed" and made %} When an editor accepts it, you get these pts back.{% endif %}</p>
+        {% if is_wrong_opt and picked_text and not made %}
+        {% if can_flag and areas.game_flag %}
+        <p class="fg-hint" data-testid="fg-wrong-opt-hint">Think the source states this? Flag the fact for review below.</p>
+        {% endif %}
         {% elif verdict == "failed" and made %}
-        <p class="fg-hint">If the source does say it, add the fact on the species page. When an editor accepts it, you get these pts back.</p>
+        <p class="fg-hint" data-testid="fg-wrong-opt-hint">Think the source states this? If an editor confirms it later, you get these pts back.</p>
         {% endif %}
         {% if is_mcq %}
         <ul class="fg-options fg-done" data-testid="fg-mcq-result">
@@ -75,8 +77,9 @@ what other readers answered (numbers only), and where the answer went. Only ever
         <p class="fg-hint">{% if readers %}The numbers: what {{ readers }} other reader{{ readers|pluralize }} answered.{% else %}No other reader has answered this one yet.{% endif %}</p>
         {% endif %}
         {% endif %}
-        {% if can_flag and areas.game_flag %}
+        {% if can_flag and areas.game_flag or sent and areas.game_flag or not is_recall and species or not is_recall and is_wrong_opt and picked_species %}
         <div class="fg-flag-row" data-fg="flag-box">
+          {% if can_flag and areas.game_flag %}
           <button
             type="button"
             class="btn-secondary fg-tap fg-flag-btn"
@@ -93,13 +96,19 @@ what other readers answered (numbers only), and where the answer went. Only ever
             <i class="fi fi-rr-flag" aria-hidden="true"></i>
             <span data-flag-fact-label>{% if denied and verdict == "failed" %}Still sure? Flag this fact for review{% else %}Flag this fact for review{% endif %}</span>
           </button>
-        </div>
-        {% elif sent and areas.game_flag %}
-        <div class="fg-flag-row" data-fg="flag-box">
+          {% elif sent and areas.game_flag %}
           <span class="ffm-flagged-pill" data-testid="fg-flagged-pill">
             <i class="fi fi-rr-flag" aria-hidden="true"></i>
             <span>Flagged for review</span>
           </span>
+          {% endif %}
+          {% if not is_recall %}
+          {% if is_wrong_opt and picked_species %}
+          <a href="{{ picked_species }}" target="_blank" rel="noopener" class="fg-link" data-testid="fg-taxonomy-link">View in Taxonomy browser</a>
+          {% elif species %}
+          <a href="{{ species }}" target="_blank" rel="noopener" class="fg-link" data-testid="fg-taxonomy-link">View in Taxonomy browser</a>
+          {% endif %}
+          {% endif %}
         </div>
         {% endif %}
         </div>
