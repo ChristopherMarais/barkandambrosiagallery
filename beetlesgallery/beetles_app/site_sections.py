@@ -188,7 +188,7 @@ def _default_current_tab(path, here):
     return here.key if here else None
 
 
-def section_menu_tabs(section, user, path="", context=None):
+def section_menu_tabs(section, user, path="", context=None, *, tabs=None):
     """
     The direct sub-tab links for `section` in the sidebar hover flyout and mobile drawer: a list of
     {"key", "label", "url", "current", "testid", "badge"} when the section enables a sidebar submenu
@@ -196,7 +196,7 @@ def section_menu_tabs(section, user, path="", context=None):
     """
     if section is None or not section.sidebar_submenu:
         return []
-    tabs = visible_tabs(section, user)
+    tabs = visible_tabs(section, user) if tabs is None else tabs
     if len(tabs) < 2:
         return []
     cur_section, cur_tab = find(path) if path else (None, None)

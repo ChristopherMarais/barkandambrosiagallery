@@ -344,6 +344,8 @@ morphology_glossary,GET,sign in,page,page,page,page,page,page,page,page,page,pag
 morphology_glossary,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 my_account,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 my_account,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+my_account_users,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+my_account_users,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 orient_game,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 orient_game,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 orient_game_answer,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method

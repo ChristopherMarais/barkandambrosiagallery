@@ -32,18 +32,19 @@ def _signature(info, focus):
     return [sorted(info["perks"]), list(focus) if focus else None]
 
 
-def choices(player, info=None):
+def choices(player, info=None, pref=None):
     """The game choices this player could switch to from the one they play now: none until they can choose."""
     from . import game, game_levels
 
-    info = info or game_levels.for_player(player)
+    if info is None:
+        info = game_levels.for_player(player, pref=pref) if pref is not None else game_levels.for_player(player)
     if game_levels.CHOOSE_GAME not in info["perks"]:
         return []
-    current = game.play_mode(player, info)
+    current = game.play_mode(player, info, pref=pref) if pref is not None else game.play_mode(player, info)
     return [c for c in list(game_levels.games(info["perks"])) + ["both"] if c != current]
 
 
-def missing(player):
+def missing(player, info=None, pref=None):
     """
     The games with no batch waiting for them under the player's current unlocks and focus: the one they play now
     first (its batch is what a page load starts from, so the first beetles are ready soonest), then the ones they could
@@ -51,9 +52,12 @@ def missing(player):
     """
     from . import game, game_levels
 
-    info = game_levels.for_player(player)
-    sig = _signature(info, game.player_focus(player))
-    options = [game.play_mode(player, info)] + choices(player, info)
+    if info is None:
+        info = game_levels.for_player(player, pref=pref) if pref is not None else game_levels.for_player(player)
+    focus = game.player_focus(player, info=info, pref=pref) if pref is not None else game.player_focus(player)
+    sig = _signature(info, focus)
+    current = game.play_mode(player, info, pref=pref) if pref is not None else game.play_mode(player, info)
+    options = [current] + choices(player, info, pref=pref)
     found = cache.get_many([KEY.format(player.pk, c) for c in options])
     return [c for c in options if (found.get(KEY.format(player.pk, c)) or {}).get("sig") != sig]
 
@@ -84,7 +88,7 @@ def build(player):
         cache.delete(LOCK.format(player.pk))
 
 
-def warm_later(player, mode):
+def warm_later(player, mode, info=None, pref=None):
     """
     Queue build() on the worker, if this feed has a toolbar and some choice has no batch waiting. Nothing is built
     where game work stays in the request (GAME_RECOMPUTE_IN_BACKGROUND off) or the queue can't be reached: switching
@@ -95,7 +99,7 @@ def warm_later(player, mode):
 
     if mode != MIXED or not game.game_setting("GAME_RECOMPUTE_IN_BACKGROUND", False):
         return False
-    if cache.get(LOCK.format(player.pk)) or not missing(player):
+    if cache.get(LOCK.format(player.pk)) or not missing(player, info=info, pref=pref):
         return False
 
     def queue():

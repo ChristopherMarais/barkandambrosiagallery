@@ -66,6 +66,7 @@ urlpatterns = [
     path("accounts/password-reset/", access_views.ResetRequestView.as_view(), name="password_reset"),
     path("accounts/password-reset/sent/", access_views.password_reset_done, name="password_reset_done"),
     path("accounts/me/", beetles_views.my_account, name="my_account"),
+    path("accounts/me/users/", beetles_views.my_account_users, name="my_account_users"),
     path("accounts/sign-out-devices/", auth_sessions.sign_out_other_devices, name="sign_out_devices"),
 
     # --- Pages ---

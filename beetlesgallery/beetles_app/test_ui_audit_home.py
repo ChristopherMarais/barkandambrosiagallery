@@ -265,6 +265,9 @@ class HomeCardIconTests(HomeTestCase):
         self.assertIn(">Images</h2>", hero)
         self.assertIn(">Taxonomy</h2>", hero)
         self.assertIn(">AI identification</h2>", hero)
+        self.assertIn(">Pathogens</h2>", hero)
+        self.assertNotIn('data-testid="home-pathogens-preview-banner"', hero)
+        self.assertNotIn(">Preview</span>", hero)
         self.assertNotIn("Browse Images", hero)
 
 

@@ -27,6 +27,7 @@ from django.contrib.auth import update_session_auth_hash, get_user_model
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib.auth.views import LoginView as DjangoLoginView, LogoutView
 from django.contrib.auth.forms import AuthenticationForm
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 from django.core.files.base import ContentFile
@@ -34,7 +35,7 @@ from django.core.files.storage import default_storage
 from django.core.management import CommandError, call_command
 
 from beetlesgallery.cache_policy import MEDIA_IMAGE_CACHE
-from . import chunked_upload, image_previews, knowledge, knowledge_edits, scoped_access, taxonomy_cache
+from . import chunked_upload, image_previews, knowledge_edits, scoped_access, taxonomy_cache
 from .areas import (CURATOR_AREAS, page_groups, AI_IDENTIFY, AI_KEEP_PHOTO, AI_RECOMMEND, ANNOTATE, BOXES,
                     BROWSE_IMAGES, BULK_FACTS, FACTS, FLAG_IMAGES, LOAD_DATA, MY_DATA, PATHOGENS_VIEW, PREDICTIONS, TAXONOMY_BROWSE,
                     TAXONOMY_EDIT_AREAS, UPDATE, VALIDATE, DETAILS, DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area)
@@ -66,6 +67,151 @@ def superuser_required(view_func):
         login_url='login'
     )(view_func)
     return decorated_view
+
+PENDING_ACCESS_REQUESTS_CACHE_KEY = "access:pending_count:v1"
+PENDING_ACCESS_REQUESTS_CACHE_TTL = 120
+ACCOUNT_GAME_PLAYER_CACHE_PREFIX = "account:game_player:v1:"
+ACCOUNT_GAME_PLAYER_CACHE_TTL = 300
+ACCOUNT_USER_DIR_P1_CACHE_KEY = "account:user_dir:p1:v1"
+ACCOUNT_USER_DIR_CACHE_TTL = 120
+USER_DIRECTORY_PAGE_SIZE = 25
+
+
+def clear_pending_access_requests_cache():
+    """Drop the cached count of verified pending access requests."""
+    cache.delete(PENDING_ACCESS_REQUESTS_CACHE_KEY)
+
+
+def clear_account_game_player_cache(user_or_ids):
+    """Drop the cached My account game level summary for one or more users."""
+    if user_or_ids is None:
+        return
+    if isinstance(user_or_ids, int):
+        ids = [user_or_ids]
+    elif hasattr(user_or_ids, "pk"):
+        ids = [user_or_ids.pk] if user_or_ids.pk is not None else []
+    else:
+        ids = [getattr(item, "pk", item) for item in user_or_ids if item is not None]
+    if ids:
+        cache.delete_many([f"{ACCOUNT_GAME_PLAYER_CACHE_PREFIX}{uid}" for uid in ids])
+
+
+def clear_account_directory_cache():
+    """Drop the cached first page of the superuser Account user directory."""
+    cache.delete(ACCOUNT_USER_DIR_P1_CACHE_KEY)
+
+
+def _get_account_game_player(user):
+    """Cached level and score badge shown on My account (invalidated on PlayerScore writes)."""
+    cache_key = f"{ACCOUNT_GAME_PLAYER_CACHE_PREFIX}{user.pk}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return dict(cached)
+    try:
+        from .game_levels import describe
+        from .models import PlayerScore
+
+        row = PlayerScore.objects.filter(player=user).values_list("score", "rating").first()
+        score, rating = row if row else (0.0, 0.0)
+        level = describe(score, rating)
+        info = {"level": level["level"], "name": level["name"], "score": round(score)}
+        cache.set(cache_key, info, ACCOUNT_GAME_PLAYER_CACHE_TTL)
+        return dict(info)
+    except Exception:
+        return None
+
+
+def _build_user_directory_page(*, page=1, query="", page_size=USER_DIRECTORY_PAGE_SIZE, edit_user_id=None):
+    """
+    Return (rows, total_count, has_more) for the superuser Account user directory.
+    Unfiltered page 1 without ?edit= pinning is cached and invalidated on User and AreaGrant writes.
+    """
+    from .models import AreaGrant
+
+    query = (query or "").strip()[:100]
+    page = max(1, int(page or 1))
+    use_cache = (page == 1 and not query and not edit_user_id and page_size == USER_DIRECTORY_PAGE_SIZE)
+    if use_cache:
+        cached = cache.get(ACCOUNT_USER_DIR_P1_CACHE_KEY)
+        if cached is not None:
+            cached_rows, cached_total, cached_more = cached
+            return [dict(r) for r in cached_rows], cached_total, cached_more
+
+    User = get_user_model()
+    qs = User.objects.all().order_by("-date_joined", "-id")
+    if query:
+        qs = qs.filter(Q(username__icontains=query) | Q(email__icontains=query))
+
+    fields = ("id", "username", "email", "is_superuser", "is_staff", "is_active", "date_joined", "last_login")
+    offset = (page - 1) * page_size
+    slice_rows = list(qs.values(*fields)[offset : offset + page_size + 1])
+    has_more = len(slice_rows) > page_size
+    rows = slice_rows[:page_size]
+    total_count = len(rows) if (page == 1 and not has_more) else qs.count()
+
+    if page == 1 and edit_user_id and not any(r["id"] == edit_user_id for r in rows):
+        extra = User.objects.filter(pk=edit_user_id).values(*fields).first()
+        if extra is not None:
+            rows.append(extra)
+
+    page_ids = [r["id"] for r in rows]
+    given, taken = {}, {}
+    if page_ids:
+        for uid, area, allowed in AreaGrant.objects.filter(user_id__in=page_ids).values_list("user_id", "area", "allowed"):
+            (given if allowed else taken).setdefault(uid, []).append(area)
+    for r in rows:
+        r["pk"] = r["id"]
+        r["granted_areas"] = ",".join(sorted(given.get(r["id"], [])))
+        r["removed_areas"] = ",".join(sorted(taken.get(r["id"], [])))
+
+    if use_cache:
+        cache.set(ACCOUNT_USER_DIR_P1_CACHE_KEY, (rows, total_count, has_more), ACCOUNT_USER_DIR_CACHE_TTL)
+    return [dict(r) for r in rows], total_count, has_more
+
+
+def _serialize_user_directory_row(row):
+    """JSON-ready representation of one Account user directory row."""
+    role = "superuser" if row["is_superuser"] else ("staff" if row["is_staff"] else "standard")
+    role_label = "Superuser" if row["is_superuser"] else ("Staff" if row["is_staff"] else "Standard")
+    joined = row["date_joined"]
+    last_login = row["last_login"]
+    return {
+        "id": row["id"],
+        "username": row["username"],
+        "email": row["email"] or "",
+        "role": role,
+        "role_label": role_label,
+        "is_superuser": bool(row["is_superuser"]),
+        "is_staff": bool(row["is_staff"]),
+        "is_active": bool(row["is_active"]),
+        "date_joined": dateformat.format(timezone.localtime(joined), "M d, Y") if joined else "",
+        "last_login": dateformat.format(timezone.localtime(last_login), "M d, H:i") if last_login else "",
+        "granted_areas": row["granted_areas"],
+        "removed_areas": row["removed_areas"],
+    }
+
+
+@login_required
+@never_cache
+@require_GET
+def my_account_users(request):
+    """Superuser-only incremental JSON pagination and search endpoint for the Account user directory."""
+    if not request.user.is_superuser:
+        return JsonResponse({"error": "Permission denied."}, status=403)
+    try:
+        page = max(1, int(request.GET.get("page", 1)))
+    except (ValueError, TypeError):
+        page = 1
+    query = (request.GET.get("q") or "").strip()[:100]
+    rows, total_count, has_more = _build_user_directory_page(page=page, query=query)
+    return JsonResponse({
+        "users": [_serialize_user_directory_row(r) for r in rows],
+        "page": page,
+        "has_more": has_more,
+        "next_page": page + 1 if has_more else None,
+        "total_count": total_count,
+    })
+
 
 @login_required
 @never_cache  # Back after creating a user or changing a password fetches the page afresh, with the windows empty
@@ -163,31 +309,19 @@ def my_account(request):
             messages.success(request, f"User '{target_user.username}' updated successfully.")
             return redirect("my_account")
         
-    # --- Fetch User List (Superusers Only) ---
+    # --- Fetch User List (Superusers Only, paginated page 1 with incremental load-more) ---
     users_list = []
+    users_total_count = 0
+    users_has_more = False
     if user.is_superuser:
-        User = get_user_model()
-        users_list = list(User.objects.all().order_by('-date_joined'))
-        from .models import AreaGrant
-        given, taken = {}, {}
-        for uid, area, allowed in AreaGrant.objects.values_list("user_id", "area", "allowed"):
-            (given if allowed else taken).setdefault(uid, []).append(area)
-        for u in users_list:
-            u.granted_areas = ",".join(sorted(given.get(u.id, [])))
-            u.removed_areas = ",".join(sorted(taken.get(u.id, [])))
+        raw_edit = (request.GET.get("edit") or "").strip()
+        edit_user_id = int(raw_edit) if raw_edit.isdigit() else None
+        users_list, users_total_count, users_has_more = _build_user_directory_page(
+            page=1, edit_user_id=edit_user_id
+        )
 
-    # Game level badge shown on My account only (moved out of site-wide context processor)
-    game_player_info = None
-    try:
-        from .game_levels import describe
-        from .models import PlayerScore
-
-        row = PlayerScore.objects.filter(player=user).values_list("score", "rating").first()
-        score, rating = row if row else (0.0, 0.0)
-        level = describe(score, rating)
-        game_player_info = {"level": level["level"], "name": level["name"], "score": round(score)}
-    except Exception:
-        pass
+    # Game level badge shown on My account only (cached per user, invalidated on PlayerScore writes)
+    game_player_info = _get_account_game_player(user)
 
     return render(
         request,
@@ -200,6 +334,10 @@ def my_account(request):
             "create_user_form": create_user_form,
             "active_modal": active_modal,
             "users_list": users_list,
+            "users_total_count": users_total_count,
+            "users_has_more": users_has_more,
+            "users_page_size": USER_DIRECTORY_PAGE_SIZE,
+            "users_api_url": reverse("my_account_users"),
             "pending_access_requests": _pending_access_requests(user),
             "game_player": game_player_info,
         },
@@ -229,8 +367,14 @@ def _pending_access_requests(user):
     """How many verified requests wait for a decision (superusers only; everyone else sees 0)."""
     if not user.is_superuser:
         return 0
+    cached = cache.get(PENDING_ACCESS_REQUESTS_CACHE_KEY)
+    if cached is not None:
+        return int(cached)
     from .models import AccessRequest
-    return AccessRequest.objects.filter(status=AccessRequest.Status.PENDING, email_verified_at__isnull=False).count()
+
+    count = AccessRequest.objects.filter(status=AccessRequest.Status.PENDING, email_verified_at__isnull=False).count()
+    cache.set(PENDING_ACCESS_REQUESTS_CACHE_KEY, count, PENDING_ACCESS_REQUESTS_CACHE_TTL)
+    return count
 
 
 def account_reset_notice():
@@ -865,6 +1009,30 @@ def gallery_filters(request):
     return response
 
 
+ASSIGNABLE_USERS_CACHE_KEY = "users:active_assignable:v1"
+ASSIGNABLE_USERS_CACHE_TTL = 300
+
+
+def clear_assignable_users_cache():
+    """Drop the cached list of active users used by superuser assignment pickers."""
+    cache.delete(ASSIGNABLE_USERS_CACHE_KEY)
+
+
+def _get_assignable_users():
+    """Return active users ordered by username, cached briefly and invalidated on User writes."""
+    cached = cache.get(ASSIGNABLE_USERS_CACHE_KEY)
+    if cached is not None:
+        return cached
+    users = list(
+        get_user_model()
+        .objects.filter(is_active=True)
+        .order_by("username")
+        .values("id", "username", "email")
+    )
+    cache.set(ASSIGNABLE_USERS_CACHE_KEY, users, ASSIGNABLE_USERS_CACHE_TTL)
+    return users
+
+
 @area_required(BROWSE_IMAGES)
 def gallery(request):
     from django.core.cache import cache
@@ -906,12 +1074,7 @@ def gallery(request):
         "filters_url": reverse("gallery_filters"),
     }
     if request.user.is_superuser and not is_ajax:
-        base_context["assignable_users"] = list(
-            get_user_model()
-            .objects.filter(is_active=True)
-            .order_by("username")
-            .values("id", "username", "email")
-        )
+        base_context["assignable_users"] = _get_assignable_users()
         base_context["max_bulk_assign_images"] = 5000
 
     # Fast-shell initial navigation: paint the full layout and skeleton cards immediately with zero
@@ -1528,12 +1691,12 @@ def taxonomy_data(request):
 @area_required(MY_DATA)
 def data_management(request):
     """Account -> My data: personal activity logs (downloads, image uploads, metadata updates)."""
-    batches = UploadBatch.objects.filter(uploaded_by=request.user).order_by("-created_at")
-    download_jobs = DownloadJob.objects.filter(requested_by=request.user).order_by("-created_at")
-    update_batches = UpdateBatch.objects.filter(uploaded_by=request.user).order_by("-created_at")
+    batches = list(UploadBatch.objects.filter(uploaded_by=request.user).order_by("-created_at"))
+    download_jobs = list(DownloadJob.objects.filter(requested_by=request.user).order_by("-created_at"))
+    update_batches = list(UpdateBatch.objects.filter(uploaded_by=request.user).order_by("-created_at"))
 
-    show_uploads = has_area(request.user, UPLOAD) or batches.exists()
-    show_updates = has_area(request.user, UPDATE) or update_batches.exists()
+    show_uploads = has_area(request.user, UPLOAD) or bool(batches)
+    show_updates = has_area(request.user, UPDATE) or bool(update_batches)
 
     return render(
         request,
@@ -2006,6 +2169,86 @@ def _asset_image_size(asset, image_bytes):
     return None, None
 
 
+def _gallery_example_title_from_rois(rois, explicit=""):
+    """Short tooltip title for a gallery example from preloaded specimen rows."""
+    if explicit:
+        return explicit
+    names = []
+    seen = set()
+    count = 0
+    for roi in rois:
+        count += 1
+        name = (roi.taxon.scientific_name if roi.taxon_id and roi.taxon else "") or (roi.depicts_name_verbatim or "")
+        name = name.strip()
+        if name and name not in seen:
+            seen.add(name)
+            names.append(name)
+    if len(names) > 1:
+        return "Multiple species"
+    if len(names) == 1:
+        return names[0]
+    return "Several beetles" if count > 1 else "Gallery example"
+
+
+def _cached_classifier_gallery_examples():
+    """
+    Fetch and cache metadata for the allowlisted gallery examples in at most 2 batched queries,
+    versioned by taxonomy_cache media/taxa versions and MEDIA_ROOT. Both display_src and preview_src
+    are stored so each request picks the appropriate URL for the caller's original-access rights.
+    """
+    import hashlib
+
+    media_ver, _, taxa_ver = taxonomy_cache.get_versions()
+    media_tag = hashlib.md5(str(getattr(settings, "MEDIA_ROOT", "")).encode("utf-8"), usedforsecurity=False).hexdigest()[:8]
+    cache_key = f"classifier:gallery_examples:v1:{media_ver}:{taxa_ver}:{media_tag}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    ordered_ids = []
+    for ex in CLASSIFIER_GALLERY_EXAMPLES:
+        try:
+            ordered_ids.append(uuid.UUID(ex["asset"]))
+        except (ValueError, TypeError, AttributeError):
+            continue
+
+    assets_by_id = {}
+    if ordered_ids:
+        for asset in ImageAsset.objects.filter(pk__in=ordered_ids, is_deleted=False):
+            if asset.image_file:
+                assets_by_id[str(asset.pk)] = asset
+
+    untitled_ids = [
+        asset.pk
+        for ex in CLASSIFIER_GALLERY_EXAMPLES
+        if not ex.get("title") and (asset := assets_by_id.get(ex["asset"])) is not None
+    ]
+    rois_by_asset = {}
+    if untitled_ids:
+        for roi in Beetles.objects.filter(image_asset_id__in=untitled_ids, is_deleted=False).select_related("taxon"):
+            rois_by_asset.setdefault(roi.image_asset_id, []).append(roi)
+
+    items = []
+    for ex in CLASSIFIER_GALLERY_EXAMPLES:
+        asset = assets_by_id.get(ex["asset"])
+        if asset is None:
+            continue
+        preview_src = image_previews.preview_url(asset)
+        display_src = asset.display_url
+        thumb = asset.thumb_small.url if asset.thumb_small else preview_src
+        items.append({
+            **ex,
+            "title": _gallery_example_title_from_rois(rois_by_asset.get(asset.pk, ()), ex.get("title", "")),
+            "display_src": display_src,
+            "preview_src": preview_src,
+            "thumb": thumb,
+            "credit": asset.photographer or asset.image_institution or "",
+            "licence": "",
+        })
+    cache.set(cache_key, items, 3600)
+    return items
+
+
 def _classifier_examples(user=None):
     """The examples with lightweight button thumbnails and full display addresses: built-in files, then gallery photos."""
     from django.templatetags.static import static
@@ -2018,21 +2261,13 @@ def _classifier_examples(user=None):
         }
         for ex in CLASSIFIER_EXAMPLES
     ]
-    for ex in CLASSIFIER_GALLERY_EXAMPLES:
-        asset = _gallery_photo(ex["asset"])
-        if asset is None:
-            continue
-        src = image_previews.best_url_for(asset, user)
-        thumb = asset.thumb_small.url if asset.thumb_small else image_previews.preview_url(asset)
-        examples.append({
-            **ex,
-            "title": _gallery_example_title(asset, ex.get("title", "")),
-            "src": src,
-            "thumb": thumb,
-            "file": os.path.basename(src.split("?")[0]) or "example.jpg",
-            "credit": asset.photographer or asset.image_institution or "",
-            "licence": "",
-        })
+    can_originals = image_previews.can_access_originals(user)
+    for item in _cached_classifier_gallery_examples():
+        src = item["display_src"] if can_originals else item["preview_src"]
+        entry = {k: v for k, v in item.items() if k not in ("display_src", "preview_src")}
+        entry["src"] = src
+        entry["file"] = os.path.basename(src.split("?")[0]) or "example.jpg"
+        examples.append(entry)
     return examples
 
 
@@ -2432,11 +2667,10 @@ def _render_taxonomy_browser(request, *, edit_mode=False):
     running the subfamily thumbnail / flagged queries synchronously; the client hydrates overview cards and
     tree data in parallel from /taxonomy/overview/ and /taxonomy/tree-data/.
     """
-    from beetlesgallery.beetles_app.models import Taxon
-
+    has_taxa, facts_loaded = taxonomy_cache.get_browser_shell_flags()
     return render(request, 'beetles/taxonomy_browser.html', {
-        'has_taxa': Taxon.objects.exists(),
-        'facts_loaded': knowledge.release() is not None,   # the empty panel says what will appear in it
+        'has_taxa': has_taxa,
+        'facts_loaded': facts_loaded,   # the empty panel says what will appear in it
         'edit_mode': edit_mode,
         'can_edit_facts': edit_mode and scoped_access.can_open_taxonomy_edit(request.user),
         'is_scoped_taxonomy_editor': edit_mode and scoped_access.is_scoped_only_taxonomy_editor(request.user),
@@ -2482,7 +2716,7 @@ def taxonomy_overview(request):
     contentious_count = len(taxonomy_cache.get_contentious_subjects()) if include_edit else 0
     response = JsonResponse({
         "subfamilies": subfamilies,
-        "facts_loaded": knowledge.release() is not None,
+        "facts_loaded": taxonomy_cache.has_facts_release(),
         "flagged_count": flagged_count,
         "contentious_count": contentious_count,
     })
@@ -2821,6 +3055,26 @@ def toggle_species_featured_photo(request):
     })
 
 
+WAITING_INTERACTION_PROPOSALS_CACHE_KEY = "interactions:waiting_proposals:v1"
+WAITING_INTERACTION_PROPOSALS_CACHE_TTL = 120
+
+
+def clear_waiting_interaction_proposals_cache():
+    """Drop the cached count of waiting interaction proposals shown on the Pathogens page."""
+    cache.delete(WAITING_INTERACTION_PROPOSALS_CACHE_KEY)
+
+
+def _waiting_interaction_proposals_count():
+    cached = cache.get(WAITING_INTERACTION_PROPOSALS_CACHE_KEY)
+    if cached is not None:
+        return int(cached)
+    from .models import InteractionProposal
+
+    count = InteractionProposal.objects.filter(status=InteractionProposal.Status.PROPOSED).count()
+    cache.set(WAITING_INTERACTION_PROPOSALS_CACHE_KEY, count, WAITING_INTERACTION_PROPOSALS_CACHE_TTL)
+    return count
+
+
 @area_required(PATHOGENS_VIEW)
 def interactions_preview(request):
     """
@@ -2828,17 +3082,16 @@ def interactions_preview(request):
     (DOI: 10.6084/m9.figshare.33869104) lives in the database, with everything added since (interaction_data.py).
     """
     from . import interaction_data
-    rows = interaction_data._rows()
+
+    summary = interaction_data.page_summary()
     context = {
         'page_title': 'Bark and Ambrosia Beetle Pathogen Dataset',
         'meta_description': 'A literature-derived resource compiling reported pathogens and parasites associated with bark and ambrosia beetles (Scolytinae).',
-        'stats': interaction_data.page_stats(rows),
-        'groups': interaction_data.group_stats(rows),
+        'stats': summary['stats'],
+        'groups': summary['groups'],
     }
     if has_area(request.user, INTERACTIONS):
-        from .models import InteractionProposal
-        context['waiting_interaction_proposals'] = InteractionProposal.objects.filter(
-            status=InteractionProposal.Status.PROPOSED).count()
+        context['waiting_interaction_proposals'] = _waiting_interaction_proposals_count()
     return render(request, 'beetles/interactions_preview.html', context)
 
 

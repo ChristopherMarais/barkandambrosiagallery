@@ -3,7 +3,7 @@
 {% block title %}How the game works | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {% block content %}
-{% load fact_game_tags %}{% source_game_available as source_on %}
+{% load fact_game_tags %}{% if source_on is None %}{% source_game_available as source_on %}{% endif %}
 <div class="{% if not in_modal %}max-w-3xl{% endif %}">
   {% if not in_modal %}<h1 class="page-title">How the game works</h1>{% endif %}
   <a href="{% url 'game_play' 'mixed' %}?tour=1" class="inline-flex items-center gap-2 mt-1 px-4 py-2 text-sm font-semibold text-gray-800 border border-gray-300 rounded-xl hover:bg-gray-50" data-testid="tour-link">

@@ -73,7 +73,7 @@ def available():
     return ok
 
 
-def is_beginner_for_orientation(player, info=None):
+def is_beginner_for_orientation(player, info=None, proven=None, has_proven_skill=None):
     """
     True while the player is still a beginner: below Level 4, not yet proven in Orientation,
     and not yet proven in any taxonomic rank (PlayerSkill). Once skilled or expert, Orientation
@@ -85,16 +85,29 @@ def is_beginner_for_orientation(player, info=None):
         info = game_levels.for_player(player)
     if info.get("level", 1) >= rules.BEGINNER_MAX_LEVEL:
         return False
-    if OrientGamePlayer.objects.filter(pk=player.pk, proven=True).exists():
+    is_orient_proven = (
+        OrientGamePlayer.objects.filter(pk=player.pk, proven=True).exists()
+        if proven is None
+        else bool(proven)
+    )
+    if is_orient_proven:
         return False
-    if PlayerSkill.objects.filter(player=player, proven=True).exists():
+    is_skill_proven = (
+        PlayerSkill.objects.filter(player=player, proven=True).exists()
+        if has_proven_skill is None
+        else bool(has_proven_skill)
+    )
+    if is_skill_proven:
         return False
     return True
 
 
-def include_in_all_modes(player, info=None):
+def include_in_all_modes(player, info=None, is_available=None, proven=None, has_proven_skill=None):
     """Whether Orientation is active in All modes for this player (beginner-only)."""
-    return available() and is_beginner_for_orientation(player, info=info)
+    avail = available() if is_available is None else bool(is_available)
+    return avail and is_beginner_for_orientation(
+        player, info=info, proven=proven, has_proven_skill=has_proven_skill
+    )
 
 
 def _sample_from_qs(qs, limit=40):

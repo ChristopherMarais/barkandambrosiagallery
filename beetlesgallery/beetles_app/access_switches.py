@@ -68,8 +68,7 @@ def set_person(person, wanted, by, via):
                                                    defaults={"allowed": state == GIVEN, "granted_by": by})
             log(by, key, before, state, via, person=person)
             changes.append((key, before, state))
-    for cached in ("_granted_areas", "_removed_areas"):
-        person.__dict__.pop(cached, None)
+    areas.clear_person_cache(person)
     return changes
 
 
