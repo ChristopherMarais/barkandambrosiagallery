@@ -2790,7 +2790,7 @@
         if (window.GameConfetti) {
             if (body.celebrate) {
                 window.GameConfetti.burst(body.celebrate);
-            } else if (typeof body.points === "number" && body.points > 0) {
+            } else if (body.celebrate === undefined && typeof body.points === "number" && body.points > 0) {
                 window.GameConfetti.celebrateForPoints({ points: body.points });
             }
         }

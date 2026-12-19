@@ -15,7 +15,7 @@ from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import fact_game, game, game_answer_review, game_levels, game_rewards, game_scale, morph_game
+from . import fact_game, game, game_answer_review, game_levels, game_rewards, game_scale, game_views, morph_game
 from .areas import GAME_FLAG, GAME_PLAY, area_required
 from .fact_game_models import FactGameAnswer
 from .fact_game_rules import JUDGED, SECTIONS
@@ -282,7 +282,10 @@ def answer(request):
             "streak": now["streak"],
             "streak_step": game_scale.streak_step(now["streak"]),
         }
-        events = game_rewards.play_events(request.user, before, now=now)
+        events = game_rewards.play_events(
+            request.user, before, now=now, answered_at=row.answered_at, source="fact",
+        )
+        events += game_views._late_level_events(request.user, before, events, now["level"], now=now)
         seen_badges = {e.get("title") for e in events if e.get("kind") == "badge"}
         gained_badges = game_rewards._fact_badges(request.user) - (had_fact_badges or set())
         today_date = timezone.localdate()
@@ -312,11 +315,12 @@ def answer(request):
                     "tier": tier,
                     "colour": game_rewards.BADGE_HEX[tier],
                 })
-        celebrate = game_answer_review.celebrate_points(
-            points_val,
-            verified=bool(row.right is True or row.proof is True),
-            complete=True,
-        )
+        if row.right is not False and row.proof is not False:
+            celebrate = game_answer_review.celebrate_points(
+                points_val,
+                verified=bool(row.right is True or row.proof is True),
+                complete=True,
+            )
     payload = {"card": card, "reading": _reading(request), "events": events, "celebrate": celebrate}
     if points_val is not None:
         payload["points"] = points_val
