@@ -385,7 +385,7 @@ class GameSettingsExpertiseMetricsTests(GameCase):
         # Ace sorts ahead of novice; memory recall excluded from reading checks (checks == 2, not 5)
         self.assertEqual([r["username"] for r in metrics["players"]], ["ace@example.org", "novice_player"])
         ace_row = metrics["players"][0]
-        self.assertEqual(ace_row["handle"], "ace@…")
+        self.assertEqual(ace_row["handle"], "ace")
         self.assertTrue(ace_row["elite"])
         self.assertEqual((ace_row["naming"]["proven"], ace_row["naming"]["correct"], ace_row["naming"]["judged"]), (1, 9, 10))
         self.assertGreaterEqual(ace_row["distinction"]["proven"], 1)
@@ -403,7 +403,8 @@ class GameSettingsExpertiseMetricsTests(GameCase):
         html = self.client.get(reverse("game_settings")).content.decode("utf-8")
         table_text = _visible_text(html[html.index('data-testid="settings-expertise-players"'):])
         self.assertIn("ace@example.org", table_text)
-        self.assertIn("(ace@…)", table_text)
+        self.assertIn("(ace)", table_text)
+        self.assertNotIn("ace@…", table_text)
         self.assertIn("Elite", table_text)
         self.assertIn("Proven reader", table_text)
         self.assertIn("3 groups", table_text)

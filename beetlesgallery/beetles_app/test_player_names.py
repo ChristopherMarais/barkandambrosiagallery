@@ -1,7 +1,8 @@
 """
-Usernames that are email addresses are shown to other players cut after the "@" (owner, 2026-12-03): "jane@…" on the
-leaderboard, the podium, last week's top players, profiles and expertise pages. Staff pages keep the whole username,
-and the leaderboard search only matches what is shown, so a guessed address finds nobody.
+Usernames that are email addresses are shown to other players with the "@domain" removed ("jane" on the
+leaderboard, the podium, last week's top players, profiles, expertise pages, and attribution badges, without "@…").
+Staff pages keep the whole username, and the leaderboard search only matches what is shown, so a guessed address
+finds nobody.
 """
 from django.test import SimpleTestCase
 from django.urls import reverse
@@ -15,12 +16,12 @@ ADDRESS = "jane.smith@example.org"
 
 
 class ShownNameTests(SimpleTestCase):
-    def test_an_email_is_cut_after_the_at_sign(self):
-        self.assertEqual(shown_name(ADDRESS), "jane.smith@…")
-        self.assertEqual(shown_name("J.Doe+bugs@mail.uni.edu"), "J.Doe+bugs@…")
+    def test_an_email_drops_the_at_sign_and_domain(self):
+        self.assertEqual(shown_name(ADDRESS), "jane.smith")
+        self.assertEqual(shown_name("J.Doe+bugs@mail.uni.edu"), "J.Doe+bugs")
 
     def test_other_usernames_are_left_as_they_are(self):
-        for name in ("jsmith", "bark@fan", "@home", "", None):
+        for name in ("jsmith", "bark@fan", "@home", "@example.org", "", None):
             with self.subTest(name=name):
                 self.assertEqual(shown_name(name), name)
 
@@ -38,7 +39,9 @@ class PagesTests(ScoringCase):
         return self.client.get(url).content.decode()
 
     def assertShort(self, html):
-        self.assertIn("jane.smith@…", html)
+        self.assertIn("jane.smith", html)
+        self.assertNotIn("jane.smith@", html)
+        self.assertNotIn("@…", html)
         self.assertNotIn("example.org", html)
 
     def test_the_leaderboard_shows_the_short_name(self):
@@ -52,6 +55,7 @@ class PagesTests(ScoringCase):
         names = lambda q: [r["username"] for r in game_board.board(q=q, period="all")]   # noqa: E731
         self.assertEqual(names("example.org"), [])
         self.assertEqual(names(ADDRESS), [])
+        self.assertEqual(names("@"), [])
         self.assertEqual(names("jane.smith"), [ADDRESS])
 
     def test_staff_still_see_the_whole_username(self):
