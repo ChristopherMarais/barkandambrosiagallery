@@ -145,7 +145,7 @@ class TreeTests(ExpertCase):
         self.tell_apart(self.p, 12)
         recompute_skills(self.p)
         self.client.force_login(self.p)
-        self.page = self.client.get(reverse("game_expertise")).content.decode()
+        self.page = self.client.get(f"{reverse('game_expertise')}?panel=1").content.decode()
 
     def marks(self, name):
         """The Naming and Distinction markers (and Literature marker) just before a taxon's name on the tree."""

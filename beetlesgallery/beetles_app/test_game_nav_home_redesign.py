@@ -19,16 +19,15 @@ class PlayNavAndHomeRedesignTests(ReadingCase):
         super().setUp()
         self.client.force_login(self.anna)
 
-    def test_top_tabs_are_play_statistics_unlocks_expertise_history(self):
+    def test_top_tabs_are_play_statistics_unlocks_history(self):
         tabs = site_sections.section_tabs("/game/", self.anna)
         self.assertEqual([(t["key"], t["label"]) for t in tabs], [
             ("play", "Play"),
             ("statistics", "Statistics"),
             ("unlocks", "Unlocks"),
-            ("expertise", "Expertise"),
             ("history", "History"),
         ])
-        for path in ("/game/leaderboard/", "/game/report/"):
+        for path in ("/game/leaderboard/", "/game/report/", "/game/expertise/"):
             current = [t["key"] for t in site_sections.section_tabs(path, self.anna) if t["current"]]
             self.assertEqual(current, ["statistics"], path)
 

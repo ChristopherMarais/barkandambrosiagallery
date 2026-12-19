@@ -108,7 +108,7 @@ class ExpertiseIconStandardizationTests(SimpleTestCase):
 class ExpertiseRenderedPageTests(GameCase):
     def test_expertise_page_renders_standardized_icon_css_and_markers(self):
         self.client.force_login(self.user)
-        resp = self.client.get(reverse("game_expertise"))
+        resp = self.client.get(f"{reverse('game_expertise')}?panel=1")
         self.assertEqual(resp.status_code, 200)
         html = resp.content.decode("utf-8")
         self.assertNotIn("expert-glow", html)

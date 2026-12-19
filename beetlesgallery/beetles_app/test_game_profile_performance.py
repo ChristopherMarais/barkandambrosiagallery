@@ -9,7 +9,7 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
-from beetlesgallery.beetles_app import site_sections
+from beetlesgallery.beetles_app import access_switches, areas, site_sections
 from beetlesgallery.beetles_app.models import PlayerScore, PlayerSkill, RetroCredit
 from beetlesgallery.beetles_app.test_auth_and_theme_rules import _find_prose_dash_lines
 from beetlesgallery.beetles_app.test_game import AFFINIS
@@ -37,12 +37,10 @@ class GameProfilePerformanceAndTabsTests(ScoringCase):
             "tab-game-play",
             "tab-game-statistics",
             "tab-game-unlocks",
-            "tab-game-expertise",
             "tab-game-history",
             "mobile-tab-game-play",
             "mobile-tab-game-statistics",
             "mobile-tab-game-unlocks",
-            "mobile-tab-game-expertise",
             "mobile-tab-game-history",
         ):
             self.assertIn(f'data-testid="{testid}"', html)
@@ -51,6 +49,8 @@ class GameProfilePerformanceAndTabsTests(ScoringCase):
             self.assertIn("tab-segment-inactive", tag, testid)
             self.assertNotIn("tab-segment-active", tag, testid)
             self.assertNotIn('aria-current="page"', tag, testid)
+        self.assertNotIn('data-testid="tab-game-expertise"', html)
+        self.assertNotIn('data-testid="mobile-tab-game-expertise"', html)
 
     def test_self_profile_redirects_to_statistics_and_shows_beetles_seen(self):
         self.client.force_login(self.viewer)
@@ -167,11 +167,58 @@ class GameProfilePerformanceAndTabsTests(ScoringCase):
         self.assertIn("tab-segment-active", tag)
         self.assertIn('aria-current="page"', tag)
 
+    def test_collapsible_expertise_on_statistics_and_profile_and_redirect(self):
+        self.client.force_login(self.viewer)
+
+        # Direct /game/expertise/ redirects to Statistics #expertise
+        redir = self.client.get(reverse("game_expertise"))
+        self.assertRedirects(redir, f"{reverse('game_leaderboard')}#expertise", fetch_redirect_response=False)
+
+        # Statistics has closed-by-default collapsible Expertise section with lazy panel URL and no Expertise tab
+        stats_html = self.client.get(reverse("game_leaderboard")).content.decode()
+        self.assertNotIn('data-testid="tab-game-expertise"', stats_html)
+        stats_body = stats_html[stats_html.index('<div id="game-board"'):]
+        self.assertIn('data-testid="stats-expertise-details"', stats_body)
+        idx = stats_body.index('data-testid="stats-expertise-details"')
+        tag = stats_body[stats_body.rfind("<details", 0, idx):stats_body.index(">", idx) + 1]
+        self.assertNotIn(" open", tag)
+        self.assertIn(f'data-expertise-url="{reverse("game_expertise")}?panel=1"', tag)
+        self.assertIn("game_expertise_lazy.js", stats_html)
+
+        # Lazy panel endpoint renders embeddable expertise tree HTML
+        panel_resp = self.client.get(f"{reverse('game_expertise')}?panel=1")
+        self.assertEqual(panel_resp.status_code, 200)
+        panel_html = panel_resp.content.decode()
+        self.assertIn('data-testid="expertise-panel"', panel_html)
+        self.assertIn('data-testid="expertise-root"', panel_html)
+        self.assertNotIn("<html", panel_html)
+
+        # Other player's profile also has closed-by-default collapsible Expertise section
+        prof_html = self.client.get(reverse("game_profile", args=[self.other.id])).content.decode()
+        prof_body = prof_html[prof_html.index('<div id="game-profile"'):]
+        self.assertIn('data-testid="profile-expertise-details"', prof_body)
+        pidx = prof_body.index('data-testid="profile-expertise-details"')
+        ptag = prof_body[prof_body.rfind("<details", 0, pidx):prof_body.index(">", pidx) + 1]
+        self.assertNotIn(" open", ptag)
+        self.assertIn(f'data-expertise-url="{reverse("game_player_expertise", args=[self.other.id])}?panel=1"', ptag)
+
+        other_panel = self.client.get(f"{reverse('game_player_expertise', args=[self.other.id])}?panel=1")
+        self.assertEqual(other_panel.status_code, 200)
+        self.assertIn('data-testid="expertise-panel"', other_panel.content.decode())
+
+        # Revoking GAME_EXPERTISE hides the collapsible Expertise section and blocks ?panel=1
+        access_switches.set_person(self.viewer, {areas.GAME_EXPERTISE: access_switches.TAKEN}, self.staff, access_switches.ACCOUNT)
+        self.client.force_login(self.viewer.__class__.objects.get(pk=self.viewer.pk))
+        revoked_html = self.client.get(reverse("game_leaderboard")).content.decode()
+        self.assertNotIn('data-testid="stats-expertise-details"', revoked_html[revoked_html.index('<div id="game-board"'):])
+        self.assertEqual(self.client.get(f"{reverse('game_expertise')}?panel=1").status_code, 403)
+
     def test_modified_profile_templates_contain_no_prose_dashes(self):
         for rel in (
             "beetles/game_profile.html",
             "beetles/game_leaderboard.html",
             "beetles/game_report.html",
+            "beetles/includes/game_expertise_panel.html",
             "beetles/includes/game_accuracy.html",
             "beetles/includes/game_mode_summaries.html",
             "beetles/includes/game_losses.html",

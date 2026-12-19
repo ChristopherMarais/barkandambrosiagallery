@@ -600,6 +600,9 @@ def game_leaderboard(request):
         "mode_stats": mode_stats,
         "retro_summary": retro_summary,
         "submitted_for_review": submitted_for_review,
+        "can_view_expertise": has_area(request.user, GAME_EXPERTISE),
+        "expertise_proven_count": len(report["proven"]) + len(fact_summary["lit_experts"]),
+        "expertise_panel_url": f"{reverse('game_expertise')}?panel=1",
     })
 
 
@@ -652,6 +655,8 @@ def game_profile(request, user_id):
         "morph_locate_name": game_levels.MORPH_LOCATE_NAME,
         "proposal_level": game_levels.proposal_level(),
         "has_rank_table": any(r["naming"]["n"] or r["distinction"]["n"] for r in report["by_rank"]),
+        "can_view_expertise": has_area(request.user, GAME_EXPERTISE),
+        "expertise_panel_url": f"{reverse('game_player_expertise', args=[player.id])}?panel=1",
     })
 
 
@@ -724,9 +729,16 @@ def game_unlocks(request):
 
 @area_required(GAME_EXPERTISE)
 def game_expertise(request, user_id=None):
-    """The taxonomy tree coloured by how well the player identifies each branch."""
+    """The taxonomy tree coloured by how well the player identifies each branch.
+    With ``?panel=1`` returns the lightweight embeddable fragment for the collapsible Expertise section
+    on Statistics and player profiles. Direct visits to ``/game/expertise/`` redirect to Statistics
+    (with ``#expertise`` opening the section) whenever the viewer can open Statistics."""
     player = request.user if user_id is None else get_object_or_404(get_user_model(), id=user_id)
-    return render(request, "beetles/game_expertise.html", {
+    is_panel = request.GET.get("panel") == "1"
+    if not is_panel and user_id is None and has_area(request.user, GAME_STATISTICS):
+        return redirect(f"{reverse('game_leaderboard')}#expertise")
+    template = "beetles/includes/game_expertise_panel.html" if is_panel else "beetles/game_expertise.html"
+    return render(request, template, {
         "player": player, "is_self": player == request.user, "tree": game_trust.expertise_tree(player),
         "info": game_levels.for_player(player),
         "literature_in": fact_game.literature_experts(player),
@@ -843,6 +855,9 @@ def _render_report(request, player):
         "mode_stats": mode_stats,
         "retro_summary": retro_summary,
         "submitted_for_review": submitted_for_review,
+        "can_view_expertise": has_area(request.user, GAME_EXPERTISE),
+        "expertise_proven_count": len(report["proven"]) + len(fact_summary["lit_experts"]),
+        "expertise_panel_url": f"{reverse('game_expertise')}?panel=1",
     })
 
 

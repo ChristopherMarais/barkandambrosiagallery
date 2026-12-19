@@ -354,7 +354,7 @@ class ProgressionRewardsAndExpertiseTests(ReadingCase):
             self.assertIn("complete_expert", game_rewards.earned_badges(self.anna))
 
             for url in (
-                reverse("game_expertise"),
+                f"{reverse('game_expertise')}?panel=1",
                 reverse("game_report"),
             ):
                 resp = self.client.get(url)

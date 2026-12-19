@@ -34,14 +34,12 @@ now each row shows rank, player, score and overall accuracy only; tap a row to o
       </tr>
       <tr class="hidden border-t border-gray-100 bg-gray-50" data-testid="board-row-detail">
         <td colspan="5" class="py-2.5 px-3">
-          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs text-gray-600">
-            <div data-testid="id-accuracy" title="Naming accuracy"><span class="sm:hidden">Name</span><span class="hidden sm:inline">Naming</span>: {% if row.id_accuracy is not None %}{% widthratio row.id_accuracy 1 100 %}%{% else %}&mdash;{% endif %}</div>
-            <div data-testid="sim-accuracy" title="Similarity accuracy"><span class="sm:hidden">Sim.</span><span class="hidden sm:inline">Similarity</span>: {% if row.sim_accuracy is not None %}{% widthratio row.sim_accuracy 1 100 %}%{% else %}&mdash;{% endif %}</div>
-            <div data-testid="odd-accuracy" title="Odd One Out accuracy"><span class="sm:hidden">Odd</span><span class="hidden sm:inline">Odd One Out</span>: {% if row.odd_accuracy is not None %}{% widthratio row.odd_accuracy 1 100 %}%{% else %}&mdash;{% endif %}</div>
-            <div data-testid="select-accuracy" title="Find Them All accuracy: perfect grids"><span class="sm:hidden">Find</span><span class="hidden sm:inline">Find Them All</span>: {% if row.select_accuracy is not None %}{% widthratio row.select_accuracy 1 100 %}%{% else %}&mdash;{% endif %}</div>
-            <div><span class="sm:hidden">Seen</span><span class="hidden sm:inline">Beetles seen</span>: {{ row.viewed|digit_groups }}</div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs text-gray-600" data-testid="board-row-modes">
+            {% for m in row.mode_brief %}
+            <div data-testid="{{ m.testid }}" title="{{ m.name }}"><span class="sm:hidden">{{ m.short }}</span><span class="hidden sm:inline">{{ m.name }}</span>: {% if m.accuracy is not None %}<span class="font-medium scale-{{ m.step }}">{% widthratio m.accuracy 1 100 %}%</span> ({{ m.checked|digit_groups }}){% elif m.played %}{{ m.played|digit_groups }} played{% else %}&mdash;{% endif %}</div>
+            {% endfor %}
           </div>
-          {% if row.by_rank %}<div class="mt-2">{% include "beetles/includes/game_rank_accuracy.html" with by_rank=row.by_rank %}</div>{% endif %}
+          <div class="mt-2 text-xs text-gray-500">Beetles seen: <span class="tabular-nums text-gray-700">{{ row.viewed|digit_groups }}</span>{% if row.sources_checked %} &middot; Sources checked: <span class="tabular-nums text-gray-700">{{ row.sources_checked|digit_groups }}</span>{% endif %}</div>
         </td>
       </tr>
       {% empty %}

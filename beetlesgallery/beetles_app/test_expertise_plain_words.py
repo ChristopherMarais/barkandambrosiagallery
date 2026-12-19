@@ -31,11 +31,11 @@ class PlainWordsCase(ScoringCase):
 
     def page(self):
         recompute_skills(self.p)
-        return self.client.get(reverse("game_expertise")).content.decode()
+        return self.client.get(f"{reverse('game_expertise')}?panel=1").content.decode()
 
     def words(self, page):
-        """What the page says below its title, without the styles and menus above."""
-        return text_of(page[page.index('class="page-title"'):])
+        """What the panel says below its styles."""
+        return text_of(page[page.index("</style>") + len("</style>"):])
 
     def section(self, page, testid):
         """The text of the element with this data-testid, up to its closing tag."""

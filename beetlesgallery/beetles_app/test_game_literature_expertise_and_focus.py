@@ -94,7 +94,7 @@ class LiteratureExpertiseTreeTests(ReadingCase):
         self.assertEqual(plat["hidden"], 1)
 
         # Rendered page shows the 3rd marker per taxon, screen-reader label for Literature expert, and counts
-        resp = self.client.get(reverse("game_expertise"))
+        resp = self.client.get(f"{reverse('game_expertise')}?panel=1")
         self.assertEqual(resp.status_code, 200)
         page = resp.content.decode()
         self.assertIn('data-testid="legend-literature"', page)
@@ -114,7 +114,7 @@ class LiteratureExpertiseTreeTests(ReadingCase):
 
     @override_settings(GAME_LIT_EXPERT_MIN_CHECKED=15, GAME_LIT_EXPERT_MIN_JUDGED=8, GAME_TRUST_MIN_ACCURACY=0.85)
     def test_what_it_takes_shows_live_literature_thresholds(self):
-        words = text_of(self.client.get(reverse("game_expertise")).content.decode())
+        words = text_of(self.client.get(f"{reverse('game_expertise')}?panel=1").content.decode())
         self.assertIn("Literature expert, in a taxon: proven reader with at least 85% on 8 or more reading checks and 15 or more sources checked.", words)
 
 

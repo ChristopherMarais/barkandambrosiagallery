@@ -157,8 +157,8 @@ game_crop,GET,sign in,not found,not found,not found,not found,not found,not foun
 game_crop,POST,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 game_exit,GET,sign in,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 game_exit,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
-game_expertise,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
-game_expertise,POST,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+game_expertise,GET,sign in,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard
+game_expertise,POST,sign in,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard,to game_leaderboard
 game_export,GET,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,page
 game_export,POST,sign in,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,not found,page
 game_history,GET,sign in,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page

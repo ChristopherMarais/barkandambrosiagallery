@@ -5,6 +5,7 @@
 
 {% block extra_css %}
 <style>
+  details[data-testid="profile-expertise-details"][open] > summary .exp-chevron { transform: rotate(180deg); }
   /* Desktop (lg, 64rem and up): four-column accuracy summary cards, matching Statistics. */
   @media (min-width: 64rem) {
     #game-profile .st-ranks .acc-ranks { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
@@ -255,7 +256,20 @@
     </ul>
   </div>
   {% endif %}
-  <a href="{% url 'game_player_expertise' player.id %}" class="inline-block mt-2 mb-6 text-sm underline text-gray-600 hover:text-gray-900">See the whole expertise tree</a>
+  {% if can_view_expertise %}
+  <details id="expertise" class="border border-gray-200 rounded-xl bg-white mt-3 mb-6" data-testid="profile-expertise-details" data-expertise-lazy data-expertise-url="{{ expertise_panel_url }}">
+    <summary class="flex items-center justify-between gap-2 px-4 py-2.5 text-sm font-medium text-gray-700 cursor-pointer list-none hover:bg-gray-50 [&::-webkit-details-marker]:hidden">
+      <span class="flex items-center gap-2 min-w-0 flex-wrap">
+        <i class="fi fi-rr-sitemap text-gray-500 shrink-0" aria-hidden="true"></i>
+        <span>Expertise tree</span>
+      </span>
+      <i class="fi fi-rr-angle-small-down text-gray-400 shrink-0 transition-transform exp-chevron" aria-hidden="true"></i>
+    </summary>
+    <div class="px-4 pb-4 pt-3 border-t border-gray-100" data-expertise-body>
+      <p class="text-xs text-gray-500">Open to load {{ player.username|player_name }}&rsquo;s taxon expertise tree.</p>
+    </div>
+  </details>
+  {% endif %}
 
   {% if p.fact_summary.sources_checked or p.fact_summary.recall %}
   <div class="mb-8" data-testid="profile-fact-kinds">
@@ -307,4 +321,5 @@
 
 {% block extra_js %}
 <script src="{% static 'js/game_mode_modals.js' %}"></script>
+<script src="{% static 'js/game_expertise_lazy.js' %}"></script>
 {% endblock %}

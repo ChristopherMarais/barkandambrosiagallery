@@ -17,7 +17,7 @@ from django.urls import reverse
 
 from .areas import (
     ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, GAME_ADMIN,
-    GAME_EXPERTISE, GAME_HISTORY, GAME_PLAY, GAME_STATISTICS, GAME_UNLOCKS, LOAD_DATA, MY_DATA, NOTICE,
+    GAME_HISTORY, GAME_PLAY, GAME_STATISTICS, GAME_UNLOCKS, LOAD_DATA, MY_DATA, NOTICE,
     PREDICTIONS, SPECIES, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, UPDATE, UPLOAD, has_area,
 )
 
@@ -103,13 +103,13 @@ SECTIONS = (
         Tab("key", "Key", "ai_key", ("/tools/key/",), SUPERUSER),
         Tab("predictions", "Data", "upload_predictions", ("/tools/predictions/",), PREDICTIONS),
     )),
-    # Play (Beetle Detective): sidebar says "Play"; tabs at the top switch between Play, Statistics, Unlocks,
-    # Expertise, History, and (for game admins) Settings.
+    # Play (Beetle Detective): sidebar says "Play"; tabs at the top switch between Play, Statistics (including
+    # Leaderboard and collapsible Expertise), Unlocks, History, and (for game admins) Settings.
     Section("game", "Play", "fi-rr-gamepad", "Test your eye and help label beetle images.", (
         Tab("play", "Play", "game_home", ("/game/",), GAME_PLAY),
-        Tab("statistics", "Statistics", "game_leaderboard", ("/game/leaderboard/", "/game/report/", "/game/me/"), GAME_STATISTICS),
+        Tab("statistics", "Statistics", "game_leaderboard",
+            ("/game/leaderboard/", "/game/report/", "/game/me/", "/game/expertise/"), GAME_STATISTICS),
         Tab("unlocks", "Unlocks", "game_unlocks", ("/game/unlocks/",), GAME_UNLOCKS),
-        Tab("expertise", "Expertise", "game_expertise", ("/game/expertise/",), GAME_EXPERTISE),
         Tab("history", "History", "game_history", ("/game/history/", "/game/rounds/"), GAME_HISTORY),
         Tab("settings", "Settings", "game_settings", ("/game/settings/", "/game/scoring/"), GAME_ADMIN),
     ), sidebar_submenu=False),

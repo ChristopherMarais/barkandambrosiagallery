@@ -193,7 +193,7 @@ class LeaderboardAndReportViewTests(ScoringCase):
         self.assertNotIn("without review &mdash;", html)
 
     def test_expertise_page_distinguishes_expert_legend_header_and_empty_placeholder(self):
-        html = self.client.get(reverse("game_expertise")).content.decode()
+        html = self.client.get(f"{reverse('game_expertise')}?panel=1").content.decode()
         self.assertIn('bg-green-100 border border-green-200 font-semibold text-green-900" data-testid="legend-expert"', html)
         self.assertIn('data-testid="expertise-root"', html)
         self.assertIn('class="space-y-2 pl-3 border-l-2 border-gray-200" id="tree"', html)
