@@ -114,24 +114,16 @@
   /* The relatedness ladder: a meter that fills from "strangers" down to "same species" */
   #ladder.hidden, #ranks.hidden, #orient-panel.hidden { display: none; }   /* the panel of the other game, while this one is on screen */
   .orient-menu { border: 1px solid #d1d5db; border-radius: 0.75rem; background: #fff; overflow: hidden; }
-  .orient-tilted-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0.75rem; background: #f9fafb; border-bottom: 1px solid #e5e7eb; cursor: pointer; user-select: none; -webkit-user-select: none; }
-  .orient-tilted-label { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 0.15rem 0.4rem; min-width: 0; }
-  .orient-tilted-title { font-size: 0.875rem; font-weight: 600; color: #111827; }
-  .orient-tilted-sub { font-size: 0.75rem; color: #6b7280; }
-  .orient-switch { position: relative; flex: none; display: inline-flex; align-items: center; width: 2.25rem; height: 1.25rem; padding: 0.125rem; border: 0; border-radius: 9999px; background: #d1d5db; cursor: pointer; transition: background-color 0.15s ease; }
-  .orient-switch.is-on, .orient-switch[aria-checked="true"] { background: #4b5563; }
-  .orient-switch-thumb { display: block; width: 1rem; height: 1rem; border-radius: 9999px; background: #fff; box-shadow: 0 1px 2px rgba(17, 24, 39, 0.22); transition: transform 0.15s ease; }
-  .orient-switch.is-on .orient-switch-thumb, .orient-switch[aria-checked="true"] .orient-switch-thumb { transform: translateX(1rem); }
   #orient-choices { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.375rem; }
   .orient-opt { display: flex; align-items: center; gap: 0.625rem; width: 100%; min-height: 2.45rem; padding: 0.4rem 0.65rem; border: 1px solid #e5e7eb; border-radius: 0.5rem; background: #fff; color: #374151; text-align: left; font-size: 0.875rem; font-weight: 600; transition: background-color 0.12s ease, border-color 0.12s ease; }
   .orient-opt:hover { background: #f3f4f6; border-color: #9ca3af; color: #111827; }
   .orient-opt[data-orient="label"] { margin-top: 0.25rem; background: #f9fafb; }
   .orient-opt[data-orient="unclear"] { background: #f9fafb; }
   .orient-opt.is-key-focus { border-color: #4b5563; background: #f3f4f6; box-shadow: 0 0 0 2px rgba(75, 85, 99, 0.22); }
-  .orient-check { display: none; flex: none; align-items: center; justify-content: center; width: 1.0625rem; height: 1.0625rem; border: 1.5px solid #9ca3af; border-radius: 0.25rem; background: #fff; color: transparent; font-size: 0.625rem; line-height: 1; }
-  #orient-choices.is-tilted-mode .orient-opt[data-cardinal="1"] .orient-check { display: inline-flex; }
-  #orient-choices.is-tilted-mode .orient-opt.multi-selected, #orient-choices.is-tilted-mode .orient-opt.multi-selected:hover { border-color: #4b5563; box-shadow: inset 0 0 0 0.5px #4b5563; background: #f3f4f6; color: #111827; }
-  #orient-choices.is-tilted-mode .orient-opt.multi-selected .orient-check { border-color: #4b5563; background: #4b5563; color: #fff; }
+  .orient-check { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 1.0625rem; height: 1.0625rem; border: 1.5px solid #9ca3af; border-radius: 0.25rem; background: #fff; color: transparent; font-size: 0.625rem; line-height: 1; }
+  .orient-opt.multi-selected, .orient-opt.multi-selected:hover { border-color: #4b5563; box-shadow: inset 0 0 0 0.5px #4b5563; background: #e5e7eb; color: #111827; }
+  .orient-opt.multi-selected small { color: #4b5563; }
+  .orient-opt.multi-selected .orient-check { border-color: #4b5563; background: #4b5563; color: #fff; }
   .orient-opt.is-disabled, .orient-opt.is-disabled:hover { opacity: 0.4; border-color: #e5e7eb; background: #f9fafb; cursor: not-allowed; }
   .orient-opt.selected, .orient-opt.selected:hover { background: #e5e7eb; border-color: #4b5563; box-shadow: inset 0 0 0 0.5px #4b5563; color: #111827; }
   .orient-opt.selected small { color: #4b5563; }
@@ -892,22 +884,19 @@
       <div id="orient-panel" class="hidden" data-testid="mixed-orient-panel">
         <p class="text-sm font-semibold text-gray-900 mb-2">Which aspect is shown?</p>
         <div class="orient-menu" data-testid="mixed-orient-menu">
-          <div id="orient-tilted-bar" class="orient-tilted-bar">
-            <span class="orient-tilted-label" id="orient-tilted-label">
-              <span class="orient-tilted-title">Tilted</span>
-              <span class="orient-tilted-sub">2 or 3 angles</span>
-            </span>
-            <button type="button" id="orient-tilted-toggle" role="switch" aria-checked="false" aria-labelledby="orient-tilted-label" class="orient-switch" data-testid="mixed-orient-tilted-toggle" title="Toggle tilted multi-angle mode (T)">
-              <span class="orient-switch-thumb" aria-hidden="true"></span>
-            </button>
-          </div>
-          <div id="orient-choices" role="radiogroup" aria-label="Aspect choices">
+          <div id="orient-choices" role="group" aria-label="Aspect choices">
             {% for key, label, hint in orientations %}
-            <button type="button" role="radio" aria-checked="false" data-orient="{{ key }}" data-shortcut="{{ forloop.counter }}"{% if key == 'dorsal' or key == 'lateral' or key == 'ventral' or key == 'frontal' or key == 'posterior' %} data-cardinal="1"{% endif %} class="orient-opt">
-              {% if key == 'dorsal' or key == 'lateral' or key == 'ventral' or key == 'frontal' or key == 'posterior' %}<span class="orient-check" aria-hidden="true"><i class="fi fi-rr-check"></i></span>{% endif %}
+            {% if key == 'dorsal' or key == 'lateral' or key == 'ventral' or key == 'frontal' or key == 'posterior' %}
+            <button type="button" role="checkbox" aria-checked="false" data-orient="{{ key }}" data-shortcut="{{ forloop.counter }}" data-cardinal="1" class="orient-opt">
+              <span class="orient-check" aria-hidden="true"><i class="fi fi-rr-check"></i></span>
+              <span class="orient-opt-text"><span>{{ label }}</span>{% if hint %}<small>{{ hint }}</small>{% endif %}</span>
+            </button>
+            {% else %}
+            <button type="button" role="radio" aria-checked="false" data-orient="{{ key }}" data-shortcut="{{ forloop.counter }}" class="orient-opt">
               <span class="orient-opt-text"><span>{{ label }}</span>{% if hint %}<small>{{ hint }}</small>{% endif %}</span>
               <span class="orient-tick" aria-hidden="true"><i class="fi fi-rr-check"></i></span>
             </button>
+            {% endif %}
             {% endfor %}
           </div>
         </div>
@@ -952,7 +941,7 @@
         <h2 class="font-semibold text-gray-900">How to play</h2>
       </div>
       <div class="p-5 text-gray-700 space-y-4 overflow-y-auto flex-1 min-h-0">
-        <p class="hidden" data-help-mode="orient">Select the camera angle of the beetle photo (or press keys 1 to 7; press T for Tilted), then <strong>Submit</strong>.</p>
+        <p class="hidden" data-help-mode="orient">Tick 1 to 3 non-opposite camera angles of the beetle photo (or press keys 1 to 7), then <strong>Submit</strong>.</p>
         <p class="hidden" data-help-mode="classify">Name it as far as you're sure: subfamily, tribe, genus, species.</p>
         <p class="hidden" data-help-mode="pair">How related are <strong>A</strong> and <strong>B</strong>? Pick the lowest line you're sure of.</p>
         <p class="hidden" data-help-mode="odd">All but one share a name (bigger grids hide up to four). Select the ones that don't, at least as many as the question says, then <strong>Submit</strong>. The grid grows as you get better. A photo's corner button shows it whole, with its Flag.</p>
@@ -2127,8 +2116,7 @@
   // ---------- smart dynamic All modes shuffle (Orientation L1-L3, Morphology Map L1+, Fact Check L2+, Morphology Picker L3+) ----------
   let orientRowId = "";
   let orientChoice = "";
-  let orientTilted = false;
-  let orientTiltedPicks = [];
+  let orientPicks = [];
   let orientCursor = -1;
   let orientButtons = [];
   const ORIENT_CARDINAL_ORDER = ["dorsal", "lateral", "ventral", "frontal", "posterior"];
@@ -2183,31 +2171,25 @@
   }
 
   function isOrientCardinalBlocked(key) {
-    if (!orientTilted || !ORIENT_CARDINAL_SET.has(key)) return false;
-    if (orientTiltedPicks.includes(key)) return false;
+    if (!ORIENT_CARDINAL_SET.has(key)) return false;
+    if (orientPicks.includes(key)) return false;
     const opp = ORIENT_OPPOSITES[key];
-    if (opp && orientTiltedPicks.includes(opp)) return true;
-    return orientTiltedPicks.length >= 3;
+    if (opp && orientPicks.includes(opp)) return true;
+    return orientPicks.length >= 3;
   }
 
   function syncOrientUi() {
     const grid = $("orient-choices");
     if (grid) {
-      grid.classList.toggle("is-tilted-mode", orientTilted);
-      grid.setAttribute("role", orientTilted ? "group" : "radiogroup");
-    }
-    const toggleBtn = $("orient-tilted-toggle");
-    if (toggleBtn) {
-      toggleBtn.classList.toggle("is-on", orientTilted);
-      toggleBtn.setAttribute("aria-checked", orientTilted ? "true" : "false");
+      grid.setAttribute("role", "group");
     }
     orientButtons.forEach((btn, idx) => {
       const k = btn.dataset.orient;
       const isCard = ORIENT_CARDINAL_SET.has(k);
-      const multiOn = orientTilted && isCard && orientTiltedPicks.includes(k);
-      const singleOn = !orientTilted && k === orientChoice;
+      const multiOn = isCard && orientPicks.includes(k);
+      const singleOn = !isCard && k === orientChoice;
       const blocked = isOrientCardinalBlocked(k);
-      btn.setAttribute("role", (orientTilted && isCard) ? "checkbox" : "radio");
+      btn.setAttribute("role", isCard ? "checkbox" : "radio");
       btn.classList.toggle("multi-selected", multiOn);
       btn.classList.toggle("selected", singleOn);
       btn.classList.toggle("is-disabled", blocked);
@@ -2218,19 +2200,11 @@
     });
     const summary = $("orient-tilted-summary");
     if (summary) {
-      if (orientTilted) {
+      if (orientPicks.length >= 2) {
+        const ordered = ORIENT_CARDINAL_ORDER.filter((k) => orientPicks.includes(k)).map((k) => ORIENT_CARDINAL_LABELS[k]);
         summary.classList.remove("hidden");
-        const ordered = ORIENT_CARDINAL_ORDER.filter((k) => orientTiltedPicks.includes(k)).map((k) => ORIENT_CARDINAL_LABELS[k]);
-        if (ordered.length >= 2) {
-          summary.textContent = "Tilted: " + ordered.join(" + ");
-          summary.classList.add("is-ready");
-        } else if (ordered.length === 1) {
-          summary.textContent = "Tilted: " + ordered[0] + " (pick 1 or 2 more)";
-          summary.classList.remove("is-ready");
-        } else {
-          summary.textContent = "Pick 2 or 3 angles";
-          summary.classList.remove("is-ready");
-        }
+        summary.textContent = "Tilted: " + ordered.join(" + ");
+        summary.classList.add("is-ready");
       } else {
         summary.classList.add("hidden");
         summary.classList.remove("is-ready");
@@ -2240,46 +2214,30 @@
     updateSubmit();
   }
 
-  function toggleOrientTilted() {
-    if (MODE !== "orient" || busy) return;
-    if (!orientTilted) {
-      orientTilted = true;
-      orientTiltedPicks = ORIENT_CARDINAL_SET.has(orientChoice) ? [orientChoice] : [];
-      orientChoice = "";
-    } else {
-      orientTilted = false;
-      orientChoice = orientTiltedPicks.length === 1 ? orientTiltedPicks[0] : "";
-      orientTiltedPicks = [];
-    }
-    syncOrientUi();
-  }
-
   function setOrientChoice(key) {
     const k = key || "";
     if (!k) {
-      orientTilted = false;
-      orientTiltedPicks = [];
+      orientPicks = [];
       orientChoice = "";
       orientCursor = -1;
       syncOrientUi();
       return;
     }
     const btnIdx = orientButtons.findIndex((b) => b.dataset.orient === k);
-    if (orientTilted && ORIENT_CARDINAL_SET.has(k)) {
+    if (ORIENT_CARDINAL_SET.has(k)) {
       if (isOrientCardinalBlocked(k)) return;
-      const idx = orientTiltedPicks.indexOf(k);
-      if (idx >= 0) orientTiltedPicks.splice(idx, 1);
-      else if (orientTiltedPicks.length < 3) orientTiltedPicks.push(k);
-      orientChoice = orientTiltedPicks.length >= 2 && orientTiltedPicks.length <= 3
-        ? orientTiltedPicks.slice().sort().join("+")
-        : "";
+      const idx = orientPicks.indexOf(k);
+      if (idx >= 0) orientPicks.splice(idx, 1);
+      else if (orientPicks.length < 3) orientPicks.push(k);
+      if (orientPicks.length === 1) orientChoice = orientPicks[0];
+      else if (orientPicks.length >= 2 && orientPicks.length <= 3) orientChoice = orientPicks.slice().sort().join("+");
+      else orientChoice = "";
       if (btnIdx >= 0) orientCursor = btnIdx;
       syncOrientUi();
       return;
     }
-    orientTilted = false;
-    orientTiltedPicks = [];
-    orientChoice = k;
+    orientPicks = [];
+    orientChoice = orientChoice === k ? "" : k;
     if (btnIdx >= 0) orientCursor = btnIdx;
     syncOrientUi();
   }
@@ -2296,8 +2254,7 @@
       }
       orientRowId = String(q.id);
       orientChoice = "";
-      orientTilted = false;
-      orientTiltedPicks = [];
+      orientPicks = [];
       lastMixedKind = "orient";
       const syntheticItem = {
         index: 0,
@@ -3361,8 +3318,8 @@
     if (MODE === "classify") return pick.species ? pick.genus + " " + pick.species : pick.genus || pick.tribe || pick.subfamily;
     if (MODE === "pair") { const on = rungs.find((r) => r.classList.contains("selected")); return on ? on.firstChild.textContent : ""; }
     if (MODE === "orient") {
-      if (orientTilted && orientTiltedPicks.length) {
-        return "Tilted: " + ORIENT_CARDINAL_ORDER.filter((k) => orientTiltedPicks.includes(k)).map((k) => ORIENT_CARDINAL_LABELS[k]).join(" + ");
+      if (orientPicks.length >= 2) {
+        return "Tilted: " + ORIENT_CARDINAL_ORDER.filter((k) => orientPicks.includes(k)).map((k) => ORIENT_CARDINAL_LABELS[k]).join(" + ");
       }
       const btn = orientButtons.find((b) => b.dataset.orient === orientChoice);
       const lbl = btn && btn.querySelector(".orient-opt-text span");
@@ -4109,9 +4066,6 @@
     if (MODE !== "orient" || busy) return;
     setOrientChoice(b.dataset.orient);
   }));
-  if ($("orient-tilted-bar")) {
-    $("orient-tilted-bar").addEventListener("click", () => toggleOrientTilted());
-  }
   if ($("open-help")) {
     $("open-help").addEventListener("click", () => { toggleProgress(false); $("help-sheet").classList.remove("hidden"); $("help-sheet").classList.add("flex"); });
     $("close-help").addEventListener("click", () => { $("help-sheet").classList.add("hidden"); $("help-sheet").classList.remove("flex"); });
@@ -4466,7 +4420,7 @@
   function submitHint() {
     if (MODE === "classify") return "Pick a subfamily first";
     if (MODE === "pair") return "Pick how closely related";
-    if (MODE === "orient") return orientTilted ? "Pick 2 or 3 angles" : "Choose an aspect";
+    if (MODE === "orient") return "Pick 1 to 3 angles";
     if (MODE === "odd") return "Pick at least " + (oddWant > 1 ? oddWant : "one");
     if (MODE === "select") return "Select at least one";
     return "";
@@ -4500,8 +4454,7 @@
   function resetAnswer() {
     pairChoice = null;
     orientChoice = "";
-    orientTilted = false;
-    orientTiltedPicks = [];
+    orientPicks = [];
     orientCursor = -1;
     syncOrientUi();
     oddPicks.clear();
@@ -4714,18 +4667,15 @@
         return;
       }
     }
-    // T toggles Tilted multi-angle mode in Orientation; Space/Enter on the focused switch toggles it
-    if (!busy && MODE === "orient" && (key === "t" || (t && t.id === "orient-tilted-toggle" && (key === " " || key === "Enter")))) {
-      e.preventDefault();
-      if (!e.repeat) toggleOrientTilted();
-      return;
-    }
     const pressed = Object.keys(KEYS).find((name) => is(name, key));
     if (!pressed) return;
     e.preventDefault();   // also keeps a focused list from opening, and Space from scrolling
     if ((pressed === "next" || pressed === "skip" || pressed === "back") && e.repeat) return;   // a held key is not a burst of answers
-    if (MODE === "orient" && orientTilted && key === " " && !busy && orientCursor >= 0 && orientButtons[orientCursor]) {
-      setOrientChoice(orientButtons[orientCursor].dataset.orient);
+    if (MODE === "orient" && key === " " && !busy) {
+      const focusIdx = orientCursor >= 0 ? orientCursor : orientButtons.indexOf(t);
+      if (focusIdx >= 0 && orientButtons[focusIdx]) {
+        setOrientChoice(orientButtons[focusIdx].dataset.orient);
+      }
       return;
     }
     // Select all, and Odd One Out with several odd ones: Space taps the beetle the arrows are on (Enter is Submit); on
@@ -4762,15 +4712,11 @@
       const at = from === null ? nextTile(-1, 1, count) : nextTile(from, step, count);
       if (count && step !== undefined && at >= 0) (multiPick() ? moveCursor : pickTile)(at);
     } else if (MODE === "orient" && (pressed === "up" || pressed === "down" || pressed === "left" || pressed === "right")) {
-      const baseIdx = orientCursor >= 0 ? orientCursor : orientButtons.findIndex((b) => b.classList.contains("selected"));
+      const baseIdx = orientCursor >= 0 ? orientCursor : orientButtons.findIndex((b) => b.classList.contains("multi-selected") || b.classList.contains("selected"));
       const step = { left: -1, right: 1, up: -1, down: 1 }[pressed];
       const nextIdx = baseIdx < 0 ? 0 : ((baseIdx + step) % orientButtons.length + orientButtons.length) % orientButtons.length;
-      if (orientTilted) {
-        orientCursor = nextIdx;
-        syncOrientUi();
-      } else if (orientButtons[nextIdx]) {
-        setOrientChoice(orientButtons[nextIdx].dataset.orient);
-      }
+      orientCursor = nextIdx;
+      syncOrientUi();
     } else if (MODE === "pair" && (pressed === "up" || pressed === "down")) {
       const now = rungs.findIndex((r) => r.classList.contains("selected"));
       const open = rungs.filter((r) => !r.classList.contains("locked")).length;

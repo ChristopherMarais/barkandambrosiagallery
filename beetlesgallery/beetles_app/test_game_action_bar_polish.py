@@ -195,7 +195,7 @@ class MinimalInstructionsAboveActionsTests(SimpleTestCase):
         self.assertIn('return "Pick a subfamily first";', play)
         self.assertIn('return "Pick how closely related";', play)
         self.assertNotIn("Choose how closely related they are", play)
-        self.assertIn('return orientTilted ? "Pick 2 or 3 angles" : "Choose an aspect";', play)
+        self.assertIn('return "Pick 1 to 3 angles";', play)
         self.assertIn('return "Pick at least " + (oddWant > 1 ? oddWant : "one");', play)
         self.assertIn('return "Select at least one";', play)
 
@@ -216,7 +216,7 @@ class MinimalInstructionsAboveActionsTests(SimpleTestCase):
         bar_pos = html.index("og-actions-bar")
         bar_end = html.index("</div>", bar_pos) + len("</div>")
         self.assertLess(hint_pos, bar_pos)
-        self.assertIn(">Choose an aspect</p>", html)
+        self.assertIn(">Pick 1 to 3 angles</p>", html)
         self.assertNotIn("<p", html[bar_end:])
 
     def test_morphology_map_and_picker_rendered_questions_have_minimal_hint_strictly_above_actions(self):

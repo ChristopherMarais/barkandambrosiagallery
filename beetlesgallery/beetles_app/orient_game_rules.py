@@ -44,7 +44,7 @@ TILTED_LABEL = "Tilted"
 TILTED_HINT = "Angled view between 2 or 3 views"
 
 # Selectable orientation options in display order: (key, label, short_hint).
-# Keyboard shortcuts 1-7 map directly to this order; Tilted multi-angle mode is toggled separately (T).
+# Keyboard shortcuts 1-7 map directly to this order; 1 to 3 non-opposite cardinal angles can be ticked directly.
 ORIENTATIONS = (
     ("dorsal", "Dorsal", "Top view (back of the beetle)"),
     ("lateral", "Lateral", "Side profile view"),

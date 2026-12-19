@@ -562,12 +562,16 @@ class OrientGameViewsAndCuratorApiTests(OrientGameBaseCase):
             end = html.index("</button>", start)
             self.assertNotIn('class="og-choice-hint"', html[start:end])
         self.assertIn('data-testid="og-orient-menu"', html)
-        self.assertIn('data-testid="og-tilted-toggle"', html)
-        toggle_pos = html.index('data-testid="og-tilted-toggle"')
-        toggle_tag = html[html.rindex("<button", 0, toggle_pos):html.index(">", toggle_pos) + 1]
-        self.assertIn('role="switch"', toggle_tag)
-        self.assertIn('aria-checked="false"', toggle_tag)
-        self.assertIn("2 or 3 angles", html)
+        self.assertNotIn('data-testid="og-tilted-toggle"', html)
+        self.assertNotIn('role="switch"', html)
+        self.assertIn("Pick 1 to 3 angles", html)
+        for cardinal in ("dorsal", "lateral", "ventral", "frontal", "posterior"):
+            marker = f'data-testid="og-choice-{cardinal}"'
+            pos = html.index(marker)
+            btn_html = html[html.rindex("<button", 0, pos):html.index("</button>", pos)]
+            self.assertIn('role="checkbox"', btn_html)
+            self.assertIn('data-cardinal="1"', btn_html)
+            self.assertIn('class="og-choice-check"', btn_html)
         self.assertNotIn('data-testid="og-choice-tilted"', html)
         self.assertNotIn('data-testid="og-choice-oblique"', html)
         self.assertIn('data-testid="game-mode-picker"', html)
