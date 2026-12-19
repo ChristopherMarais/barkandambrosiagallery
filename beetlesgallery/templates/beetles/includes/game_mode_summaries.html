@@ -11,7 +11,7 @@
   </div>
 
   {% if mode_stats.points_ranked %}
-  <div class="mb-3 p-3 bg-gray-50 border border-gray-200 rounded-xl" data-testid="points-by-mode">
+  <div class="mb-3 p-4 bg-gray-50 rounded-xl" data-testid="points-by-mode">
     <div class="card-label mb-2">Points by game mode</div>
     <div class="space-y-1.5">
       {% for m in mode_stats.points_ranked %}
@@ -79,7 +79,7 @@
     <div class="p-5 overflow-y-auto flex-1 min-h-0 space-y-4 text-left bg-white">
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         {% for h in m.highlights %}
-        <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+        <div class="p-3 bg-gray-50 rounded-lg">
           <div class="card-label">{{ h.label }}</div>
           <div class="mt-1 text-lg font-semibold tabular-nums {{ h.value_class|default:'text-gray-900' }}">{{ h.value }}</div>
           {% if h.sub %}<div class="text-xs text-gray-500">{{ h.sub }}</div>{% endif %}
@@ -105,7 +105,7 @@
         </div>
       </div>
       {% elif not m.played %}
-      <p class="text-sm text-gray-500 p-3 bg-gray-50 border border-gray-200 rounded-lg">
+      <p class="text-sm text-gray-500 p-3 bg-gray-50 rounded-lg">
         {% if is_self == False %}Has not played {{ m.name }} yet.{% else %}You have not played {{ m.name }} yet.{% endif %}{% if not m.unlocked %} Unlocks at Level {{ m.level }}.{% endif %}
       </p>
       {% endif %}
@@ -126,7 +126,7 @@
       {% if m.monthly|length > 1 %}
       <div data-testid="mode-modal-monthly-{{ m.key }}">
         <h4 class="card-label mb-2">Last six months</h4>
-        <div class="border border-gray-200 rounded-lg overflow-hidden">
+        <div class="border-t border-b border-gray-200 overflow-hidden">
           <table class="w-full text-xs">
             <thead class="bg-gray-50 text-gray-500 uppercase tracking-wider">
               <tr>
@@ -161,7 +161,7 @@
       {% if m.loss_rows %}
       <div data-testid="mode-modal-losses-{{ m.key }}">
         <h4 class="card-label mb-2">{% if is_self == False %}Where points were lost{% else %}Where you lost points{% endif %} (last 30 days)</h4>
-        <ul class="border border-gray-200 rounded-lg divide-y divide-gray-100 text-xs">
+        <ul class="border-t border-b border-gray-200 divide-y divide-gray-100 text-xs">
           {% for lr in m.loss_rows %}
           <li class="px-3 py-2 flex items-center justify-between gap-2">
             <div class="min-w-0">

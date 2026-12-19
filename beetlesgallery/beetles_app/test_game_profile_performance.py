@@ -213,6 +213,48 @@ class GameProfilePerformanceAndTabsTests(ScoringCase):
         self.assertNotIn('data-testid="stats-expertise-details"', revoked_html[revoked_html.index('<div id="game-board"'):])
         self.assertEqual(self.client.get(f"{reverse('game_expertise')}?panel=1").status_code, 403)
 
+    def test_statistics_and_profile_render_without_nested_box_borders(self):
+        from html.parser import HTMLParser
+
+        class BoxDepth(HTMLParser):
+            SKIP = frozenset({
+                "input", "select", "textarea", "button", "br", "hr", "img", "meta",
+                "link", "source", "path", "circle", "rect", "line", "polygon", "use", "option",
+            })
+
+            def __init__(self):
+                super().__init__()
+                self.stack = []
+                self.nested = []
+
+            def handle_starttag(self, tag, attrs):
+                if tag in self.SKIP:
+                    return
+                cls = dict(attrs).get("class", "")
+                is_box = "border" in cls.split()
+                self.stack.append((tag, is_box, self.getpos()[0]))
+                if is_box and sum(1 for _, b, _ in self.stack if b) >= 2:
+                    self.nested.append((tag, self.getpos()[0], cls))
+
+            def handle_endtag(self, tag):
+                for i in range(len(self.stack) - 1, -1, -1):
+                    if self.stack[i][0] == tag:
+                        del self.stack[i:]
+                        break
+
+        self.client.force_login(self.viewer)
+        for url, marker in (
+            (reverse("game_leaderboard"), '<div id="game-board"'),
+            (reverse("game_profile", args=[self.other.id]), '<div id="game-profile"'),
+        ):
+            with self.subTest(url=url):
+                html = self.client.get(url).content.decode()
+                body = html[html.index(marker):html.index("</main>")]
+                parser = BoxDepth()
+                parser.feed(body)
+                nested_containers = [n for n in parser.nested if n[0] in ("div", "section", "details", "ol", "ul")]
+                self.assertEqual(nested_containers, [], f"Nested box borders on {url}: {nested_containers}")
+
     def test_modified_profile_templates_contain_no_prose_dashes(self):
         for rel in (
             "beetles/game_profile.html",

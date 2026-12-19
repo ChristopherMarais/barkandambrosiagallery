@@ -28,23 +28,23 @@
 
   <!-- Headline numbers -->
   <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
-    <div class="p-4 bg-gray-50 border border-gray-200 rounded-lg"
+    <div class="p-4 bg-gray-50 rounded-xl"
          data-testid="stats-submitted-for-review"
          title="Open answers submitted for review across all game modes: {{ submitted_for_review.beetles|digit_groups_text }} beetle{{ submitted_for_review.beetles|pluralize }}, {{ submitted_for_review.aspects|digit_groups_text }} aspect{{ submitted_for_review.aspects|pluralize }}, {{ submitted_for_review.morphology|digit_groups_text }} morphology, {{ submitted_for_review.facts|digit_groups_text }} fact{{ submitted_for_review.facts|pluralize }}.">
       <div class="card-label">Submitted for review</div>
       <div class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ submitted_for_review.total|digit_groups }}</div>
     </div>
-    <div class="p-4 bg-gray-50 border border-gray-200 rounded-lg">
+    <div class="p-4 bg-gray-50 rounded-xl">
       <div class="card-label">Accuracy</div>
       <div class="mt-1 text-2xl font-semibold tabular-nums scale-{{ report.summary.accuracy|scale }}" data-testid="report-accuracy">
         {% if report.summary.accuracy is not None %}{% widthratio report.summary.accuracy 1 100 %}%{% else %}<span class="text-gray-500">&mdash;</span>{% endif %}
       </div>
     </div>
-    <div class="p-4 bg-gray-50 border border-gray-200 rounded-lg">
+    <div class="p-4 bg-gray-50 rounded-xl">
       <div class="card-label">Sessions</div>
       <div class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ report.rounds|digit_groups }}</div>
     </div>
-    <div class="p-4 bg-gray-50 border border-gray-200 rounded-lg">
+    <div class="p-4 bg-gray-50 rounded-xl">
       <div class="card-label">ID expert areas</div>
       <div class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ report.proven|length }}</div>
     </div>
@@ -74,7 +74,7 @@
     </p>
 
     {% if report.proven %}
-    <ul class="border border-gray-200 rounded-lg divide-y divide-gray-100 mb-4">
+    <ul class="border-t border-b border-gray-200 divide-y divide-gray-100 mb-4">
       {% for s in report.proven %}
       <li class="flex items-center gap-3 px-4 py-3">
         <i class="fi fi-rr-shield-check text-green-700 text-lg"></i>
@@ -114,7 +114,7 @@
   {% if report.recent_rounds %}
   <div class="mb-8">
     <h2 class="text-lg font-semibold text-gray-900 mb-3">Recent sessions</h2>
-    <ul class="border border-gray-200 rounded-lg divide-y divide-gray-100">
+    <ul class="border-t border-b border-gray-200 divide-y divide-gray-100">
       {% for r in report.recent_rounds %}
       <li>
         <a href="{% url 'game_round_review' r.id %}" class="flex items-center justify-between px-4 py-3 hover:bg-gray-50">
@@ -135,7 +135,7 @@
   <!-- By rank -->
   <div class="mb-8">
     <h2 class="text-lg font-semibold text-gray-900 mb-3">Accuracy by rank</h2>
-    <div class="border border-gray-200 rounded-lg overflow-hidden">
+    <div class="border-t border-b border-gray-200 overflow-hidden">
       <table class="w-full text-sm">
         <thead class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wider">
           <tr>
@@ -168,19 +168,19 @@
   <div class="mb-8" data-testid="report-fact-game">
     <h2 class="text-lg font-semibold text-gray-900 mb-3">Fact Check</h2>
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
-      <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+      <div class="p-3 bg-gray-50 rounded-xl">
         <div class="card-label">Sources checked</div>
         <div class="mt-1 text-xl font-semibold text-gray-900 tabular-nums">{{ fact_summary.sources_checked|digit_groups }}</div>
       </div>
-      <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+      <div class="p-3 bg-gray-50 rounded-xl">
         <div class="card-label">Reading checks</div>
         <div class="mt-1 text-xl font-semibold text-gray-900 tabular-nums">{% if fact_summary.check_accuracy is not None %}{% widthratio fact_summary.check_accuracy 1 100 %}%{% else %}&mdash;{% endif %}</div>
       </div>
-      <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+      <div class="p-3 bg-gray-50 rounded-xl">
         <div class="card-label">Memory recall</div>
         <div class="mt-1 text-xl font-semibold text-gray-900 tabular-nums">{% if fact_summary.recall_accuracy is not None %}{% widthratio fact_summary.recall_accuracy 1 100 %}%{% else %}&mdash;{% endif %}</div>
       </div>
-      <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+      <div class="p-3 bg-gray-50 rounded-xl">
         <div class="card-label">Flags updated</div>
         <div class="mt-1 text-xl font-semibold text-gray-900 tabular-nums">{{ fact_summary.flags_updated|digit_groups }}</div>
       </div>
@@ -199,7 +199,7 @@
   {% if report.monthly|length > 1 %}
   <div class="mb-8">
     <h2 class="text-lg font-semibold text-gray-900 mb-3">Last six months</h2>
-    <div class="border border-gray-200 rounded-lg overflow-hidden">
+    <div class="border-t border-b border-gray-200 overflow-hidden">
       <table class="w-full text-sm">
         <thead class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wider">
           <tr>

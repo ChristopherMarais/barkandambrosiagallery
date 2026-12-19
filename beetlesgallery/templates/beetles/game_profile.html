@@ -19,16 +19,16 @@
 
   <!-- Core profile overview -->
   <div class="grid grid-cols-3 gap-3 mb-4">
-    <div class="p-4 bg-gray-50 border border-gray-100 rounded-2xl">
+    <div class="p-4 bg-gray-50 rounded-2xl">
       <div class="card-label">Level</div>
       <div class="mt-1 text-lg font-bold text-gray-900 tabular-nums">{{ p.level.level }}</div>
       <div class="text-xs text-gray-500 truncate">{{ p.level.name }}</div>
     </div>
-    <div class="p-4 bg-gray-50 border border-gray-100 rounded-2xl">
+    <div class="p-4 bg-gray-50 rounded-2xl">
       <div class="card-label">Score</div>
       <div class="mt-1 text-lg font-bold text-gray-900 tabular-nums">{{ p.score.score|digit_groups }} <span class="text-xs font-normal text-gray-500">pts</span></div>
     </div>
-    <div class="p-4 bg-gray-50 border border-gray-100 rounded-2xl" data-testid="profile-beetles-seen">
+    <div class="p-4 bg-gray-50 rounded-2xl" data-testid="profile-beetles-seen">
       <div class="card-label">Beetles seen</div>
       <div class="mt-1 text-lg font-bold text-gray-900 tabular-nums">{{ p.score.viewed|digit_groups }}</div>
     </div>
@@ -36,16 +36,16 @@
 
   <!-- Only what's non-zero, as chips rather than one run-on line (#618 pro-runon) -->
   <div class="mb-6 flex flex-wrap gap-2 text-sm text-gray-600" data-testid="stat-chips">
-    {% if p.streak %}<span class="inline-flex items-center justify-center px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-full leading-snug">{{ p.streak|digit_groups }} day streak</span>{% endif %}
-    {% if p.modes.classify %}<span class="inline-flex items-center justify-center px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-full leading-snug">{{ p.modes.classify|digit_groups }} named</span>{% endif %}
-    {% if p.modes.pair %}<span class="inline-flex items-center justify-center px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-full leading-snug">{{ p.modes.pair|digit_groups }} compared for similarity</span>{% endif %}
-    {% if p.modes.odd %}<span class="inline-flex items-center justify-center px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-full leading-snug">{{ p.modes.odd|digit_groups }} odd ones spotted</span>{% endif %}
-    {% if p.modes.select %}<span class="inline-flex items-center justify-center px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-full leading-snug">{{ p.modes.select|digit_groups }} grids</span>{% endif %}
-    {% if p.fact_summary.sources_checked %}<span class="inline-flex items-center justify-center px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-full leading-snug">{{ p.fact_summary.sources_checked|digit_groups }} sources checked</span>{% endif %}
+    {% if p.streak %}<span class="inline-flex items-center justify-center px-2.5 py-1 bg-gray-100 rounded-full leading-snug">{{ p.streak|digit_groups }} day streak</span>{% endif %}
+    {% if p.modes.classify %}<span class="inline-flex items-center justify-center px-2.5 py-1 bg-gray-100 rounded-full leading-snug">{{ p.modes.classify|digit_groups }} named</span>{% endif %}
+    {% if p.modes.pair %}<span class="inline-flex items-center justify-center px-2.5 py-1 bg-gray-100 rounded-full leading-snug">{{ p.modes.pair|digit_groups }} compared for similarity</span>{% endif %}
+    {% if p.modes.odd %}<span class="inline-flex items-center justify-center px-2.5 py-1 bg-gray-100 rounded-full leading-snug">{{ p.modes.odd|digit_groups }} odd ones spotted</span>{% endif %}
+    {% if p.modes.select %}<span class="inline-flex items-center justify-center px-2.5 py-1 bg-gray-100 rounded-full leading-snug">{{ p.modes.select|digit_groups }} grids</span>{% endif %}
+    {% if p.fact_summary.sources_checked %}<span class="inline-flex items-center justify-center px-2.5 py-1 bg-gray-100 rounded-full leading-snug">{{ p.fact_summary.sources_checked|digit_groups }} sources checked</span>{% endif %}
   </div>
 
   <!-- Unlocks summary -->
-  <section class="p-4 bg-gray-50 border border-gray-200 rounded-2xl mb-8" data-testid="profile-unlocks-summary">
+  <section class="p-4 bg-gray-50 rounded-2xl mb-8" data-testid="profile-unlocks-summary">
     <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
       <h2 class="text-base font-semibold text-gray-900">Unlocks</h2>
       <span class="text-xs text-gray-600 tabular-nums">
@@ -72,11 +72,11 @@
     <div class="mt-3 pt-3 border-t border-gray-200">
       <div class="card-label mb-2">Unlocked modes &amp; perks</div>
       <div class="flex flex-wrap gap-1.5 text-xs" data-testid="profile-unlocked-perks">
-        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-gray-800"><i class="fi fi-rr-unlock text-gray-500" aria-hidden="true"></i> Aspect</span>
-        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-gray-800"><i class="fi fi-rr-unlock text-gray-500" aria-hidden="true"></i> Similarity</span>
-        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-gray-800"><i class="fi fi-rr-unlock text-gray-500" aria-hidden="true"></i> {{ morph_locate_name }}</span>
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white text-gray-800"><i class="fi fi-rr-unlock text-gray-500" aria-hidden="true"></i> Aspect</span>
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white text-gray-800"><i class="fi fi-rr-unlock text-gray-500" aria-hidden="true"></i> Similarity</span>
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white text-gray-800"><i class="fi fi-rr-unlock text-gray-500" aria-hidden="true"></i> {{ morph_locate_name }}</span>
         {% for perk in unlocked_perks %}
-        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-gray-800"><i class="fi fi-rr-unlock text-gray-500" aria-hidden="true"></i> {{ perk.title }}</span>
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white text-gray-800"><i class="fi fi-rr-unlock text-gray-500" aria-hidden="true"></i> {{ perk.title }}</span>
         {% endfor %}
       </div>
       {% if locked_perks %}
@@ -93,24 +93,24 @@
   <section class="mb-8" data-testid="profile-performance">
     <h2 class="text-lg font-semibold text-gray-900 mb-3">Performance</h2>
 
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
-      <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl"
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+      <div class="p-4 bg-gray-50 rounded-xl"
            data-testid="stats-submitted-for-review"
            title="Open answers submitted for review across all game modes: {{ submitted_for_review.beetles|digit_groups_text }} beetle{{ submitted_for_review.beetles|pluralize }}, {{ submitted_for_review.aspects|digit_groups_text }} aspect{{ submitted_for_review.aspects|pluralize }}, {{ submitted_for_review.morphology|digit_groups_text }} morphology, {{ submitted_for_review.facts|digit_groups_text }} fact{{ submitted_for_review.facts|pluralize }}.">
         <div class="card-label">Submitted for review</div>
         <div class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ submitted_for_review.total|digit_groups }}</div>
       </div>
-      <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl">
+      <div class="p-4 bg-gray-50 rounded-xl">
         <div class="card-label">Accuracy</div>
         <div class="mt-1 text-2xl font-semibold tabular-nums scale-{{ report.summary.accuracy|scale }}" data-testid="profile-accuracy">
           {% if report.summary.accuracy is not None %}{% widthratio report.summary.accuracy 1 100 %}%{% else %}<span class="text-gray-500">&mdash;</span>{% endif %}
         </div>
       </div>
-      <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl">
+      <div class="p-4 bg-gray-50 rounded-xl">
         <div class="card-label">Sessions</div>
         <div class="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{{ report.rounds|digit_groups }}</div>
       </div>
-      <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl"
+      <div class="p-4 bg-gray-50 rounded-xl"
            data-testid="stats-difficulty-level"
            title="Adaptive game difficulty level from 15 to 90 out of 100. Rises with accuracy and sessions to show harder beetles and lookalikes.">
         <div class="card-label">Difficulty level</div>
@@ -119,41 +119,42 @@
     </div>
 
     {% with shown_player=player.username|player_name %}
-    <div class="st-ranks mb-4">
+    <div class="st-ranks mb-5">
       {% include "beetles/includes/game_accuracy_ranks.html" with player_label=shown_player is_self=False %}
     </div>
     {% endwith %}
 
     {% include "beetles/includes/game_mode_summaries.html" with mode_stats=mode_stats show_play_links=False is_self=False %}
 
+    <div class="mt-6 border-b border-gray-200">
     {% if losses.answers or report.monthly|length > 1 %}
-    <details class="group border border-gray-200 rounded-xl bg-white" data-testid="stats-more-details">
-      <summary class="flex items-center justify-between gap-2 px-4 py-2.5 text-sm font-medium text-gray-700 cursor-pointer list-none hover:bg-gray-50 [&::-webkit-details-marker]:hidden">
+    <details class="group border-t border-gray-200" data-testid="stats-more-details">
+      <summary class="flex items-center justify-between gap-2 px-2 py-3 text-sm font-medium text-gray-800 cursor-pointer list-none hover:bg-gray-50 rounded-lg [&::-webkit-details-marker]:hidden">
         <span>Where points were lost</span>
         <i class="fi fi-rr-angle-small-down text-gray-400 transition-transform group-open:rotate-180" aria-hidden="true"></i>
       </summary>
-      <div class="px-4 pb-4 pt-2 border-t border-gray-100 space-y-5">
+      <div class="px-2 pb-4 pt-1 space-y-5">
         {% if losses.answers %}
         {% include "beetles/includes/game_losses.html" with losses=losses period="last 30 days" embedded=True is_self=False %}
         {% endif %}
         {% if report.monthly|length > 1 %}
         <div>
           <h3 class="text-sm font-semibold text-gray-900 mb-2">Last six months</h3>
-          <div class="border border-gray-200 rounded-lg overflow-hidden">
+          <div class="border-t border-b border-gray-200 overflow-hidden">
             <table class="w-full text-sm">
               <thead class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wider">
                 <tr>
-                  <th class="py-2 pl-4 pr-2 text-left">Month</th>
+                  <th class="py-2 pl-3 pr-2 text-left">Month</th>
                   <th class="py-2 px-2 text-right">Labelled beetles</th>
-                  <th class="py-2 pl-2 pr-4 text-left w-1/2">Accuracy</th>
+                  <th class="py-2 pl-2 pr-3 text-left w-1/2">Accuracy</th>
                 </tr>
               </thead>
               <tbody>
                 {% for m in report.monthly %}
                 <tr class="border-t border-gray-100">
-                  <td class="py-2 pl-4 pr-2 text-gray-900 whitespace-nowrap">{{ m.month|date:"M Y" }}</td>
+                  <td class="py-2 pl-3 pr-2 text-gray-900 whitespace-nowrap">{{ m.month|date:"M Y" }}</td>
                   <td class="py-2 px-2 text-right tabular-nums">{{ m.labelled }}</td>
-                  <td class="py-2 pl-2 pr-4">
+                  <td class="py-2 pl-2 pr-3">
                     {% if m.accuracy is not None %}
                     <div class="flex items-center gap-2" title="{{ m.judged }} scored ranks">
                       <div class="flex-1 h-1.5 bg-gray-200 rounded-full overflow-hidden">
@@ -175,11 +176,12 @@
     {% endif %}
 
     {% include "beetles/includes/game_retroactive_summary.html" with retro_summary=retro_summary show_history_link=False is_self=False %}
+    </div>
 
     {% if has_rank_table %}
-    <div class="mt-4" data-testid="profile-rank-table">
+    <div class="mt-5" data-testid="profile-rank-table">
       <h3 class="text-sm font-semibold text-gray-900 mb-2">Accuracy by rank</h3>
-      <div class="border border-gray-200 rounded-lg overflow-hidden">
+      <div class="border-t border-b border-gray-200 overflow-hidden">
         <table class="w-full text-sm">
           <thead class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wider">
             <tr>
@@ -257,15 +259,15 @@
   </div>
   {% endif %}
   {% if can_view_expertise %}
-  <details id="expertise" class="border border-gray-200 rounded-xl bg-white mt-3 mb-6" data-testid="profile-expertise-details" data-expertise-lazy data-expertise-url="{{ expertise_panel_url }}">
-    <summary class="flex items-center justify-between gap-2 px-4 py-2.5 text-sm font-medium text-gray-700 cursor-pointer list-none hover:bg-gray-50 [&::-webkit-details-marker]:hidden">
+  <details id="expertise" class="border-t border-b border-gray-200 mt-4 mb-6" data-testid="profile-expertise-details" data-expertise-lazy data-expertise-url="{{ expertise_panel_url }}">
+    <summary class="flex items-center justify-between gap-2 px-2 py-3 text-sm font-medium text-gray-800 cursor-pointer list-none hover:bg-gray-50 rounded-lg [&::-webkit-details-marker]:hidden">
       <span class="flex items-center gap-2 min-w-0 flex-wrap">
         <i class="fi fi-rr-sitemap text-gray-500 shrink-0" aria-hidden="true"></i>
         <span>Expertise tree</span>
       </span>
       <i class="fi fi-rr-angle-small-down text-gray-400 shrink-0 transition-transform exp-chevron" aria-hidden="true"></i>
     </summary>
-    <div class="px-4 pb-4 pt-3 border-t border-gray-100" data-expertise-body>
+    <div class="px-2 pb-4 pt-2" data-expertise-body>
       <p class="text-xs text-gray-500">Open to load {{ player.username|player_name }}&rsquo;s taxon expertise tree.</p>
     </div>
   </details>
@@ -306,12 +308,12 @@
   {% include "beetles/includes/empty_state.html" with icon="fi-rr-medal" text="No badges earned yet." compact=True %}
   {% endif %}
   {% if badges_earned < p.badges|length %}
-  <details class="group mt-3 border border-gray-200 rounded-xl bg-white" data-testid="profile-locked-badges">
-    <summary class="flex items-center justify-between gap-2 px-4 py-2.5 text-sm font-medium text-gray-700 cursor-pointer list-none hover:bg-gray-50 [&::-webkit-details-marker]:hidden">
+  <details class="group mt-4 border-t border-b border-gray-200" data-testid="profile-locked-badges">
+    <summary class="flex items-center justify-between gap-2 px-2 py-3 text-sm font-medium text-gray-800 cursor-pointer list-none hover:bg-gray-50 rounded-lg [&::-webkit-details-marker]:hidden">
       <span>Locked badges</span>
       <i class="fi fi-rr-angle-small-down text-gray-400 transition-transform group-open:rotate-180" aria-hidden="true"></i>
     </summary>
-    <div class="p-3 border-t border-gray-100 grid grid-cols-2 sm:grid-cols-4 gap-2">
+    <div class="pb-4 pt-2 grid grid-cols-2 sm:grid-cols-4 gap-2">
       {% for b in p.badges %}{% if not b.earned %}{% include "beetles/includes/game_badge.html" %}{% endif %}{% endfor %}
     </div>
   </details>
