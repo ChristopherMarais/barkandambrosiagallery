@@ -76,6 +76,10 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
     </div>
     <div class="page-info-body">
         <dl class="page-info-list">
+            <div data-testid="ibbi-about">
+                <dt>About IBBI-AI</dt>
+                <dd>IBBI-AI is our Intelligent Bark Beetle Identifier. Its models come from <a href="{{ ibbi_docs_url }}" target="_blank" rel="noopener" class="underline hover:text-black">IBBI</a>, our open-source package for detecting and identifying bark and ambrosia beetles (<a href="https://joss.theoj.org/papers/10.21105/joss.08796" target="_blank" rel="noopener" class="underline hover:text-black">paper</a>, <a href="https://github.com/ChristopherMarais/IBBI" target="_blank" rel="noopener" class="underline hover:text-black">code</a>). The IBBI documentation lists what each model can name and how accurate it is. Treat the answer as a screening tool and have important identifications checked by a taxonomist.</dd>
+            </div>
             <div>
                 <dt>Upload or gallery photo</dt>
                 <dd>Drop an image, take a photo with your camera, try an example, or open a gallery specimen via <strong>Generate AI recommendation</strong>. Use <strong>Crop</strong> before identifying to focus on a single beetle, and scroll over the photo to zoom in.</dd>
@@ -307,20 +311,6 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
         </div>
 
     </div>
-
-    {# About IBBI-AI, under the tool #}
-    <section class="max-w-3xl mt-12 text-md text-gray-600 space-y-2" data-testid="ibbi-about">
-        <h2 class="section-heading">About IBBI-AI</h2>
-        <p>
-            IBBI-AI is our Intelligent Bark Beetle Identifier. Its models come from <a href="{{ ibbi_docs_url }}" target="_blank" rel="noopener" class="text-gray-600 hover:text-gray-800 underline">IBBI</a>, our open-source package for detecting and identifying bark and ambrosia beetles
-            (<a href="https://joss.theoj.org/papers/10.21105/joss.08796" target="_blank" rel="noopener" class="text-gray-600 hover:text-gray-800 underline">paper</a>,
-            <a href="https://github.com/ChristopherMarais/IBBI" target="_blank" rel="noopener" class="text-gray-600 hover:text-gray-800 underline">code</a>).
-            The IBBI documentation lists what each model can name and how accurate it is.
-        </p>
-        <p>
-            Treat the answer as a screening tool and have important identifications checked by a taxonomist. Images you submit that contain a bark or ambrosia beetle are added to the gallery as unvalidated images, with the proposed names, for experts to check.
-        </p>
-    </section>
 </div>
 
 <div id="termsModal" class="hidden fixed inset-0 z-100 flex items-center justify-center p-4 bg-gray-900/60" role="dialog" aria-modal="true" aria-labelledby="termsTitle">
