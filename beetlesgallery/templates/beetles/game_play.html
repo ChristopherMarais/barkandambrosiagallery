@@ -2369,7 +2369,8 @@
     rv.replaceChildren();
     const head = node("div", "rv-head");
     const dot = node("span", "rv-verdict " + (r.verdict === "right" ? "right" : r.verdict === "wrong" ? "wrong" : r.verdict === "partly" ? "partly" : ""));
-    if (r.verdict === "partly" && r.verdict_color) dot.style.background = r.verdict_color;
+    const orientColor = safeHsl(r.verdict_color);
+    if (orientColor) dot.style.backgroundColor = orientColor;
     head.append(dot, node("span", "", r.headline || "Recorded"), node("span", "ml-auto text-sm font-bold tabular-nums", r.points_text || ""));
     rv.append(head);
     if (r.detail) rv.append(node("p", "rv-line", r.detail));
@@ -2460,7 +2461,8 @@
     const head = node("div", "rv-head");
     const verdictCls = r.verdict === "right" ? "right" : r.verdict === "wrong" ? "wrong" : r.verdict === "partly" ? "partly" : "none";
     const dot = node("span", "rv-verdict " + verdictCls);
-    if (r.verdict === "partly" && r.verdict_color) dot.style.background = r.verdict_color;
+    const orientColor = safeHsl(r.verdict_color);
+    if (orientColor) dot.style.backgroundColor = orientColor;
     dot.setAttribute("aria-hidden", "true");
     head.append(dot, node("span", "", r.headline || "Recorded"));
     if (r.points_text) {
@@ -3445,17 +3447,19 @@
 
   // Find Them All (select) and multi-target Odd One Out (odd) verdict gradient:
   // Fully right -> vibrant green; fully wrong (0 right) -> vibrant red; in-between -> continuous green-to-grey / red-to-grey.
+  const safeHsl = (raw) => (/^hsl\(\s*\d{1,3}\s*,\s*\d{1,3}%\s*,\s*\d{1,3}%\s*\)$/.test(String(raw || "")) ? String(raw) : "");
+
   function selectVerdictColor(review) {
     if (!review || review.skipped || review.held) return null;
     const mode = review.mode;
     const g = review.grid || review.truth_select || null;
     const isSelect = mode === "select" || Boolean(review.truth_select);
     const isOddMulti = mode === "odd" && g && (Number(g.count) > 1 || (Array.isArray(g.odds) && g.odds.length > 1));
-    if (!isSelect && !(isOddMulti && review.verdict === "partly")) return null;
     if (!g) return null;
     const right = Number(isSelect ? g.right : g.found);
     const members = Number(isSelect ? g.members : (Array.isArray(g.odds) && g.odds.length ? g.odds.length : g.count));
     const wrong = Number(g.wrong || 0);
+    if (!isSelect && !(isOddMulti && (review.verdict === "partly" || (right > 0 && wrong > 0)))) return null;
     if (!Number.isFinite(right) || !Number.isFinite(members) || members <= 0) return null;
     if (review.verdict == null && right === 0 && wrong === 0) return null;
     const missed = Math.max(0, members - right);
@@ -3473,10 +3477,10 @@
     const score = denom > 0 ? (2 * right) / denom : 0;
     if (score >= 0.5) {
       const t = Math.max(0, Math.min(1, (score - 0.5) * 2));
-      return `hsl(142, ${Math.round(10 + 61 * t)}%, ${Math.round(53 - 8 * t)}%)`;
+      return `hsl(142, ${Math.round(71 * t)}%, ${Math.round(53 - 8 * t)}%)`;
     }
     const t = Math.max(0, Math.min(1, (0.5 - score) * 2));
-    return `hsl(0, ${Math.round(10 + 74 * t)}%, ${Math.round(53 + 7 * t)}%)`;
+    return `hsl(0, ${Math.round(84 * t)}%, ${Math.round(53 + 7 * t)}%)`;
   }
   window.selectVerdictColor = selectVerdictColor;
 
@@ -3496,6 +3500,15 @@
         dot.classList.remove("partly", "right", "wrong", "none");
         dot.classList.add(selectColor.startsWith("hsl(0,") ? "wrong" : "right");
         dot.style.backgroundColor = selectColor;
+      } else {
+        const agreedColor = !r.skipped && !r.held ? safeHsl(r.verdict_color) : "";
+        if (agreedColor) {
+          if (verdict) {
+            dot.classList.remove("partly", "right", "wrong", "none");
+            dot.classList.add(agreedColor.startsWith("hsl(0,") ? "wrong" : "right");
+          }
+          dot.style.backgroundColor = agreedColor;
+        }
       }
     }
     dot.setAttribute("aria-hidden", "true");
@@ -3584,6 +3597,15 @@
         cells.forEach((cellEl) => {
           cellEl.classList.add(cls);
           cellEl.style.setProperty("--ring", namingColor);
+        });
+        return;
+      }
+      const pairColor = review.mode === "pair" && review.verdict && !review.skipped && !review.held ? safeHsl(review.verdict_color) : "";
+      if (pairColor) {
+        const cls = pairColor.startsWith("hsl(0,") ? "ring-wrong" : "ring-right";
+        cells.forEach((cellEl) => {
+          cellEl.classList.add(cls);
+          cellEl.style.setProperty("--ring", pairColor);
         });
         return;
       }

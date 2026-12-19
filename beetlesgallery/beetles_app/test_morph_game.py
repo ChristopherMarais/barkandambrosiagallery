@@ -858,7 +858,7 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
         self.assertFalse(MorphPartConsensus.objects.get(beetle_id=str(beetle.id), body_part="pronotum").settled)
 
         a2, _ = morph_game.answer(p2, r2.pk, "pin", pin_x=0.52, pin_y=0.36)
-        self.assertEqual(a2.points, 2.0)
+        self.assertEqual(a2.points, 2.6)  # 2.0 open + progressive agreement credit with proven p1
         self.assertFalse(MorphPartConsensus.objects.get(beetle_id=str(beetle.id), body_part="pronotum").settled)
 
         # Third tight pin settles geometric-median consensus and retroactively awards +2.0 to all three (4.0 total on pronotum)!
@@ -875,7 +875,7 @@ class MorphConsensusSeedingExportAndUnifiedScoreTests(MorphGameBase):
             self.assertTrue(row.pin_hit)
             self.assertEqual(row.points, 4.0)
         self.assertEqual(a1.points_first, 2.0)
-        self.assertEqual(a2.points_first, 2.0)
+        self.assertEqual(a2.points_first, 2.6)
 
     def test_three_proven_players_settle_not_visible_consensus(self):
         data = self._seed_four_species()

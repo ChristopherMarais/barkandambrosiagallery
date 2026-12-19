@@ -36,7 +36,7 @@ what other readers answered (numbers only), and where the answer went. Only ever
         {% endif %}
         {% endif %}
         <p class="fg-verdict fg-{{ verdict }}" data-testid="fg-verdict">
-          <i class="fi {% if verdict == "failed" or verdict == "missed" or verdict == "recall_wrong" or verdict == "wrong_opt" %}fi-rr-cross-small{% else %}fi-rr-check{% endif %}" aria-hidden="true"></i>
+          <span class="fg-verdict-dot" data-testid="fg-verdict-dot"{% if verdict_color %} style="background: {{ verdict_color }};"{% endif %} aria-hidden="true"></span>
           <span>{% if verdict == "recall_right" %}Right. You remembered this fact from your earlier reading.
             {% elif verdict == "recall_wrong" %}Not quite. {% if truth_says %}The source states this fact.{% else %}The source does not state this fact.{% endif %} Missing a memory check costs nothing.
             {% elif verdict == "passed" %}Right. This was a check: {% if made %}{% if is_mcq %}{% if mcq_count == 4 %}all four options{% else %}all of those options{% endif %} were made up.{% else %}we made this statement up.{% endif %}{% elif settled %}this fact is validated.{% else %}we are fairly sure of this fact.{% endif %}
@@ -50,7 +50,7 @@ what other readers answered (numbers only), and where the answer went. Only ever
         </p>
         {% if not row.paid and verdict != "failed" and verdict != "recall_wrong" and verdict != "wrong_opt" %}<p class="fg-sure" data-testid="fg-unpaid">Your answer is saved. You will receive points once it is reviewed or when other players agree with your choice.</p>{% endif %}
         {% if not is_recall %}
-        {% if row.paid and verdict == "open" %}<p class="fg-sure">These pts are for the reading. If it is validated the way you answered, you get {{ bonus }} more pts.</p>{% endif %}
+        {% if row.paid and verdict == "open" %}<p class="fg-sure">{% if early_credit %}Includes early credit for agreement with other readers. If it is validated the way you answered, you get up to {{ bonus|floatformat:"-1" }} more pts.{% else %}These pts are for the reading. If it is validated the way you answered, you get {{ bonus }} more pts.{% endif %}</p>{% endif %}
         {% if sent %}<p class="fg-sure" data-testid="fg-sent">Your answer{% if row.text %} and your note{% endif %} went to the editors, and show beside the fact on its species page.</p>
         {% elif held %}<p class="fg-sure" data-testid="fg-held">Your answer is saved and will be shared with editors once confirmed by review or other players.</p>{% endif %}
         {% if is_wrong_opt and picked_text %}

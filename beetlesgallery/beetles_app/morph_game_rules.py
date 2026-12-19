@@ -9,6 +9,7 @@ import random
 import re
 from collections import namedtuple
 
+from . import game_agreement
 from .orient_game_rules import canonical_orientation, is_tilted_key, view_set
 
 # Externally visible anatomical regions from KnowledgeFact.region (knowledge.BODY minus wings, genitalia, internal)
@@ -1025,6 +1026,46 @@ def scale_part_points(base_points, radius):
     return math.copysign(math.floor(abs(scaled) * 2.0 + 0.5 + 1e-9) / 2.0, scaled)
 
 
+def pin_peer_agreement(choice, pin_x, pin_y, peer_annotations, radius):
+    """
+    Compute weighted ``(agree, disagree)`` for a Morphology Map answer against other distinct
+    players' annotations ``(kind, x, y, weight)`` on the same ``(beetle_id, body_part)``.
+    - For ``NOT_VISIBLE``: agrees with other ``not_visible`` calls, disagrees with visible pins.
+    - For visible pins: agrees with other visible pins within ``radius``, disagrees with
+      distant pins or ``not_visible`` calls.
+    """
+    if choice not in JUDGED:
+        return 0.0, 0.0
+    agree = 0.0
+    disagree = 0.0
+    rad = float(radius)
+    if choice == NOT_VISIBLE:
+        for kind, _ox, _oy, weight in peer_annotations or ():
+            w = max(0.0, float(weight or 0.0))
+            if w <= 1e-12:
+                continue
+            if kind == "not_visible":
+                agree += w
+            elif kind == "pin":
+                disagree += w
+        return agree, disagree
+    if pin_x is None or pin_y is None or not in_roi_bounds(pin_x, pin_y):
+        return 0.0, 0.0
+    px, py = float(pin_x), float(pin_y)
+    for kind, ox, oy, weight in peer_annotations or ():
+        w = max(0.0, float(weight or 0.0))
+        if w <= 1e-12:
+            continue
+        if kind == "pin" and ox is not None and oy is not None:
+            if math.hypot(px - float(ox), py - float(oy)) <= rad + 1e-9:
+                agree += w
+            else:
+                disagree += w
+        elif kind == "not_visible":
+            disagree += w
+    return agree, disagree
+
+
 def score_check_photo(
     choice,
     kind,
@@ -1042,6 +1083,9 @@ def score_check_photo(
     not_visible_pts=NOT_VISIBLE_POINTS,
     wrong_penalty=WRONG_PENALTY_POINTS,
     scale_by_part=True,
+    peer_agree=0.0,
+    peer_disagree=0.0,
+    consensus_cap=game_agreement.DEFAULT_AGREEMENT_CAP,
 ):
     """
     Score a ``check_photo`` answer against the current consensus state (for initial scoring and rescoring alike).
@@ -1097,8 +1141,21 @@ def score_check_photo(
     if pin_check and pin_hit is False:
         return ScoreOutcome(False, False, -round(work, 2), False)
 
-    # Retroactive bonus when an unsettled pin later settles in agreement with this player's pin
-    retro_bonus = bonus if (not pin_check and has_pin and pin_hit is True) else 0.0
+    # Retroactive bonus when an unsettled pin settles in agreement, or progressive peer-agreement credit before settlement
+    if not pin_check and has_pin:
+        if settled_xy and pin_hit is True:
+            retro_bonus = bonus
+        elif not has_settled:
+            retro_bonus = game_agreement.agreement_credit(
+                bonus,
+                peer_agree,
+                peer_disagree,
+                cap=consensus_cap,
+            )
+        else:
+            retro_bonus = 0.0
+    else:
+        retro_bonus = 0.0
 
     if choice == WRONG_OPT:
         checked = bool(pin_check or kind in (SETTLED, SURE))
@@ -1143,6 +1200,9 @@ def score_pin_review(
     consensus_bonus_pts=CONSENSUS_BONUS_POINTS,
     not_visible_pts=NOT_VISIBLE_POINTS,
     is_not_visible=False,
+    peer_agree=0.0,
+    peer_disagree=0.0,
+    consensus_cap=game_agreement.DEFAULT_AGREEMENT_CAP,
 ):
     """
     Score a Morphology Map peer-review (``pin_review``) point-selection answer.
@@ -1230,8 +1290,14 @@ def score_pin_review(
             return ScoreOutcome(True, True, work_scaled if paid else 0.0, True)
         return ScoreOutcome(False, False, 0.0, False)
 
-    # Unsettled (open community peer-review or cold-start bootstrap)
-    return ScoreOutcome(None, None, open_scaled if paid else 0.0, None)
+    # Unsettled (open community peer-review or cold-start bootstrap): progressive peer-agreement credit
+    early = game_agreement.agreement_credit(
+        bonus_scaled,
+        peer_agree,
+        peer_disagree,
+        cap=consensus_cap,
+    )
+    return ScoreOutcome(None, None, round(open_scaled + early, 2) if paid else 0.0, None)
 
 
 def score_match_beetle(choice, kind, *, paid=True, match_pts=MATCH_POINTS):
