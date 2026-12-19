@@ -1126,8 +1126,9 @@ def _item_payload(rnd, index):
         payload.update(rank=grid["rank"], size=len(grid["tiles"]), step=grid.get("step"))
         if payload["mode"] == GameRound.Mode.ODD:   # how many odd ones to find (#540); which ones stays on the server
             payload["odds"] = len(_odd_ones(grid))
-        if payload["mode"] == GameRound.Mode.SELECT:   # "Tap every <target>"
+        if payload["mode"] == GameRound.Mode.SELECT:   # "Select every <target>"
             payload["target"] = grid["group"][grid["rank"]]
+            payload["lineage"] = game.select_lineage(grid.get("group"), grid["rank"])
     if payload["mode"] == GameRound.Mode.CLASSIFY:
         others = (GameAnswer.objects.filter(roi_id=rnd.items[index]["a"], skipped=False)
                   .exclude(player=rnd.player).values("player").distinct().count())

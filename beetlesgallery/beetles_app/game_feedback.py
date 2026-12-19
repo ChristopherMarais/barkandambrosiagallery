@@ -162,6 +162,7 @@ def round_feedback(rnd, mode="", viewer=None):
                                 label=_rank_label(tile.taxon, a.grid_rank))   # only as far as the round showed
                     sides.append(side)
             truth_select = {"rank": a.grid_rank, "target": (a.grid_group or {}).get(a.grid_rank, ""),
+                            "lineage": game.select_lineage(a.grid_group, a.grid_rank),
                             "right": grid["right"], "wrong": grid["wrong"], "missed": grid["missed"],
                             "members": grid["members"]}
             if not a.skipped and not a.score_hold and grid["members"]:
