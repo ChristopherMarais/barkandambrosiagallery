@@ -503,9 +503,53 @@ def _question_key(*parts):
     return hashlib.sha1("\x1f".join(str(p) for p in parts).encode()).hexdigest()
 
 
-def _crop_url(row_id, slot, size, crop_v=""):
+def _crop_url(row_id, slot, size, crop_v="", photo=0):
     url = reverse("morph_game_crop", args=[row_id, slot, size])
-    return f"{url}?v={crop_v}" if crop_v else url
+    params = []
+    if photo:
+        params.append(f"photo={int(photo)}")
+    if crop_v:
+        params.append(f"v={crop_v}")
+    return f"{url}?{'&'.join(params)}" if params else url
+
+
+def _extra_photos_by_slot(row, slot_to_beetle_id, *, info=None):
+    """
+    Map string slot index (e.g. ``"0"``, ``"1"``) to zero-leakage other single-beetle photos of
+    each slot's specimen, strictly gated on ``game_levels.SPECIMEN_PHOTOS``.
+    Never exposes ROI UUIDs, species names, or extra photo aspects before answering.
+    """
+    if row is None or not slot_to_beetle_id:
+        return {}
+    if not game.has_specimen_photos(None if info is not None else row.player, info=info):
+        return {}
+    parsed = {}
+    for slot, raw_bid in slot_to_beetle_id.items():
+        bid = _parse_uuid(raw_bid)
+        if bid is not None:
+            parsed[int(slot)] = bid
+    if not parsed:
+        return {}
+    rois_map = Beetles.objects.select_related("image_asset").filter(
+        pk__in=list(parsed.values()), is_deleted=False,
+    ).in_bulk()
+    by_roi = game.specimen_photos_bulk(list(rois_map.values()))
+    out = {}
+    for slot, bid in parsed.items():
+        roi = rois_map.get(bid)
+        others = by_roi.get(roi.id, []) if roi is not None else []
+        if not others:
+            continue
+        out[str(slot)] = [
+            {
+                "photo": idx,
+                "small": _crop_url(row.pk, slot, "small", game_crops.crop_key(other), photo=idx),
+                "large": _crop_url(row.pk, slot, "large", game_crops.crop_key(other), photo=idx),
+                "ar": game_crops.aspect(other),
+            }
+            for idx, other in enumerate(others, start=1)
+        ]
+    return out
 
 
 def _fact_body_part_fields(group, target, region):
@@ -1751,7 +1795,7 @@ def _trait_title(body_part_display, char_label, recorded="", sex="", include_sta
     return head
 
 
-def question(row):
+def question(row, *, info=None, _extras_map=None):
     """
     Serialize a MorphGameAnswer for the frontend question card with ZERO anti-cheat leakage:
     never exposes ``candidate_index``, ``target_slot``, ``beetle_id``, ``species_id``, ``species_name``,
@@ -1765,6 +1809,15 @@ def question(row):
 
     if row.format == Format.MATCH_BEETLE:
         slots = shown.get("slots") or []
+        if _extras_map is None:
+            slot_to_bid = {
+                idx: s.get("beetle_id")
+                for idx, s in enumerate(slots)
+                if isinstance(s, dict) and s.get("beetle_id")
+            }
+            extras_map = _extra_photos_by_slot(row, slot_to_bid, info=info)
+        else:
+            extras_map = _extras_map
         return {
             "id": row.pk,
             "format": Format.MATCH_BEETLE,
@@ -1781,6 +1834,7 @@ def question(row):
             "prompt_state": recorded,
             "trait_title": _trait_title(body_part_display, char_label, recorded, sex, include_state=True),
             "terms": _question_terms(body_part_display, char_label, recorded=recorded),
+            "extra_photos_by_slot": extras_map,
             "photos": [
                 {
                     "slot": idx,
@@ -1791,6 +1845,7 @@ def question(row):
                     "view": s.get("aspect", ""),
                     "aspect": s.get("aspect", ""),
                     "ar": s.get("photo_ar"),
+                    "extra_photos": extras_map.get(str(idx), []),
                 }
                 for idx, s in enumerate(slots)
             ],
@@ -1837,6 +1892,12 @@ def question(row):
     small_url = _crop_url(row.pk, 0, "small", shown.get("crop_v", ""))
     large_url = _crop_url(row.pk, 0, "large", shown.get("crop_v", ""))
     view_label = shown.get("aspect", "")
+    if _extras_map is None:
+        bid = row.beetle_id or shown.get("beetle_id")
+        extras_map = _extra_photos_by_slot(row, {0: bid} if bid else {}, info=info)
+    else:
+        extras_map = _extras_map
+    extras_0 = extras_map.get("0", [])
     return {
         "id": row.pk,
         "format": Format.CHECK_PHOTO,
@@ -1863,6 +1924,8 @@ def question(row):
         "radius": radius,
         "crop_small": small_url,
         "crop_large": large_url,
+        "extra_photos": extras_0,
+        "extra_photos_by_slot": extras_map,
         "photo": {
             "small": small_url,
             "large": large_url,
@@ -1871,6 +1934,7 @@ def question(row):
             "view": view_label,
             "aspect": view_label,
             "ar": shown.get("photo_ar"),
+            "extra_photos": extras_0,
         },
     }
 
@@ -2308,7 +2372,7 @@ def _community_pins(row):
     return _bin_community_pins(list(by_player.values()))
 
 
-def look(row):
+def look(row, *, info=None):
     """
     Build the result-card context for an answered MorphGameAnswer.
     Includes all shared-contract fields: verdict, verdict_text, points, species_name, species_url,
@@ -2357,8 +2421,15 @@ def look(row):
 
     grid_size = 0
     match_summary = None
+    extras_map = {}
     if row.format == Format.MATCH_BEETLE:
         slots = shown.get("slots") or []
+        slot_to_bid = {
+            idx: s.get("beetle_id")
+            for idx, s in enumerate(slots)
+            if isinstance(s, dict) and s.get("beetle_id")
+        }
+        extras_map = _extra_photos_by_slot(row, slot_to_bid, info=info)
         grid_size = len(slots)
         target_slots, picked_slots_list, nv_slots_list, none_match, _ = scores._match_row_meta(row)
         target_set = set(target_slots)
@@ -2409,6 +2480,7 @@ def look(row):
                 "is_missed": (idx in target_set) and (idx not in picked_set) and (idx not in nv_set) and (idx not in cons_nv_slots),
                 "consensus_not_visible": idx in cons_nv_slots,
                 "consensus_pin": slot_cons.get(s.get("beetle_id", "")),
+                "extra_photos": extras_map.get(str(idx), []),
             })
         if none_match:
             picked_label = "None of the visible beetles match"
@@ -2475,11 +2547,14 @@ def look(row):
     else:
         is_pin_only = shown.get("mode") == "pin"
         is_pin_review = shown.get("mode") == "pin_review"
+        bid = row.beetle_id or shown.get("beetle_id")
+        extras_map = _extra_photos_by_slot(row, {0: bid} if bid else {}, info=info)
         photo = {
             "small": _crop_url(row.pk, 0, "small", shown.get("crop_v", "")),
             "large": _crop_url(row.pk, 0, "large", shown.get("crop_v", "")),
             "view": shown.get("aspect", ""),
             "ar": shown.get("photo_ar"),
+            "extra_photos": extras_map.get("0", []),
         }
         if row.choice == Choice.NOT_VISIBLE:
             picked_label = "Not visible in this photo"
@@ -2604,9 +2679,11 @@ def look(row):
     return {
         "row": row,
         "answer_id": row.pk,
-        "question": question(row),
+        "question": question(row, info=info, _extras_map=extras_map),
         "format": row.format,
         "mode_label": rules.MODE_LABELS.get(row.format, ""),
+        "extra_photos": extras_map.get("0", []),
+        "extra_photos_by_slot": extras_map,
         "is_pin_only": is_pin_only_row,
         "is_pin_review": is_pin_review_row,
         "review_pins": result_review_pins,

@@ -15,7 +15,7 @@ import csv
 import json
 import logging
 
-from django.http import FileResponse, Http404, HttpResponse, JsonResponse, StreamingHttpResponse
+from django.http import FileResponse, Http404, HttpResponse, HttpResponseForbidden, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import NoReverseMatch, reverse
@@ -267,12 +267,12 @@ def _question_html(request, note="", info=None, submode=None, region=None, group
     if submode is None or region is None or group is None:
         submode, region, group = _filters(request, info=info)
     row = morph_game.next_question(request.user, submode=submode, region=region, group=group, info=info)
-    context = {"q": morph_game.question(row) if row is not None else None, "note": note}
+    context = {"q": morph_game.question(row, info=info) if row is not None else None, "note": note}
     return render_to_string("beetles/includes/morph_game_question.html", context, request), _focus_label(region, group)
 
 
-def _result_html(request, row):
-    return render_to_string("beetles/includes/morph_game_result.html", morph_game.look(row), request)
+def _result_html(request, row, info=None):
+    return render_to_string("beetles/includes/morph_game_result.html", morph_game.look(row, info=info), request)
 
 
 def _row_beetle_id(row, slot):
@@ -483,7 +483,7 @@ def answer(request):
         return JsonResponse({"error": _safe_refused_message(exc)}, status=400)
 
     if row.choice in rules.JUDGED:
-        card = _result_html(request, row)
+        card = _result_html(request, row, info=info)
     else:
         submode, region, group = _filters(request, info=info)
         if _morph_pair_locked(info) and submode != "locate":
@@ -593,15 +593,28 @@ def report_image(request):
             return JsonResponse({"error": "Unknown image."}, status=400)
         slot = int(slot_str)
 
+    photo_idx = game.parse_photo_index(data.get("photo", 0))
+    if photo_idx is None:
+        return JsonResponse({"error": "Unknown photo."}, status=400)
+
     beetle_id = _row_beetle_id(row, slot)
     if not beetle_id:
         return JsonResponse({"error": "Unknown image."}, status=400)
     parsed_bid = morph_game._parse_uuid(beetle_id)
     if parsed_bid is None:
         return JsonResponse({"error": "Unknown beetle."}, status=404)
-    roi = Beetles.objects.filter(pk=parsed_bid, is_deleted=False).first()
+    roi = Beetles.objects.select_related("image_asset").filter(pk=parsed_bid, is_deleted=False).first()
     if roi is None:
         return JsonResponse({"error": "Unknown beetle."}, status=404)
+
+    target_roi = roi
+    if photo_idx > 0:
+        if not game.has_specimen_photos(request.user, info=info):
+            return JsonResponse({"error": "Other specimen photos are not unlocked yet."}, status=403)
+        others = game.specimen_photos(roi)
+        if photo_idx > len(others):
+            return JsonResponse({"error": "Unknown photo."}, status=400)
+        target_roi = others[photo_idx - 1]
 
     reason = str(data.get("reason") or "").strip()
     feed_reasons = {k for k, _lbl, _hint in morph_game.IMAGE_REPORT_REASONS}
@@ -614,14 +627,14 @@ def report_image(request):
     raw_note = data.get("note")
     note = raw_note.replace("\x00", "").strip()[:game_views.REPORT_NOTE_MAX] if isinstance(raw_note, str) else ""
 
-    report = game_feedback.create_report(request.user, roi, reason, note)
+    report = game_feedback.create_report(request.user, target_roi, reason, note)
     if report.reason != reason or report.note != note:
         report.reason = reason
         report.note = note
         report.save(update_fields=["reason", "note"])
     morph_game.clear_cache()
 
-    if row.choice == "":
+    if photo_idx == 0 and row.choice == "":
         updated = MorphGameAnswer.objects.filter(pk=row.pk, player=request.user, choice="").update(
             choice=MorphGameAnswer.Choice.SKIP,
             picked="",
@@ -643,6 +656,7 @@ def report_image(request):
                 "reported": True,
                 "advance": True,
                 "slot": slot,
+                "photo": photo_idx,
                 "reason": report.get_reason_display(),
                 "card": card,
                 "focus_label": focus_label,
@@ -655,6 +669,7 @@ def report_image(request):
         "reported": True,
         "advance": False,
         "slot": slot,
+        "photo": photo_idx,
         "reason": report.get_reason_display(),
     })
 
@@ -665,12 +680,25 @@ def crop(request, row_id, slot, size):
     """
     Serve one specimen crop belonging to ``request.user``'s own MorphGameAnswer row.
     Verifies ``row.player_id == request.user.pk`` and never accepts a raw beetle UUID from the client.
+    When ``?photo=n`` (n >= 1) is requested, strictly requires the ``SPECIMEN_PHOTOS`` perk.
     """
     row = get_object_or_404(MorphGameAnswer, pk=row_id, player=request.user)
     beetle_id = _row_beetle_id(row, slot)
     if not beetle_id:
         raise Http404("Unknown beetle.")
+    photo_idx = game.parse_photo_index(request.GET.get("photo"))
+    if photo_idx is None:
+        raise Http404("Unknown photo.")
     roi = Beetles.objects.select_related("image_asset").filter(pk=beetle_id, is_deleted=False).first()
+    if roi is None:
+        raise Http404("Unknown beetle.")
+    if photo_idx > 0:
+        if not game.has_specimen_photos(request.user):
+            return HttpResponseForbidden("Other specimen photos are not unlocked yet.")
+        others = game.specimen_photos(roi)
+        if photo_idx > len(others):
+            raise Http404("Unknown photo.")
+        roi = others[photo_idx - 1]
     return _serve_crop(roi, size)
 
 

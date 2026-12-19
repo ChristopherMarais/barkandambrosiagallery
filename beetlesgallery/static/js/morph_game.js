@@ -869,6 +869,56 @@
         }
     }
 
+    function readExtraPhotosBySlot(scopeEl) {
+        if (!scopeEl || typeof scopeEl.querySelector !== "function") {
+            return {};
+        }
+        var holder = scopeEl.querySelector("[data-mg-extra-photos-json]");
+        var scriptEl = holder ? (holder.querySelector("script") || holder) : scopeEl.querySelector("#mg-card-extra-photos");
+        if (!scriptEl || !scriptEl.textContent) {
+            return {};
+        }
+        try {
+            var parsed = JSON.parse(scriptEl.textContent);
+            return (parsed && typeof parsed === "object" && !Array.isArray(parsed)) ? parsed : {};
+        } catch (err) {
+            return {};
+        }
+    }
+
+    function buildLightboxGallery(primarySrc, slot, scopeEl) {
+        var safePrimary = safeSameOriginUrl(primarySrc);
+        if (!safePrimary) {
+            return [];
+        }
+        var out = [{ photo: 0, src: safePrimary }];
+        var bySlot = readExtraPhotosBySlot(scopeEl);
+        var key = slot !== undefined && slot !== null && slot !== "" ? String(slot) : "0";
+        var extras = Array.isArray(bySlot[key]) ? bySlot[key] : [];
+        for (var i = 0; i < extras.length; i += 1) {
+            var ep = extras[i];
+            if (!ep) {
+                continue;
+            }
+            var pNum = parseInt(ep.photo, 10);
+            var url = safeSameOriginUrl(ep.large || ep.small || "");
+            if (pNum > 0 && url) {
+                out.push({ photo: pNum, src: url });
+            }
+        }
+        return out;
+    }
+
+    function formatGalleryCounter(index, total) {
+        if (total <= 1) {
+            return "";
+        }
+        if (index === 0) {
+            return "Photo in question (1 / " + total + ")";
+        }
+        return "Other view of same specimen (" + (index + 1) + " / " + total + ")";
+    }
+
     function activeTileOrCardButtonFrom(container, selector) {
         if (!container) {
             return null;
@@ -955,6 +1005,36 @@
 
     var flaggedRowIds = {};
     var flaggedPhotoSlots = {};
+    var flaggedExtraPhotos = {};
+
+    function resolveTriggerRowId(trigger, scopeEl) {
+        var rid = trigger && trigger.getAttribute ? String(trigger.getAttribute("data-row-id") || "") : "";
+        if (!rid && scopeEl && scopeEl.getAttribute) {
+            rid = String(scopeEl.getAttribute("data-mg-row-id") || "");
+        }
+        if (!rid && scopeEl && typeof scopeEl.querySelector === "function") {
+            var idIn = scopeEl.querySelector("input[name='id']");
+            if (idIn && idIn.value) {
+                rid = String(idIn.value);
+            }
+        }
+        return rid;
+    }
+
+    function recordFlaggedExtraPhoto(trigger, slot, photoIdx, scopeEl) {
+        var rid = resolveTriggerRowId(trigger, scopeEl);
+        if (rid && photoIdx > 0) {
+            flaggedExtraPhotos[rid + ":" + String(slot !== undefined && slot !== null ? slot : "0") + ":" + String(photoIdx)] = true;
+        }
+    }
+
+    function isExtraPhotoFlagged(trigger, slot, photoIdx, scopeEl) {
+        var rid = resolveTriggerRowId(trigger, scopeEl);
+        if (!rid || !(photoIdx > 0)) {
+            return false;
+        }
+        return Boolean(flaggedExtraPhotos[rid + ":" + String(slot !== undefined && slot !== null ? slot : "0") + ":" + String(photoIdx)]);
+    }
 
     function markFactButtonFlagged(btn) {
         if (!btn) {
@@ -1035,6 +1115,10 @@
             return false;
         }
         prevBody.innerHTML = html;
+        var prevExtra = prevBody.querySelector("#mg-card-extra-photos");
+        if (prevExtra) {
+            prevExtra.id = "mg-prev-extra-photos";
+        }
         prevBody.querySelectorAll(".mg-side-footer, .mg-match-toolbar, [data-mg='next'], [data-mg='flag'], [data-mg='light-panel'], [data-mg='light-toggle']").forEach(function (el) {
             el.remove();
         });
@@ -1104,6 +1188,9 @@
         var lightboxImg = document.getElementById("mg-lightbox-img");
         var lightboxOverlay = document.getElementById("mg-lightbox-overlay");
         var lightboxTitle = document.getElementById("mg-lightbox-title");
+        var lightboxCount = document.getElementById("mg-lightbox-count");
+        var lightboxPrev = document.getElementById("mg-lightbox-prev");
+        var lightboxNext = document.getElementById("mg-lightbox-next");
         var lightboxReset = document.getElementById("mg-lightbox-reset");
         var lightboxFlagBtn = document.getElementById("mg-lightbox-flag");
         var lightboxLightPanel = document.getElementById("mg-lightbox-light-panel");
@@ -1121,6 +1208,8 @@
         var activeLightboxSlot = null;
         var activeLightboxSourceWrap = null;
         var activeLightboxScope = null;
+        var activeLightboxGallery = [];
+        var activeLightboxIndex = 0;
         var lastResultHtml = "";
         var history = [];
         var MAX_HISTORY = 2;
@@ -1163,11 +1252,12 @@
             return false;
         }
 
-        function findReportTriggerForSlot(slot, scopeEl) {
+        function findReportTriggerForSlot(slot, scopeEl, allowDisabled) {
             var scope = scopeEl || cardEl;
             if (!scope) return null;
             var wanted = slot !== null && slot !== undefined && slot !== "" ? String(slot) : "0";
-            var btns = scope.querySelectorAll("[data-mg-report-open]:not(:disabled)");
+            var sel = allowDisabled ? "[data-mg-report-open]" : "[data-mg-report-open]:not(:disabled)";
+            var btns = scope.querySelectorAll(sel);
             for (var i = 0; i < btns.length; i += 1) {
                 if ((btns[i].getAttribute("data-slot") || "0") === wanted) {
                     return btns[i];
@@ -1176,38 +1266,34 @@
             return btns[0] || null;
         }
 
-        function openLightbox(src, title, slot, sourceWrap) {
-            if (!lightbox || !lightboxImg) return;
-            var safe = safeSameOriginUrl(src);
-            if (!safe) return;
+        function syncLightboxSlide() {
+            var item = activeLightboxGallery[activeLightboxIndex] || activeLightboxGallery[0];
+            if (!item || !lightboxImg) return;
+            var total = activeLightboxGallery.length;
+            var activePhoto = item.photo || 0;
             if (lightboxZoom) lightboxZoom.reset();
-            closeLightboxLightPanel();
-            activeLightboxSlot = slot !== undefined && slot !== null ? String(slot) : "0";
-            activeLightboxScope = (sourceWrap && sourceWrap.closest ? sourceWrap.closest(".mg-card") : null) || cardEl;
-            activeLightboxSourceWrap = (
-                sourceWrap
-                && !sourceWrap.classList.contains("mg-match-frame")
-                && (
-                    (sourceWrap.closest && sourceWrap.closest("[data-testid='mg-result']"))
-                    || sourceWrap.getAttribute("data-pin-review") === "1"
-                )
-            ) ? sourceWrap : null;
-            lightboxImg.src = safe;
-            if (lightboxTitle) lightboxTitle.textContent = title || "Inspect specimen";
+            lightboxImg.src = item.src;
+            lightboxImg.alt = activeLightboxIndex === 0 ? "Beetle photo in question" : "Other view of same specimen";
+            if (lightboxCount) {
+                var counterText = formatGalleryCounter(activeLightboxIndex, total);
+                lightboxCount.textContent = counterText;
+                lightboxCount.hidden = !counterText;
+                lightboxCount.classList.toggle("is-primary", activeLightboxIndex === 0 && total > 1);
+            }
+            var hasMany = total > 1;
+            if (lightboxPrev) lightboxPrev.hidden = !hasMany;
+            if (lightboxNext) lightboxNext.hidden = !hasMany;
             if (lightboxFlagBtn) {
-                lightboxFlagBtn.hidden = !findReportTriggerForSlot(activeLightboxSlot, activeLightboxScope);
+                var trig = findReportTriggerForSlot(activeLightboxSlot, activeLightboxScope, activePhoto > 0);
+                var canFlag = Boolean(trig) && (activePhoto === 0 || !isExtraPhotoFlagged(trig, activeLightboxSlot, activePhoto, activeLightboxScope));
+                lightboxFlagBtn.hidden = !canFlag;
             }
-            if (typeof lightbox.showModal === "function") {
-                if (!lightbox.open) lightbox.showModal();
-            } else {
-                lightbox.setAttribute("open", "");
-            }
-            if (lightboxOverlay && window.MorphPinOverlay) {
-                if (activeLightboxSourceWrap) {
+            if (lightboxOverlay) {
+                if (activeLightboxIndex === 0 && activeLightboxSourceWrap && window.MorphPinOverlay) {
                     window.MorphPinOverlay.syncLightboxOverlay(activeLightboxSourceWrap, lightboxCanvas, lightboxOverlay, 1);
                     if (typeof requestAnimationFrame === "function") {
                         requestAnimationFrame(function () {
-                            if (lightbox.open && activeLightboxSourceWrap && lightboxOverlay && window.MorphPinOverlay) {
+                            if (lightbox.open && activeLightboxIndex === 0 && activeLightboxSourceWrap && lightboxOverlay && window.MorphPinOverlay) {
                                 var scale = lightboxZoom && typeof lightboxZoom.scale === "function" ? lightboxZoom.scale() : 1;
                                 window.MorphPinOverlay.updateLightboxCommunityPins(
                                     activeLightboxSourceWrap,
@@ -1219,7 +1305,45 @@
                         });
                     }
                 } else {
-                    window.MorphPinOverlay.clearLightboxOverlay(lightboxOverlay);
+                    if (window.MorphPinOverlay) window.MorphPinOverlay.clearLightboxOverlay(lightboxOverlay);
+                    lightboxOverlay.hidden = true;
+                }
+            }
+        }
+
+        function stepLightbox(delta) {
+            if (activeLightboxGallery.length <= 1) return;
+            activeLightboxIndex = (activeLightboxIndex + delta + activeLightboxGallery.length) % activeLightboxGallery.length;
+            syncLightboxSlide();
+        }
+
+        function openLightbox(src, title, slot, sourceWrap) {
+            if (!lightbox || !lightboxImg) return;
+            activeLightboxSlot = slot !== undefined && slot !== null ? String(slot) : "0";
+            activeLightboxScope = (sourceWrap && sourceWrap.closest ? sourceWrap.closest(".mg-card") : null) || cardEl;
+            var gallery = buildLightboxGallery(src, activeLightboxSlot, activeLightboxScope);
+            if (!gallery.length) return;
+            closeLightboxLightPanel();
+            activeLightboxGallery = gallery;
+            activeLightboxIndex = 0;
+            activeLightboxSourceWrap = (
+                sourceWrap
+                && !sourceWrap.classList.contains("mg-match-frame")
+                && (
+                    (sourceWrap.closest && sourceWrap.closest("[data-testid='mg-result']"))
+                    || sourceWrap.getAttribute("data-pin-review") === "1"
+                )
+            ) ? sourceWrap : null;
+            if (lightboxTitle) lightboxTitle.textContent = title || "Inspect specimen";
+            if (typeof lightbox.showModal === "function") {
+                if (!lightbox.open) lightbox.showModal();
+            } else {
+                lightbox.setAttribute("open", "");
+            }
+            syncLightboxSlide();
+            for (var i = 1; i < activeLightboxGallery.length; i += 1) {
+                if (activeLightboxGallery[i].src) {
+                    loadDecoded(activeLightboxGallery[i].src).catch(function () {});
                 }
             }
         }
@@ -1229,8 +1353,11 @@
             closeLightboxLightPanel();
             activeLightboxSourceWrap = null;
             activeLightboxScope = null;
-            if (lightboxOverlay && window.MorphPinOverlay) {
-                window.MorphPinOverlay.clearLightboxOverlay(lightboxOverlay);
+            activeLightboxGallery = [];
+            activeLightboxIndex = 0;
+            if (lightboxOverlay) {
+                if (window.MorphPinOverlay) window.MorphPinOverlay.clearLightboxOverlay(lightboxOverlay);
+                lightboxOverlay.hidden = true;
             }
             if (lightboxZoom) lightboxZoom.reset();
             if (typeof lightbox.close === "function" && lightbox.open) lightbox.close();
@@ -1273,7 +1400,7 @@
             return Boolean(window.FlagRoiModal && window.FlagRoiModal.isOpen());
         }
 
-        function openReportDialog(trigger) {
+        function openReportDialog(trigger, extraOpts) {
             if (!trigger || !window.FlagRoiModal) return;
             var scopeEl = (trigger.closest ? trigger.closest(".mg-card") : null) || cardEl;
             var rowId = trigger.getAttribute("data-row-id") || "";
@@ -1284,18 +1411,32 @@
             if (!rowId) return;
             var slot = trigger.getAttribute("data-slot") || "0";
             var answered = trigger.getAttribute("data-answered") === "1";
+            var photoIdx = (extraOpts && extraOpts.photo) ? (parseInt(extraOpts.photo, 10) || 0) : 0;
             var actionUrl = safeSameOriginUrl(
                 opts.reportImageUrl
                 || (lightbox && lightbox.getAttribute("data-report-image-url"))
                 || ""
             );
             if (!actionUrl) return;
+            var payload = photoIdx > 0 ? { id: rowId, slot: slot, photo: photoIdx } : { id: rowId, slot: slot };
             window.FlagRoiModal.open({
                 url: actionUrl,
-                payload: { id: rowId, slot: slot },
+                payload: payload,
                 contentType: "form",
                 includeWrongName: answered,
                 onSuccess: function (body) {
+                    if (photoIdx > 0) {
+                        recordFlaggedExtraPhoto(trigger, slot, photoIdx, scopeEl);
+                        if (typeof opts.onToast === "function") {
+                            opts.onToast({
+                                kind: "notice",
+                                title: "Other photo flagged",
+                                text: "Sent to curators for review.",
+                                icon: "fi-rr-flag",
+                            });
+                        }
+                        return;
+                    }
                     if (body && body.advance) {
                         if (typeof opts.onToast === "function") {
                             opts.onToast({
@@ -1529,20 +1670,23 @@
                     resetBtn: lightboxReset,
                     clickToToggle: true,
                     onZoom: function (scale) {
-                        if (activeLightboxSourceWrap && lightboxOverlay && window.MorphPinOverlay) {
+                        if (activeLightboxIndex === 0 && activeLightboxSourceWrap && lightboxOverlay && window.MorphPinOverlay) {
                             window.MorphPinOverlay.updateLightboxCommunityPins(
                                 activeLightboxSourceWrap,
                                 lightboxCanvas,
                                 lightboxOverlay,
                                 scale
                             );
+                        } else if (lightboxOverlay && activeLightboxIndex > 0) {
+                            if (window.MorphPinOverlay) window.MorphPinOverlay.clearLightboxOverlay(lightboxOverlay);
+                            lightboxOverlay.hidden = true;
                         }
                     },
                 });
             }
             if (lightboxImg) {
                 lightboxImg.addEventListener("load", function () {
-                    if (activeLightboxSourceWrap && lightboxOverlay && window.MorphPinOverlay) {
+                    if (activeLightboxIndex === 0 && activeLightboxSourceWrap && lightboxOverlay && window.MorphPinOverlay) {
                         var scale = lightboxZoom && typeof lightboxZoom.scale === "function" ? lightboxZoom.scale() : 1;
                         window.MorphPinOverlay.updateLightboxCommunityPins(
                             activeLightboxSourceWrap,
@@ -1550,6 +1694,9 @@
                             lightboxOverlay,
                             scale
                         );
+                    } else if (lightboxOverlay && activeLightboxIndex > 0) {
+                        if (window.MorphPinOverlay) window.MorphPinOverlay.clearLightboxOverlay(lightboxOverlay);
+                        lightboxOverlay.hidden = true;
                     }
                 });
             }
@@ -1558,9 +1705,11 @@
             }
             if (lightboxFlagBtn) {
                 lightboxFlagBtn.addEventListener("click", function () {
-                    var trig = findReportTriggerForSlot(activeLightboxSlot, activeLightboxScope);
+                    var active = activeLightboxGallery[activeLightboxIndex] || activeLightboxGallery[0];
+                    var photoIdx = active ? (active.photo || 0) : 0;
+                    var trig = findReportTriggerForSlot(activeLightboxSlot, activeLightboxScope, photoIdx > 0);
                     closeLightbox();
-                    if (trig) openReportDialog(trig);
+                    if (trig) openReportDialog(trig, { photo: photoIdx });
                 });
             }
             if (lbClose) lbClose.addEventListener("click", closeLightbox);
@@ -1568,6 +1717,16 @@
             lightbox.addEventListener("click", function (ev) {
                 if (ev.target === lightbox) {
                     closeLightbox();
+                    return;
+                }
+                if (ev.target.closest && ev.target.closest("[data-mg='lb-prev']")) {
+                    ev.preventDefault();
+                    stepLightbox(-1);
+                    return;
+                }
+                if (ev.target.closest && ev.target.closest("[data-mg='lb-next']")) {
+                    ev.preventDefault();
+                    stepLightbox(1);
                     return;
                 }
                 var lt = ev.target.closest ? ev.target.closest("[data-mg='light-toggle']") : null;
@@ -1613,7 +1772,7 @@
                     return;
                 }
                 if (!prevDialog.open) return;
-                var zoomBtn = ev.target && ev.target.closest ? ev.target.closest("[data-mg='zoom-open']") : null;
+                var zoomBtn = ev.target && ev.target.closest ? ev.target.closest("[data-mg='zoom-open'], [data-mg='more-photos']") : null;
                 if (zoomBtn) {
                     ev.preventDefault();
                     ev.stopPropagation();
@@ -1651,7 +1810,7 @@
         // Host delegated listeners
         hostEl.addEventListener("click", function (ev) {
             if (!opts.isActive || !opts.isActive()) return;
-            var zoomBtn = ev.target.closest ? ev.target.closest("[data-mg='zoom-open']") : null;
+            var zoomBtn = ev.target.closest ? ev.target.closest("[data-mg='zoom-open'], [data-mg='more-photos']") : null;
             if (zoomBtn) {
                 ev.preventDefault();
                 ev.stopPropagation();
@@ -1882,7 +2041,13 @@
                 return true;
             }
             if (lightbox && lightbox.open) {
-                if (isKey("photo", key)) {
+                if (isKey("left", key)) {
+                    event.preventDefault();
+                    stepLightbox(-1);
+                } else if (isKey("right", key)) {
+                    event.preventDefault();
+                    stepLightbox(1);
+                } else if (isKey("photo", key)) {
                     event.preventDefault();
                     if (!event.repeat) closeLightbox();
                 } else if (isKey("light", key) && lightboxLightToggle) {
@@ -2131,6 +2296,9 @@
     var lightboxImg = document.getElementById("mg-lightbox-img");
     var lightboxOverlay = document.getElementById("mg-lightbox-overlay");
     var lightboxTitle = document.getElementById("mg-lightbox-title");
+    var lightboxCount = document.getElementById("mg-lightbox-count");
+    var lightboxPrev = document.getElementById("mg-lightbox-prev");
+    var lightboxNext = document.getElementById("mg-lightbox-next");
     var lightboxReset = document.getElementById("mg-lightbox-reset");
     var lightboxFlagBtn = document.getElementById("mg-lightbox-flag");
     var lightboxLightPanel = document.getElementById("mg-lightbox-light-panel");
@@ -2153,6 +2321,8 @@
     var activeLightboxSlot = null;
     var activeLightboxSourceWrap = null;
     var activeLightboxScope = null;
+    var activeLightboxGallery = [];
+    var activeLightboxIndex = 0;
     var brightness = 100;
     var contrast = 100;
     var lastResultHtml = "";
@@ -2271,13 +2441,14 @@
         applyPhotoFilter();
     }
 
-    function findReportTriggerForSlot(slot, scopeEl) {
+    function findReportTriggerForSlot(slot, scopeEl, allowDisabled) {
         var scope = scopeEl || card;
         if (!scope) {
             return null;
         }
         var wanted = slot !== null && slot !== undefined && slot !== "" ? String(slot) : "0";
-        var btns = scope.querySelectorAll("[data-mg-report-open]:not(:disabled)");
+        var sel = allowDisabled ? "[data-mg-report-open]" : "[data-mg-report-open]:not(:disabled)";
+        var btns = scope.querySelectorAll(sel);
         for (var i = 0; i < btns.length; i += 1) {
             if ((btns[i].getAttribute("data-slot") || "0") === wanted) {
                 return btns[i];
@@ -2297,49 +2468,42 @@
         return false;
     }
 
-    function openLightbox(src, title, slot, sourceWrap) {
-        if (!lightbox || !lightboxImg) {
+    function syncLightboxSlide() {
+        var item = activeLightboxGallery[activeLightboxIndex] || activeLightboxGallery[0];
+        if (!item || !lightboxImg) {
             return;
         }
-        var safe = safeSameOriginUrl(src);
-        if (!safe) {
-            return;
-        }
+        var total = activeLightboxGallery.length;
+        var activePhoto = item.photo || 0;
         if (lightboxZoom) {
             lightboxZoom.reset();
         }
-        closeLightboxLightPanel();
-        activeLightboxSlot = slot !== undefined && slot !== null ? String(slot) : "0";
-        activeLightboxScope = (sourceWrap && sourceWrap.closest ? sourceWrap.closest(".mg-card") : null) || card;
-        activeLightboxSourceWrap = (
-            sourceWrap
-            && !sourceWrap.classList.contains("mg-match-frame")
-            && (
-                (sourceWrap.closest && sourceWrap.closest("[data-testid='mg-result']"))
-                || sourceWrap.getAttribute("data-pin-review") === "1"
-            )
-        ) ? sourceWrap : null;
-        lightboxImg.src = safe;
-        if (lightboxTitle) {
-            lightboxTitle.textContent = title || "Inspect specimen";
+        lightboxImg.src = item.src;
+        lightboxImg.alt = activeLightboxIndex === 0 ? "Beetle photo in question" : "Other view of same specimen";
+        if (lightboxCount) {
+            var counterText = formatGalleryCounter(activeLightboxIndex, total);
+            lightboxCount.textContent = counterText;
+            lightboxCount.hidden = !counterText;
+            lightboxCount.classList.toggle("is-primary", activeLightboxIndex === 0 && total > 1);
+        }
+        var hasMany = total > 1;
+        if (lightboxPrev) {
+            lightboxPrev.hidden = !hasMany;
+        }
+        if (lightboxNext) {
+            lightboxNext.hidden = !hasMany;
         }
         if (lightboxFlagBtn) {
-            var matchingTrigger = findReportTriggerForSlot(activeLightboxSlot, activeLightboxScope);
-            lightboxFlagBtn.hidden = !matchingTrigger;
+            var matchingTrigger = findReportTriggerForSlot(activeLightboxSlot, activeLightboxScope, activePhoto > 0);
+            var canFlag = Boolean(matchingTrigger) && (activePhoto === 0 || !isExtraPhotoFlagged(matchingTrigger, activeLightboxSlot, activePhoto, activeLightboxScope));
+            lightboxFlagBtn.hidden = !canFlag;
         }
-        if (typeof lightbox.showModal === "function") {
-            if (!lightbox.open) {
-                lightbox.showModal();
-            }
-        } else {
-            lightbox.setAttribute("open", "");
-        }
-        if (lightboxOverlay && window.MorphPinOverlay) {
-            if (activeLightboxSourceWrap) {
+        if (lightboxOverlay) {
+            if (activeLightboxIndex === 0 && activeLightboxSourceWrap && window.MorphPinOverlay) {
                 window.MorphPinOverlay.syncLightboxOverlay(activeLightboxSourceWrap, lightboxCanvas, lightboxOverlay, 1);
                 if (typeof requestAnimationFrame === "function") {
                     requestAnimationFrame(function () {
-                        if (lightbox.open && activeLightboxSourceWrap && lightboxOverlay && window.MorphPinOverlay) {
+                        if (lightbox.open && activeLightboxIndex === 0 && activeLightboxSourceWrap && lightboxOverlay && window.MorphPinOverlay) {
                             var scale = lightboxZoom && typeof lightboxZoom.scale === "function" ? lightboxZoom.scale() : 1;
                             window.MorphPinOverlay.updateLightboxCommunityPins(
                                 activeLightboxSourceWrap,
@@ -2351,7 +2515,57 @@
                     });
                 }
             } else {
-                window.MorphPinOverlay.clearLightboxOverlay(lightboxOverlay);
+                if (window.MorphPinOverlay) {
+                    window.MorphPinOverlay.clearLightboxOverlay(lightboxOverlay);
+                }
+                lightboxOverlay.hidden = true;
+            }
+        }
+    }
+
+    function stepLightbox(delta) {
+        if (activeLightboxGallery.length <= 1) {
+            return;
+        }
+        activeLightboxIndex = (activeLightboxIndex + delta + activeLightboxGallery.length) % activeLightboxGallery.length;
+        syncLightboxSlide();
+    }
+
+    function openLightbox(src, title, slot, sourceWrap) {
+        if (!lightbox || !lightboxImg) {
+            return;
+        }
+        activeLightboxSlot = slot !== undefined && slot !== null ? String(slot) : "0";
+        activeLightboxScope = (sourceWrap && sourceWrap.closest ? sourceWrap.closest(".mg-card") : null) || card;
+        var gallery = buildLightboxGallery(src, activeLightboxSlot, activeLightboxScope);
+        if (!gallery.length) {
+            return;
+        }
+        closeLightboxLightPanel();
+        activeLightboxGallery = gallery;
+        activeLightboxIndex = 0;
+        activeLightboxSourceWrap = (
+            sourceWrap
+            && !sourceWrap.classList.contains("mg-match-frame")
+            && (
+                (sourceWrap.closest && sourceWrap.closest("[data-testid='mg-result']"))
+                || sourceWrap.getAttribute("data-pin-review") === "1"
+            )
+        ) ? sourceWrap : null;
+        if (lightboxTitle) {
+            lightboxTitle.textContent = title || "Inspect specimen";
+        }
+        if (typeof lightbox.showModal === "function") {
+            if (!lightbox.open) {
+                lightbox.showModal();
+            }
+        } else {
+            lightbox.setAttribute("open", "");
+        }
+        syncLightboxSlide();
+        for (var i = 1; i < activeLightboxGallery.length; i += 1) {
+            if (activeLightboxGallery[i].src) {
+                loadDecoded(activeLightboxGallery[i].src).catch(function () {});
             }
         }
     }
@@ -2363,8 +2577,13 @@
         closeLightboxLightPanel();
         activeLightboxSourceWrap = null;
         activeLightboxScope = null;
-        if (lightboxOverlay && window.MorphPinOverlay) {
-            window.MorphPinOverlay.clearLightboxOverlay(lightboxOverlay);
+        activeLightboxGallery = [];
+        activeLightboxIndex = 0;
+        if (lightboxOverlay) {
+            if (window.MorphPinOverlay) {
+                window.MorphPinOverlay.clearLightboxOverlay(lightboxOverlay);
+            }
+            lightboxOverlay.hidden = true;
         }
         if (lightboxZoom) {
             lightboxZoom.reset();
@@ -2384,20 +2603,25 @@
                 resetBtn: lightboxReset,
                 clickToToggle: true,
                 onZoom: function (scale) {
-                    if (activeLightboxSourceWrap && lightboxOverlay && window.MorphPinOverlay) {
+                    if (activeLightboxIndex === 0 && activeLightboxSourceWrap && lightboxOverlay && window.MorphPinOverlay) {
                         window.MorphPinOverlay.updateLightboxCommunityPins(
                             activeLightboxSourceWrap,
                             lightboxCanvas,
                             lightboxOverlay,
                             scale
                         );
+                    } else if (lightboxOverlay && activeLightboxIndex > 0) {
+                        if (window.MorphPinOverlay) {
+                            window.MorphPinOverlay.clearLightboxOverlay(lightboxOverlay);
+                        }
+                        lightboxOverlay.hidden = true;
                     }
                 },
             });
         }
         if (lightboxImg) {
             lightboxImg.addEventListener("load", function () {
-                if (activeLightboxSourceWrap && lightboxOverlay && window.MorphPinOverlay) {
+                if (activeLightboxIndex === 0 && activeLightboxSourceWrap && lightboxOverlay && window.MorphPinOverlay) {
                     var scale = lightboxZoom && typeof lightboxZoom.scale === "function" ? lightboxZoom.scale() : 1;
                     window.MorphPinOverlay.updateLightboxCommunityPins(
                         activeLightboxSourceWrap,
@@ -2405,6 +2629,11 @@
                         lightboxOverlay,
                         scale
                     );
+                } else if (lightboxOverlay && activeLightboxIndex > 0) {
+                    if (window.MorphPinOverlay) {
+                        window.MorphPinOverlay.clearLightboxOverlay(lightboxOverlay);
+                    }
+                    lightboxOverlay.hidden = true;
                 }
             });
         }
@@ -2417,10 +2646,12 @@
         }
         if (lightboxFlagBtn) {
             lightboxFlagBtn.addEventListener("click", function () {
-                var trig = findReportTriggerForSlot(activeLightboxSlot, activeLightboxScope);
+                var active = activeLightboxGallery[activeLightboxIndex] || activeLightboxGallery[0];
+                var photoIdx = active ? (active.photo || 0) : 0;
+                var trig = findReportTriggerForSlot(activeLightboxSlot, activeLightboxScope, photoIdx > 0);
                 closeLightbox();
                 if (trig) {
-                    openReportDialog(trig);
+                    openReportDialog(trig, { photo: photoIdx });
                 }
             });
         }
@@ -2433,6 +2664,16 @@
         lightbox.addEventListener("click", function (event) {
             if (event.target === lightbox) {
                 closeLightbox();
+                return;
+            }
+            if (event.target.closest && event.target.closest("[data-mg='lb-prev']")) {
+                event.preventDefault();
+                stepLightbox(-1);
+                return;
+            }
+            if (event.target.closest && event.target.closest("[data-mg='lb-next']")) {
+                event.preventDefault();
+                stepLightbox(1);
             }
         });
     }
@@ -2543,7 +2784,7 @@
         return Boolean(window.FlagRoiModal && window.FlagRoiModal.isOpen());
     }
 
-    function openReportDialog(trigger) {
+    function openReportDialog(trigger, extraOpts) {
         if (!trigger || !window.FlagRoiModal) {
             return;
         }
@@ -2558,17 +2799,29 @@
         }
         var slot = trigger.getAttribute("data-slot") || "0";
         var answered = trigger.getAttribute("data-answered") === "1";
+        var photoIdx = (extraOpts && extraOpts.photo) ? (parseInt(extraOpts.photo, 10) || 0) : 0;
         var actionUrl = safeSameOriginUrl(root.getAttribute("data-report-image-url") || "");
         if (!actionUrl) {
             return;
         }
+        var payload = photoIdx > 0 ? { id: rowId, slot: slot, photo: photoIdx } : { id: rowId, slot: slot };
 
         window.FlagRoiModal.open({
             url: actionUrl,
-            payload: { id: rowId, slot: slot },
+            payload: payload,
             contentType: "form",
             includeWrongName: answered,
             onSuccess: function (body) {
+                if (photoIdx > 0) {
+                    recordFlaggedExtraPhoto(trigger, slot, photoIdx, scopeEl);
+                    showToast({
+                        kind: "notice",
+                        title: "Other photo flagged",
+                        text: "Sent to curators for review.",
+                        icon: "fi-rr-flag",
+                    }, 0);
+                    return;
+                }
                 if (body && body.advance) {
                     clearPrefetch();
                     show(body);
@@ -3005,8 +3258,8 @@
             return;
         }
 
-        // 3. Lightbox zoom trigger (must stop propagation inside Morphology Picker <label>)
-        var zoomBtn = event.target.closest ? event.target.closest("[data-mg='zoom-open']") : null;
+        // 3. Lightbox zoom and specimen gallery trigger (must stop propagation inside Morphology Picker <label>)
+        var zoomBtn = event.target.closest ? event.target.closest("[data-mg='zoom-open'], [data-mg='more-photos']") : null;
         if (zoomBtn) {
             event.preventDefault();
             event.stopPropagation();
@@ -3439,7 +3692,13 @@
             return;
         }
         if (lightbox && lightbox.open) {
-            if (isKey("photo", key)) {
+            if (isKey("left", key)) {
+                event.preventDefault();
+                stepLightbox(-1);
+            } else if (isKey("right", key)) {
+                event.preventDefault();
+                stepLightbox(1);
+            } else if (isKey("photo", key)) {
                 event.preventDefault();
                 if (!event.repeat) {
                     closeLightbox();
