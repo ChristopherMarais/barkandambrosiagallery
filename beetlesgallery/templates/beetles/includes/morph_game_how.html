@@ -1,11 +1,11 @@
 {# Morphology section inside "How the game works" (game_how.html), shown only when morph_on is true. #}
-<section class="bg-gray-50 border border-gray-200 rounded-2xl scroll-mt-16" id="morphology" data-testid="how-morphology">
+<section class="border-b border-gray-200 scroll-mt-16" id="morphology" data-testid="how-morphology">
   <details class="group">
-  <summary class="flex cursor-pointer list-none items-center justify-between gap-3 p-5 [&::-webkit-details-marker]:hidden">
+  <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-4 [&::-webkit-details-marker]:hidden">
     <h2 class="text-lg font-semibold text-gray-900">Morphology</h2>
     <i class="fi fi-rr-angle-small-down text-xl text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true"></i>
   </summary>
-  <div class="px-5 pb-5">
+  <div class="pb-4">
   <p class="text-sm text-gray-600">A visual anatomy game: <a href="{% url 'morph_game' %}" class="underline">Morphology</a>. Pin diagnostic body parts directly on specimen photos and verify morphological traits recorded from the taxonomic literature.</p>
   <ul class="mt-2 text-sm text-gray-600 list-disc pl-5 space-y-1">
     <li><strong class="text-gray-900">Morphology Map</strong>: tap the requested anatomical structure on the specimen photo to place a pin, or choose the matching character state when a spotlight pin is shown. Finer structures earn more points than large body parts.</li>

@@ -55,36 +55,27 @@
 <div class="max-w-3xl">
   <h1 class="page-title">{% if is_self %}Your expertise{% else %}{{ player.username|player_name }}&rsquo;s expertise{% endif %}</h1>
 
-  {# The expert rule with the live settings (#539): the same for both kinds, on naming or on telling apart. #}
-  <section class="mb-4 p-3 border border-gray-200 rounded-xl text-sm text-gray-700" data-testid="expertise-rule">
-    <h2 class="font-semibold text-gray-900 mb-1.5">What it takes</h2>
-    <ul class="space-y-1 mb-1.5">
-      <li class="flex items-center gap-2"><span class="tree-dot mark-expert" aria-hidden="true"></span><span><strong>Naming expert</strong>: names a taxon&rsquo;s beetles in Naming and Find Them All.</span></li>
-      <li class="flex items-center gap-2"><span class="tree-tri mark-expert" aria-hidden="true"></span><span><strong>Distinction expert</strong>: tells them apart in Similarity and Odd One Out.</span></li>
-      <li class="flex items-center gap-2"><span class="tree-lit mark-expert" aria-hidden="true"></span><span><strong>Literature expert</strong>: checks sources reliably in Fact Check.</span></li>
-      <li class="flex items-center gap-2"><i class="fi fi-rr-crown text-gray-900" aria-hidden="true"></i><span><strong>Complete expert</strong>: Naming, Distinction and Literature expert in one group.</span></li>
-    </ul>
-    <p>Naming or Distinction expert, in a taxon: at least {% widthratio tree.min_accuracy 1 100 %}% correct over {{ tree.min_judged|digit_groups }} or more checked answers, covering {% widthratio tree.children_share 1 100 %}% of its members (a tribe&rsquo;s genera, a genus&rsquo;s species) with at least {{ tree.per_species|digit_groups }} answers each.</p>
-    <p class="mt-1">Literature expert, in a taxon: proven reader with at least {% widthratio tree.lit_min_accuracy 1 100 %}% on {{ tree.lit_min_judged|digit_groups }} or more reading checks and {{ tree.lit_min_checked|digit_groups }} or more sources checked.</p>
-  </section>
-
-  {# The key is always shown (r7 D3): the three shapes, then every colour band worst to best (game_trust.expertise_legend). #}
+  {# The key is always shown (r7 D3): the three shapes and what they measure, then the accuracy gradient and expert markers. #}
   <div class="mb-6 text-xs text-gray-600" data-testid="expertise-legend">
-    <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-      <span class="flex items-center gap-1" data-testid="legend-naming"><span class="tree-dot mark-shape"></span>naming</span>
-      <span class="flex items-center gap-1" data-testid="legend-apart"><span class="tree-tri mark-shape"></span>telling apart</span>
-      <span class="flex items-center gap-1" data-testid="legend-literature"><span class="tree-lit mark-shape"></span>literature</span>
-      <span class="text-gray-500">&middot; colour = accuracy</span>
-    </div>
-    <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1" data-testid="expertise-key">
-      <span class="flex items-center gap-1"><span class="tree-dot mark-unknown"></span><span class="tree-tri mark-unknown"></span><span class="tree-lit mark-unknown"></span>Not yet: fewer than {{ tree.min_shown }} answers</span>
-      {% for status, word, range in tree.legend %}<span class="flex items-center gap-1" data-testid="legend-{{ status }}"><span class="tree-dot mark-{{ status }}"></span><span class="tree-tri mark-{{ status }}"></span><span class="tree-lit mark-{{ status }}"></span>{{ word }} <span class="text-gray-500">{{ range }}</span></span>{% endfor %}
-      <span class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-green-100 border border-green-200 font-semibold text-green-900" data-testid="legend-expert"><span class="tree-dot mark-expert"></span><span class="tree-tri mark-expert"></span><span class="tree-lit mark-expert"></span>Expert</span>
+    <ul class="space-y-1 mb-3 text-gray-700" data-testid="legend-shapes">
+      <li class="flex items-center gap-2" data-testid="legend-naming"><span class="tree-dot mark-shape" aria-hidden="true"></span><span><strong class="font-medium text-gray-900">Naming expert</strong>: names a taxon&rsquo;s beetles in Naming and Find Them All.</span></li>
+      <li class="flex items-center gap-2" data-testid="legend-apart"><span class="tree-tri mark-shape" aria-hidden="true"></span><span><strong class="font-medium text-gray-900">Distinction expert</strong>: tells them apart in Similarity and Odd One Out.</span></li>
+      <li class="flex items-center gap-2" data-testid="legend-literature"><span class="tree-lit mark-shape" aria-hidden="true"></span><span><strong class="font-medium text-gray-900">Literature expert</strong>: checks sources accurately in Fact Check.</span></li>
+    </ul>
+    <div class="mt-2 space-y-2" data-testid="expertise-key">
+      <div class="flex items-center gap-1" data-testid="legend-not-yet"><span class="tree-dot mark-unknown"></span><span class="tree-tri mark-unknown"></span><span class="tree-lit mark-unknown"></span>Not yet: fewer than {{ tree.min_shown }} answers</div>
+      <div class="max-w-md" data-testid="expertise-gradient">
+        <div class="h-2 w-full rounded-full" style="background: linear-gradient(90deg, #ef4444 0%, #f97316 33%, #facc15 66%, #22c55e 100%);" aria-hidden="true"></div>
+        <div class="mt-1 grid grid-cols-4 gap-2">
+          {% for status, word, range in tree.legend %}<span class="leading-tight" data-testid="legend-{{ status }}"><span class="font-medium text-gray-800">{{ word }}</span> <span class="block text-gray-500">{{ range }}</span></span>{% endfor %}
+        </div>
+      </div>
+      <div><span class="inline-flex items-center gap-2 py-1 font-semibold text-gray-900" data-testid="legend-expert"><span class="tree-dot mark-expert"></span><span class="tree-tri mark-expert"></span><span class="tree-lit mark-expert"></span>Expert</span></div>
     </div>
   </div>
 
   {% if literature_in or complete_in %}
-  <section class="mb-6 p-3 border border-gray-200 rounded-xl text-sm" data-testid="expertise-literature">
+  <section class="mb-6 text-sm" data-testid="expertise-literature">
     {% if complete_in %}
     <h2 class="font-semibold text-gray-900 mb-1.5">Complete expert in</h2>
     <ul class="flex flex-wrap gap-2 mb-3" data-testid="expertise-complete">
@@ -100,7 +91,7 @@
   </section>
   {% endif %}
 
-  <div class="flex flex-wrap items-center gap-2 px-4 py-3 mb-3 bg-gray-100 border border-gray-300 rounded-xl" data-testid="expertise-root">
+  <div class="flex flex-wrap items-center gap-2 px-4 py-3 mb-3 bg-gray-100 rounded-xl" data-testid="expertise-root">
     {% include "beetles/includes/expertise_marks.html" with n=tree.root %}<span class="tree-name text-sm font-semibold uppercase tracking-wider text-gray-800">Subfamilies</span>
     <span class="text-xs text-gray-500">overall</span>
     {% include "beetles/includes/expertise_counts.html" with n=tree.root %}
@@ -108,7 +99,7 @@
 
   <div class="space-y-2 pl-3 border-l-2 border-gray-200" id="tree">
     {% for sub in tree.subfamilies %}
-    <details class="group border border-gray-200 rounded-xl bg-white" {% if sub.tribes %}open{% endif %}>
+    <details class="group bg-gray-50 rounded-xl" {% if sub.tribes %}open{% endif %}>
       <summary class="flex flex-wrap items-center gap-2 p-3">
         {% include "beetles/includes/expertise_marks.html" with n=sub %}<span class="tree-name {% if sub.status == 'expert' %}font-bold {% endif %}text-gray-900">{{ sub.name }}</span>
         <span class="text-xs text-gray-500">subfamily</span>
@@ -142,6 +133,5 @@
     {% include "beetles/includes/empty_state.html" with icon="fi-rr-sitemap" text="The species list has not been loaded yet. The expertise tree appears here once it is." compact=True %}
     {% endfor %}
   </div>
-  <p class="mt-6 text-sm text-gray-600"><a href="{% url 'game_how' %}#labels" class="underline hover:text-gray-900" data-testid="expertise-why">What being a Naming expert means</a></p>
 </div>
 {% endblock %}

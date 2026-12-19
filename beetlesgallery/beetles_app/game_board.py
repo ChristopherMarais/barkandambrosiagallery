@@ -2,7 +2,7 @@
 The leaderboard and player profiles for the Beetle ID game.
 
 The main board ranks by score, accuracy or beetles seen, this week (the default), this month or all time, and can
-be searched by name. Only the board's points start again each week or month: levels, reliability, expertise,
+be searched by name. Only the board's points start again each week or month: levels, accuracy, expertise,
 badges and streaks never reset. Past weeks' winners are kept on players' profiles (weekly_wins).
 The expertise board ranks players inside one part of the tree (a subfamily, tribe or genus) by how well they
 identify what is in it, which is where people specialise and compete.
@@ -356,7 +356,7 @@ def reading_board(sort="score", period="week", q="", limit=50, taxon=None):
     names = dict(get_user_model().objects.filter(id__in=pids).values_list("id", "username"))
     scores_map = {s.player_id: s for s in PlayerScore.objects.filter(player_id__in=pids)}
     proven_readers = set(FactGameReader.objects.filter(pk__in=pids, proven=True).values_list("player_id", flat=True))
-    extra_ratings = game_levels.level_ratings_for(pids)
+    extra_checks = game_levels.level_checks_for(pids)
     lit_qs = PlayerFactSkill.objects.filter(player_id__in=pids, proven=True)
     if taxon is not None:
         lit_qs = lit_qs.filter(rank=taxon[0], branch__iexact=taxon[1])
@@ -371,7 +371,11 @@ def reading_board(sort="score", period="week", q="", limit=50, taxon=None):
         if q and q.lower() not in str(shown_name(names[pid])).lower():
             continue
         s = scores_map.get(pid)
-        level = game_levels.describe(s.score if s else 0.0, max(s.rating if s else 0.0, extra_ratings.get(pid, 0.0)))
+        er, ec = extra_checks.get(pid, (0, 0))
+        acc, total_checks = game_levels.combine_accuracy(
+            s.accuracy if s else None, s.judged if s else 0, er, ec,
+        )
+        level = game_levels.describe(s.score if s else 0.0, acc, checks=total_checks)
         checks, checks_right = r["checks"] or 0, r["checks_right"] or 0
         recall, recall_right = r["recall"] or 0, r["recall_right"] or 0
         rows.append({
@@ -518,7 +522,7 @@ def board(sort="score", period="week", q="", limit=50, tab="all", taxon=None):
         if filtered
         else set(scores)
     )
-    extra_ratings = game_levels.level_ratings_for(candidate_ids)
+    extra_checks = game_levels.level_checks_for(candidate_ids)
     names = dict(get_user_model().objects.filter(id__in=candidate_ids).values_list("id", "username"))
     by_game = mode_stats(since=since, taxon=taxon)
     min_judged = game.game_setting("GAME_MIN_JUDGED_FOR_ACCURACY", 10)
@@ -538,9 +542,14 @@ def board(sort="score", period="week", q="", limit=50, tab="all", taxon=None):
         # what other players see: a guessed email address finds nobody (player_names)
         if q and q.lower() not in str(shown_name(names[pid])).lower():
             continue
+        er, ec = extra_checks.get(pid, (0, 0))
+        acc, total_checks = game_levels.combine_accuracy(
+            s.accuracy if s else None, s.judged if s else 0, er, ec,
+        )
         level = game_levels.describe(
             s.score if s else 0.0,
-            max(s.rating if s else 0.0, extra_ratings.get(pid, 0.0)),
+            acc,
+            checks=total_checks,
         )
         if filtered:
             img_pts, viewed = max(0.0, slice_points.get(pid, 0.0)), slice_viewed.get(pid, 0)

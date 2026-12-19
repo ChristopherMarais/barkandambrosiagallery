@@ -293,7 +293,9 @@ class ClassicAndOrientRenderedDomTests(PageBehaviourCase):
             email="center_player@example.test",
             password="test-password-123",
         )
-        PlayerScore.objects.update_or_create(player=self.player, defaults={"score": 600, "rating": 0.65})
+        PlayerScore.objects.update_or_create(
+            player=self.player, defaults={"score": 600, "rating": 0.65, "accuracy": 0.70, "judged": 30},
+        )
         self.client.force_login(self.player)
 
     def test_game_play_renders_expected_panel_and_previous_structure_for_all_classic_modes(self):

@@ -434,7 +434,54 @@ class _Adjacency:
 
 def available():
     """Whether there is anything to ask: a release, an open group, and facts about its species."""
-    return bool(_Index())
+    groups = sorted(KnowledgeOpenGroup.objects.values_list("pk", flat=True))
+    stamps = cache.get_many([scores.RELEASE_SEEN, scores.FACTS_EDITED])
+    if groups:
+        stamp = "|".join([str(stamps.get(scores.RELEASE_SEEN)), str(stamps.get(scores.FACTS_EDITED)), *groups])
+        digest = hashlib.sha1(stamp.encode()).hexdigest()[:20]
+        idx = cache.get("fact_game:index:v3:" + digest)
+        if idx is not None:
+            return bool(idx)
+        avail_key = "fact_game:available:v1:" + digest
+        cached = cache.get(avail_key)
+        if cached is not None:
+            return bool(cached)
+        open_subjects = _open_species(groups)
+        ok = bool(open_subjects) and KnowledgeEvidence.objects.filter(
+            _READABLE_URL_Q,
+            supports=True,
+            source__kind__in=rules.READABLE,
+            fact__in_release=True,
+            fact__predicate__in=rules.PREDICATES,
+            fact__section__in=rules.SECTIONS,
+            fact__subject__in=open_subjects,
+        ).exists()
+        if ok:
+            cache.set(avail_key, True, INDEX_SECONDS)
+        return ok
+    if not KnowledgeFact.objects.filter(in_release=True, predicate__in=rules.PREDICATES).exists():
+        return False
+    stamp = "|".join([str(stamps.get(scores.RELEASE_SEEN)), str(stamps.get(scores.FACTS_EDITED)), "__all__"])
+    digest = hashlib.sha1(stamp.encode()).hexdigest()[:20]
+    idx = cache.get("fact_game:index:v3:" + digest)
+    if idx is not None:
+        return bool(idx)
+    avail_key = "fact_game:available:v1:" + digest
+    cached = cache.get(avail_key)
+    if cached is not None:
+        return bool(cached)
+    ok = KnowledgeEvidence.objects.filter(
+        _READABLE_URL_Q,
+        supports=True,
+        source__kind__in=rules.READABLE,
+        fact__in_release=True,
+        fact__predicate__in=rules.PREDICATES,
+        fact__section__in=rules.SECTIONS,
+        fact__subject__startswith="species:",
+    ).exists()
+    if ok:
+        cache.set(avail_key, True, INDEX_SECONDS)
+    return ok
 
 
 # --- option formatting & canonical identity --------------------------------------------------------------------------------
@@ -2656,7 +2703,7 @@ def literature_experts(player):
     )
 
 
-def complete_experts(player):
+def complete_experts(player, *, naming=None, distinction=None):
     """
     G6: beetle groups (subfamily, tribe, or genus) where this player holds all three marks:
     Naming expert (PlayerSkill.proven), Distinction expert (game_trust.distinction_experts),
@@ -2665,17 +2712,28 @@ def complete_experts(player):
     from . import game_trust
 
     branch_to_child = {"subfamily": "tribe", "tribe": "genus", "genus": "species"}
-    naming = {
-        (s.rank, s.branch.lower())
-        for s in PlayerSkill.objects.filter(player=player, proven=True)
-    }
-    distinction = {(rank, branch.lower()) for rank, branch in game_trust.distinction_experts(player)}
     lit = list(PlayerFactSkill.objects.filter(player=player, proven=True).order_by("rank", "branch"))
+    if not lit:
+        return []
+    if naming is None:
+        naming = {
+            (s.rank, s.branch.lower())
+            for s in PlayerSkill.objects.filter(player=player, proven=True)
+        }
+    if not naming:
+        return []
+    candidates = [
+        (skill, branch_to_child.get(skill.rank))
+        for skill in lit
+        if branch_to_child.get(skill.rank) and (branch_to_child.get(skill.rank), skill.branch.lower()) in naming
+    ]
+    if not candidates:
+        return []
+    if distinction is None:
+        distinction = {(rank, branch.lower()) for rank, branch in game_trust.distinction_experts(player)}
     out = []
-    for skill in lit:
-        child_rank = branch_to_child.get(skill.rank)
-        key = (child_rank, skill.branch.lower())
-        if child_rank and key in naming and key in distinction:
+    for skill, child_rank in candidates:
+        if (child_rank, skill.branch.lower()) in distinction:
             out.append({"rank": skill.rank, "branch": skill.branch})
     return out
 

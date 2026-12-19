@@ -773,9 +773,18 @@ def apart_counts(player):
 
 def distinction_experts(player):
     """[(rank, branch)] where the player is a Distinction expert (#498): worked out when asked, never stored."""
+    apart = apart_counts(player)
+    candidates = [
+        ((rank, branch), (ok, n, display, shown))
+        for (rank, branch), (ok, n, display, shown) in apart.items()
+        if is_reliable(ok, n)
+    ]
+    if not candidates:
+        return []
     available = children_available()
     return sorted(
-        (rank, display) for (rank, branch), (ok, n, display, shown) in apart_counts(player).items()
+        (rank, display)
+        for (rank, branch), (ok, n, display, shown) in candidates
         if is_distinction_expert(ok, n, coverage(available.get((rank, branch), {}), shown))
     )
 

@@ -25,8 +25,12 @@ class OddCase(GameCase):
             self.rois[taxon.species] = [self.roi(taxon) for _ in range(4)]
         self.client.force_login(self.user)
 
-    def level(self, score, rating=0.0):
-        PlayerScore.objects.update_or_create(player=self.user, defaults={"score": score, "rating": rating})
+    def level(self, score, accuracy=0.0, judged=None):
+        n = judged if judged is not None else (50 if accuracy > 0 else 0)
+        acc = accuracy if n > 0 else None
+        PlayerScore.objects.update_or_create(
+            player=self.user, defaults={"score": score, "rating": accuracy, "accuracy": acc, "judged": n},
+        )
 
     def name_at(self, roi_id, rank):
         roi = game.Beetles.objects.select_related("taxon").get(id=roi_id)
@@ -34,7 +38,7 @@ class OddCase(GameCase):
 
     def at(self, rank, size=4):
         """Every rank open, and the player on the grid ladder's step for ``size`` beetles at ``rank``."""
-        self.level(200, 0.4)
+        self.level(200, 0.55, judged=15)
         GridStep.objects.update_or_create(player=self.user, game="odd",
                                           defaults={"step": game_grid_ladder.step_for(size, rank)})
 
@@ -49,9 +53,9 @@ class OddCase(GameCase):
 
 class LadderTests(OddCase):
     def test_similarity_first_then_odd_one_out_then_identification(self):
-        self.assertEqual(game_levels.games(game_levels.describe(0, 0)["perks"]), ["pair"])
-        self.assertEqual(game_levels.games(game_levels.describe(60, 0)["perks"]), ["pair", "odd"])
-        self.assertEqual(game_levels.games(game_levels.describe(450, 0.55)["perks"]), ["pair", "odd", "select", "classify"])
+        self.assertEqual(game_levels.games(game_levels.describe(0, None, checks=0)["perks"]), ["pair"])
+        self.assertEqual(game_levels.games(game_levels.describe(60, None, checks=0)["perks"]), ["pair", "odd"])
+        self.assertEqual(game_levels.games(game_levels.describe(450, 0.65, checks=25)["perks"]), ["pair", "odd", "select", "classify"])
         self.assertEqual((game_levels.game_level("odd"), game_levels.game_level("classify")), (2, 4))
 
     def test_players_who_had_identification_keep_it_without_every_rank_opening(self):

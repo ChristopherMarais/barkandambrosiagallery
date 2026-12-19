@@ -32,7 +32,7 @@ class RankStepTests(GameCase):
         self.assertEqual(game_levels.rank_for(self.user)["rank"], "species")
 
     def test_level_three_counts_from_points(self):
-        PlayerScore.objects.create(player=self.user, score=200, rating=0.5)
+        PlayerScore.objects.create(player=self.user, score=200, rating=0.5, accuracy=0.55, judged=15)
         self.assertGreaterEqual(game_levels.for_player(self.user)["level"], 3)
         self.assertEqual(game_levels.rank_for(self.user)["rank"], "species")
 
