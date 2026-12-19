@@ -13,7 +13,7 @@ from django.db.models import Count, Exists, OuterRef, Q, Subquery
 from django.urls import reverse
 from django.utils import timezone
 
-from . import game, game_crops, game_difficulty, game_feedback, game_levels, orient_game_scores
+from . import game, game_crops, game_difficulty, game_feedback, game_levels, game_taxonomy, orient_game_scores
 from . import orient_game_rules as rules
 from . import roi_reports
 from .knowledge_people import Refused
@@ -427,6 +427,8 @@ def result(row):
             "points": 0.0,
             "points_text": "0 pts",
             "species_name": "",
+            "taxonomy": None,
+            "consensus_source": "",
             "crop_small": crop_url(row.pk, roi, "small"),
             "crop_large": crop_url(row.pk, roi, "large"),
             "aspect_ratio": game_crops.aspect(roi),
@@ -497,7 +499,18 @@ def result(row):
             detail = f"First vote on this photo. You earn a {bonus_text} bonus once other players agree with your pick."
 
     taxon = roi.taxon if roi else None
-    species_name = taxon.scientific_name if (taxon and taxon.scientific_name) else ""
+    taxonomy = None if expected_key == "label" else game_taxonomy.roi_taxonomy(roi, player_id=row.player_id)
+    species_name = (
+        (taxonomy["species"] or taxonomy["genus"])
+        if taxonomy
+        else (taxon.scientific_name if (taxon and taxon.scientific_name) else "")
+    )
+    if row.kind == OrientGameAnswer.Kind.CHECK:
+        consensus_source = "truth"
+    elif expected_key or (verdict_obj and verdict_obj.answers > 1):
+        consensus_source = "players"
+    else:
+        consensus_source = ""
 
     pts = round(float(row.points or 0.0), 2)
     pts_text = f"+{pts:g} pts" if pts > 0 else (f"{pts:g} pts" if pts < 0 else "0 pts")
@@ -518,6 +531,8 @@ def result(row):
         "points": pts,
         "points_text": pts_text,
         "species_name": species_name,
+        "taxonomy": taxonomy,
+        "consensus_source": consensus_source,
         "crop_small": crop_url(row.pk, roi, "small"),
         "crop_large": crop_url(row.pk, roi, "large"),
         "aspect_ratio": game_crops.aspect(roi),

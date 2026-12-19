@@ -40,7 +40,7 @@ from .areas import GAME_FLAG, GAME_HISTORY, GAME_PLAY, TAXONOMY_DOWNLOAD, area_r
 from .knowledge_people import Refused
 from .knowledge_sheet import cell
 from .models import Beetles, GamePreference, Taxon
-from .morph_game_models import MorphGameAnswer
+from .morph_game_models import MorphGameAnswer, MorphPartConsensus
 
 logger = logging.getLogger(__name__)
 
@@ -501,9 +501,25 @@ def answer(request):
         if fresh:
             if before is not None:
                 events = game_rewards.play_events(request.user, before, now=now)
+            is_verified_win = bool(row.right is True)
+            if row.format == MorphGameAnswer.Format.CHECK_PHOTO and (
+                row.pin_hit is True or (row.choice == MorphGameAnswer.Choice.NOT_VISIBLE and row.right is True)
+            ):
+                curator_gold = bool(
+                    row.beetle_id
+                    and row.body_part
+                    and MorphPartConsensus.objects.filter(
+                        beetle_id=row.beetle_id,
+                        body_part=row.body_part,
+                        settled=True,
+                        curator_verified=True,
+                    ).exists()
+                )
+                # Community-settled pin/not-visible matches celebrate in player purple; curator gold targets celebrate in green
+                is_verified_win = curator_gold or (row.choice == MorphGameAnswer.Choice.MATCH and row.right is True and not row.pin_check)
             celebrate = game_answer_review.celebrate_points(
                 points_val,
-                verified=bool(row.right is True or row.pin_hit is True),
+                verified=is_verified_win,
                 complete=True,
             )
 

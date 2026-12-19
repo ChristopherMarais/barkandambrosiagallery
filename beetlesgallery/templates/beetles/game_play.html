@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="{% static 'css/flag_fact_modal.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_popups.css' %}">
 <link rel="stylesheet" href="{% static 'css/game_shortcuts.css' %}">
+<link rel="stylesheet" href="{% static 'css/game_taxonomy.css' %}">
 <style>
   /* The game is one fixed screen: header, photos, answer panel. Nothing moves between beetles, so the buttons are
      always exactly where your thumb left them. */
@@ -2368,16 +2369,20 @@
     const rv = $("review");
     rv.replaceChildren();
     const head = node("div", "rv-head");
+    const isOrientCommunity = r.consensus_source === "players" && (r.verdict === "right" || r.verdict === "partly");
     const dot = node("span", "rv-verdict " + (r.verdict === "right" ? "right" : r.verdict === "wrong" ? "wrong" : r.verdict === "partly" ? "partly" : ""));
-    if (r.verdict === "partly" && r.verdict_color) dot.style.background = r.verdict_color;
+    if (isOrientCommunity) dot.style.background = "#9333ea";
+    else if (r.verdict === "partly" && r.verdict_color) dot.style.background = r.verdict_color;
     head.append(dot, node("span", "", r.headline || "Recorded"), node("span", "ml-auto text-sm font-bold tabular-nums", r.points_text || ""));
     rv.append(head);
     if (r.detail) rv.append(node("p", "rv-line", r.detail));
     const meta = [];
     if (r.choice_label) meta.push("Your pick: " + r.choice_label);
-    if (r.expected_label) meta.push("Recorded aspect: " + r.expected_label);
-    if (r.species_name) meta.push(r.species_name);
+    if (r.expected_label) meta.push((r.consensus_source === "players" ? "Community consensus: " : "Recorded aspect: ") + r.expected_label);
+    if (!r.taxonomy && r.species_name) meta.push(r.species_name);
     if (meta.length) rv.append(node("p", "rv-line text-gray-500", meta.join(" · ")));
+    const taxBlock = buildTaxonomyBlock(r.taxonomy, true, "og-taxonomy");
+    if (taxBlock) rv.append(taxBlock);
     rv.classList.remove("hidden");
     $("panel").classList.add("reviewing");
     const orientImg = (item && item.images && item.images[0])
@@ -2459,8 +2464,10 @@
     rv.replaceChildren();
     const head = node("div", "rv-head");
     const verdictCls = r.verdict === "right" ? "right" : r.verdict === "wrong" ? "wrong" : r.verdict === "partly" ? "partly" : "none";
+    const isOrientCommunity = r.consensus_source === "players" && (r.verdict === "right" || r.verdict === "partly");
     const dot = node("span", "rv-verdict " + verdictCls);
-    if (r.verdict === "partly" && r.verdict_color) dot.style.background = r.verdict_color;
+    if (isOrientCommunity) dot.style.background = "#9333ea";
+    else if (r.verdict === "partly" && r.verdict_color) dot.style.background = r.verdict_color;
     dot.setAttribute("aria-hidden", "true");
     head.append(dot, node("span", "", r.headline || "Recorded"));
     if (r.points_text) {
@@ -2473,12 +2480,20 @@
       dl.append(node("div", "rv-orient-row", node("dt", "", "Your pick"), node("dd", "", r.choice_label)));
     }
     if (r.expected_label) {
-      dl.append(node("div", "rv-orient-row", node("dt", "", "Recorded aspect"), node("dd", "", r.expected_label)));
+      const expLabel = r.consensus_source === "players" ? "Community consensus" : "Recorded aspect";
+      const expDd = node("dd", "");
+      if (r.consensus_source === "players" || r.consensus_source === "truth") {
+        expDd.append(node("span", "gtax-dot gtax-dot--" + r.consensus_source), " ");
+      }
+      expDd.append(r.expected_label);
+      dl.append(node("div", "rv-orient-row", node("dt", "", expLabel), expDd));
     }
-    if (r.species_name) {
+    if (!r.taxonomy && r.species_name) {
       dl.append(node("div", "rv-orient-row", node("dt", "", "Species"), node("dd", "", node("em", "", r.species_name))));
     }
     if (dl.childNodes.length) rv.append(dl);
+    const prevTaxBlock = buildTaxonomyBlock(r.taxonomy, true, "og-taxonomy");
+    if (prevTaxBlock) rv.append(prevTaxBlock);
     $("previous").classList.remove("hidden");
     if ($("previous-side")) $("previous-side").scrollTop = 0;
     return true;
@@ -3480,6 +3495,117 @@
   }
   window.selectVerdictColor = selectVerdictColor;
 
+  function safeTaxUrl(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    try {
+      const parsed = new URL(s, window.location.origin);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") return parsed.href;
+    } catch (_) {}
+    return "";
+  }
+  function buildTaxonomyBlock(tax, showSource, testid) {
+    if (!tax || !tax.has_any || !Array.isArray(tax.ranks)) return null;
+    const wrap = node("div", "gtax-block");
+    wrap.dataset.testid = testid || "game-taxonomy";
+    if (tax.source) wrap.dataset.taxSource = tax.source;
+    const head = node("div", "gtax-head", node("span", "gtax-heading", "Taxonomy"));
+    if (showSource && tax.source_label) {
+      const src = node("span", "gtax-source gtax-source--" + (tax.source || "unverified"));
+      src.dataset.testid = "game-taxonomy-source";
+      (tax.dots || []).forEach((d) => {
+        const dot = node("span", "gtax-dot gtax-dot--" + d);
+        dot.setAttribute("role", "img");
+        const lbl = SOURCE_DOT[d] || "ID";
+        dot.setAttribute("aria-label", lbl);
+        dot.title = lbl;
+        src.append(dot);
+      });
+      const txt = tax.source_label + (!tax.validated && tax.sure != null ? " · " + tax.sure + "%" : "");
+      src.append(node("span", "", txt));
+      head.append(src);
+    }
+    wrap.append(head);
+    const dl = node("dl", "gtax-list");
+    const safeUrl = safeTaxUrl(tax.species_url);
+    tax.ranks.forEach((rk) => {
+      if (!rk || !rk.name) return;
+      const row = node("div", "gtax-row");
+      row.dataset.taxRank = rk.rank;
+      const dd = node("dd", "");
+      if (showSource && !tax.validated && Array.isArray(rk.dots) && rk.dots.length) {
+        const rd = node("span", "gtax-row-dots");
+        rk.dots.forEach((d) => rd.append(node("span", "gtax-dot gtax-dot--" + d)));
+        dd.append(rd);
+      }
+      if (rk.rank === "species" && safeUrl) {
+        const a = node("a", "gtax-link", node("i", "", rk.name));
+        a.href = safeUrl;
+        a.target = "_blank";
+        a.rel = "noopener";
+        dd.append(a);
+      } else if (rk.italic) {
+        dd.append(node("i", "", rk.name));
+      } else {
+        dd.append(rk.name);
+      }
+      if (showSource && !tax.validated && rk.sure != null) {
+        dd.append(node("span", "gtax-sure gtax-sure--" + (rk.source || ""), rk.sure + "%"));
+      }
+      row.append(node("dt", "", rk.label || rk.rank), dd);
+      dl.append(row);
+    });
+    if (!dl.childNodes.length) return null;
+    wrap.append(dl);
+    return wrap;
+  }
+  function buildGridTaxonomyDetails(review) {
+    if (!review || !review.grid || !Array.isArray(review.beetles)) return null;
+    const rows = [];
+    review.beetles.forEach((b, i) => {
+      if (!b || !Array.isArray(b.ranks)) return;
+      const filled = b.ranks.filter((rk) => rk && rk.name);
+      const li = node("li", "gtax-grid-item");
+      li.append(node("span", "gtax-grid-num", "#" + (i + 1)));
+      const lineage = node("span", "gtax-grid-lineage");
+      if (!filled.length) {
+        lineage.append(node("span", "text-gray-500", "Not named yet"));
+      } else {
+        const deepest = filled[filled.length - 1];
+        const dots = b.validated ? ["truth"] : (deepest.dots || (deepest.source ? [deepest.source] : []));
+        if (dots.length) {
+          const dWrap = node("span", "gtax-inline-dots");
+          dots.forEach((d) => {
+            const dot = node("span", "gtax-dot gtax-dot--" + d);
+            const lbl = SOURCE_DOT[d] || "ID";
+            dot.title = lbl;
+            dot.setAttribute("aria-label", lbl);
+            dWrap.append(dot);
+          });
+          lineage.append(dWrap);
+        }
+        filled.forEach((rk, idx) => {
+          if (idx) lineage.append(" · ");
+          lineage.append(taxonName(rk.name, rk.rank));
+        });
+        if (!b.validated && deepest.sure != null && deepest.source) {
+          lineage.append(node("span", "gtax-sure gtax-sure--" + deepest.source, deepest.sure + "%"));
+        }
+      }
+      li.append(lineage);
+      rows.push(li);
+    });
+    if (!rows.length) return null;
+    const details = document.createElement("details");
+    details.className = "gtax-grid-details";
+    details.dataset.testid = "rv-grid-taxonomy";
+    if (rows.length <= 9) details.open = true;
+    const sum = node("summary", "", node("span", "", "Full taxonomy (" + rows.length + ")"), node("i", "fi fi-rr-angle-small-down"));
+    const ul = node("ul", "gtax-grid-list", ...rows);
+    details.append(sum, ul);
+    return details;
+  }
+
   function renderReview(r, holder) {
     // a small dot before the headline, on the site's scale from red (not correct) to green (correct); grey while
     // nobody knows yet (#569)
@@ -3508,7 +3634,8 @@
     const voted = votes ? [node("p", "rv-line", votes === 1 ? "1 pick is on a beetle in review: it earns as stronger players or the AI agree."
                                                  : votes + " picks are on beetles in review: they earn as stronger players or the AI agree.")] : [];
     voted.forEach((p) => { p.dataset.testid = "vote-line"; });
-    holder.replaceChildren(head, ...(line.length ? [node("p", "rv-line", ...line)] : []), ...voted);
+    const gridTax = !r.skipped && !r.held ? buildGridTaxonomyDetails(r) : null;
+    holder.replaceChildren(head, ...(line.length ? [node("p", "rv-line", ...line)] : []), ...voted, ...(gridTax ? [gridTax] : []));
   }
 
   // Where a name comes from, as a coloured dot (#569): green validated, blue IBBI-AI, purple the players, glowing

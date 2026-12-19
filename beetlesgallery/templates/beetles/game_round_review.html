@@ -3,6 +3,7 @@
 
 {% block extra_css %}
 {% if areas.game_flag %}<link rel="stylesheet" href="{% static 'css/flag_roi_modal.css' %}">{% endif %}
+<link rel="stylesheet" href="{% static 'css/game_taxonomy.css' %}">
 <style>
   .game-crop { display: block; margin: 0 auto; max-width: 100%; width: auto; height: auto; max-height: 30vh; border-radius: 0.5rem; background: #f3f4f6; }
   .rv-extra-photo { display: block; margin: 0 auto; max-width: 100%; width: auto; height: auto; max-height: 30vh; border-radius: 0.5rem; background: #f3f4f6; object-fit: contain; }
@@ -22,7 +23,9 @@
   .rv-pin-overlay { position: absolute; inset: 0; pointer-events: none; }
   .rv-pin { position: absolute; transform: translate(-50%, -50%); pointer-events: none; }
   .rv-pin-ring { border-radius: 9999px; border: 2px dashed #16a34a; background: rgba(22, 163, 74, 0.12); aspect-ratio: 1; z-index: 2; }
+  .rv-pin-ring.is-community { border-color: #9333ea; background: rgba(147, 51, 234, 0.12); }
   .rv-pin-target { width: 0.75rem; height: 0.75rem; border-radius: 9999px; background: #16a34a; border: 2px solid #ffffff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); z-index: 3; }
+  .rv-pin-target.is-community { background: #9333ea; }
   .rv-pin-user { width: 1.375rem; height: 1.375rem; border-radius: 9999px; border: 2px solid #374151; background: rgba(255, 255, 255, 0.35); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9), 0 2px 6px rgba(0, 0, 0, 0.28); z-index: 4; }
   .rv-pin-user::before { content: ""; position: absolute; left: 50%; top: 50%; width: 0.375rem; height: 0.375rem; transform: translate(-50%, -50%); border-radius: 9999px; background: #374151; }
   .rv-pin-user.is-hit { border-color: #16a34a; background: rgba(22, 163, 74, 0.18); }
@@ -31,6 +34,7 @@
   .rv-pin-user.is-miss::before { background: #dc2626; }
   .rv-pin-tag { position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%); padding: 0.1rem 0.35rem; border-radius: 0.25rem; font-size: 0.625rem; font-weight: 700; line-height: 1.1; white-space: nowrap; background: #1f2937; color: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
   .rv-pin-tag.is-target { background: #15803d; }
+  .rv-pin-tag.is-community { background: #7e22ce; }
   .rv-pin-tag.is-miss { background: #b91c1c; }
   .rv-pin-choice { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: 9999px; font-size: 0.6875rem; font-weight: 700; line-height: 1; background: #ffffff; color: #374151; border: 2px solid #6b7280; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); z-index: 4; }
   .rv-pin-choice.is-target { background: #dcfce7; color: #166534; border-color: #16a34a; }
@@ -41,6 +45,7 @@
   .rv-pin-legend-item { display: inline-flex; align-items: center; gap: 0.35rem; }
   .rv-pin-dot { width: 0.55rem; height: 0.55rem; border-radius: 9999px; display: inline-block; background: #374151; }
   .rv-pin-dot.is-hit, .rv-pin-dot.is-target { background: #16a34a; }
+  .rv-pin-dot.is-community { background: #9333ea; }
   .rv-pin-dot.is-miss { background: #dc2626; }
 
   /* Morphology Picker specimen tiles */
@@ -56,12 +61,15 @@
   .rv-mp-badge--missed { background: #fef3c7; color: #92400e; }
   .rv-mp-badge--nv { background: #e5e7eb; color: #374151; }
 
-  /* Fact Check options */
+  /* Fact Check options & community consensus badge */
   .rv-fc-opt { padding: 0.5rem 0.625rem; border-radius: 0.5rem; border: 1px solid #e5e7eb; background: #ffffff; font-size: 0.8125rem; line-height: 1.4; }
   .rv-fc-opt.is-mine { border-color: #6b7280; background: #f9fafb; }
   .rv-fc-opt.is-cand { border-color: #86efac; background: #f0fdf4; }
+  .rv-fc-opt.is-community { border-color: #d8b4fe; background: #faf5ff; }
   .rv-fc-tag { display: inline-flex; align-items: center; padding: 0.05rem 0.4rem; border-radius: 9999px; font-size: 0.6875rem; font-weight: 600; background: #e5e7eb; color: #374151; }
   .rv-fc-tag.is-record { background: #dcfce7; color: #166534; }
+  .rv-fc-tag.is-community { background: #f3e8ff; color: #7e22ce; }
+  .rv-chip-community { background: #faf5ff; color: #7e22ce; border-color: #e9d5ff; }
 
   /* A computer (lg, 64rem and up): the summary and where points went in a column on the left, the answer cards two
      to a row on the right. Below lg the wrappers are plain blocks and the page is the phone's, one column. */
@@ -243,14 +251,20 @@
     if (item.held) [html, cls] = ['<i class="fi fi-rr-flag" aria-hidden="true"></i> Reported · not counted', "bg-gray-100 text-gray-700 border-gray-200"];
     else if (item.skipped) [html, cls] = [esc(item.status_label || "Skipped"), "bg-gray-100 text-gray-600 border-gray-200"];
     else if (item.verdict) {
-      const orientColor = item.mode === "orient" && item.verdict === "partly" ? safeHsl(item.verdict_color) : "";
-      const selectColor = orientColor || selectVerdictColor(item);
-      if (selectColor) {
-        const label = item.verdict === "right" ? "Correct" : item.verdict === "partly" ? "Partly correct" : "Not quite";
-        html = `<span class="rv-verdict" style="background-color:${selectColor}" aria-hidden="true"></span> ${label}`;
-        cls = "bg-gray-50 text-gray-800 border-gray-200";
+      if (item.consensus_source === "players" && (item.verdict === "right" || item.verdict === "partly")) {
+        const label = item.verdict === "right" ? "Consensus match" : "Partly matched";
+        html = `<span class="gtax-dot gtax-dot--players" aria-hidden="true"></span> ${label}`;
+        cls = "rv-chip-community";
       } else {
-        [html, cls] = VERDICT[item.verdict];
+        const orientColor = item.mode === "orient" && item.verdict === "partly" ? safeHsl(item.verdict_color) : "";
+        const selectColor = orientColor || selectVerdictColor(item);
+        if (selectColor) {
+          const label = item.verdict === "right" ? "Correct" : item.verdict === "partly" ? "Partly correct" : "Not quite";
+          html = `<span class="rv-verdict" style="background-color:${selectColor}" aria-hidden="true"></span> ${label}`;
+          cls = "bg-gray-50 text-gray-800 border-gray-200";
+        } else {
+          [html, cls] = VERDICT[item.verdict];
+        }
       }
     } else [html, cls] = [esc(item.status_label || "In review"), "bg-gray-100 text-gray-600 border-gray-200"];
     return `<span class="inline-flex items-center justify-center gap-1 text-[11px] font-semibold leading-none px-2 py-1 rounded-sm border ${cls}">${html}</span>`;
@@ -298,8 +312,68 @@
     return "";
   }
 
+  const SOURCE_DOT_LABELS = {
+    truth: "Validated ID",
+    ai: "AI ID",
+    players: "Player ID",
+    expert: "Player ID, backed by an expert",
+  };
+  function renderDotsHtml(dots, title) {
+    if (!Array.isArray(dots) || !dots.length) return "";
+    const spans = dots.map((d) => {
+      const safeD = ["truth", "ai", "players", "expert"].includes(d) ? d : "players";
+      const lbl = SOURCE_DOT_LABELS[safeD] || "ID";
+      return `<span class="gtax-dot gtax-dot--${safeD}" role="img" aria-label="${esc(lbl)}" title="${esc(title || lbl)}"></span>`;
+    }).join("");
+    return `<span class="gtax-inline-dots">${spans}</span>`;
+  }
+  function renderTaxonomyBlockHtml(tax, showSource, testid) {
+    if (!tax || !tax.has_any || !Array.isArray(tax.ranks)) return "";
+    const safeUrl = safeHttpUrl(tax.species_url);
+    const rows = tax.ranks.filter((rk) => rk && rk.name).map((rk) => {
+      const dotsHtml = showSource && !tax.validated && Array.isArray(rk.dots) && rk.dots.length
+        ? `<span class="gtax-row-dots">${rk.dots.map((d) => {
+            const safeD = ["truth", "ai", "players", "expert"].includes(d) ? d : "players";
+            return `<span class="gtax-dot gtax-dot--${safeD}" aria-hidden="true"></span>`;
+          }).join("")}</span>`
+        : "";
+      let valHtml = rk.italic ? `<em>${esc(rk.name)}</em>` : esc(rk.name);
+      if (rk.rank === "species" && safeUrl) {
+        valHtml = `<a href="${esc(safeUrl)}" target="_blank" rel="noopener" class="gtax-link"><em>${esc(rk.name)}</em></a>`;
+      }
+      const sureHtml = showSource && !tax.validated && rk.sure != null
+        ? `<span class="gtax-sure gtax-sure--${esc(rk.source || "")}">${esc(rk.sure)}%</span>`
+        : "";
+      return `<div class="gtax-row" data-tax-rank="${esc(rk.rank)}"><dt>${esc(rk.label || rk.rank)}</dt><dd>${dotsHtml}${valHtml}${sureHtml}</dd></div>`;
+    }).join("");
+    if (!rows) return "";
+    const srcHtml = showSource && tax.source_label
+      ? `<span class="gtax-source gtax-source--${esc(tax.source || "unverified")}" data-testid="game-taxonomy-source">${renderDotsHtml(tax.dots, tax.source_label)}<span>${esc(tax.source_label)}${!tax.validated && tax.sure != null ? ` · ${esc(tax.sure)}%` : ""}</span></span>`
+      : "";
+    return `<div class="gtax-block" data-testid="${esc(testid || "game-taxonomy")}" data-tax-source="${esc(tax.source || "")}"><div class="gtax-head"><span class="gtax-heading">Taxonomy</span>${srcHtml}</div><dl class="gtax-list">${rows}</dl></div>`;
+  }
+
   function dbName(side) {
+    const tax = side.taxonomy;
+    if (tax && tax.has_any && Array.isArray(tax.ranks)) {
+      const parts = tax.ranks.filter((rk) => rk && rk.name).map((rk) => (
+        rk.italic ? `<em>${esc(rk.name)}</em>` : esc(rk.name)
+      ));
+      if (parts.length) {
+        const dots = renderDotsHtml(tax.dots, tax.source_label);
+        const sure = !tax.validated && tax.sure != null
+          ? ` <span class="gtax-sure gtax-sure--${esc(tax.source || "")}">${esc(tax.sure)}%</span>`
+          : "";
+        return `${dots}<span data-testid="rv-full-taxonomy">${parts.join(" · ")}</span>${sure}`;
+      }
+    }
     if (!side.label) return '<span class="text-gray-500">No name yet</span>';
+    const parts = [];
+    if (side.label.subfamily) parts.push(esc(side.label.subfamily));
+    if (side.label.tribe) parts.push(esc(side.label.tribe));
+    if (side.label.genus) parts.push(`<em>${esc(side.label.genus)}</em>`);
+    if (side.label.species) parts.push(`<em>${esc(side.label.species)}</em>`);
+    if (parts.length) return `<span data-testid="rv-full-taxonomy">${parts.join(" · ")}</span>`;
     const name = side.label.species || side.label.genus || side.label.name;
     return `<span class="${side.label.species ? "italic" : ""}">${esc(name)}</span>`;
   }
@@ -478,15 +552,21 @@
     const rows = [];
     rows.push(`<div class="flex items-baseline justify-between gap-2"><dt class="text-xs uppercase tracking-wider text-gray-500">Your pick</dt><dd class="text-sm font-semibold text-gray-900">${esc(o.choice_label || "")}</dd></div>`);
     if (o.expected_label) {
-      rows.push(`<div class="flex items-baseline justify-between gap-2"><dt class="text-xs uppercase tracking-wider text-gray-500">Recorded aspect</dt><dd class="text-sm font-medium text-gray-800">${esc(o.expected_label)}</dd></div>`);
+      const expTitle = o.consensus_source === "players" ? "Community consensus" : "Recorded aspect";
+      const expDot = o.consensus_source === "players" || o.consensus_source === "truth"
+        ? `<span class="gtax-dot gtax-dot--${esc(o.consensus_source)}" aria-hidden="true"></span> `
+        : "";
+      rows.push(`<div class="flex items-baseline justify-between gap-2"><dt class="text-xs uppercase tracking-wider text-gray-500">${expTitle}</dt><dd class="text-sm font-medium text-gray-800">${expDot}${esc(o.expected_label)}</dd></div>`);
     }
-    if (o.species_name) {
+    if (!o.taxonomy && o.species_name) {
       rows.push(`<div class="flex items-baseline justify-between gap-2"><dt class="text-xs uppercase tracking-wider text-gray-500">Species</dt><dd class="text-sm italic text-gray-700">${esc(o.species_name)}</dd></div>`);
     }
+    const taxHtml = renderTaxonomyBlockHtml(o.taxonomy, true, "rv-orient-taxonomy");
     const detail = o.detail ? `<p class="mt-2 text-xs text-gray-500">${esc(o.detail)}</p>` : "";
     const actions = extraReportControl("orient", o.row_id, 0, o);
     return `
       <dl class="mt-3 space-y-1.5 border-t border-gray-100 pt-3">${rows.join("")}</dl>
+      ${taxHtml}
       ${detail}
       ${actions ? `<div class="mt-2 flex justify-end">${actions}</div>` : ""}`;
   }
@@ -503,7 +583,7 @@
     if (m.body_part) {
       rows.push(`<div class="flex items-baseline justify-between gap-2"><dt class="text-xs uppercase tracking-wider text-gray-500">Body part</dt><dd class="text-sm font-semibold text-gray-900">${esc(m.body_part)}</dd></div>`);
     }
-    if (spHtml) {
+    if (!m.taxonomy && spHtml) {
       rows.push(`<div class="flex items-baseline justify-between gap-2"><dt class="text-xs uppercase tracking-wider text-gray-500">Species</dt><dd class="text-sm text-gray-800">${spHtml}</dd></div>`);
     }
     if (m.picked_label) {
@@ -518,14 +598,17 @@
       legend.push(`<span class="rv-pin-legend-item"><span class="rv-pin-dot ${dotCls}" aria-hidden="true"></span><span>${m.is_pin_review ? "Your choice" : "Your pin"}</span></span>`);
     }
     if (m.consensus_pin && Number.isFinite(Number(m.consensus_pin.x))) {
-      legend.push(`<span class="rv-pin-legend-item"><span class="rv-pin-dot is-target" aria-hidden="true"></span><span>${m.consensus_pin.curator_verified ? "Curator target" : "Consensus target"}</span></span>`);
+      const targetCls = m.consensus_pin.curator_verified ? "is-target" : "is-community";
+      legend.push(`<span class="rv-pin-legend-item"><span class="rv-pin-dot ${targetCls}" aria-hidden="true"></span><span>${m.consensus_pin.curator_verified ? "Curator target" : "Consensus target"}</span></span>`);
     }
     const legendHtml = legend.length ? `<div class="rv-pin-legend" data-testid="rv-pin-legend">${legend.join("")}</div>` : "";
+    const taxHtml = renderTaxonomyBlockHtml(m.taxonomy, true, "rv-morph-taxonomy");
     const detail = m.verdict_text ? `<p class="mt-2 text-xs text-gray-500">${esc(m.verdict_text)}</p>` : "";
     const actions = extraReportControl("morph", m.row_id, 0, m);
     return `
       ${legendHtml}
       <dl class="mt-3 space-y-1.5 border-t border-gray-100 pt-3">${rows.join("")}</dl>
+      ${taxHtml}
       ${detail}
       ${actions ? `<div class="mt-2 flex justify-end">${actions}</div>` : ""}`;
   }
@@ -572,12 +655,13 @@
       const optsHtml = f.mcq_options.map((opt) => {
         const cls = ["rv-fc-opt"];
         if (opt.mine) cls.push("is-mine");
-        if (opt.is_candidate) cls.push("is-cand");
+        if (opt.is_candidate) cls.push(f.is_reader_consensus && !f.made ? "is-community" : "is-cand");
         const tags = [];
         if (opt.mine) tags.push('<span class="rv-fc-tag">Your answer</span>');
         if (opt.is_candidate) {
-          const recLabel = f.made ? "All decoys" : (f.settled ? "Validated" : "Our record");
-          tags.push(`<span class="rv-fc-tag is-record">${recLabel}</span>`);
+          const isComm = Boolean(f.is_reader_consensus && !f.made);
+          const recLabel = f.made ? "All decoys" : (isComm ? "Reader consensus" : (f.settled ? "Validated" : "Our record"));
+          tags.push(`<span class="rv-fc-tag ${isComm ? "is-community" : "is-record"}">${recLabel}</span>`);
         }
         return `<li class="${cls.join(" ")}"><span>${formatFactOption(opt)}</span>${tags.length ? ` <span class="inline-flex flex-wrap gap-1 align-middle">${tags.join("")}</span>` : ""}</li>`;
       }).join("");
@@ -594,8 +678,9 @@
         : "";
       bodyHtml = stmtHtml + ansHtml;
     }
+    const taxHtml = renderTaxonomyBlockHtml(f.taxonomy, false, "rv-fact-taxonomy");
     const detail = f.verdict_text ? `<p class="mt-2 text-xs text-gray-500">${esc(f.verdict_text)}</p>` : "";
-    return `${eyebrow}${spTitle}${sourceBox}${bodyHtml}${detail}`;
+    return `${eyebrow}${spTitle}${sourceBox}${bodyHtml}${taxHtml}${detail}`;
   }
 
   function drawCrop(canvas, img, box) {
@@ -619,21 +704,22 @@
       const pos = roiToCropPct(Number(m.consensus_pin.x), Number(m.consensus_pin.y));
       const r = Number(m.consensus_pin.radius) || 0.14;
       const diamPct = (r * 2 * pos.span * 100).toFixed(3) + "%";
+      const isCurator = Boolean(m.consensus_pin.curator_verified);
       const ring = document.createElement("span");
-      ring.className = "rv-pin rv-pin-ring";
+      ring.className = "rv-pin rv-pin-ring" + (isCurator ? "" : " is-community");
       ring.style.left = pos.left;
       ring.style.top = pos.top;
       ring.style.width = diamPct;
       overlay.appendChild(ring);
 
       const dot = document.createElement("span");
-      dot.className = "rv-pin rv-pin-target";
+      dot.className = "rv-pin rv-pin-target" + (isCurator ? "" : " is-community");
       dot.style.left = pos.left;
       dot.style.top = pos.top;
       dot.dataset.testid = "rv-consensus-pin";
       const tag = document.createElement("span");
-      tag.className = "rv-pin-tag is-target";
-      tag.textContent = m.consensus_pin.curator_verified ? "Curator" : "Consensus";
+      tag.className = "rv-pin-tag " + (isCurator ? "is-target" : "is-community");
+      tag.textContent = isCurator ? "Curator" : "Consensus";
       dot.appendChild(tag);
       overlay.appendChild(dot);
       hasAny = true;
@@ -744,7 +830,7 @@
           dotOverlay = document.createElement("div");
           dotOverlay.className = "rv-pin-overlay";
           const dot = document.createElement("span");
-          dot.className = "rv-pin rv-pin-target";
+          dot.className = "rv-pin rv-pin-target" + (t.consensus_pin.curator_verified ? "" : " is-community");
           dot.style.left = pos.left;
           dot.style.top = pos.top;
           dotOverlay.appendChild(dot);
@@ -780,10 +866,16 @@
       const meta = document.createElement("div");
       meta.className = "space-y-1";
       const spHref = safeHttpUrl(t.species_url);
+      const ancHtml = t.taxonomy && t.taxonomy.ancestors_text
+        ? `<div class="gtax-ancestors" data-testid="rv-mp-taxonomy">${esc(t.taxonomy.ancestors_text)}</div>`
+        : "";
+      const dotsHtml = t.taxonomy && Array.isArray(t.taxonomy.dots)
+        ? renderDotsHtml(t.taxonomy.dots, t.taxonomy.source_label)
+        : "";
       const spHtml = t.species_name
         ? (spHref
-          ? `<a href="${esc(spHref)}" target="_blank" rel="noopener" class="text-xs italic font-medium text-gray-900 underline">${esc(t.species_name)}</a>`
-          : `<span class="text-xs italic font-medium text-gray-900">${esc(t.species_name)}</span>`)
+          ? `${dotsHtml}<a href="${esc(spHref)}" target="_blank" rel="noopener" class="text-xs italic font-medium text-gray-900 underline">${esc(t.species_name)}</a>`
+          : `${dotsHtml}<span class="text-xs italic font-medium text-gray-900">${esc(t.species_name)}</span>`)
         : "";
       const stateHtml = t.recorded_state ? `<div class="text-[11px] text-gray-600">${esc(t.recorded_state)}</div>` : "";
       const badges = [];
@@ -794,7 +886,7 @@
       const flagHtml = extraReportControl("morph", mp.row_id, t.slot, t);
       meta.innerHTML = `
         <div class="flex items-start justify-between gap-1">
-          <div class="min-w-0">${spHtml}${stateHtml}</div>
+          <div class="min-w-0">${ancHtml}${spHtml}${stateHtml}</div>
           ${flagHtml}
         </div>
         ${badges.length ? `<div class="flex flex-wrap gap-1">${badges.join("")}</div>` : ""}`;

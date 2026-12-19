@@ -166,13 +166,14 @@ class AnswerTests(SelectCase):
             with self.subTest(picks=bad):
                 self.assertEqual(self.answer(rnd, item, picks=bad).status_code, 400)
 
-    def test_the_round_review_shows_each_beetle_and_only_names_it_as_far_as_the_grid_went(self):
+    def test_the_round_review_shows_each_beetle_with_full_taxonomy(self):
         rnd, item = self.grid("genus")
         self.answer(rnd, item, picks=self.members(rnd, item))
         game.finish_round(rnd)
         fb = game_feedback.round_feedback(rnd)["items"][0]
         self.assertEqual((len(fb["sides"]), fb["verdict"], fb["truth_select"]["rank"]), (9, "right", "genus"))
-        self.assertTrue(all(s["label"]["species"] == "" for s in fb["sides"]))
+        self.assertTrue(all(bool(s["label"]["subfamily"]) and bool(s["label"]["species"]) for s in fb["sides"]))
+        self.assertTrue(all(s["taxonomy"]["has_any"] and bool(s["taxonomy"]["species"]) for s in fb["sides"]))
         self.assertEqual(self.client.get(reverse("game_round_review", args=[rnd.id])).status_code, 200)
 
     def test_a_species_grid_gives_every_beetle_away(self):
