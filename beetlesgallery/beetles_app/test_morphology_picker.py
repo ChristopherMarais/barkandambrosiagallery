@@ -386,7 +386,7 @@ class MorphologyPickerEngineAndFlowTests(MorphGameBase):
         row2.refresh_from_db()
         self.assertEqual(row2.points, 4.0)
         self.assertIsNone(row2.right)
-        self.assertIn("Recorded. None of the visible beetles matched.", res2.json()["card"])
+        self.assertIn("Recorded \u00b7 No visible matches", res2.json()["card"])
 
     def test_retroactive_penalty_reversal_when_consensus_settles_target_not_visible(self):
         specs = [
