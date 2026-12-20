@@ -3520,7 +3520,8 @@
         }
       });
       // Naming and Aspect: the tile takes this photo's own shape, not a fixed box (#play-space), from the item when it says
-      if ((MODE === "classify" || MODE === "orient") && im.ar) photoShape(cell, im.ar);
+      if (MODE === "classify" && im.ar) photoShape(cell, im.ar);
+      if (MODE === "orient" && im.ar) photoShape(cell, im.ar);
       if (MODE === "pair" && im.ar) photoShape(cell, im.ar);   // Similarity's tiles take it on a computer (lg)
       loads[i].then((got) => {   // the photo lands in its tile (if this beetle is still on screen), then the sharp one
         if (!got || !canvas.isConnected) return;

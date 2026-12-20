@@ -272,7 +272,7 @@ class ImageOverlayButtonsStandardizationTests(SimpleTestCase):
         # 3. Mixed Aspect shrink-wraps .cell identically to Naming, keeps .rv-whole at top-right
         play = _read(TEMPLATES / "game_play.html")
         self.assertIn('#game[data-mode="orient"] #photos .cell { flex: 0 1 auto;', play)
-        self.assertIn('if ((MODE === "classify" || MODE === "orient") && im.ar) photoShape(cell, im.ar);', play)
+        self.assertIn('if (MODE === "orient" && im.ar) photoShape(cell, im.ar);', play)
         self.assertIn(':is(#photos, #previous-photos) .cell > .rv-whole { top: 0.5rem; right: 0.5rem; bottom: auto; left: auto; }', play)
 
         # 4. Morphology Picker places Lighting toolbar below the grid (bottom-right) with upward-opening panel
