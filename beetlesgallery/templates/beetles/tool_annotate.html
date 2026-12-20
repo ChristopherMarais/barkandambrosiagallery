@@ -129,7 +129,7 @@
   #annotation-canvas { touch-action: none; }   /* a finger draws and drags boxes instead of scrolling the page */
   #annot-tabs { display: none; }
   @media (max-width: 1023px) {
-    #annot-row { display: block !important; height: calc(100vh - 16.5rem) !important; height: calc(100dvh - 16.5rem) !important; }
+    #annot-row { display: block !important; height: calc(100vh - 16.5rem); height: calc(100dvh - 16.5rem); }
     #annot-row > .resizer { display: none !important; }
     #annot-row > #panel-left, #annot-row > #panel-center, #annot-row > #panel-right {
       display: none !important; width: 100% !important; min-width: 0 !important; max-width: none !important; height: 100% !important; opacity: 1 !important;
@@ -142,6 +142,24 @@
     #annot-tabs button { flex: 1 1 0; height: 3.25rem; font-size: 0.8125rem; font-weight: 500; color: #6b7280; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
     #annot-tabs button.on { color: #111827; font-weight: 600; box-shadow: inset 0 2px 0 #111827; }
     main { padding-bottom: 4.5rem !important; }
+  }
+  @media (max-width: 639px) {
+    [data-testid="ai-suggestion"] table,
+    [data-testid="ai-suggestion"] tbody { display: block; width: 100%; }
+    [data-testid="ai-suggestion"] tr {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      column-gap: 0.5rem;
+      row-gap: 0.125rem;
+      align-items: baseline;
+      padding: 0.25rem 0;
+    }
+    [data-testid="ai-suggestion"] tr + tr { border-top: 1px solid #f3f4f6; }
+    [data-testid="ai-suggestion"] td { display: block; width: auto !important; padding: 0 !important; min-width: 0; }
+    [data-testid="ai-suggestion"] td:nth-child(1) { grid-column: 1; grid-row: 1; }
+    [data-testid="ai-suggestion"] td:nth-child(2) { grid-column: 2; grid-row: 1; overflow-wrap: anywhere; }
+    [data-testid="ai-suggestion"] td:nth-child(3) { grid-column: 1 / -1; grid-row: 2; }
+    [data-testid="ai-suggestion"] td:nth-child(4) { grid-column: 3; grid-row: 1; text-align: right; }
   }
   /* Three columns: they fill the window, so the page itself does not scroll (the footer is on every other page) */
   @media (min-width: 1024px) {
@@ -268,11 +286,13 @@
     (function () {
       const row = document.getElementById("annot-row");
       const fit = () => {
+        const top = Math.ceil(row.getBoundingClientRect().top + window.scrollY);
         if (window.innerWidth < 1024) {
-          row.style.height = "";
+          const tabs = document.getElementById("annot-tabs");
+          const tabsHeight = tabs ? Math.ceil(tabs.getBoundingClientRect().height) : 56;
+          row.style.height = `calc(100dvh - ${top + tabsHeight + 8}px)`;
           return;
         }
-        const top = Math.ceil(row.getBoundingClientRect().top + window.scrollY);
         row.style.height = `calc(100vh - ${top + 20}px)`;
       };
       fit();
@@ -293,19 +313,19 @@
               <div class="font-bold text-gray-700 tracking-wider uppercase text-[10px]">Images</div>
               <div class="flex flex-wrap gap-x-2 gap-y-2">
                 <button type="button" title="Filter: Validated images" onclick="setAdvancedFilter('image_validated', 'Yes')"
-                  class="flex items-center rounded-sm px-1.5 py-0.5 -mx-1.5 hover:bg-gray-200 transition">
+                  class="flex items-center min-h-10 rounded-sm px-2 py-1.5 -mx-1.5 hover:bg-gray-200 transition hit-area">
                   <span class="text-gray-600 mr-2">Validated:</span>
                   <span class="w-2 h-2 rounded-full bg-green-500 shrink-0 mr-1.5"></span>
                   <span id="stat-img-val" class="text-gray-900 font-bold truncate">0</span>
                 </button>
                 <button type="button" title="Filter: Not validated images" onclick="setAdvancedFilter('image_validated', 'No')"
-                  class="flex items-center rounded-sm px-1.5 py-0.5 -mx-1.5 hover:bg-gray-200 transition">
+                  class="flex items-center min-h-10 rounded-sm px-2 py-1.5 -mx-1.5 hover:bg-gray-200 transition hit-area">
                   <span class="text-gray-600 mr-2">Not validated:</span>
                   <span class="w-2 h-2 rounded-full bg-amber-500 shrink-0 mr-1.5"></span>
                   <span id="stat-img-unval" class="text-gray-900 font-bold truncate">0</span>
                 </button>
                 <button type="button" title="Filter: Images with no bounding box" onclick="setAdvancedFilter('has_rois', 'No')"
-                  class="flex items-center rounded-sm px-1.5 py-0.5 -mx-1.5 hover:bg-gray-200 transition">
+                  class="flex items-center min-h-10 rounded-sm px-2 py-1.5 -mx-1.5 hover:bg-gray-200 transition hit-area">
                   <span class="text-gray-600 mr-2">No bounding box:</span>
                   <span class="w-2 h-2 rounded-full bg-gray-300 shrink-0 mr-1.5"></span>
                   <span id="stat-img-empty" class="text-gray-900 font-bold truncate">0</span>
@@ -316,13 +336,13 @@
               <div class="font-bold text-gray-700 tracking-wider text-[10px]">ROIs</div>
               <div class="flex flex-wrap gap-x-2 gap-y-2">
                 <button type="button" title="Filter: Images with every ROI validated" onclick="setAdvancedFilter('all_rois_val', 'Yes')"
-                  class="flex items-center rounded-sm px-1.5 py-0.5 -mx-1.5 hover:bg-gray-200 transition">
+                  class="flex items-center min-h-10 rounded-sm px-2 py-1.5 -mx-1.5 hover:bg-gray-200 transition hit-area">
                   <span class="text-gray-600 mr-2">Validated:</span>
                   <span class="w-2 h-2 rounded-full bg-green-500 shrink-0 mr-1.5"></span>
                   <span id="stat-roi-val" class="text-gray-900 font-bold truncate">0</span>
                 </button>
                 <button type="button" title="Filter: Images with an ROI not yet validated" onclick="setAdvancedFilter('all_rois_val', 'No')"
-                  class="flex items-center rounded-sm px-1.5 py-0.5 -mx-1.5 hover:bg-gray-200 transition">
+                  class="flex items-center min-h-10 rounded-sm px-2 py-1.5 -mx-1.5 hover:bg-gray-200 transition hit-area">
                   <span class="text-gray-600 mr-2">Not validated:</span>
                   <span class="w-2 h-2 rounded-full bg-amber-500 shrink-0 mr-1.5"></span>
                   <span id="stat-roi-unval" class="text-gray-900 font-bold truncate">0</span>
@@ -386,7 +406,7 @@
                           </button>
                           
                           <div class="filter-dropdown hidden relative w-full mt-1 rounded-sm shadow-lg border border-gray-200 bg-white p-2 flex flex-col gap-2">
-                              <input type="text" placeholder="Search..." class="w-full rounded-sm border border-gray-300 px-2 py-1 text-xs" onkeyup="filterDropdownOptions(this)">
+                              <input type="text" placeholder="Search..." class="w-full rounded-sm border border-gray-300 px-2 py-1 text-xs" oninput="filterDropdownOptions(this)">
                               <div class="flex justify-between border-b border-gray-100 pb-1">
                                   <button type="button" class="text-[10px] font-bold text-gray-600 hover:underline" onclick="selectVisibleOptions(this)">Select visible</button>
                                   <button type="button" class="text-[10px] font-bold text-gray-500 hover:underline" onclick="clearFilterSelection(this)">Clear all</button>
@@ -461,13 +481,14 @@
           </div>
         </div>
 
-        <div class="flex items-center gap-3">
-            <div id="normal-mode-actions" class="flex gap-1 hidden">
-              <button type="button" onclick="zoomIn()" class="px-2 py-1 text-sm border border-gray-300 rounded-sm hover:bg-gray-200" title="Zoom in"><i class="fi fi-rr-zoom-in"></i></button>
-              <span id="footer-zoom" class="px-2 py-1 text-xs text-gray-600 font-mono self-center">100%</span>
-              <button type="button" onclick="zoomOut()" class="px-2 py-1 text-sm border border-gray-300 rounded-sm hover:bg-gray-200" title="Zoom out"><i class="fi fi-rr-zoom-out"></i></button>
-              <button type="button" onclick="fitToScreen()" class="px-2 py-1 text-sm border border-gray-300 rounded-sm hover:bg-gray-200 ml-2" title="Fit to screen"><i class="fi fi-rr-expand"></i> Fit</button>
-              <button type="button" id="btn-delete-box" onclick="deleteSelectedBox()" class="hidden px-2 py-1 text-sm border border-gray-300 rounded-sm hover:bg-red-50 hover:text-red-600 text-gray-500 ml-2" title="Delete selected box"><i class="fi fi-rr-trash"></i></button>
+        <div class="flex items-center gap-2">
+            <div id="normal-mode-actions" class="flex flex-wrap items-center gap-1 hidden">
+              <button type="button" id="btn-canvas-mode" onclick="toggleCanvasTouchMode()" class="px-2.5 py-1 min-h-10 text-xs font-medium border border-gray-300 rounded-sm bg-white text-gray-700 hover:bg-gray-200 inline-flex items-center gap-1 hit-area" aria-pressed="false" title="Switch between Draw and Pan mode" data-testid="btn-canvas-mode"><i id="canvas-mode-icon" class="fi fi-rr-vector" aria-hidden="true"></i><span id="canvas-mode-label">Draw</span></button>
+              <button type="button" onclick="zoomIn()" class="px-2 py-1 min-h-10 min-w-10 inline-flex items-center justify-center text-sm border border-gray-300 rounded-sm hover:bg-gray-200 hit-area" title="Zoom in" aria-label="Zoom in"><i class="fi fi-rr-zoom-in" aria-hidden="true"></i></button>
+              <span id="footer-zoom" class="px-1.5 py-1 text-xs text-gray-600 font-mono self-center tabular-nums">100%</span>
+              <button type="button" onclick="zoomOut()" class="px-2 py-1 min-h-10 min-w-10 inline-flex items-center justify-center text-sm border border-gray-300 rounded-sm hover:bg-gray-200 hit-area" title="Zoom out" aria-label="Zoom out"><i class="fi fi-rr-zoom-out" aria-hidden="true"></i></button>
+              <button type="button" onclick="fitToScreen()" class="px-2.5 py-1 min-h-10 inline-flex items-center gap-1 text-sm border border-gray-300 rounded-sm hover:bg-gray-200 sm:ml-2 hit-area" title="Fit to screen"><i class="fi fi-rr-expand" aria-hidden="true"></i> Fit</button>
+              <button type="button" id="btn-delete-box" onclick="deleteSelectedBox()" class="hidden px-2 py-1 min-h-10 min-w-10 inline-flex items-center justify-center text-sm border border-gray-300 rounded-sm hover:bg-red-50 hover:text-red-600 text-gray-500 sm:ml-2 hit-area" title="Delete selected box" aria-label="Delete selected box"><i class="fi fi-rr-trash" aria-hidden="true"></i></button>
             </div>
         </div>
       </div>
@@ -546,7 +567,7 @@
                 <label class="block text-xs text-gray-600 mb-1">Institution</label>
                 <input type="text" name="image_institution" class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm">
               </div>
-              <div class="grid grid-cols-2 gap-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label class="block text-xs text-gray-600 mb-1">Photographer</label>
                   <input type="text" name="photographer" class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm">
@@ -669,7 +690,8 @@ const state = {
   zoom: 1.0,
   activeTab: 'bbox',
   
-  interactionMode: 'idle', 
+  interactionMode: 'idle',
+  canvasTouchMode: 'draw',
   dragHandle: null,
   startX: 0, startY: 0,
   startBoxState: null,
@@ -923,15 +945,16 @@ function buildTaxonomyDataTree() {
 function createLazyTreeNode(label, levelClass, forceExpand, onExpand) {
     const container = document.createElement('div');
     
-    const header = document.createElement('div');
-    header.className = `px-3 py-1.5 flex items-center justify-between cursor-pointer hover:bg-gray-200 border-b border-gray-100 select-none ${levelClass}`;
+    const header = document.createElement('button');
+    header.type = 'button';
+    header.className = `w-full text-left px-3 py-2.5 sm:py-1.5 text-xs sm:text-[11px] flex items-center justify-between cursor-pointer hover:bg-gray-200 border-b border-gray-100 select-none ${levelClass}`;
     
     const labelSpan = document.createElement('span');
     labelSpan.className = 'truncate';
     labelSpan.textContent = label;
     
     const icon = document.createElement('i');
-    icon.className = `fi fi-rr-angle-small-${forceExpand ? 'down' : 'right'} text-gray-400 transition-transform`;
+    icon.className = `fi fi-rr-angle-small-${forceExpand ? 'down' : 'right'} text-gray-400 transition-transform shrink-0`;
     
     header.appendChild(labelSpan);
     header.appendChild(icon);
@@ -939,8 +962,8 @@ function createLazyTreeNode(label, levelClass, forceExpand, onExpand) {
     const childrenWrapper = document.createElement('div');
     childrenWrapper.className = forceExpand ? 'block' : 'hidden';
     
-    header.onmousedown = (e) => {
-        e.preventDefault(); // Prevent input blur
+    header.addEventListener('click', (e) => {
+        e.stopPropagation();
         const isHidden = childrenWrapper.classList.contains('hidden');
         if (isHidden) {
             if (onExpand) onExpand(childrenWrapper); // Execute JIT rendering callback
@@ -950,7 +973,7 @@ function createLazyTreeNode(label, levelClass, forceExpand, onExpand) {
             childrenWrapper.classList.add('hidden');
             icon.classList.replace('fi-rr-angle-small-down', 'fi-rr-angle-small-right');
         }
-    };
+    });
     
     container.appendChild(header);
     container.appendChild(childrenWrapper);
@@ -1028,7 +1051,9 @@ function toggleFilterDropdown(btn) {
     if (!dropdown.classList.contains('hidden')) {
         container.classList.add('z-50');
         const searchInput = dropdown.querySelector('input[type="text"]');
-        if (searchInput) setTimeout(() => searchInput.focus(), 50);
+        if (searchInput && !window.matchMedia('(pointer: coarse)').matches) {
+            setTimeout(() => searchInput.focus(), 50);
+        }
     } else {
         container.classList.remove('z-50');
     }
@@ -1959,7 +1984,7 @@ function aiSuggestionHtml(b) {
     const rows = s.levels.map(l => `
       <tr data-rank="${l.rank}">
         <td class="py-0.5 pr-2 text-gray-500 capitalize" style="width:4.75rem">${l.rank}</td>
-        <td class="py-0.5 pr-2 text-gray-900 ${l.rank === 'genus' || l.rank === 'species' ? 'italic' : ''}">${escHtml(l.value)}</td>
+        <td class="py-0.5 pr-2 min-w-0 break-words text-gray-900 ${l.rank === 'genus' || l.rank === 'species' ? 'italic' : ''}">${escHtml(l.value)}</td>
         <td class="py-0.5" style="width:7rem" title="${l.source === 'species' ? 'Added up from the species candidates (a lower bound)' : "The model's confidence"}">
           <div style="display:flex;align-items:center;gap:0.4rem">
             <div style="flex:1;height:5px;border-radius:9999px;background:#e5e7eb"><div style="height:5px;border-radius:9999px;background:#4b5563;width:${pct(l.confidence)}"></div></div>
@@ -1970,7 +1995,7 @@ function aiSuggestionHtml(b) {
           : l.agrees === false ? '<span style="color:#b45309" title="Differs from the current label">&ne;</span>' : ''}</td>
       </tr>`).join('');
     const runners = s.runners_up && s.runners_up.length
-      ? `<div class="text-[10px] text-gray-500 mt-1">Also possible: ${s.runners_up.map(r => `<i>${escHtml(r.value)}</i> ${pct(r.confidence)}`).join(', ')}</div>` : '';
+      ? `<div class="text-[10px] text-gray-500 mt-1 break-words">Also possible: ${s.runners_up.map(r => `<i>${escHtml(r.value)}</i> ${pct(r.confidence)}`).join(', ')}</div>` : '';
     const top = s.top_species;
     let use = '';
     if (CAN_EDIT_RECORDS && top && String(top.valid_species_id) !== current && !offered.has(top.valid_species_id)) {
@@ -1979,7 +2004,7 @@ function aiSuggestionHtml(b) {
           class="btn-main mt-2 px-3 py-1.5 text-xs gap-1.5 rounded-lg" title="Accept the IBBI-AI suggestion: it becomes your Expert ID (not validated)" data-testid="accept-ai-suggestion">
           <i class="fi fi-rr-check"></i> Use <i>${escHtml(top.name)}</i> (${pct(top.confidence)})</button>`;
     }
-    return `<table class="w-full text-xs">${rows}</table>${runners}
+    return `<table class="w-full text-xs"><tbody>${rows}</tbody></table>${runners}
       <div class="text-[10px] text-gray-500 mt-1 break-all">${escHtml(s.model_name)}${s.model_version ? ' · ' + escHtml(s.model_version) : ''}</div>${use}`;
   }).join('<hr class="my-2 border-gray-200">');
   return `
@@ -2085,14 +2110,14 @@ function gameProposalHtml(b, i) {
 
   return `
     <div class="rounded-lg border ${p.trusted_rank ? 'border-green-200 bg-green-50/40' : 'border-gray-200 bg-gray-50'} p-3">
-      <div class="flex items-center justify-between gap-2 mb-2">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
         <span class="flex items-center gap-1 text-[11px] font-bold text-gray-500 uppercase tracking-wide"><i class="fi fi-rr-gamepad"></i> Game proposal</span>
         ${trusted}
       </div>
       <div class="text-xs leading-relaxed flex flex-wrap items-center gap-x-0.5">${cells}</div>
       <div class="text-[10px] text-gray-500 mt-1">${p.answers} answer(s) from ${p.players} player(s). % = reliability-weighted support · votes.</div>
       ${reviewed}
-      <div class="flex items-center gap-2 mt-3">
+      <div class="flex flex-wrap items-center gap-2 mt-3">
         ${acceptBtn}
         ${p.review && p.review.decision === 'dismissed' && p.answers === p.review.answers ? '' :
           `<button type="button" id="btn-game-reject-${i}" onclick="reviewGameProposal(${i}, 'dismiss')" ${locked}
@@ -2431,7 +2456,7 @@ function orientProposalHtml(b, i) {
   const proposed = normalizeAnnotOrientation(p.aspect);
   const same = Boolean(current && proposed && current === proposed);
   const actions = CAN_VALIDATE
-    ? `<div class="flex items-center gap-2 mt-3">
+    ? `<div class="flex flex-wrap items-center gap-2 mt-3">
         ${same
           ? `<span class="text-[10px] text-gray-500">Matches current.</span>`
           : `<button type="button" id="btn-orient-accept-${i}" onclick="reviewOrientProposal(${i}, 'accept')" ${locked} data-testid="accept-orient-proposal"
@@ -2444,7 +2469,7 @@ function orientProposalHtml(b, i) {
     : '';
   return `
     <div class="rounded-lg border ${p.proven ? 'border-green-200 bg-green-50/40' : 'border-gray-200 bg-gray-50'} p-3" data-testid="orient-proposal">
-      <div class="flex items-center justify-between gap-2 mb-1.5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
         <span class="flex items-center gap-1 text-[11px] font-bold text-gray-500 uppercase tracking-wide"><i class="fi fi-rr-compass"></i> Aspect proposal</span>
         ${badge}
       </div>
@@ -2577,7 +2602,7 @@ function renderRoiAccordions() {
                 <div id="dropdown-tax-${i}" class="hidden absolute top-full left-0 z-50 w-full mt-1 bg-white border border-gray-200 rounded-sm shadow-lg max-h-64 overflow-y-auto">
                    </div>
               </div>
-              <div class="grid grid-cols-2 gap-3 mt-3" data-testid="label-source">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3" data-testid="label-source">
                 <div>
                   <label class="block text-[10px] text-gray-500 mb-1 uppercase tracking-wide">Identification</label>
                   <select name="label_source" class="w-full rounded-sm border border-gray-300 bg-white px-2 py-1.5 text-xs" ${disabledAttr}>
@@ -2589,7 +2614,7 @@ function renderRoiAccordions() {
                   <input type="text" name="label_source_detail" maxlength="255" placeholder="Who, or which database / URL" value="${escHtml(b.label_source_detail || '')}" class="w-full rounded-sm border border-gray-300 px-2 py-1.5 text-xs" ${disabledAttr}>
                 </div>
               </div>
-              <div class="grid grid-cols-2 gap-3 mt-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
                 <div>
                   <label class="block text-[10px] text-gray-500 mb-1 uppercase tracking-wide">Described name ID</label>
                   <input type="text" name="depicts_described_name_id" value="${b.depicts_described_name_id || ''}" class="w-full rounded-sm border border-gray-300 px-2 py-1.5 text-xs" ${disabledAttr}>
@@ -2605,7 +2630,7 @@ function renderRoiAccordions() {
             <div>
               <label class="block text-[11px] font-bold text-gray-500 mb-1 uppercase tracking-wide">Identity & details</label>
               <div class="space-y-3">
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label class="block text-xs text-gray-600 mb-1">Specimen ID</label>
                     <input type="text" name="depicts_specimen" value="${b.depicts_specimen || ''}" class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm" ${disabledAttr}>
@@ -2616,7 +2641,7 @@ function renderRoiAccordions() {
                   </div>
                 </div>
                 ${orientSelectorHtml(b, i, disabledAttr)}
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label class="block text-xs text-gray-600 mb-1">Sex</label>
                     <input type="text" name="specimen_sex" value="${b.specimen_sex || ''}" class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm" ${disabledAttr}>
@@ -2626,7 +2651,7 @@ function renderRoiAccordions() {
                     <input type="text" name="specimen_type_status" value="${b.specimen_type_status || ''}" class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm" ${disabledAttr}>
                   </div>
                 </div>
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label class="block text-xs text-gray-600 mb-1">Country</label>
                     <input type="text" name="collection_country" value="${b.collection_country || ''}" class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm" ${disabledAttr}>
@@ -2649,7 +2674,7 @@ function renderRoiAccordions() {
 
             <div class="">
               <label class="block text-[10px] font-bold text-gray-600 mb-1 uppercase tracking-wide">Bounding box</label>
-              <div class="grid grid-cols-4 gap-2">
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <div>
                   <label class="block text-[9px] text-gray-500 uppercase font-semibold">X</label>
                   <input type="number" step="0.0001" min="0" max="1" name="bbox_x" id="input-bbox-x-${i}" value="${b.bbox_x !== null ? Number(b.bbox_x).toFixed(4) : ''}" class="w-full rounded-sm border border-gray-300 px-2 py-1 text-xs" oninput="updateBboxFromInput(${i})" ${disabledAttr}>
@@ -3299,14 +3324,15 @@ function filterTaxonomyDropdown(idx, query) {
                                 if (wrapper3.childElementCount > 0) return;
                                 state.taxonomyTree[sub][tribe][genus].sort((a,b) => (a.species||'').localeCompare(b.species||'')).forEach(t => {
                                     const displayStr = `${t.subfamily || 'Unknown'} > ${t.tribe || 'Unknown'} > ${t.genus} ${t.species} [${t.valid_species_id}]`;
-                                    const leaf = document.createElement('div');
-                                    leaf.className = 'px-3 py-1.5 text-[11px] text-gray-600 hover:bg-gray-50 hover:text-gray-700 cursor-pointer flex justify-between select-none pl-12';
-                                    leaf.innerHTML = `<span><span class="italic">${t.genus}</span> <span class="font-bold italic">${t.species}</span></span><span class="text-gray-500 ml-2">[${t.valid_species_id}]</span>`;
-                                    leaf.onmousedown = (e) => {
-                                        e.preventDefault();
+                                    const leaf = document.createElement('button');
+                                    leaf.type = 'button';
+                                    leaf.className = 'w-full text-left px-3 py-2.5 sm:py-1.5 text-xs sm:text-[11px] text-gray-600 hover:bg-gray-50 hover:text-gray-700 cursor-pointer flex justify-between items-center select-none pl-12';
+                                    leaf.innerHTML = `<span class="min-w-0 truncate"><span class="italic">${escHtml(t.genus)}</span> <span class="font-bold italic">${escHtml(t.species)}</span></span><span class="text-gray-500 ml-2 shrink-0">[${escHtml(t.valid_species_id)}]</span>`;
+                                    leaf.addEventListener('click', (e) => {
+                                        e.stopPropagation();
                                         // Passed as a plain JS value (no HTML or code involved), so no escaping.
                                         selectTaxonomy(idx, t.valid_species_id, displayStr);
-                                    };
+                                    });
                                     wrapper3.appendChild(leaf);
                                 });
                             });
@@ -3362,13 +3388,14 @@ function filterTaxonomyDropdown(idx, query) {
                 
                 tempTree[sub][tribe][genus].sort((a,b) => (a.species||'').localeCompare(b.species||'')).forEach(t => {
                     const displayStr = `${t.subfamily || 'Unknown'} > ${t.tribe || 'Unknown'} > ${t.genus} ${t.species} [${t.valid_species_id}]`;
-                    const leaf = document.createElement('div');
-                    leaf.className = 'px-3 py-1.5 text-[11px] text-gray-700 hover:bg-gray-50 hover:text-gray-700 cursor-pointer border-b border-gray-50 pl-12 flex justify-between select-none';
-                    leaf.innerHTML = `<span class="italic">${t.genus} <span class="font-bold">${t.species}</span></span> <span class="text-gray-500 ml-2 shrink-0">[${t.valid_species_id}]</span>`;
-                    leaf.onmousedown = (e) => {
-                        e.preventDefault();
+                    const leaf = document.createElement('button');
+                    leaf.type = 'button';
+                    leaf.className = 'w-full text-left px-3 py-2.5 sm:py-1.5 text-xs sm:text-[11px] text-gray-700 hover:bg-gray-50 hover:text-gray-700 cursor-pointer border-b border-gray-50 pl-12 flex justify-between items-center select-none';
+                    leaf.innerHTML = `<span class="italic min-w-0 truncate">${escHtml(t.genus)} <span class="font-bold">${escHtml(t.species)}</span></span> <span class="text-gray-500 ml-2 shrink-0">[${escHtml(t.valid_species_id)}]</span>`;
+                    leaf.addEventListener('click', (e) => {
+                        e.stopPropagation();
                         selectTaxonomy(idx, t.valid_species_id, displayStr);
-                    };
+                    });
                     genusNode.childrenWrapper.appendChild(leaf);
                 });
             });
@@ -3409,7 +3436,7 @@ function selectTaxonomy(idx, id, displayStr) {
 }
 
 // Close dropdowns on outside click, and restore text if no selection was made
-document.addEventListener('mousedown', (e) => {
+document.addEventListener('pointerdown', (e) => {
     if (!e.target.closest('.taxonomy-dropdown-container')) {
         document.querySelectorAll('[id^="dropdown-tax-"]').forEach(el => {
             el.classList.add('hidden');
@@ -3427,8 +3454,80 @@ document.addEventListener('mousedown', (e) => {
 });
 
 // ---------------------------------------------------------
-// CANVAS INTERACTIONS (DRAW, MOVE, RESIZE, CANVAS DELETE X)
+// CANVAS INTERACTIONS (DRAW, MOVE, RESIZE, CANVAS DELETE X, TOUCH PAN & PINCH)
 // ---------------------------------------------------------
+const activeCanvasPointers = new Map();
+let primaryCanvasPointerId = null;
+let singlePanState = null;
+let pinchPanState = null;
+
+function setCanvasTouchMode(mode) {
+  state.canvasTouchMode = mode === 'pan' ? 'pan' : 'draw';
+  const btn = document.getElementById('btn-canvas-mode');
+  const icon = document.getElementById('canvas-mode-icon');
+  const label = document.getElementById('canvas-mode-label');
+  const isPan = state.canvasTouchMode === 'pan';
+  if (btn) {
+    btn.setAttribute('aria-pressed', isPan ? 'true' : 'false');
+    btn.title = isPan ? 'Pan mode (tap to switch to Draw)' : 'Draw mode (tap to switch to Pan)';
+    btn.classList.toggle('bg-gray-200', isPan);
+    btn.classList.toggle('text-gray-900', isPan);
+    btn.classList.toggle('border-gray-500', isPan);
+    btn.classList.toggle('font-semibold', isPan);
+    btn.classList.toggle('hover:bg-gray-300', isPan);
+    btn.classList.toggle('bg-white', !isPan);
+    btn.classList.toggle('text-gray-700', !isPan);
+    btn.classList.toggle('border-gray-300', !isPan);
+    btn.classList.toggle('hover:bg-gray-200', !isPan);
+  }
+  if (icon) icon.className = isPan ? 'fi fi-rr-location-crosshairs' : 'fi fi-rr-vector';
+  if (label) label.textContent = isPan ? 'Pan' : 'Draw';
+  if (wrapper) wrapper.style.cursor = isPan ? 'grab' : 'crosshair';
+  if (canvas) canvas.style.cursor = isPan ? 'grab' : 'crosshair';
+}
+
+function toggleCanvasTouchMode() {
+  setCanvasTouchMode(state.canvasTouchMode === 'pan' ? 'draw' : 'pan');
+}
+
+function cancelSinglePointerInteraction() {
+  if (state.interactionMode === 'drawing') {
+    state.interactionMode = 'idle';
+    state.startBoxState = null;
+    drawCanvas();
+  } else if ((state.interactionMode === 'moving' || state.interactionMode === 'resizing') && state.selectedBoxIndex >= 0 && state.startBoxState) {
+    const b = state.bboxes[state.selectedBoxIndex];
+    if (b) {
+      b.bbox_x = state.startBoxState.x;
+      b.bbox_y = state.startBoxState.y;
+      b.bbox_width = state.startBoxState.w;
+      b.bbox_height = state.startBoxState.h;
+      syncBboxInputs(state.selectedBoxIndex);
+    }
+    state.interactionMode = 'idle';
+    state.startBoxState = null;
+    drawCanvas();
+  }
+  singlePanState = null;
+  primaryCanvasPointerId = null;
+}
+
+function beginTwoFingerGesture() {
+  const pts = Array.from(activeCanvasPointers.values());
+  if (pts.length < 2 || !wrapper) return;
+  const [p1, p2] = pts;
+  const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
+  const rect = wrapper.getBoundingClientRect();
+  const midX = (p1.x + p2.x) / 2 - rect.left;
+  const midY = (p1.y + p2.y) / 2 - rect.top;
+  pinchPanState = {
+    startDist: dist,
+    startZoom: state.zoom,
+    canvasMidX: (wrapper.scrollLeft + midX) / state.zoom,
+    canvasMidY: (wrapper.scrollTop + midY) / state.zoom,
+  };
+}
+
 function setupCanvasEvents() {
   // Pointer events cover mouse, pen and finger alike (the mouse behaves exactly as before)
   canvas.addEventListener('pointerdown', onMouseDown);
@@ -3498,6 +3597,10 @@ function hitTest(x, y) {
 }
 
 function updateCursor(e) {
+  if (state.canvasTouchMode === 'pan') {
+    canvas.style.cursor = singlePanState ? 'grabbing' : 'grab';
+    return;
+  }
   if (state.interactionMode !== 'idle') return;
   const ptr = getPointer(e);
   const hit = hitTest(ptr.x, ptr.y);
@@ -3520,7 +3623,30 @@ function updateCursor(e) {
 }
 
 function onMouseDown(e) {
-  if (e.button !== 0 || !state.currentImageObj || state.isLockedByOther) return;
+  if (e.button > 0 || !state.currentImageObj) return;
+  activeCanvasPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+
+  if (activeCanvasPointers.size >= 2) {
+    cancelSinglePointerInteraction();
+    beginTwoFingerGesture();
+    return;
+  }
+
+  if (state.canvasTouchMode === 'pan') {
+    primaryCanvasPointerId = e.pointerId;
+    singlePanState = {
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startScrollLeft: wrapper.scrollLeft,
+      startScrollTop: wrapper.scrollTop,
+    };
+    canvas.style.cursor = 'grabbing';
+    return;
+  }
+
+  if (state.isLockedByOther) return;
+  primaryCanvasPointerId = e.pointerId;
   const ptr = getPointer(e);
   const hit = hitTest(ptr.x, ptr.y);
 
@@ -3550,6 +3676,35 @@ function onMouseDown(e) {
 }
 
 function onMouseMove(e) {
+  if (activeCanvasPointers.has(e.pointerId)) {
+    activeCanvasPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  }
+
+  if (pinchPanState && activeCanvasPointers.size >= 2) {
+    const [p1, p2] = Array.from(activeCanvasPointers.values());
+    const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
+    const nextZoom = Math.max(0.1, Math.min(5.0, pinchPanState.startZoom * (dist / pinchPanState.startDist)));
+    const rect = wrapper.getBoundingClientRect();
+    const midX = (p1.x + p2.x) / 2 - rect.left;
+    const midY = (p1.y + p2.y) / 2 - rect.top;
+
+    state.zoom = nextZoom;
+    canvas.style.width = `${canvas.width * nextZoom}px`;
+    canvas.style.height = `${canvas.height * nextZoom}px`;
+    document.getElementById('footer-zoom').textContent = `${Math.round(nextZoom * 100)}%`;
+    wrapper.scrollLeft = pinchPanState.canvasMidX * nextZoom - midX;
+    wrapper.scrollTop = pinchPanState.canvasMidY * nextZoom - midY;
+    drawCanvas();
+    return;
+  }
+
+  if (singlePanState && e.pointerId === primaryCanvasPointerId) {
+    wrapper.scrollLeft = singlePanState.startScrollLeft - (e.clientX - singlePanState.startClientX);
+    wrapper.scrollTop = singlePanState.startScrollTop - (e.clientY - singlePanState.startClientY);
+    return;
+  }
+
+  if (primaryCanvasPointerId !== null && e.pointerId !== primaryCanvasPointerId) return;
   if (state.interactionMode === 'idle' || state.isLockedByOther) return;
   
   const ptr = getPointer(e);
@@ -3579,6 +3734,33 @@ function onMouseMove(e) {
 }
 
 async function onMouseUp(e) {
+  const wasTracked = activeCanvasPointers.delete(e.pointerId);
+  if (wasTracked) {
+    try {
+      if (canvas && canvas.hasPointerCapture && canvas.hasPointerCapture(e.pointerId)) {
+        canvas.releasePointerCapture(e.pointerId);
+      }
+    } catch (_) {}
+  }
+
+  if (pinchPanState) {
+    if (activeCanvasPointers.size < 2) {
+      pinchPanState = null;
+    }
+    return;
+  }
+
+  if (singlePanState) {
+    if (e.pointerId === primaryCanvasPointerId || activeCanvasPointers.size === 0) {
+      singlePanState = null;
+      primaryCanvasPointerId = null;
+      if (canvas) canvas.style.cursor = state.canvasTouchMode === 'pan' ? 'grab' : 'crosshair';
+    }
+    return;
+  }
+
+  if (primaryCanvasPointerId !== null && e.pointerId !== primaryCanvasPointerId) return;
+  primaryCanvasPointerId = null;
   if (state.interactionMode === 'idle' || state.isLockedByOther) return;
 
   if (state.interactionMode === 'drawing') {

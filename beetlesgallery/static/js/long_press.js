@@ -6,15 +6,24 @@
 (function () {
   const HOLD_MS = 500, SLOP_PX = 10, SWALLOW_MS = 600;
   let heldDown = false;   // a hold fired and its pointer is still down
+  let heldTarget = null;  // element that triggered the hold
   let swallowUntil = 0;   // the click after a hold's release
 
+  document.addEventListener("pointerdown", () => {
+    if (!heldDown) { swallowUntil = 0; heldTarget = null; }
+  }, true);
   document.addEventListener("pointerup", () => {
     if (heldDown) { heldDown = false; swallowUntil = performance.now() + SWALLOW_MS; }
   }, true);
-  document.addEventListener("pointercancel", () => { heldDown = false; }, true);
+  document.addEventListener("pointercancel", () => { heldDown = false; heldTarget = null; }, true);
   document.addEventListener("click", (e) => {
-    if (performance.now() >= swallowUntil) return;
+    if (performance.now() >= swallowUntil) { heldTarget = null; return; }
+    const target = e.target;
+    const inOverlay = target && target.closest && Boolean(target.closest("#lightbox, dialog[open]"));
+    const sameOrigin = Boolean(heldTarget && target && (target === heldTarget || (heldTarget.contains && heldTarget.contains(target))));
     swallowUntil = 0;
+    heldTarget = null;
+    if (inOverlay || !sameOrigin) return;
     e.preventDefault();
     e.stopImmediatePropagation();
   }, true);
@@ -31,6 +40,7 @@
       timer = setTimeout(() => {
         timer = 0; start = null;
         heldDown = true;
+        heldTarget = el;
         onHold(el);
       }, HOLD_MS);
     });

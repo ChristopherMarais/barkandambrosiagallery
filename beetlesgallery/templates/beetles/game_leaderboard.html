@@ -10,6 +10,7 @@
   #game-info-dialog {
     width: min(48rem, calc(100vw - 1.5rem));
     max-height: min(88vh, 52rem);
+    max-height: min(88dvh, 52rem);
   }
   /* Desktop (lg, 64rem and up): four-column accuracy summary cards. */
   @media (min-width: 64rem) {
@@ -50,40 +51,40 @@
       </span>
       <i class="fi fi-rr-angle-small-down text-gray-400 shrink-0 transition-transform lb-chevron" aria-hidden="true"></i>
     </summary>
-    <div class="px-4 pb-4 pt-3 border-t border-gray-100">
+    <div class="px-3 sm:px-4 pb-4 pt-3 border-t border-gray-100">
       <form method="get" id="board-filter-form" data-taxa-url="{% url 'game_taxa' %}" class="space-y-2 mb-3" role="search">
         <div class="flex flex-wrap items-end gap-2">
-          <div class="flex-1 min-w-40">
+          <div class="flex-1 min-w-40 max-w-full">
             <label for="board-search" class="block text-xs font-medium text-gray-500 mb-1">Player</label>
             <input type="search" id="board-search" name="q" value="{{ q }}" placeholder="Search players&hellip;" aria-label="Search players"
               class="h-10 w-full px-3 border border-gray-300 rounded-lg">
           </div>
-          <div>
+          <div class="min-w-0 max-w-full flex-1 sm:flex-none">
             <label for="board-tab" class="block text-xs font-medium text-gray-500 mb-1">Scope</label>
-            <select name="tab" id="board-tab" class="select-chevron h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm" aria-label="Game scope" data-testid="lb-tabs" onchange="this.form.submit()">
+            <select name="tab" id="board-tab" class="select-chevron w-full max-w-full h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm" aria-label="Game scope" data-testid="lb-tabs" onchange="this.form.submit()">
               {% for key, label in tabs.items %}<option value="{{ key }}" {% if tab == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
             </select>
           </div>
-          <div>
+          <div class="min-w-0 max-w-full flex-1 sm:flex-none">
             <label for="board-sort" class="block text-xs font-medium text-gray-500 mb-1">Sort by</label>
-            <select name="sort" id="board-sort" class="select-chevron h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm" aria-label="Sort by" onchange="this.form.submit()">
+            <select name="sort" id="board-sort" class="select-chevron w-full max-w-full h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm" aria-label="Sort by" onchange="this.form.submit()">
               {% for key, label in sorts.items %}<option value="{{ key }}" {% if sort == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
             </select>
           </div>
         </div>
         <div class="flex flex-wrap items-end gap-2" data-testid="taxon-filter">
-          <div>
+          <div class="min-w-0 max-w-full flex-1 sm:flex-none">
             <label for="branch-rank" class="block text-xs font-medium text-gray-500 mb-1">Rank</label>
-            <select name="rank" id="branch-rank" class="select-chevron h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm">
+            <select name="rank" id="branch-rank" class="select-chevron w-full max-w-full h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm">
               <option value="">All taxa</option>
               <option value="subfamily" {% if branch_rank == 'subfamily' %}selected{% endif %}>Subfamily</option>
               <option value="tribe" {% if branch_rank == 'tribe' %}selected{% endif %}>Tribe</option>
               <option value="genus" {% if branch_rank == 'genus' %}selected{% endif %}>Genus</option>
             </select>
           </div>
-          <div class="flex-1 min-w-40">
+          <div class="flex-1 min-w-40 max-w-full">
             <label for="branch-value" class="block text-xs font-medium text-gray-500 mb-1">Taxon</label>
-            <select name="branch" id="branch-value" class="select-chevron w-full h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm" data-current="{{ branch_value }}" {% if not branch_rank %}disabled{% endif %}>{% if branch_value %}<option value="{{ branch_value }}" selected>{{ branch_value }}</option>{% endif %}</select>
+            <select name="branch" id="branch-value" class="select-chevron w-full max-w-full h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm" data-current="{{ branch_value }}" {% if not branch_rank %}disabled{% endif %}>{% if branch_value %}<option value="{{ branch_value }}" selected>{{ branch_value }}</option>{% endif %}</select>
           </div>
           {% if branch_rank and branch_value %}
           <a href="?tab={{ tab }}&period={{ period }}&sort={{ sort }}{% if q %}&q={{ q|urlencode }}{% endif %}" class="btn-secondary h-10 inline-flex items-center px-3 text-sm" data-testid="clear-taxon">All taxa</a>
@@ -92,10 +93,10 @@
         <input type="hidden" name="period" value="{{ period }}">
       </form>
       <!-- One segmented control, not pills that wrap to a second line (#618 lb-periods) -->
-      <div class="tab-segmented-group grid grid-cols-4 w-full mb-2 text-xs sm:text-sm" role="tablist" aria-label="Period" data-testid="periods">
+      <div class="tab-segmented-group grid grid-cols-4 gap-0.5 sm:gap-1 p-0.5 sm:p-1 w-full mb-2 text-[11px] sm:text-sm" role="tablist" aria-label="Period" data-testid="periods">
         {% for key, label in periods.items %}
         <a href="?tab={{ tab }}&period={{ key }}&sort={{ sort }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if branch_rank and branch_value %}&rank={{ branch_rank|urlencode }}&branch={{ branch_value|urlencode }}{% endif %}"
-           class="tab-segment truncate {% if period == key %}tab-segment-active{% else %}tab-segment-inactive{% endif %}"
+           class="tab-segment px-1 sm:px-3 text-[11px] sm:text-sm tracking-tight sm:tracking-normal truncate {% if period == key %}tab-segment-active{% else %}tab-segment-inactive{% endif %}"
            {% if period == key %}aria-current="page"{% endif %}>{{ label }}</a>
         {% endfor %}
       </div>
@@ -108,19 +109,19 @@
         {% for row in rows %}
         <li class="{% if row.player_id == user.id %}bg-gray-100{% endif %}" data-testid="board-row"{% if row.player_id == user.id %} data-board-me="1" data-rank="#{{ row.position }}" data-username="{{ row.username|player_name }}" data-score="{{ row.score|digit_groups_text }} pts" data-metric="{% if row.headline_accuracy is not None %}{% widthratio row.headline_accuracy 1 100 %}% {{ row.headline_label }}{% endif %}"{% endif %}>
           <details class="group">
-            <summary class="list-none cursor-pointer flex items-center gap-3 px-3 py-2.5 select-none">
-              <span class="w-8 text-right text-gray-500 tabular-nums text-sm shrink-0">#{{ row.position }}</span>
+            <summary class="list-none cursor-pointer flex items-center gap-2 sm:gap-3 px-2 sm:px-3 py-2.5 select-none">
+              <span class="w-7 sm:w-8 text-right text-gray-500 tabular-nums text-sm shrink-0">#{{ row.position }}</span>
               <span class="flex-1 min-w-0">
-                <span class="flex items-center gap-1 flex-wrap">
-                  <span class="font-medium text-gray-900">{{ row.username|player_name }}</span>
-                  {% if row.player_id == user.id %}<span class="text-xs text-gray-500" data-testid="board-row-me">&middot; you</span>{% endif %}
-                  {% if row.is_expert %}<i class="fi fi-rr-shield-check text-green-600 text-sm" title="Naming expert in a taxon"></i>{% endif %}
-                  {% if row.lit_experts %}<i class="fi fi-rr-book-alt text-green-700 text-sm" title="Literature expert in {{ row.lit_experts }} group{{ row.lit_experts|pluralize }}"></i>{% elif row.is_proven_reader %}<i class="fi fi-rr-book-alt text-gray-500 text-sm" title="Proven reader"></i>{% endif %}
-                  {% if row.discoveries %}<i class="fi fi-rr-sparkles text-amber-600 text-sm" title="New species finder: {{ row.discoveries }}" data-testid="finder-badge"></i>{% endif %}
+                <span class="flex items-center gap-1 min-w-0">
+                  <span class="font-medium text-gray-900 truncate min-w-0">{{ row.username|player_name }}</span>
+                  {% if row.player_id == user.id %}<span class="text-xs text-gray-500 shrink-0" data-testid="board-row-me">&middot; you</span>{% endif %}
+                  {% if row.is_expert %}<i class="fi fi-rr-shield-check text-green-600 text-sm shrink-0" title="Naming expert in a taxon"></i>{% endif %}
+                  {% if row.lit_experts %}<i class="fi fi-rr-book-alt text-green-700 text-sm shrink-0" title="Literature expert in {{ row.lit_experts }} group{{ row.lit_experts|pluralize }}"></i>{% elif row.is_proven_reader %}<i class="fi fi-rr-book-alt text-gray-500 text-sm shrink-0" title="Proven reader"></i>{% endif %}
+                  {% if row.discoveries %}<i class="fi fi-rr-sparkles text-amber-600 text-sm shrink-0" title="New species finder: {{ row.discoveries }}" data-testid="finder-badge"></i>{% endif %}
                 </span>
-                <span class="flex items-center gap-1 mt-0.5">
+                <span class="flex items-center gap-1 mt-0.5 min-w-0">
                   {% include "beetles/includes/game_level_badge.html" with level=row.level name=row.level_name %}
-                  <span class="text-xs text-gray-500">{{ row.level_name }}</span>
+                  <span class="text-xs text-gray-500 truncate min-w-0">{{ row.level_name }}</span>
                 </span>
               </span>
               <span class="text-right shrink-0">
@@ -128,7 +129,7 @@
                 {% if tab == "reading" %}
                 <span class="block text-xs text-gray-500 tabular-nums" title="{{ row.headline_title }}" data-testid="headline-accuracy">{% if row.headline_accuracy is not None %}{% widthratio row.headline_accuracy 1 100 %}%{% else %}<span class="text-gray-500">&mdash;</span>{% endif %} <span class="text-gray-500">{{ row.headline_label }}</span></span>
                 {% else %}
-                <span class="block text-xs text-gray-500 tabular-nums" title="{{ row.headline_title }}" data-testid="headline-accuracy">{% if row.headline_accuracy is not None %}{% widthratio row.headline_accuracy 1 100 %}%{% else %}<span class="text-gray-500">&mdash;</span>{% endif %} <span class="text-gray-500">{{ row.headline_label }}, all ranks</span></span>
+                <span class="block text-xs text-gray-500 tabular-nums" title="{{ row.headline_title }}" data-testid="headline-accuracy">{% if row.headline_accuracy is not None %}{% widthratio row.headline_accuracy 1 100 %}%{% else %}<span class="text-gray-500">&mdash;</span>{% endif %} <span class="text-gray-500 hidden sm:inline">{{ row.headline_label }}, all ranks</span><span class="text-gray-500 sm:hidden">{{ row.headline_label }}</span></span>
                 {% endif %}
               </span>
               <i class="fi fi-rr-angle-small-down text-gray-400 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true"></i>
@@ -353,6 +354,7 @@
   const pin = document.createElement("div");
   pin.dataset.testid = "board-pin-me";
   pin.className = "hidden fixed inset-x-0 lg:left-20 bottom-0 z-20 px-4 py-2.5 bg-gray-700 text-white text-sm flex items-center justify-between gap-3 shadow-lg";
+  pin.style.paddingBottom = "max(0.5rem, env(safe-area-inset-bottom))";
 
   const left = document.createElement("span");
   left.className = "flex items-center gap-2 min-w-0";

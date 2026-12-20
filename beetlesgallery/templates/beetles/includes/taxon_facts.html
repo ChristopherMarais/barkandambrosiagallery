@@ -17,11 +17,13 @@ opens it with its sources. Every category sits inside a consistent collapsible <
     {% endif %}
   {% else %}
     {% if n_facts or rank and has_aggregates %}
-    <p class="kg-note">
-      Click any fact to see all citations, use the external-link icon to open the primary source, or click the flag icon to flag it for review.
-      {% if areas.taxonomy_download %}{% if taxon %}<a href="{% url 'species_csv' csv_args %}" data-testid="facts-csv">Download (CSV)</a>
-      {% elif rank != "subfamily" %}<a href="{% url 'group_csv' rank title %}" data-testid="facts-csv">Download with all its species (CSV)</a>{% endif %}{% endif %}
-      <a href="{% url 'fact_changes' %}?taxon={{ subject|urlencode }}" data-testid="changes-link">Updates{% if n_waiting %} ({{ n_waiting|digit_groups }} waiting){% endif %}</a>
+    <p class="kg-note kg-note-row">
+      <span>Click any fact to see all citations, use the external-link icon to open the primary source, or click the flag icon to flag it for review.</span>
+      <span class="kg-note-links">
+        {% if areas.taxonomy_download %}{% if taxon %}<a href="{% url 'species_csv' csv_args %}" data-testid="facts-csv">Download (CSV)</a>
+        {% elif rank != "subfamily" %}<a href="{% url 'group_csv' rank title %}" data-testid="facts-csv">Download with all its species (CSV)</a>{% endif %}{% endif %}
+        <a href="{% url 'fact_changes' %}?taxon={{ subject|urlencode }}" data-testid="changes-link">Updates{% if n_waiting %} ({{ n_waiting|digit_groups }} waiting){% endif %}</a>
+      </span>
     </p>
     {% else %}
     <p class="kg-note" data-testid="no-facts">Nothing from the literature yet.</p>

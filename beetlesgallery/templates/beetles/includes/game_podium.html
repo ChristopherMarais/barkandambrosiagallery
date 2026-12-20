@@ -1,17 +1,17 @@
 {% load beetle_tags %}{% if podiums %}{# The top three of a week, month or year that just ended (game_podium.py). Needs ``podiums``. #}
 <div id="podium" class="fixed inset-0 z-110 flex items-center justify-center p-4" style="background:rgba(17,24,39,.55)" role="dialog" aria-modal="true" aria-labelledby="podium-title" data-testid="podium">
-  <div class="w-full max-w-md bg-white rounded-2xl shadow-xl p-5">
+  <div class="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white rounded-2xl shadow-xl p-3.5 sm:p-5">
     {% for p in podiums %}
     <section class="podium-page{% if not forloop.first %} hidden{% endif %}" data-kind="{{ p.kind }}">
       <h2 {% if forloop.first %}id="podium-title"{% endif %} class="text-lg font-bold text-gray-900 text-center">{{ p.title }}'s top players</h2>
       <p class="text-xs text-gray-500 text-center mb-4">{{ p.start|date:"j M" }} to {{ p.end|date:"j M Y" }} &middot; {{ p.players|digit_groups }} player{{ p.players|pluralize }}</p>
       <ol class="grid grid-cols-3 items-end gap-2 text-center">
         {% for row in p.top %}
-        <li class="podium-place podium-{{ row.place }}" style="order:{% if row.place == 1 %}2{% elif row.place == 2 %}1{% else %}3{% endif %}">
+        <li class="podium-place podium-{{ row.place }} min-w-0" style="order:{% if row.place == 1 %}2{% elif row.place == 2 %}1{% else %}3{% endif %}">
           <span class="podium-medal">{{ row.place }}</span>
-          <a href="{% if row.player_id == user.id %}{% url 'game_leaderboard' %}#stats-personal{% else %}{% url 'game_profile' row.player_id %}{% endif %}" class="block mt-1 text-sm font-semibold text-gray-900 truncate hover:underline">{{ row.username|player_name }}</a>
+          <a href="{% if row.player_id == user.id %}{% url 'game_leaderboard' %}#stats-personal{% else %}{% url 'game_profile' row.player_id %}{% endif %}" class="block mt-1 text-sm font-semibold text-gray-900 truncate hover:underline hit-area">{{ row.username|player_name }}</a>
           <div class="podium-step">
-            <div class="text-base font-bold tabular-nums">{{ row.points|digit_groups }} pts</div>
+            <div class="text-sm sm:text-base font-bold tabular-nums">{{ row.points|digit_groups }} pts</div>
             <div class="text-[11px] text-gray-600 tabular-nums">{{ row.beetles|digit_groups }} beetles</div>
             {% if row.species %}<div class="text-[11px] text-gray-600 tabular-nums">{{ row.species|digit_groups }} species correct</div>{% endif %}
             {% if row.accuracy is not None %}<div class="text-[11px] text-gray-600 tabular-nums">{% widthratio row.accuracy 1 100 %}% correct</div>{% endif %}

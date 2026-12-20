@@ -28,13 +28,13 @@
   {% if queue_total %}
   <form method="get" class="mb-6 flex flex-wrap items-end gap-3 bg-gray-50 rounded-xl p-4 border border-gray-200">
     <input type="hidden" name="status" value="{{ filters.status }}">
-    <div>
+    <div class="w-full sm:w-auto min-w-0">
       <label for="f-q" class="block text-xs font-semibold text-gray-600 mb-1">Beetle or organism</label>
-      <input id="f-q" name="q" type="search" value="{{ filters.q }}" class="px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm">
+      <input id="f-q" name="q" type="search" value="{{ filters.q }}" class="w-full max-w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm">
     </div>
-    <div>
+    <div class="w-full sm:w-auto min-w-0">
       <label for="f-category" class="block text-xs font-semibold text-gray-600 mb-1">Category</label>
-      <select id="f-category" name="category" class="select-chevron px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm">
+      <select id="f-category" name="category" class="select-chevron w-full max-w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm">
         <option value="">Any</option>
         {% for c in categories %}<option value="{{ c }}" {% if filters.category|lower == c|lower %}selected{% endif %}>{{ c }}</option>{% endfor %}
       </select>
@@ -53,7 +53,7 @@
   <article class="mb-5 bg-white rounded-xl border border-gray-200 shadow-xs overflow-hidden" data-testid="claim">
     <header class="px-5 py-4 border-b border-gray-100 bg-gray-50">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 class="text-lg font-semibold text-gray-900">
+        <h2 class="text-lg font-semibold text-gray-900 break-words">
           <a href="{% url 'taxonomy_browser' %}?species={{ claim.beetle_id|urlencode }}" class="italic hover:underline">{{ claim.beetle_name }}</a>
           <span class="text-gray-500 font-normal">&harr;</span>
           <span class="italic">{{ claim.partner_name }}</span>
@@ -80,19 +80,19 @@
 
     <div class="px-5 py-4 space-y-4">
       {% for p in claim.proposals %}
-      <div class="text-sm" {% if not forloop.first %}data-source-extra{% endif %}>
-        <p class="font-semibold text-gray-900">
+      <div class="text-sm min-w-0" {% if not forloop.first %}data-source-extra{% endif %}>
+        <p class="font-semibold text-gray-900 break-words">
           {% if p.link %}<a href="{{ p.link }}" target="_blank" rel="noopener noreferrer nofollow" class="underline hover:text-black">{{ p.source_title|default:"Untitled" }}</a>{% else %}{{ p.source_title|default:"Untitled" }}{% endif %}
         </p>
-        <p class="text-xs text-gray-500">
+        <p class="text-xs text-gray-500 break-words">
           {% if p.source_authors %}{{ p.source_authors }} &middot; {% endif %}{% if p.source_journal %}{{ p.source_journal }} &middot; {% endif %}{{ p.source_year|default_if_none:"" }}
           {% if p.open_access %}<span class="ml-1 rounded-sm bg-green-100 text-green-800 border border-green-200 px-1.5 py-0.5 font-semibold">Open access</span>{% endif %}
-          {% if p.doi_link %}&middot; <a href="{{ p.doi_link }}" target="_blank" rel="noopener noreferrer nofollow" class="underline hover:text-black">DOI {{ p.source_doi }}</a>{% endif %}
+          {% if p.doi_link %}&middot; <a href="{{ p.doi_link }}" target="_blank" rel="noopener noreferrer nofollow" class="underline hover:text-black break-all">DOI {{ p.source_doi }}</a>{% endif %}
           {% if p.score is not None %}&middot; score {{ p.score|floatformat:2 }}{% endif %}
           {% if p.evidence_location %}&middot; in the {{ p.evidence_location }}{% endif %}
         </p>
         {% if p.evidence %}
-        <blockquote class="mt-2 border-l-4 border-gray-200 pl-3 text-gray-800 [&_mark]:bg-yellow-100 [&_mark]:px-0.5 [&_mark]:rounded-sm">{{ p.evidence_html }}</blockquote>
+        <blockquote class="mt-2 border-l-4 border-gray-200 pl-3 text-gray-800 break-words [&_mark]:bg-yellow-100 [&_mark]:px-0.5 [&_mark]:rounded-sm">{{ p.evidence_html }}</blockquote>
         {% endif %}
         {% if p.reviewed_by %}<p class="mt-1 text-xs text-gray-500">{{ p.get_status_display }} by {{ p.reviewed_by.username }}{% if p.review_note %}: &ldquo;{{ p.review_note }}&rdquo;{% endif %}</p>{% endif %}
       </div>
@@ -107,20 +107,20 @@
       <div class="grid gap-3 sm:grid-cols-3">
         <div>
           <label for="p-{{ forloop.counter }}" class="block text-xs font-semibold text-gray-600 mb-1">Organism as published</label>
-          <input id="p-{{ forloop.counter }}" name="partner_name" value="{{ claim.partner_name }}" maxlength="255" class="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm">
+          <input id="p-{{ forloop.counter }}" type="text" name="partner_name" value="{{ claim.partner_name }}" maxlength="255" class="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm">
         </div>
         <div>
           <label for="c-{{ forloop.counter }}" class="block text-xs font-semibold text-gray-600 mb-1">Category</label>
-          <input id="c-{{ forloop.counter }}" name="category" value="{{ claim.category }}" list="category-options" maxlength="64" class="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm">
+          <input id="c-{{ forloop.counter }}" type="text" name="category" value="{{ claim.category }}" list="category-options" maxlength="64" class="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm">
         </div>
         <div>
           <label for="r-{{ forloop.counter }}" class="block text-xs font-semibold text-gray-600 mb-1">Relationship</label>
-          <input id="r-{{ forloop.counter }}" name="relationship" value="{{ claim.relationship }}" list="relationship-options" maxlength="128" class="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm">
+          <input id="r-{{ forloop.counter }}" type="text" name="relationship" value="{{ claim.relationship }}" list="relationship-options" maxlength="128" class="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm">
         </div>
       </div>
       <div>
         <label for="n-{{ forloop.counter }}" class="block text-xs font-semibold text-gray-600 mb-1">Note <span class="font-normal">(optional)</span></label>
-        <input id="n-{{ forloop.counter }}" name="note" maxlength="1000" class="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm">
+        <input id="n-{{ forloop.counter }}" type="text" name="note" maxlength="1000" class="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm">
       </div>
       <div class="flex flex-wrap gap-2">
         <button type="submit" name="decision" value="accept" class="btn-primary">Accept and publish</button>

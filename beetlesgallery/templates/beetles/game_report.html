@@ -76,13 +76,13 @@
     {% if report.proven %}
     <ul class="border-t border-b border-gray-200 divide-y divide-gray-100 mb-4">
       {% for s in report.proven %}
-      <li class="flex items-center gap-3 px-4 py-3">
-        <i class="fi fi-rr-shield-check text-green-700 text-lg"></i>
+      <li class="flex flex-wrap items-center gap-x-2 gap-y-0.5 sm:gap-3 px-3 sm:px-4 py-3">
+        <i class="fi fi-rr-shield-check text-green-700 text-lg shrink-0"></i>
         <div class="flex-1 min-w-0">
-          <div class="text-sm font-medium text-gray-900">
+          <div class="text-sm font-medium text-gray-900 break-words">
             {{ s.rank|capfirst }} ID{% if s.branch %} in <span class="{% if s.rank == 'species' %}italic{% endif %}">{{ s.branch }}</span>{% endif %}
           </div>
-          <div class="text-xs text-gray-500">{{ s.correct|digit_groups }} of {{ s.judged|digit_groups }} correct{% if s.proven_at %} · expert since {{ s.proven_at|date:"M j, Y" }}{% endif %}</div>
+          <div class="text-xs text-gray-500">{{ s.correct|digit_groups }} of {{ s.judged|digit_groups }} correct{% if s.proven_at %} &middot; expert since {{ s.proven_at|date:"M j, Y" }}{% endif %}</div>
         </div>
         <span class="inline-flex items-center justify-center shrink-0 text-[10px] uppercase tracking-wider font-semibold leading-none px-2 py-1 rounded-sm bg-green-100 text-green-800 border border-green-200">Naming expert</span>
       </li>
@@ -95,9 +95,9 @@
     <ul class="space-y-3">
       {% for s in report.progressing %}
       <li>
-        <div class="flex items-baseline justify-between text-sm">
-          <span class="text-gray-900 truncate">{{ s.rank|capfirst }} ID{% if s.branch %} in <span class="{% if s.rank == 'species' %}italic{% endif %}">{{ s.branch }}</span>{% endif %}</span>
-          <span class="text-xs text-gray-500 tabular-nums ml-2 shrink-0">{{ s.children_done|digit_groups }}/{{ s.children_needed|digit_groups }} {{ s.children_unit }} · {% widthratio s.accuracy 1 100 %}% correct</span>
+        <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-sm">
+          <span class="text-gray-900 min-w-0 sm:truncate">{{ s.rank|capfirst }} ID{% if s.branch %} in <span class="{% if s.rank == 'species' %}italic{% endif %}">{{ s.branch }}</span>{% endif %}</span>
+          <span class="text-xs text-gray-500 tabular-nums shrink-0">{{ s.children_done|digit_groups }}/{{ s.children_needed|digit_groups }} {{ s.children_unit }} &middot; {% widthratio s.accuracy 1 100 %}% correct</span>
         </div>
         <div class="progress-bar mt-1 h-1.5" title="{{ s.covered|digit_groups_text }} of the {{ s.required|digit_groups_text }} answers needed, {{ s.correct|digit_groups_text }} of {{ s.judged|digit_groups_text }} correct">
           <div class="progress-bar-fill" style="width: {% widthratio s.progress 1 100 %}%"></div>
@@ -135,7 +135,7 @@
   <!-- By rank -->
   <div class="mb-8">
     <h2 class="text-lg font-semibold text-gray-900 mb-3">Accuracy by rank</h2>
-    <div class="border-t border-b border-gray-200 overflow-hidden">
+    <div class="table-scroll border-t border-b border-gray-200">
       <table class="w-full text-sm">
         <thead class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wider">
           <tr>

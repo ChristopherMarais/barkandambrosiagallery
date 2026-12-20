@@ -8,6 +8,9 @@
   const tip = document.getElementById("report-tip");
   if (!tour) return;
   const $ = (id) => document.getElementById(id);
+  const HAS_KEYBOARD = typeof window.matchMedia === "function"
+    ? Boolean(window.matchMedia("(hover: hover) and (pointer: fine)").matches)
+    : true;
 
   // All 8 game modes in progression order (shown in the walkthrough overview card)
   const ALL_MODES = [
@@ -61,17 +64,23 @@
     },
     {
       el: "find-btn-genus",
-      text: "Long list? Tap the magnifier, or just start typing, to search it.",
+      text: () => (HAS_KEYBOARD
+        ? "Long list? Tap the magnifier, or just start typing, to search it."
+        : "Long list? Tap the magnifier to search it."),
     },
     {
       el: "skip",
       selectors: ['[data-testid="og-skip-btn"]', '[data-testid="mg-skip"]', '[data-testid="fg-skip"]'],
-      text: "Not sure? Skip (X) moves on. It costs very little or nothing.",
+      text: () => (HAS_KEYBOARD
+        ? "Not sure? Skip (X) moves on. It costs very little or nothing."
+        : "Not sure? Skip moves on. It costs very little or nothing."),
     },
     {
       el: "back",
       selectors: ['[data-testid="og-back-btn"]', '[data-testid="mg-back"]', '[data-testid="fg-back"]'],
-      text: "Previous (Backspace) shows your previous round and what you answered.",
+      text: () => (HAS_KEYBOARD
+        ? "Previous (Backspace) shows your previous round and what you answered."
+        : "Previous shows your previous round and what you answered."),
     },
     {
       el: "submit",
@@ -91,7 +100,9 @@
     {
       el: "open-help",
       selectors: ["#og-info-btn", "#mg-info-btn", "#fg-info-btn"],
-      text: "How to play and keyboard shortcuts: the rules in short, any time.",
+      text: () => (HAS_KEYBOARD
+        ? "How to play and keyboard shortcuts: the rules in short, any time."
+        : "How to play: the rules in short, any time."),
     },
     {
       el: "toolbar",
@@ -182,6 +193,9 @@
     }
     spot.classList.remove("none");
     bubble.classList.remove("tour-center");
+    if (typeof el.scrollIntoView === "function") {
+      try { el.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (e) { el.scrollIntoView(); }
+    }
     const r = el.getBoundingClientRect();
     const pad = 6;
     Object.assign(spot.style, {

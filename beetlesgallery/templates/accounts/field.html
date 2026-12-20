@@ -1,6 +1,6 @@
 {# templates/accounts/field.html #}
 <div class="mb-4">
-  <label class="mb-2.5 block font-medium">
+  <label for="{{ field.id_for_label }}" class="mb-2.5 block font-medium">
     {{ label|default:field.label }}
   </label>
 

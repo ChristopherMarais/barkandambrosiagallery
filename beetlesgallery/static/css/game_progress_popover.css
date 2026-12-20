@@ -44,7 +44,8 @@
   flex-direction: column;
   gap: 0.625rem;
   width: min(19.5rem, calc(100vw - 1rem));
-  max-height: min(76vh, 34rem);
+  max-height: min(calc(100vh - 4.25rem), 34rem);
+  max-height: min(calc(100dvh - 4.25rem), 34rem);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0.75rem;
@@ -56,7 +57,8 @@
 }
 .pp-popover.pp-popover--wide {
   width: min(24rem, calc(100vw - 1rem));
-  max-height: min(80vh, 40rem);
+  max-height: min(calc(100vh - 4.25rem), 40rem);
+  max-height: min(calc(100dvh - 4.25rem), 40rem);
 }
 .pp-popover.hidden,
 .pp-popover[hidden],
@@ -445,6 +447,16 @@
 .pp-popover .fg-reading-flagged-pill {
   font-size: 0.6875rem;
 }
+@media (max-width: 379px) {
+  .pp-level-chip,
+  #progress-pop #level-chip {
+    border-radius: 0.75rem;
+  }
+  .pp-popover .fg-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pp-bar-fill,
   .pp-combo,

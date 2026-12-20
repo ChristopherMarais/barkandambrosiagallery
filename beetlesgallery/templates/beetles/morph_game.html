@@ -45,6 +45,7 @@
         title="{{ streak_days|default:0 }}-day streak. {{ today_done|default:0 }} of {{ today_goal|default:20 }} today.{% if goal_met %} Today's goal done!{% endif %}">
         <i id="mg-goal-flame" class="fi fi-rr-flame scale-{{ streak_step|default:'none' }}" aria-hidden="true"></i>
         <span id="mg-goal-text" class="mg-goal-text">{{ today_done|default:0 }} today &middot; goal {{ today_goal|default:20 }}</span>
+        <span id="mg-goal-short" class="mg-goal-short" aria-hidden="true">{{ today_done|default:0 }}/{{ today_goal|default:20 }}</span>
         <i class="fi fi-rr-check mg-goal-check"{% if not goal_met %} hidden{% endif %} aria-hidden="true"></i>
       </span>
       <button type="button" id="mg-history-btn" data-testid="mg-history-btn" data-pp-trigger

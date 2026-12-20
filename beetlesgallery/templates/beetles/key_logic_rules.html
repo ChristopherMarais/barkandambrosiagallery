@@ -52,7 +52,7 @@
     </summary>
     <div class="border-t border-gray-200 bg-gray-50/50 px-4 py-4 space-y-4">
       <div class="flex flex-wrap items-end gap-3">
-        <div class="min-w-[14rem] flex-1 max-w-sm">
+        <div class="w-full sm:flex-1 sm:min-w-[14rem] max-w-sm">
           <label for="audit-scope-select" class="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1">Scope</label>
           <select id="audit-scope-select" class="select-chevron w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800">
             <option value="">All taxa (Global)</option>
@@ -127,7 +127,7 @@
 
     <div class="flex flex-wrap items-center gap-3">
       {% if selected_type %}<input type="hidden" name="type" value="{{ selected_type }}">{% endif %}
-      <div class="flex-1 min-w-[14rem]">
+      <div class="w-full sm:flex-1 sm:min-w-[14rem]">
         <label for="rules-search-input" class="sr-only">Search rules</label>
         <input id="rules-search-input" type="search" name="q" value="{{ query }}" placeholder="Search title, pattern, or terms"
           class="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-900">
@@ -168,7 +168,7 @@
           {% endif %}
         </div>
         <p class="text-sm text-gray-700 break-words">{{ r.summary }}</p>
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500 [&_code]:break-all">
           <span>Pattern: <code class="font-mono text-gray-700">{{ r.character_pattern }}</code></span>
           {% if r.note %}<span>{{ r.note }}</span>{% endif %}
         </div>
@@ -220,20 +220,20 @@
 <div id="modal-key-rule" class="hidden fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="modal-key-rule-title" data-testid="modal-key-rule">
   <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" data-close-rule-modal></div>
   <div class="flex min-h-screen items-center justify-center p-4">
-    <div class="relative w-full max-w-xl overflow-hidden rounded-xl bg-white text-left shadow-xl">
-      <div class="flex items-center justify-between gap-3 border-b border-gray-200 bg-gray-50 px-5 py-4">
+    <div class="relative w-full max-w-xl overflow-hidden rounded-xl bg-white text-left shadow-xl flex flex-col max-h-[90dvh]">
+      <div class="flex items-center justify-between gap-3 border-b border-gray-200 bg-gray-50 px-4 py-3 sm:px-6 sm:py-4 shrink-0">
         <h2 id="modal-key-rule-title" class="text-base font-bold text-gray-900">Add logic rule</h2>
         <button type="button" class="text-gray-500 hover:text-gray-700 transition hit-area" aria-label="Close" data-close-rule-modal>
           <i class="fi fi-rr-cross text-sm" aria-hidden="true"></i>
         </button>
       </div>
 
-      <form id="form-key-rule" method="post" action="{% url 'ai_key_rule_save' %}">
+      <form id="form-key-rule" method="post" action="{% url 'ai_key_rule_save' %}" class="flex flex-col flex-1 min-h-0 overflow-hidden">
         {% csrf_token %}
         <input type="hidden" id="rule-id-input" name="rule_id" value="">
         <input type="hidden" name="return_type" value="{{ selected_type }}">
 
-        <div class="space-y-4 px-5 py-4 max-h-[75vh] overflow-y-auto">
+        <div class="space-y-4 p-4 sm:p-6 overflow-y-auto flex-1 min-h-0">
           <div id="modal-key-rule-error" class="hidden rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800" role="alert"></div>
 
           <div>
@@ -310,7 +310,7 @@
           </label>
         </div>
 
-        <div class="flex items-center justify-end gap-2 border-t border-gray-200 bg-gray-50 px-5 py-3">
+        <div class="flex items-center justify-end gap-2 border-t border-gray-200 bg-gray-50 px-4 sm:px-6 py-3 shrink-0">
           <button type="button" class="btn-secondary" data-close-rule-modal>Cancel</button>
           <button type="submit" class="btn-primary" data-testid="save-key-rule-btn">Save rule</button>
         </div>
@@ -389,11 +389,13 @@
     if (activeInput) activeInput.checked = cfg.active !== false;
     syncTypeFields();
     if (modal) modal.classList.remove("hidden");
-    if (titleInput) titleInput.focus();
+    document.body.classList.add("overflow-hidden");
+    if (titleInput && !window.matchMedia("(pointer: coarse)").matches) titleInput.focus();
   }
 
   function closeRuleModal() {
     if (modal) modal.classList.add("hidden");
+    document.body.classList.remove("overflow-hidden");
   }
 
   if (typeInput) {

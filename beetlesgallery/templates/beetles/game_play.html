@@ -40,15 +40,17 @@
      takes the photo's own aspect ratio (--photo-ar, and --ar as a number: sent with the item, so the empty tile already
      has it), as wide as fits under 45% of the screen's height (less the padding) and the room above the panel. Its
      size is set here, never taken from the canvas, so the photo doesn't move when it lands or turns sharp. */
-  #game[data-mode="classify"] #photos { flex: 0 1 auto; max-height: 45vh; width: 100%; background: none; }
+  #game[data-mode="classify"] #photos { flex: 0 1 auto; max-height: 45vh; max-height: 45dvh; width: 100%; background: none; }
   #game[data-mode="classify"] #photos .cell { flex: 0 1 auto; height: auto; max-width: 100%; max-height: none;
-      width: min(100%, calc((min(45vh, 100cqh) - 1rem) * var(--ar, 1.3333))); aspect-ratio: var(--photo-ar, 4 / 3); }
+      width: min(100%, calc((min(45vh, 100cqh) - 1rem) * var(--ar, 1.3333)));
+      width: min(100%, calc((min(45dvh, 100cqh) - 1rem) * var(--ar, 1.3333))); aspect-ratio: var(--photo-ar, 4 / 3); }
   /* ...and centred in the room above the answer panel, the same space above and below it, not pushed to the top (r7) */
   #game[data-mode="classify"] #photo-area { justify-content: center; }
   /* Aspect uses the exact same shrink-wrapped single-photo cell so Expand and Flag hug the image identically */
-  #game[data-mode="orient"] #photos { flex: 0 1 auto; max-height: 45vh; width: 100%; background: none; }
+  #game[data-mode="orient"] #photos { flex: 0 1 auto; max-height: 45vh; max-height: 45dvh; width: 100%; background: none; }
   #game[data-mode="orient"] #photos .cell { flex: 0 1 auto; height: auto; max-width: 100%; max-height: none;
-      width: min(100%, calc((min(45vh, 100cqh) - 1rem) * var(--ar, 1.3333))); aspect-ratio: var(--photo-ar, 4 / 3); }
+      width: min(100%, calc((min(45vh, 100cqh) - 1rem) * var(--ar, 1.3333)));
+      width: min(100%, calc((min(45dvh, 100cqh) - 1rem) * var(--ar, 1.3333))); aspect-ratio: var(--photo-ar, 4 / 3); }
   #game[data-mode="orient"] #photo-area { justify-content: center; }
   /* Lay the tiles (#602): the new beetle's empty tiles go down at once, one after another (--i, --lay-step), and each
      photo lands in its own tile when it is in, so one beetle gives way to the next instead of jumping (#575) */
@@ -113,7 +115,7 @@
   .rank-row.finding .finder { display: block; }
   .rank-row.finding select, .rank-row.finding .chev { visibility: hidden; }
   .finder input { width: 100%; height: 100%; padding: 0 0.25rem; font-size: 1rem; color: #111827; background: #fff; border: 0; outline: none; }
-  .find-list { max-height: 35vh; overflow-y: auto; padding: 0.25rem; border: 1px solid #d1d5db; border-radius: 0.75rem; background: #fff; }
+  .find-list { max-height: 35vh; max-height: 35dvh; overflow-y: auto; padding: 0.25rem; border: 1px solid #d1d5db; border-radius: 0.75rem; background: #fff; }
   .find-list.hidden { display: none; }
   .find-list button { display: block; width: 100%; text-align: left; padding: 0.5rem 0.75rem; border-radius: 0.5rem; font-size: 0.9375rem; color: #111827; }
   .find-list button.active, .find-list button:hover { background: #f3f4f6; }
@@ -157,6 +159,9 @@
   #mixed-extra-inner { flex: 1 1 auto; min-width: 0; min-height: 0; width: 100%; display: flex; flex-direction: column; }
   #mixed-extra.hidden { display: none; }
   #ladder { position: relative; display: flex; flex-direction: column; gap: 0.375rem; touch-action: none; user-select: none; -webkit-user-select: none; }
+  @media (pointer: coarse) {
+    #ladder { touch-action: pan-y; }
+  }
   .rung { position: relative; display: flex; align-items: center; min-height: 2.75rem; padding: 0.375rem 0.875rem 0.375rem 2.75rem; border: 1px solid #d1d5db; border-radius: 0.75rem; background: #fff;
           font-size: 0.9375rem; font-weight: 500; color: #111827; text-align: left; width: 100%; transition: background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease; }
   .rung:hover:not(:disabled) { background: #f9fafb; border-color: #9ca3af; }
@@ -274,7 +279,7 @@
   .reset-zoom-chip[hidden] { display: none; }
   #game[data-mode="pair"] #photos .cell .reset-zoom-chip { left: 50%; right: auto; top: 0.5rem; transform: translateX(-50%); }
   #lb-reset-zoom { right: 0.5rem; top: 0.5rem; z-index: 5; }
-  #lb-light { height: 2rem; padding: 0 0.65rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); color: #374151; font-size: 0.75rem; font-weight: 600; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
+  #lb-light { bottom: max(0.75rem, env(safe-area-inset-bottom)); right: max(0.75rem, env(safe-area-inset-right)); z-index: 20; height: 2rem; padding: 0 0.65rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); color: #374151; font-size: 0.75rem; font-weight: 600; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
   #lb-light:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
   #lb-light.on { border-color: #4b5563; background: #f3f4f6; color: #111827; }
   #odd.hidden, #select.hidden { display: none; }
@@ -303,7 +308,7 @@
   .select-target-btn:hover, .select-target-btn:focus-visible {
                        border-bottom-color: #374151; background: #f3f4f6; outline: none; }
   .select-target-btn:focus-visible { box-shadow: 0 0 0 2px #4b5563; }
-  .select-tax-dialog { width: min(28rem, 94vw); max-height: min(88vh, 42rem); margin: auto; padding: 0; border: 0;
+  .select-tax-dialog { width: min(28rem, 94vw); max-height: min(88vh, 42rem); max-height: min(88dvh, 42rem); margin: auto; padding: 0; border: 0;
                        border-radius: 0.75rem; background: #fff; color: #111827; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); overflow: hidden; }
   .select-tax-dialog[open] { display: flex; flex-direction: column; }
   .select-tax-dialog::backdrop { background: rgba(17, 24, 39, 0.5); backdrop-filter: blur(2px); }
@@ -374,7 +379,7 @@
   #lb-zoom { transform-origin: 0 0; }
   /* The Flag sits at the photo's bottom left, as on the photos in play, and opens the canonical flag modal. */
   #report-cog { left: 0.5rem; bottom: 0.5rem; }
-  #lightbox #light-panel { position: fixed; left: auto; right: 0.75rem; bottom: 4rem; z-index: 101; }
+  #lightbox #light-panel { position: fixed; left: auto; right: max(0.75rem, env(safe-area-inset-right)); bottom: calc(4rem + env(safe-area-inset-bottom, 0px)); z-index: 101; }
   /* Swipes (#603): the review card and Back's card take a sideways finger (the panel still scrolls up and down) */
   #game[data-phase="review"] :is(#photos, #panel), #previous { touch-action: pan-y; }
   #lightbox { touch-action: none; }
@@ -453,6 +458,8 @@
   /* A touch screen has no keyboard, whatever has-kbd thinks it detected: the key caps never belong on a phone's
      buttons (#play-kbd). A mouse or trackpad (pointer: fine) keeps them. */
   @media (pointer: coarse) { #game.has-kbd .kbd { display: none; } }
+  @media (max-width: 479px) { #game.has-kbd .kbd { display: none; } }
+  .chip-short { display: none; }
   .rung .kbd { margin-left: 0.5rem; }
   /* The beetles-in-a-row chip: grey at 2, then up the site's one scale (.scale-chip-*, game_scale.py) as it grows:
      red, orange, yellow, green, and deep green and glowing at 20 */
@@ -564,14 +571,16 @@
   /* its icon dead centre on the round button (round 7): no line box under the glyph */
   .cell > .rv-whole > i { display: flex; line-height: 1; }
   /* the whole photo opened from a review: its names under it, every rank in full (#600) */
+  #lb-names { max-height: 28vh; max-height: 28dvh; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; padding-bottom: 3rem; }
   #lb-names.hidden { display: none; }
   .lb-names { display: flex; flex-direction: column; gap: 0.125rem; width: min(94vw, 32rem); margin: 0.5rem auto 0; color: #fff; font-size: 0.9375rem; line-height: 1.3; --col-scale: 0.78; }
   .lb-names > span { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
-  .lb-names .rk { flex: 0 0 5rem; font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #6b7280; }
+  .lb-names .rk { flex: 0 0 5rem; font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #9ca3af; }
   .lb-names .nm { font-weight: 600; }
-  .lb-names .none { color: #6b7280; font-weight: 400; }
+  .lb-names .none { color: #9ca3af; font-weight: 400; }
   @media (max-width: 639px) { .rv-names { --col-scale: 0.78; } }
-  #lightbox.with-names #lightbox-img { max-height: calc(85vh - 7rem); }
+  #lightbox-img { max-height: 85vh; max-height: 85dvh; }
+  #lightbox.with-names #lightbox-img { max-height: calc(85vh - 7rem); max-height: calc(85dvh - 7rem); }
   /* grids: smaller tiles, smaller text and corners; the text keeps clear of the rounded corners and the marks above */
   #game:is([data-mode="odd"], [data-mode="select"]) #photos .rv-names, #previous-photos:is([data-size="4"], [data-size="9"], [data-size="16"]) .rv-names {
       padding: 1.875rem 0.625rem 0.625rem; gap: 0.125rem; font-size: 0.9375rem; }
@@ -591,6 +600,11 @@
     :is(#photos, #previous-photos)[data-size="4"] .rv-names :is(.c, .hdr) { display: none; }
   }
   .cell.names-off .rv-names { opacity: 0; }
+  .cell:has(.frame.zoomed) .rv-names { opacity: 0; }
+  .peers-tag { position: absolute; bottom: 0.5rem; left: 50%; transform: translateX(-50%); z-index: 2; background: rgba(255,255,255,.95); border: 1px solid #d1d5db; border-radius: 9999px; padding: 0.2rem 0.75rem; font-size: 0.75rem; color: #4b5563; white-space: nowrap; }
+  @media (max-width: 399px) {
+    .peers-tag { left: 3.375rem; transform: none; max-width: calc(100% - 9.75rem); overflow: hidden; text-overflow: ellipsis; }
+  }
   @media (hover: hover) { .cell:hover .rv-names { opacity: 0; } }
   /* With a mouse, pointing at a photo clears what is drawn over it, in play as on the review (#569): the marks and
      tags go, the buttons dim but stay where they are and light up again under the pointer. Touch is unchanged. */
@@ -672,7 +686,7 @@
   /* Clean centered modal sheets for How to play and Focus across mobile and desktop (matching standalone dialogs) */
   #help-sheet, #focus-sheet { position: fixed; inset: 0; z-index: 85; background: rgba(17, 24, 39, 0.5); backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; padding: 0.75rem; }
   #help-sheet.hidden, #focus-sheet.hidden { display: none; }
-  #help-card, #focus-card { width: min(36rem, 100%); max-height: min(88vh, 42rem); border-radius: 0.75rem; background: #ffffff; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); overflow: hidden; display: flex; flex-direction: column; }
+  #help-card, #focus-card { width: min(36rem, 100%); max-height: min(88vh, 42rem); max-height: min(88dvh, 42rem); border-radius: 0.75rem; background: #ffffff; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); overflow: hidden; display: flex; flex-direction: column; }
   #focus-card { width: min(28rem, 100%); }
   .sheet-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.875rem 1.25rem; background: #f9fafb; border-bottom: 1px solid #e5e7eb; }
   .sheet-head h2 { margin: 0; font-size: 1.0625rem; font-weight: 700; color: #111827; }
@@ -725,10 +739,11 @@
   #game:is([data-mode="classify"], [data-mode="orient"]) #photos .more-chip { right: auto; left: 0.5rem; top: 0.5rem; }
   @media (max-width: 639px) { .more-chip .more-word { display: none; } }
   .more-chip.locked { background: rgba(255,255,255,.92); color: #6b7280; border: 1px solid #d1d5db; }
-  .lb-nav { position: absolute; top: 50%; transform: translateY(-50%); padding: 0.75rem; color: #fff; font-size: 1.5rem; }
+  .lb-nav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 15; padding: 0.75rem; border-radius: 9999px; background: rgba(0, 0, 0, 0.45); color: #fff; font-size: 1.5rem; }
+  .lb-nav:hover { background: rgba(0, 0, 0, 0.65); }
   #lb-prev { left: 0.25rem; }
   #lb-next { right: 0.25rem; }
-  #lb-count { position: absolute; top: 1rem; left: 50%; transform: translateX(-50%); padding: 0.25rem 0.75rem; border-radius: 9999px;
+  #lb-count { position: absolute; top: max(1rem, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 15; max-width: calc(100vw - 7.5rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0.25rem 0.75rem; border-radius: 9999px;
               background: rgba(0,0,0,.6); color: #fff; font-size: 0.75rem; font-weight: 600; }
   #lb-prev.hidden, #lb-next.hidden, #lb-count.hidden { display: none; }
   /* Every icon dead centre in its pill or round button (r7, owner): an icon font's glyph sits on the text's baseline,
@@ -738,6 +753,7 @@
   :is(#game, #lightbox, #recap, #toasts, .gp-popups) .fi::before { display: block; line-height: 1; }
   #light-btn, .more-chip, #chip, #combo, #level-chip, #focus-btn, #lb-light, .flag-badge { justify-content: center; }
   #lightbox > button[aria-label="Close"], .lb-nav { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+  #lightbox > button[aria-label="Close"] { z-index: 20; min-width: 2.75rem; min-height: 2.75rem; top: max(0.75rem, env(safe-area-inset-top)); right: max(0.75rem, env(safe-area-inset-right)); border-radius: 9999px; }
 
   /* A computer (lg, 64rem and up: the lg breakpoint changes structure). The phone's column, photos over the answer,
      became a narrow strip in the middle of a wide screen; here the photos take the screen's width and height on the
@@ -838,6 +854,25 @@
     #actions { gap: 0.375rem; }
     #actions button { font-size: 0.875rem; padding: 0 0.5rem; gap: 0.25rem; }
   }
+  @media (max-width: 419px) {
+    #chip-text { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); }
+    .chip-short { display: inline; }
+    #chip { max-width: none; }
+  }
+  @media (max-height: 640px) and (max-width: 63.9375rem) {
+    #panel { max-height: 55%; }
+  }
+  @media (max-height: 500px) and (min-width: 560px) and (max-width: 63.9375rem) {
+    #stage { flex-direction: row; }
+    #photo-area { flex: 1 1 0; min-width: 0; }
+    #panel { flex: 0 0 46%; width: 46%; max-height: none; border-top: 0; border-left: 1px solid #e5e7eb; padding-top: 0.5rem; }
+    #game[data-mode="classify"] #photos,
+    #game[data-mode="orient"] #photos { flex: 1 1 0; max-height: none; height: 100%; }
+    #game[data-mode="classify"] #photos .cell,
+    #game[data-mode="orient"] #photos .cell { width: min(100%, calc((100cqh - 3rem) * var(--ar, 1.3333))); }
+    #game[data-mode="pair"] #photos { flex-direction: row; }
+    #game[data-mode="pair"] #photos .cell { height: 100%; width: auto; }
+  }
 </style>
 {% endblock %}
 
@@ -875,7 +910,7 @@
     </div>
     <div id="header-right">
       <span id="chip" class="inline-flex items-center justify-center gap-1 px-2.5 h-8 rounded-full text-xs font-semibold leading-none tabular-nums{% if initial_chip.goal_met %} lit scale-chip-{{ initial_chip.streak_step|default:'none' }}{% if initial_chip.streak_step == 'excellent' %} scale-glow{% endif %}{% else %} bg-gray-100 text-gray-600{% endif %}" title="{% if initial_chip.goal_met %}Daily goal met!{% if initial_chip.streak %} {{ initial_chip.streak }} day streak.{% endif %}{% else %}Today's answers and your daily goal{% endif %}">
-        <i class="fi fi-rr-flame" id="chip-flame"></i><span id="chip-text" class="min-w-0 truncate">{{ initial_chip.today|default:0|digit_groups }} today &middot; goal {{ initial_chip.goal|default:20|digit_groups }}</span><i class="fi fi-rr-check{% if not initial_chip.goal_met %} hidden{% endif %}" id="chip-check" aria-hidden="true" data-testid="chip-check"></i>
+        <i class="fi fi-rr-flame" id="chip-flame"></i><span id="chip-text" class="min-w-0 truncate">{{ initial_chip.today|default:0|digit_groups }} today &middot; goal {{ initial_chip.goal|default:20|digit_groups }}</span><span id="chip-short" class="chip-short" aria-hidden="true">{{ initial_chip.today|default:0|digit_groups }}/{{ initial_chip.goal|default:20|digit_groups }}</span><i class="fi fi-rr-check{% if not initial_chip.goal_met %} hidden{% endif %}" id="chip-check" aria-hidden="true" data-testid="chip-check"></i>
       </span>
       <button type="button" id="progress-btn" class="btn-secondary h-9 w-9 p-0 justify-center shrink-0 hit-area pp-trigger" aria-haspopup="true" aria-expanded="false" aria-controls="progress-pop" title="Session stats, unlocks &amp; badges" aria-label="Session stats, unlocks and badges" data-testid="progress-btn">
         <i class="fi fi-rr-stats text-base leading-none" aria-hidden="true"></i>
@@ -1152,7 +1187,7 @@
 
 <!-- Full image viewer -->
 <div id="lightbox" class="hidden fixed inset-0 z-100 bg-black/90 flex flex-col items-center justify-center p-3" role="dialog" aria-label="Whole image">
-  <button type="button" class="absolute top-3 right-3 p-3 text-white text-xl" aria-label="Close"><i class="fi fi-rr-cross"></i></button>
+  <button type="button" class="absolute top-3 right-3 z-20 p-3 text-white text-xl" aria-label="Close"><i class="fi fi-rr-cross"></i></button>
   <div id="lb-photo" class="relative">
     <div id="lb-frame" class="relative block overflow-hidden rounded-lg" title="Scroll, pinch or double-click to zoom">
       <div id="lb-zoom" class="relative">
@@ -1398,10 +1433,10 @@
     }, { passive: false });
     frame.addEventListener("pointerdown", (e) => {
       if (e.button > 0) return;   // the main button, a finger or a pen
-      if (!pointers.size) { measure(); moved = false; down = [e.clientX, e.clientY]; }
+      if (!pointers.size) { measure(); moved = false; frame.dataset.moved = "0"; down = [e.clientX, e.clientY]; }
       pointers.set(e.pointerId, [e.clientX, e.clientY]);
       try { frame.setPointerCapture(e.pointerId); } catch (err) { /* already gone */ }
-      if (pointers.size === 2) { startPinch(); moved = true; }
+      if (pointers.size === 2) { startPinch(); moved = true; frame.dataset.moved = "1"; }
       else if (pointers.size === 1 && z > 1) startDrag([e.clientX, e.clientY]);
       if (pinch || drag) moving(true);
     });
@@ -1419,13 +1454,14 @@
         if (z === 1) { tx = 0; ty = 0; }
         update();
       } else if (drag) {
-        if (!moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > DRAG_SLOP) moved = true;
+        if (!moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > DRAG_SLOP) { moved = true; frame.dataset.moved = "1"; }
         tx = e.clientX - drag.x;
         ty = e.clientY - drag.y;
         frame.classList.add("dragging");
         update();
       } else if (down && !moved && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > TAP_SLOP) {
         moved = true;   // a slide (a swipe), not a tap: it picks and opens nothing (#603)
+        frame.dataset.moved = "1";
       }
     });
     const up = (e) => {
@@ -1437,6 +1473,12 @@
       if (!pointers.size) { drag = null; pinch = null; frame.classList.remove("dragging"); moving(false); }
     };
     ["pointerup", "pointercancel", "lostpointercapture"].forEach((t) => frame.addEventListener(t, up));
+    frame._zoomToggle = (cx, cy) => {
+      clearTimeout(tapTimer);
+      lastTap = 0;
+      measure();
+      zoomAt(z > 1 ? 1 : ZOOM_STEP, ...local(cx, cy), 1);
+    };
     frame.addEventListener("click", (e) => {
       e.preventDefault();
       if (moved) return;   // the end of a drag or a pinch, not a tap
@@ -1501,22 +1543,51 @@
   ["light-brightness", "light-contrast"].forEach((id) => $(id).addEventListener("input", applyLight));
   $("light-reset").addEventListener("click", resetLight);
   let lightPointerInside = false;
+  let lbLightDismissedOnDown = false;
+  let lbSkipBackdropClose = false;
+  let lbPointerDownOnBackdrop = null;
   function closeLightOnOutside(e) {
-    const panel = $("light-panel");
-    if (!panel || panel.classList.contains("hidden")) { lightPointerInside = false; return; }
     const target = e.target;
+    const lb = $("lightbox");
+    const lbOpen = Boolean(lb && !lb.classList.contains("hidden"));
+    if (e.type === "pointerdown") {
+      lbPointerDownOnBackdrop = lbOpen ? (target === lb) : null;
+    }
+    const panel = $("light-panel");
+    if (!panel || panel.classList.contains("hidden")) {
+      lightPointerInside = false;
+      if (e.type === "pointerdown") {
+        lbLightDismissedOnDown = false;
+        lbSkipBackdropClose = false;
+      }
+      return;
+    }
     const btn = $("light-btn");
     const lbBtn = $("lb-light");
     const prevBtn = $("prev-light-btn");
     const inside = Boolean(target && (panel.contains(target) || (btn && btn.contains(target)) || (lbBtn && lbBtn.contains(target)) || (prevBtn && prevBtn.contains(target))));
     if (e.type === "pointerdown") {
       lightPointerInside = inside;
-      if (!inside) toggleLight(false);
+      lbLightDismissedOnDown = false;
+      lbSkipBackdropClose = false;
+      if (!inside) {
+        if (lbOpen) {
+          lbLightDismissedOnDown = true;
+          lbSkipBackdropClose = true;
+        }
+        toggleLight(false);
+      }
       return;
     }
     const wasInside = lightPointerInside;
     lightPointerInside = false;
-    if (!inside && !wasInside) toggleLight(false);
+    if (wasInside && !inside && lbOpen) {
+      lbSkipBackdropClose = true;
+    }
+    if (!inside && !wasInside) {
+      if (lbOpen) lbSkipBackdropClose = true;
+      toggleLight(false);
+    }
   }
   document.addEventListener("pointerdown", closeLightOnOutside, true);
   document.addEventListener("click", closeLightOnOutside, true);
@@ -1856,7 +1927,13 @@
   }
   // Swipe on the whole photo (#603): left and right for the specimen's other photos, down to close. Not while it is
   // zoomed in: then a finger moves the photo.
-  function closeLightbox() { $("lightbox").classList.add("hidden"); toggleLight(false); }
+  function closeLightbox() {
+    $("lightbox").classList.add("hidden");
+    toggleLight(false);
+    lbLightDismissedOnDown = false;
+    lbSkipBackdropClose = false;
+    lbPointerDownOnBackdrop = null;
+  }
   onSwipe($("lightbox"), () => !$("lightbox").classList.contains("hidden") && !lbZoom.zoomed(), (dir) => {
     if (dir === "down") { closeLightbox(); return; }
     if (gallery.length < 2) return false;
@@ -1870,7 +1947,18 @@
     if (e.key === "ArrowRight") { e.preventDefault(); stepGallery(1); }
   });
   $("lightbox").addEventListener("click", (e) => {
-    if (e.target === $("lightbox") || (e.target && e.target.closest && e.target.closest('button[aria-label="Close"]'))) {
+    const dismissedLight = lbLightDismissedOnDown;
+    const skipBackdrop = lbSkipBackdropClose;
+    const startedOnBackdrop = lbPointerDownOnBackdrop;
+    lbLightDismissedOnDown = false;
+    lbSkipBackdropClose = false;
+    lbPointerDownOnBackdrop = null;
+    if (e.target && e.target.closest && e.target.closest('button[aria-label="Close"]')) {
+      closeLightbox();
+      return;
+    }
+    if (dismissedLight || skipBackdrop) return;
+    if (e.target === $("lightbox") && startedOnBackdrop !== false) {
       closeLightbox();
     }
   });
@@ -2030,6 +2118,7 @@
     el.classList.add("inline-flex");
     // "79 today · goal 20" (unified compact daily goal copy across all 4 game shells)
     $("chip-text").textContent = digitGroupsText(chip.today) + " today · goal " + digitGroupsText(chip.goal);
+    if ($("chip-short")) $("chip-short").textContent = digitGroupsText(chip.today) + "/" + digitGroupsText(chip.goal);
     // today's goal reached: the chip lights up (with a little pop the moment it happens)
     const lit = chip.goal > 0 && chip.today >= chip.goal;
     if (lit && !el.classList.contains("lit") && el.dataset.seen) { el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop"); }
@@ -3697,7 +3786,6 @@
     if (item.others) {
       const peers = document.createElement("div");
       peers.className = "peers-tag";
-      peers.style.cssText = "position:absolute;bottom:0.5rem;left:50%;transform:translateX(-50%);z-index:2;background:rgba(255,255,255,.95);border:1px solid #d1d5db;border-radius:9999px;padding:0.2rem 0.75rem;font-size:0.75rem;color:#4b5563;white-space:nowrap";
       peers.textContent = "Named by " + item.others + (item.others === 1 ? " other" : " others");
       holder.appendChild(peers);
     }
@@ -4616,6 +4704,9 @@
   }
   function reviewPhotos(box) {
     let byMouse = false;   // the press was a mouse's, not a finger's or a pen's
+    let lastTapAt = 0;
+    let lastTapCell = null;
+    let tapTimer = null;
     box.addEventListener("pointerdown", (e) => {
       if (e.target.closest(".cell.has-names")) byMouse = e.pointerType === "mouse";
     }, true);
@@ -4625,9 +4716,32 @@
       if (!c || e.target.closest("button:not(.frame), a[href]")) return;
       e.stopPropagation();
       e.preventDefault();
+      const frame = c.querySelector(".frame");
+      if (frame && frame.dataset.moved === "1") return;
       if (!previous && !liveOrientReview && !viewingPreviousOrient) return;
-      if (byMouse) openReviewPhoto(c);
-      else c.classList.toggle("names-off");
+      if (byMouse) {
+        openReviewPhoto(c);
+        return;
+      }
+      const now = Date.now();
+      if (lastTapCell === c && (now - lastTapAt) < TAP_MS && frame && typeof frame._zoomToggle === "function") {
+        clearTimeout(tapTimer);
+        tapTimer = null;
+        lastTapAt = 0;
+        lastTapCell = null;
+        frame._zoomToggle(e.clientX, e.clientY);
+        return;
+      }
+      lastTapAt = now;
+      lastTapCell = c;
+      if (frame && frame.classList.contains("zoomed")) return;
+      clearTimeout(tapTimer);
+      tapTimer = setTimeout(() => {
+        tapTimer = null;
+        if (frame && frame.classList.contains("zoomed")) return;
+        if (byMouse) openReviewPhoto(c);
+        else c.classList.toggle("names-off");
+      }, TAP_MS);
     }, true);
     window.onLongPress(box, ".cell.has-names", (c) => { if (previous) openReviewPhoto(c); });
     window.onLongPress(box, ".cell.has-orient-review", (c) => { if (!previous && (liveOrientReview || viewingPreviousOrient)) openReviewPhoto(c); });
@@ -4898,8 +5012,17 @@
       const el = document.elementFromPoint(x, y);
       return el ? rungs.indexOf(el.closest(".rung")) : -1;
     };
-    ladder.addEventListener("pointerdown", (e) => { dragging = true; const i = rungAt(e.clientX, e.clientY); if (i >= 0) setRung(i); });
-    ladder.addEventListener("pointermove", (e) => { if (dragging) { const i = rungAt(e.clientX, e.clientY); if (i >= 0) setRung(i); } });
+    ladder.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "touch") return;
+      dragging = true;
+      const i = rungAt(e.clientX, e.clientY);
+      if (i >= 0) setRung(i);
+    });
+    ladder.addEventListener("pointermove", (e) => {
+      if (e.pointerType === "touch" || !dragging) return;
+      const i = rungAt(e.clientX, e.clientY);
+      if (i >= 0) setRung(i);
+    });
     ["pointerup", "pointercancel", "pointerleave"].forEach((t) => ladder.addEventListener(t, () => { dragging = false; }));
   }
   orientButtons = Array.from(document.querySelectorAll("#orient-choices .orient-opt"));

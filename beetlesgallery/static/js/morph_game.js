@@ -502,6 +502,8 @@
         var raf = 0;
         var wheelEnd = null;
         var pointers = new Map();
+        var lastPointerType = "";
+        var parentWrap = viewport.closest ? viewport.closest("[data-mg='photo-wrap']") : null;
 
         function measure() {
             var vr = viewport.getBoundingClientRect();
@@ -523,6 +525,9 @@
             canvas.style.transform = z > 1 ? "translate3d(" + tx + "px, " + ty + "px, 0) scale(" + z + ")" : "";
             canvas.style.setProperty("--mg-zoom", String(z));
             viewport.classList.toggle("zoomed", z > 1);
+            if (parentWrap && parentWrap.classList) {
+                parentWrap.classList.toggle("is-zoomed", z > 1);
+            }
             if (resetBtn) {
                 resetBtn.hidden = !(z > 1);
             }
@@ -636,24 +641,33 @@
             if (e.button > 0) {
                 return;
             }
-            if (e.target && e.target.closest && e.target.closest("button, a[href]")) {
+            var isReviewPin = Boolean(e.target && e.target.closest && e.target.closest(".mg-review-pin"));
+            if (!isReviewPin && e.target && e.target.closest && e.target.closest("button, a[href]")) {
                 return;
             }
             if (!pointers.size) {
                 measure();
                 moved = false;
                 down = [e.clientX, e.clientY];
+                lastPointerType = e.pointerType || "";
             }
             pointers.set(e.pointerId, [e.clientX, e.clientY]);
-            try {
-                viewport.setPointerCapture(e.pointerId);
-            } catch (err) {
-                // Pointer already released
+            if (pointers.size >= 2) {
+                viewport.classList.add("is-pinching");
+            }
+            if (pointers.size >= 2 || (z > 1 && !isReviewPin)) {
+                pointers.forEach(function (_pt, pid) {
+                    try {
+                        viewport.setPointerCapture(pid);
+                    } catch (err) {
+                        // Pointer already released
+                    }
+                });
             }
             if (pointers.size === 2) {
                 startPinch();
                 moved = true;
-            } else if (pointers.size === 1 && z > 1) {
+            } else if (pointers.size === 1 && z > 1 && !isReviewPin) {
                 startDrag([e.clientX, e.clientY]);
             }
             if (pinch || drag) {
@@ -665,6 +679,7 @@
             if (!pointers.has(e.pointerId)) {
                 return;
             }
+            var slop = e.pointerType === "touch" ? 10 : DRAG_SLOP;
             pointers.set(e.pointerId, [e.clientX, e.clientY]);
             if (pinch && pointers.size >= 2) {
                 var pts = Array.from(pointers.values());
@@ -681,7 +696,7 @@
                 }
                 update(false);
             } else if (drag) {
-                if (!moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > DRAG_SLOP) {
+                if (!moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > slop) {
                     moved = true;
                     viewport.classList.add("dragging");
                 }
@@ -690,7 +705,7 @@
                     ty = e.clientY - drag.y;
                     update(false);
                 }
-            } else if (down && !moved && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > DRAG_SLOP) {
+            } else if (down && !moved && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > slop) {
                 moved = true;
             }
         });
@@ -698,6 +713,9 @@
         function onUp(e) {
             if (!pointers.delete(e.pointerId)) {
                 return;
+            }
+            if (pointers.size < 2) {
+                viewport.classList.remove("is-pinching");
             }
             if (pinch && pointers.size === 1) {
                 pinch = null;
@@ -726,7 +744,7 @@
                 return;
             }
             if (onTap) {
-                onTap(e);
+                onTap(e, lastPointerType);
                 return;
             }
             if (clickToToggle) {
@@ -761,7 +779,7 @@
                     raf = 0;
                 }
                 canvas.style.transition = "";
-                viewport.classList.remove("dragging");
+                viewport.classList.remove("dragging", "is-pinching");
                 render();
             },
         };
@@ -789,7 +807,7 @@
         }
     }
 
-    function handlePinTap(wrap, event) {
+    function handlePinTap(wrap, event, pointerType) {
         if (!wrap || wrap.getAttribute("data-needs-pin") !== "1") {
             return;
         }
@@ -801,13 +819,15 @@
         }
         var pinXInput = form.querySelector("[data-mg='pin-x']");
         var pinYInput = form.querySelector("[data-mg='pin-y']");
+        var pType = pointerType || (event && event.pointerType) || "";
+        var togglePx = pType === "touch" ? 12 : PIN_TOGGLE_PX;
 
         // Tapping on or near the existing placed pin toggles/removes it
         if (!pinEl.hidden && pinXInput && pinXInput.value !== "" && pinYInput && pinYInput.value !== "") {
             var pinRect = pinEl.getBoundingClientRect();
             var pinCenterX = pinRect.left + pinRect.width / 2;
             var pinCenterY = pinRect.top + pinRect.height / 2;
-            if (Math.hypot(event.clientX - pinCenterX, event.clientY - pinCenterY) <= PIN_TOGGLE_PX) {
+            if (Math.hypot(event.clientX - pinCenterX, event.clientY - pinCenterY) <= togglePx) {
                 pinEl.hidden = true;
                 pinXInput.value = "";
                 pinYInput.value = "";
@@ -862,7 +882,7 @@
             makeZoomable(viewport, canvas, {
                 resetBtn: resetBtn,
                 onTap: needsPin
-                    ? function (ev) { handlePinTap(wrap, ev); }
+                    ? function (ev, pointerType) { handlePinTap(wrap, ev, pointerType); }
                     : (isResultWrap
                         ? function (ev) {
                             if (ev && ev.target && ev.target.closest && ev.target.closest("button, a[href]")) {
@@ -2153,8 +2173,22 @@
             if (lbClose) lbClose.addEventListener("click", closeLightbox);
             if (lbCloseBtn) lbCloseBtn.addEventListener("click", closeLightbox);
             lightbox.addEventListener("click", function (ev) {
-                if (ev.target === lightbox || (ev.target && ev.target.classList && ev.target.classList.contains("mg-lightbox-body"))) {
-                    closeLightbox();
+                var isBackdrop = (
+                    ev.target === lightbox
+                    || Boolean(ev.target && ev.target.classList && ev.target.classList.contains("mg-lightbox-body"))
+                );
+                if (isBackdrop) {
+                    if (mgLbLightDismissedOnDown || mgLbSkipBackdropClose) {
+                        mgLbLightDismissedOnDown = false;
+                        mgLbSkipBackdropClose = false;
+                        mgLbPointerDownOnBackdrop = null;
+                        return;
+                    }
+                    var startedOnBackdrop = mgLbPointerDownOnBackdrop;
+                    mgLbPointerDownOnBackdrop = null;
+                    if (startedOnBackdrop !== false) {
+                        closeLightbox();
+                    }
                     return;
                 }
                 if (ev.target.closest && ev.target.closest("[data-mg='lb-prev']")) {
@@ -2279,16 +2313,7 @@
                 }
                 var prevTileFrame = ev.target && ev.target.closest ? ev.target.closest(".mg-match-result-tile .mg-match-frame") : null;
                 if (prevTileFrame && !(ev.target.closest && ev.target.closest("button, a[href]"))) {
-                    var tileZoomBtn = prevTileFrame.querySelector("[data-mg='zoom-open']");
-                    if (tileZoomBtn) {
-                        ev.preventDefault();
-                        openLightbox(
-                            tileZoomBtn.getAttribute("data-zoom-src"),
-                            tileZoomBtn.getAttribute("data-zoom-label"),
-                            tileZoomBtn.getAttribute("data-zoom-slot"),
-                            prevTileFrame
-                        );
-                    }
+                    handleResultTileFrameTap(ev, prevTileFrame, openLightbox);
                 }
             });
             prevDialog.addEventListener("input", function (ev) {
@@ -2408,16 +2433,7 @@
             }
             var resultTileFrame = ev.target.closest ? ev.target.closest(".mg-match-result-tile .mg-match-frame") : null;
             if (resultTileFrame && !(ev.target.closest && ev.target.closest("button, a[href]"))) {
-                var tileZoom = resultTileFrame.querySelector("[data-mg='zoom-open']");
-                if (tileZoom) {
-                    ev.preventDefault();
-                    openLightbox(
-                        tileZoom.getAttribute("data-zoom-src"),
-                        tileZoom.getAttribute("data-zoom-label"),
-                        tileZoom.getAttribute("data-zoom-slot"),
-                        resultTileFrame
-                    );
-                }
+                handleResultTileFrameTap(ev, resultTileFrame, openLightbox);
             }
         });
 
@@ -2798,21 +2814,74 @@
     }
 
     var mgLightPointerInside = false;
+    var mgLbLightDismissedOnDown = false;
+    var mgLbSkipBackdropClose = false;
+    var mgLbPointerDownOnBackdrop = null;
+    var mgLastTileTouchAt = 0;
+
+    function handleResultTileFrameTap(event, frame, openLightboxFn) {
+        var tile = frame && frame.closest ? frame.closest(".mg-match-result-tile") : null;
+        if (tile && (Date.now() - mgLastTileTouchAt) < 800) {
+            mgLastTileTouchAt = 0;
+            event.preventDefault();
+            tile.classList.toggle("is-veil-off");
+            return true;
+        }
+        var tileZoomBtn = frame ? frame.querySelector("[data-mg='zoom-open']") : null;
+        if (tileZoomBtn && typeof openLightboxFn === "function") {
+            event.preventDefault();
+            openLightboxFn(
+                tileZoomBtn.getAttribute("data-zoom-src"),
+                tileZoomBtn.getAttribute("data-zoom-label"),
+                tileZoomBtn.getAttribute("data-zoom-slot"),
+                frame
+            );
+            return true;
+        }
+        return false;
+    }
+
     function closeMorphLightPanelsOnOutside(event) {
         if (typeof document.querySelectorAll !== "function") {
             return;
         }
+        var target = event.target;
+        if (event.type === "pointerdown") {
+            if (event.pointerType === "touch" && target && target.closest && target.closest(".mg-match-result-tile .mg-match-frame") && !target.closest("button, a[href]")) {
+                mgLastTileTouchAt = Date.now();
+            } else if (event.pointerType !== "touch") {
+                mgLastTileTouchAt = 0;
+            }
+            var activeLb = document.getElementById("mg-lightbox");
+            if (activeLb && activeLb.open) {
+                mgLbPointerDownOnBackdrop = (
+                    target === activeLb
+                    || Boolean(target && target.classList && target.classList.contains("mg-lightbox-body"))
+                );
+            } else {
+                mgLbPointerDownOnBackdrop = null;
+            }
+        }
         var openPanels = document.querySelectorAll("[data-mg='light-panel']:not([hidden])");
         if (!openPanels.length) {
             mgLightPointerInside = false;
+            if (event.type === "pointerdown") {
+                mgLbLightDismissedOnDown = false;
+                mgLbSkipBackdropClose = false;
+            }
             return;
         }
-        var target = event.target;
         var inside = Boolean(target && target.closest && target.closest("[data-mg='light-panel'], [data-mg='light-toggle']"));
         if (event.type === "pointerdown") {
             mgLightPointerInside = inside;
+            mgLbLightDismissedOnDown = false;
+            mgLbSkipBackdropClose = false;
             if (!inside) {
                 openPanels.forEach(function (panel) {
+                    if (panel.closest && panel.closest(".mg-lightbox")) {
+                        mgLbLightDismissedOnDown = true;
+                        mgLbSkipBackdropClose = true;
+                    }
                     panel.hidden = true;
                     var scope = panel.closest(".mg-photo-wrap, .mg-match-toolbar, .mg-lightbox-body, .mg-lightbox") || panel.parentElement || document;
                     var toggle = scope.querySelector("[data-mg='light-toggle']");
@@ -2823,8 +2892,14 @@
         }
         var wasInside = mgLightPointerInside;
         mgLightPointerInside = false;
+        if (wasInside && !inside) {
+            mgLbSkipBackdropClose = true;
+        }
         if (!inside && !wasInside) {
             openPanels.forEach(function (panel) {
+                if (panel.closest && panel.closest(".mg-lightbox")) {
+                    mgLbSkipBackdropClose = true;
+                }
                 panel.hidden = true;
                 var scope = panel.closest(".mg-photo-wrap, .mg-match-toolbar, .mg-lightbox-body, .mg-lightbox") || panel.parentElement || document;
                 var toggle = scope.querySelector("[data-mg='light-toggle']");
@@ -2864,6 +2939,7 @@
     var goalChip = document.getElementById("mg-goal-chip");
     var goalFlame = document.getElementById("mg-goal-flame");
     var goalText = document.getElementById("mg-goal-text");
+    var goalShort = document.getElementById("mg-goal-short");
     var levelBar = document.getElementById("mg-level-bar");
     var lightbox = document.getElementById("mg-lightbox");
     var lightboxViewport = document.getElementById("mg-lightbox-viewport");
@@ -2963,6 +3039,9 @@
 
         if (goalText && isFinite(today) && isFinite(goal)) {
             goalText.textContent = String(today) + " today \u00b7 goal " + String(goal);
+        }
+        if (goalShort && isFinite(today) && isFinite(goal)) {
+            goalShort.textContent = String(today) + "/" + String(goal);
         }
         if (goalFlame) {
             goalFlame.className = "fi fi-rr-flame scale-" + step;
@@ -3314,8 +3393,22 @@
             lbCloseBtn.addEventListener("click", closeLightbox);
         }
         lightbox.addEventListener("click", function (event) {
-            if (event.target === lightbox || (event.target && event.target.classList && event.target.classList.contains("mg-lightbox-body"))) {
-                closeLightbox();
+            var isBackdrop = (
+                event.target === lightbox
+                || Boolean(event.target && event.target.classList && event.target.classList.contains("mg-lightbox-body"))
+            );
+            if (isBackdrop) {
+                if (mgLbLightDismissedOnDown || mgLbSkipBackdropClose) {
+                    mgLbLightDismissedOnDown = false;
+                    mgLbSkipBackdropClose = false;
+                    mgLbPointerDownOnBackdrop = null;
+                    return;
+                }
+                var startedOnBackdrop = mgLbPointerDownOnBackdrop;
+                mgLbPointerDownOnBackdrop = null;
+                if (startedOnBackdrop !== false) {
+                    closeLightbox();
+                }
                 return;
             }
             if (event.target.closest && event.target.closest("[data-mg='lb-prev']")) {
@@ -4053,15 +4146,7 @@
 
         var resultTileFrame = event.target.closest ? event.target.closest(".mg-match-result-tile .mg-match-frame") : null;
         if (resultTileFrame && !(event.target.closest && event.target.closest("button, a[href]"))) {
-            var tileZoomBtn = resultTileFrame.querySelector("[data-mg='zoom-open']");
-            if (tileZoomBtn) {
-                event.preventDefault();
-                openLightbox(
-                    tileZoomBtn.getAttribute("data-zoom-src"),
-                    tileZoomBtn.getAttribute("data-zoom-label"),
-                    tileZoomBtn.getAttribute("data-zoom-slot"),
-                    resultTileFrame
-                );
+            if (handleResultTileFrameTap(event, resultTileFrame, openLightbox)) {
                 return;
             }
         }

@@ -1242,18 +1242,41 @@
         }
       });
 
+      var supportsHover = Boolean(
+        window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches
+      );
       layer.querySelectorAll("[data-kg-pin-dot]").forEach(function (dot) {
+        var lastPointerDownAt = 0;
+        var openedByPointerFocus = false;
+        dot.addEventListener("pointerdown", function () {
+          lastPointerDownAt = Date.now();
+          openedByPointerFocus = false;
+        });
         dot.addEventListener("click", function (ev) {
           ev.preventDefault();
           ev.stopPropagation();
+          if (openedByPointerFocus) {
+            openedByPointerFocus = false;
+            return;
+          }
           if (dot.classList.contains("is-active") && tooltip && !tooltip.hidden) {
             hideTooltip();
           } else {
             showTooltip(dot);
           }
         });
-        dot.addEventListener("mouseenter", function () { showTooltip(dot); });
-        dot.addEventListener("focus", function () { showTooltip(dot); });
+        if (supportsHover) {
+          dot.addEventListener("mouseenter", function () { showTooltip(dot); });
+        }
+        dot.addEventListener("focus", function () {
+          var alreadyOpen = dot.classList.contains("is-active") && tooltip && !tooltip.hidden;
+          if (!alreadyOpen) {
+            showTooltip(dot);
+            if (Date.now() - lastPointerDownAt < 500) {
+              openedByPointerFocus = true;
+            }
+          }
+        });
       });
 
       function cleanupLeadListeners() {
@@ -1394,7 +1417,7 @@
     }
 
     function isInControls(target) {
-      return Boolean(target && target.closest && target.closest(".kg-map-controls"));
+      return Boolean(target && target.closest && target.closest(".kg-map-controls, .kg-map-toolbar"));
     }
 
     function isCountryTarget(target) {

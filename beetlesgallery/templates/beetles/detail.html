@@ -52,21 +52,22 @@
 
   /* The whole photo (round 7), over the page like the game's photo viewer: zoom (buttons, wheel, pinch, double
      click; drag when zoomed), lighting and the flag. Esc, the cross or a click outside the photo closes it. */
-  #photo-viewer { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center;
+  #photo-viewer { position: fixed; inset: 0; z-index: 100; height: 100vh; height: 100dvh; display: flex; flex-direction: column; align-items: center;
                   justify-content: center; gap: 0.75rem; padding: 3.5rem 0.75rem 0.75rem; background: rgb(0 0 0 / 0.9);
                   touch-action: none; }
   #photo-viewer.hidden { display: none; }
-  #pv-photo { position: relative; }
-  #pv-frame { position: relative; display: block; overflow: hidden; border-radius: 0.5rem; touch-action: none;
+  #pv-photo { position: relative; flex: 1 1 auto; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; container-type: size; }
+  #pv-frame { position: relative; display: block; max-width: 100%; max-height: 100%; overflow: hidden; border-radius: 0.5rem; touch-action: none;
               user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   #pv-frame.zoomed { cursor: grab; }
   #pv-frame.dragging { cursor: grabbing; }
   #pv-zoom { position: relative; transform-origin: 0 0; }
-  #pv-img { display: block; width: auto; height: auto; max-width: calc(100vw - 1.5rem); max-height: calc(100vh - 10rem); object-fit: contain;
+  #pv-img { display: block; width: auto; height: auto; max-width: calc(100vw - 1.5rem); max-height: 100%; max-width: 100cqw; max-height: 100cqh; object-fit: contain;
             filter: var(--pv-filter, none); }
   #pv-boxes { position: absolute; inset: 0; pointer-events: none; }
   #photo-viewer[data-box="hidden"] #pv-boxes { display: none; }
-  #pv-bar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.5rem; }
+  #pv-controls { position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; flex-shrink: 0; pointer-events: none; }
+  #pv-bar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.5rem; padding-bottom: env(safe-area-inset-bottom); pointer-events: auto; }
   .pv-btn { display: flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; padding: 0;
             border-radius: 9999px; background: #fff; color: #111827; font-size: 1.125rem; line-height: 1;
             box-shadow: 0 2px 8px rgb(0 0 0 / 0.3); }
@@ -78,9 +79,9 @@
   #pv-zoom-level { min-width: 3.5rem; height: 2.75rem; display: flex; align-items: center; justify-content: center;
                    color: #fff; font-size: 0.875rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
   #pv-close { position: absolute; top: 0.5rem; right: 0.5rem; }
-  #pv-light-panel { position: absolute; right: 0.75rem; bottom: 4.25rem; z-index: 2; width: min(18rem, calc(100% - 1.5rem));
+  #pv-light-panel { position: absolute; right: 0; bottom: calc(100% + 0.5rem); z-index: 2; width: min(18rem, 100%);
                     padding: 0.75rem; background: #fff; border: 1px solid #d1d5db; border-radius: 0.75rem;
-                    box-shadow: 0 8px 24px rgb(0 0 0 / 0.15); }
+                    box-shadow: 0 8px 24px rgb(0 0 0 / 0.15); pointer-events: auto; }
   #pv-light-panel.hidden { display: none; }
   #pv-light-panel label { display: flex; align-items: center; gap: 0.5rem; font-size: 0.75rem; font-weight: 600; color: #4b5563; }
   #pv-light-panel label + label { margin-top: 0.5rem; }
@@ -226,14 +227,14 @@
                  only with the boxes (see the CSS). {% endcomment %}
               <div id="report-roi-wrap" data-testid="roi-flag-anchor"
                    style="left: clamp(0px, calc(({{ beetle.bbox_x|stringformat:'f' }} + {{ beetle.bbox_width|stringformat:'f' }}) * 100% - 1.25rem), calc(100% - 2.5rem)); top: clamp(0px, calc({{ beetle.bbox_y|stringformat:'f' }} * 100% - 1.25rem), calc(100% - 2.5rem));">
-                <button type="button" id="report-roi-btn" class="roi-flag-btn" aria-haspopup="dialog" aria-controls="flag-roi-dialog" aria-label="Flag this" title="Flag this" data-testid="report-roi" data-url="{% url 'report_roi' beetle.id %}"><i class="fi fi-rr-flag" aria-hidden="true"></i></button>
+                <button type="button" id="report-roi-btn" class="roi-flag-btn hit-area" aria-haspopup="dialog" aria-controls="flag-roi-dialog" aria-label="Flag this" title="Flag this" data-testid="report-roi" data-url="{% url 'report_roi' beetle.id %}"><i class="fi fi-rr-flag" aria-hidden="true"></i></button>
               </div>
             {% endif %}
           </div>
 
           {# #618 detail-toolbar / detail-roi-pager: a toolbar on the photo's bottom edge, ROI pager left; boxes toggle and full size right. The flag is on the box itself (round 7). #}
           {% if photo_boxes or beetle.image_asset %}
-          <div id="roi-toolbar" class="mt-2 w-full flex items-center justify-between gap-2 border-t border-gray-200 pt-2" data-testid="roi-toolbar">
+          <div id="roi-toolbar" class="mt-2 w-full flex flex-wrap items-center justify-between gap-2 gap-y-2 border-t border-gray-200 pt-2" data-testid="roi-toolbar">
             <div class="flex items-center gap-1">
               {% if current_sibling_index %}
                 {% if prev_sibling %}
@@ -245,7 +246,7 @@
                     <i class="fi fi-rr-angle-left text-sm leading-none" aria-hidden="true"></i>
                   </span>
                 {% endif %}
-                <span class="px-1 text-sm text-gray-600 tabular-nums">ROI {{ current_sibling_index|digit_groups }} of {{ total_siblings|digit_groups }}</span>
+                <span class="px-1 text-sm text-gray-600 tabular-nums whitespace-nowrap"><span class="hidden sm:inline">ROI </span>{{ current_sibling_index|digit_groups }}<span class="hidden sm:inline"> of </span><span class="sm:hidden"> / </span>{{ total_siblings|digit_groups }}</span>
                 {% if next_sibling %}
                   <a href="{% url 'beetle_detail' beetle_id=next_sibling.id %}" class="flex h-11 w-11 items-center justify-center rounded-lg text-gray-600 hover:bg-black/5 hover:text-black transition" title="Next ROI" aria-label="Next ROI" data-testid="roi-pager-next">
                     <i class="fi fi-rr-angle-right text-sm leading-none" aria-hidden="true"></i>
@@ -262,7 +263,7 @@
               <button type="button" id="roi-light-btn" class="flex h-11 w-11 items-center justify-center rounded-lg text-gray-600 hover:bg-black/5 hover:text-black transition" aria-haspopup="true" aria-expanded="false" aria-controls="roi-light-panel" aria-label="Lighting" title="Lighting" data-testid="roi-light-btn">
                 <i class="fi fi-rr-brightness" aria-hidden="true"></i>
               </button>
-              <div id="roi-light-panel" class="hidden absolute right-0 bottom-full mb-2 z-30 w-72 max-w-[calc(100vw-2rem)] p-3 bg-white border border-gray-300 rounded-xl shadow-xl" data-testid="roi-light-panel">
+              <div id="roi-light-panel" class="hidden absolute right-0 bottom-full mb-2 z-30 w-[min(18rem,calc(100vw-4rem))] p-3 bg-white border border-gray-300 rounded-xl shadow-xl" data-testid="roi-light-panel">
                 <label><span>Brightness</span><input type="range" id="roi-brightness" min="50" max="250" step="5" value="100" aria-label="Brightness"></label>
                 <label><span>Contrast</span><input type="range" id="roi-contrast" min="50" max="200" step="5" value="100" aria-label="Contrast"></label>
                 <button type="button" id="roi-light-reset" class="btn-secondary mt-3 w-full">Reset</button>
@@ -314,7 +315,7 @@
     </div>
 
     {# --- RIGHT COLUMN: DETAILS --- #}
-    <aside id="detail-aside" class="lg:col-span-4">
+    <aside id="detail-aside" class="lg:col-span-4 min-w-0">
 
         <div class="rounded-xl bg-gray-50 p-4 ring-1 ring-gray-200 sticky top-4">
 
@@ -323,47 +324,47 @@
               <h3 class="section-heading mt-2">Taxonomy</h3>
               {% with verbatim=beetle.depicts_name_verbatim scientific=ref_species.scientificName %}
               {% if verbatim and verbatim != scientific %}
-              <p class="mb-2 text-xs text-gray-600" title="As written on the specimen's own label, which may differ from the accepted name below">
+              <p class="mb-2 text-xs text-gray-600 break-words" title="As written on the specimen's own label, which may differ from the accepted name below">
                 <span class="font-semibold text-gray-700">As written on the label:</span> {{ verbatim }}
               </p>
               {% endif %}
               {% endwith %}
-              <dl class="grid grid-cols-3 gap-x-3 gap-y-2 text-sm items-center">
-                <dt class="col-span-1 text-gray-600 {% if not ref_species.scientificName %}hidden field-hidden{% endif %}">Scientific name</dt>
-                <dd class="col-span-2 text-gray-800 {% if not ref_species.scientificName %}hidden field-hidden{% endif %}">{% if beetle.depicts_valid_name_id and ref_species.scientificName %}<a href="{% url 'taxonomy_browser' %}?species={{ beetle.depicts_valid_name_id|urlencode }}" class="hover:underline hover:text-black" title="View this taxon in the Taxonomy Browser"><i>{{ ref_species.scientificName }}</i></a>{% elif ref_species.scientificName %}<i>{{ ref_species.scientificName }}</i>{% else %}—{% endif %}</dd>
+              <dl class="grid grid-cols-1 sm:grid-cols-3 gap-x-3 gap-y-1 sm:gap-y-2 text-sm items-baseline sm:items-center">
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not ref_species.scientificName %}hidden field-hidden{% endif %}">Scientific name</dt>
+                <dd class="sm:col-span-2 text-gray-800 min-w-0 break-words mb-1.5 sm:mb-0 {% if not ref_species.scientificName %}hidden field-hidden{% endif %}">{% if beetle.depicts_valid_name_id and ref_species.scientificName %}<a href="{% url 'taxonomy_browser' %}?species={{ beetle.depicts_valid_name_id|urlencode }}" class="hover:underline hover:text-black" title="View this taxon in the Taxonomy Browser"><i>{{ ref_species.scientificName }}</i></a>{% elif ref_species.scientificName %}<i>{{ ref_species.scientificName }}</i>{% else %}—{% endif %}</dd>
 
-                <dt class="col-span-1 text-gray-600 {% if not ref_species.authority %}hidden field-hidden{% endif %}">Authority</dt>
-                <dd class="col-span-2 text-gray-800 {% if not ref_species.authority %}hidden field-hidden{% endif %}">{% if beetle.depicts_valid_name_id and ref_species.authority %}<a href="{% url 'taxonomy_browser' %}?species={{ beetle.depicts_valid_name_id|urlencode }}" class="hover:underline hover:text-black" title="View this taxon in the Taxonomy Browser">{{ ref_species.authority }}</a>{% else %}{{ ref_species.authority|default:"—" }}{% endif %}</dd>
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not ref_species.authority %}hidden field-hidden{% endif %}">Authority</dt>
+                <dd class="sm:col-span-2 text-gray-800 min-w-0 break-words mb-1.5 sm:mb-0 {% if not ref_species.authority %}hidden field-hidden{% endif %}">{% if beetle.depicts_valid_name_id and ref_species.authority %}<a href="{% url 'taxonomy_browser' %}?species={{ beetle.depicts_valid_name_id|urlencode }}" class="hover:underline hover:text-black" title="View this taxon in the Taxonomy Browser">{{ ref_species.authority }}</a>{% else %}{{ ref_species.authority|default:"—" }}{% endif %}</dd>
 
-                <dt class="col-span-1 text-gray-600 {% if not ref_species.subfamily %}hidden field-hidden{% endif %}">Subfamily</dt>
-                <dd class="col-span-2 text-gray-800 {% if not ref_species.subfamily %}hidden field-hidden{% endif %}">{% if beetle.depicts_valid_name_id and ref_species.subfamily %}<a href="{% taxon_url ref_species.subfamily %}" class="hover:underline hover:text-black" title="View this taxon in the Taxonomy Browser">{{ ref_species.subfamily }}</a>{% else %}{{ ref_species.subfamily|default:"—" }}{% endif %}</dd>
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not ref_species.subfamily %}hidden field-hidden{% endif %}">Subfamily</dt>
+                <dd class="sm:col-span-2 text-gray-800 min-w-0 break-words mb-1.5 sm:mb-0 {% if not ref_species.subfamily %}hidden field-hidden{% endif %}">{% if beetle.depicts_valid_name_id and ref_species.subfamily %}<a href="{% taxon_url ref_species.subfamily %}" class="hover:underline hover:text-black" title="View this taxon in the Taxonomy Browser">{{ ref_species.subfamily }}</a>{% else %}{{ ref_species.subfamily|default:"—" }}{% endif %}</dd>
 
-                <dt class="col-span-1 text-gray-600 {% if not ref_species.tribe %}hidden field-hidden{% endif %}">Tribe</dt>
-                <dd class="col-span-2 text-gray-800 {% if not ref_species.tribe %}hidden field-hidden{% endif %}">{% if beetle.depicts_valid_name_id and ref_species.tribe %}<a href="{% taxon_url ref_species.subfamily ref_species.tribe %}" class="hover:underline hover:text-black" title="View this taxon in the Taxonomy Browser">{{ ref_species.tribe }}</a>{% else %}{{ ref_species.tribe|default:"—" }}{% endif %}</dd>
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not ref_species.tribe %}hidden field-hidden{% endif %}">Tribe</dt>
+                <dd class="sm:col-span-2 text-gray-800 min-w-0 break-words mb-1.5 sm:mb-0 {% if not ref_species.tribe %}hidden field-hidden{% endif %}">{% if beetle.depicts_valid_name_id and ref_species.tribe %}<a href="{% taxon_url ref_species.subfamily ref_species.tribe %}" class="hover:underline hover:text-black" title="View this taxon in the Taxonomy Browser">{{ ref_species.tribe }}</a>{% else %}{{ ref_species.tribe|default:"—" }}{% endif %}</dd>
 
-                <dt class="col-span-1 text-gray-600 {% if not ref_species.subtribe %}hidden field-hidden{% endif %}">Subtribe</dt>
-                <dd class="col-span-2 text-gray-800 {% if not ref_species.subtribe %}hidden field-hidden{% endif %}">{% if beetle.depicts_valid_name_id and ref_species.subtribe %}<a href="{% taxon_url ref_species.subfamily ref_species.tribe %}" class="hover:underline hover:text-black" title="View this taxon in the Taxonomy Browser">{{ ref_species.subtribe }}</a>{% else %}{{ ref_species.subtribe|default:"—" }}{% endif %}</dd>
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not ref_species.subtribe %}hidden field-hidden{% endif %}">Subtribe</dt>
+                <dd class="sm:col-span-2 text-gray-800 min-w-0 break-words mb-1.5 sm:mb-0 {% if not ref_species.subtribe %}hidden field-hidden{% endif %}">{% if beetle.depicts_valid_name_id and ref_species.subtribe %}<a href="{% taxon_url ref_species.subfamily ref_species.tribe %}" class="hover:underline hover:text-black" title="View this taxon in the Taxonomy Browser">{{ ref_species.subtribe }}</a>{% else %}{{ ref_species.subtribe|default:"—" }}{% endif %}</dd>
 
-                <dt class="col-span-1 text-gray-600 {% if not ref_species.genus %}hidden field-hidden{% endif %}">Genus</dt>
-                <dd class="col-span-2 text-gray-800 italic {% if not ref_species.genus %}hidden field-hidden{% endif %}">{% if beetle.depicts_valid_name_id and ref_species.genus %}<a href="{% taxon_url ref_species.subfamily ref_species.tribe ref_species.genus %}" class="hover:underline hover:text-black" title="View this taxon in the Taxonomy Browser">{{ ref_species.genus }}</a>{% else %}{{ ref_species.genus|default:"—" }}{% endif %}</dd>
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not ref_species.genus %}hidden field-hidden{% endif %}">Genus</dt>
+                <dd class="sm:col-span-2 text-gray-800 italic min-w-0 break-words mb-1.5 sm:mb-0 {% if not ref_species.genus %}hidden field-hidden{% endif %}">{% if beetle.depicts_valid_name_id and ref_species.genus %}<a href="{% taxon_url ref_species.subfamily ref_species.tribe ref_species.genus %}" class="hover:underline hover:text-black" title="View this taxon in the Taxonomy Browser">{{ ref_species.genus }}</a>{% else %}{{ ref_species.genus|default:"—" }}{% endif %}</dd>
 
-                <dt class="col-span-1 text-gray-600 {% if not ref_species.species %}hidden field-hidden{% endif %}">Species</dt>
-                <dd class="col-span-2 text-gray-800 italic {% if not ref_species.species %}hidden field-hidden{% endif %}">{% if beetle.depicts_valid_name_id and ref_species.species %}<a href="{% url 'taxonomy_browser' %}?species={{ beetle.depicts_valid_name_id|urlencode }}" class="hover:underline hover:text-black" title="View this taxon in the Taxonomy Browser">{{ ref_species.species }}</a>{% else %}{{ ref_species.species|default:"—" }}{% endif %}</dd>
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not ref_species.species %}hidden field-hidden{% endif %}">Species</dt>
+                <dd class="sm:col-span-2 text-gray-800 italic min-w-0 break-words mb-1.5 sm:mb-0 {% if not ref_species.species %}hidden field-hidden{% endif %}">{% if beetle.depicts_valid_name_id and ref_species.species %}<a href="{% url 'taxonomy_browser' %}?species={{ beetle.depicts_valid_name_id|urlencode }}" class="hover:underline hover:text-black" title="View this taxon in the Taxonomy Browser">{{ ref_species.species }}</a>{% else %}{{ ref_species.species|default:"—" }}{% endif %}</dd>
 
-                <dt class="col-span-1 text-gray-600 {% if not ref_species.subspecies %}hidden field-hidden{% endif %}">Subspecies</dt>
-                <dd class="col-span-2 text-gray-800 italic {% if not ref_species.subspecies %}hidden field-hidden{% endif %}">{% if beetle.depicts_valid_name_id and ref_species.subspecies %}<a href="{% url 'taxonomy_browser' %}?species={{ beetle.depicts_valid_name_id|urlencode }}" class="hover:underline hover:text-black" title="View this taxon in the Taxonomy Browser">{{ ref_species.subspecies }}</a>{% else %}{{ ref_species.subspecies|default:"—" }}{% endif %}</dd>
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not ref_species.subspecies %}hidden field-hidden{% endif %}">Subspecies</dt>
+                <dd class="sm:col-span-2 text-gray-800 italic min-w-0 break-words mb-1.5 sm:mb-0 {% if not ref_species.subspecies %}hidden field-hidden{% endif %}">{% if beetle.depicts_valid_name_id and ref_species.subspecies %}<a href="{% url 'taxonomy_browser' %}?species={{ beetle.depicts_valid_name_id|urlencode }}" class="hover:underline hover:text-black" title="View this taxon in the Taxonomy Browser">{{ ref_species.subspecies }}</a>{% else %}{{ ref_species.subspecies|default:"—" }}{% endif %}</dd>
 
-                <dt class="col-span-1 text-gray-600">Identification</dt>
-                <dd class="col-span-2 text-gray-800" data-testid="label-source">{% if beetle.label_source %}{{ beetle.get_label_source_display }}{% if beetle.bbox_is_validated %} &middot; validated{% endif %}{% if beetle.label_source_detail %} &middot; {% if beetle.label_source_detail|slice:":4" == "http" %}<a href="{{ beetle.label_source_detail }}" class="underline" rel="noopener" target="_blank">{{ beetle.label_source_detail }}</a>{% else %}{{ beetle.label_source_detail }}{% endif %}{% endif %}{% else %}No ID{% endif %}
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words">Identification</dt>
+                <dd class="sm:col-span-2 text-gray-800 min-w-0 break-words mb-1.5 sm:mb-0" data-testid="label-source">{% if beetle.label_source %}{{ beetle.get_label_source_display }}{% if beetle.bbox_is_validated %} &middot; validated{% endif %}{% if beetle.label_source_detail %} &middot; {% if beetle.label_source_detail|slice:":4" == "http" %}<a href="{{ beetle.label_source_detail }}" class="underline break-all" rel="noopener" target="_blank">{{ beetle.label_source_detail }}</a>{% else %}{{ beetle.label_source_detail }}{% endif %}{% endif %}{% else %}No ID{% endif %}
                   {% if other_names %}<details class="mt-1 text-xs text-gray-600" data-testid="other-names"><summary class="cursor-pointer">Other names given ({{ other_names|length }})</summary>
                     <ul class="mt-1 space-y-0.5">{% for n in other_names %}<li><i>{{ n.taxon.scientific_name|default:n.valid_species_id }}</i> &middot; {{ n.get_tier_display|default:"No ID" }}{% if n.detail %} &middot; {{ n.detail }}{% endif %} &middot; {{ n.created_at|date:"M j, Y" }}</li>{% endfor %}</ul>
                   </details>{% endif %}</dd>
 
-                <dt class="col-span-1 text-gray-600 {% if not ref_species.authorityYear %}hidden field-hidden{% endif %}">Authority year</dt>
-                <dd class="col-span-2 text-gray-800 {% if not ref_species.authorityYear %}hidden field-hidden{% endif %}">{{ ref_species.authorityYear|default:"—" }}</dd>
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not ref_species.authorityYear %}hidden field-hidden{% endif %}">Authority year</dt>
+                <dd class="sm:col-span-2 text-gray-800 min-w-0 break-words mb-1.5 sm:mb-0 {% if not ref_species.authorityYear %}hidden field-hidden{% endif %}">{{ ref_species.authorityYear|default:"—" }}</dd>
 
-                <dt class="col-span-1 text-gray-600 {% if not ref_species.originalGenus %}hidden field-hidden{% endif %}">Original genus</dt>
-                <dd class="col-span-2 text-gray-800 italic {% if not ref_species.originalGenus %}hidden field-hidden{% endif %}">{{ ref_species.originalGenus|default:"—" }}</dd>
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not ref_species.originalGenus %}hidden field-hidden{% endif %}">Original genus</dt>
+                <dd class="sm:col-span-2 text-gray-800 italic min-w-0 break-words mb-1.5 sm:mb-0 {% if not ref_species.originalGenus %}hidden field-hidden{% endif %}">{{ ref_species.originalGenus|default:"—" }}</dd>
               </dl>
               <button type="button" class="show-all-fields mt-2 text-xs text-gray-500 underline hover:text-gray-700">Show all 11 fields</button>
           </div>
@@ -383,19 +384,19 @@
           {# --- SPECIMEN AND COLLECTION --- #}
           <div class="group-section mt-4">
               <h3 class="section-heading">Specimen and collection</h3>
-              <dl class="grid grid-cols-3 gap-x-3 gap-y-2 text-sm items-center">
-                <dt class="col-span-1 text-gray-600 {% if not beetle.collection_country %}hidden field-hidden{% endif %}">Country</dt>
-                <dd class="col-span-2 {% if not beetle.collection_country %}hidden field-hidden{% endif %}">{{ beetle.collection_country|default:"—" }}</dd>
-                <dt class="col-span-1 text-gray-600 {% if not beetle.collection_stateProvince %}hidden field-hidden{% endif %}">State/province</dt>
-                <dd class="col-span-2 {% if not beetle.collection_stateProvince %}hidden field-hidden{% endif %}">{{ beetle.collection_stateProvince|default:"—" }}</dd>
-                <dt class="col-span-1 text-gray-600 {% if not beetle.specimen_sex %}hidden field-hidden{% endif %}">Sex</dt>
-                <dd class="col-span-2 {% if not beetle.specimen_sex %}hidden field-hidden{% endif %}">{{ beetle.specimen_sex|default:"—" }}</dd>
-                <dt class="col-span-1 text-gray-600 {% if not beetle.specimen_type_status %}hidden field-hidden{% endif %}">Type status</dt>
-                <dd class="col-span-2 {% if not beetle.specimen_type_status %}hidden field-hidden{% endif %}">{{ beetle.specimen_type_status|default:"—" }}</dd>
-                <dt class="col-span-1 text-gray-600 {% if not beetle.image_asset.image_notes %}hidden field-hidden{% endif %}">Image notes</dt>
-                <dd class="col-span-2 note-box whitespace-pre-wrap {% if not beetle.image_asset.image_notes %}hidden field-hidden{% endif %}">{{ beetle.image_asset.image_notes|default:"—"|linkify }}</dd>
-                <dt class="col-span-1 text-gray-600 {% if not beetle.specimen_notes %}hidden field-hidden{% endif %}">Specimen notes</dt>
-                <dd class="col-span-2 note-box whitespace-pre-wrap {% if not beetle.specimen_notes %}hidden field-hidden{% endif %}">{{ beetle.specimen_notes|default:"—"|linkify }}</dd>
+              <dl class="grid grid-cols-1 sm:grid-cols-3 gap-x-3 gap-y-1 sm:gap-y-2 text-sm items-baseline sm:items-center">
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not beetle.collection_country %}hidden field-hidden{% endif %}">Country</dt>
+                <dd class="sm:col-span-2 min-w-0 break-words mb-1.5 sm:mb-0 {% if not beetle.collection_country %}hidden field-hidden{% endif %}">{{ beetle.collection_country|default:"—" }}</dd>
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not beetle.collection_stateProvince %}hidden field-hidden{% endif %}">State/province</dt>
+                <dd class="sm:col-span-2 min-w-0 break-words mb-1.5 sm:mb-0 {% if not beetle.collection_stateProvince %}hidden field-hidden{% endif %}">{{ beetle.collection_stateProvince|default:"—" }}</dd>
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not beetle.specimen_sex %}hidden field-hidden{% endif %}">Sex</dt>
+                <dd class="sm:col-span-2 min-w-0 break-words mb-1.5 sm:mb-0 {% if not beetle.specimen_sex %}hidden field-hidden{% endif %}">{{ beetle.specimen_sex|default:"—" }}</dd>
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not beetle.specimen_type_status %}hidden field-hidden{% endif %}">Type status</dt>
+                <dd class="sm:col-span-2 min-w-0 break-words mb-1.5 sm:mb-0 {% if not beetle.specimen_type_status %}hidden field-hidden{% endif %}">{{ beetle.specimen_type_status|default:"—" }}</dd>
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not beetle.image_asset.image_notes %}hidden field-hidden{% endif %}">Image notes</dt>
+                <dd class="sm:col-span-2 note-box whitespace-pre-wrap min-w-0 break-words mb-1.5 sm:mb-0 {% if not beetle.image_asset.image_notes %}hidden field-hidden{% endif %}">{{ beetle.image_asset.image_notes|default:"—"|linkify }}</dd>
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not beetle.specimen_notes %}hidden field-hidden{% endif %}">Specimen notes</dt>
+                <dd class="sm:col-span-2 note-box whitespace-pre-wrap min-w-0 break-words mb-1.5 sm:mb-0 {% if not beetle.specimen_notes %}hidden field-hidden{% endif %}">{{ beetle.specimen_notes|default:"—"|linkify }}</dd>
               </dl>
               <button type="button" class="show-all-fields mt-2 text-xs text-gray-500 underline hover:text-gray-700">Show all 6 fields</button>
           </div>
@@ -403,15 +404,15 @@
           {# --- ATTRIBUTION --- #}
           <div class="group-section mt-4">
               <h3 class="section-heading">Attribution</h3>
-              <dl class="grid grid-cols-3 gap-x-3 gap-y-2 text-sm items-center">
-                <dt class="col-span-1 text-gray-600 {% if not beetle.image_asset.image_institution %}hidden field-hidden{% endif %}">Institution</dt>
-                <dd class="col-span-2 {% if not beetle.image_asset.image_institution %}hidden field-hidden{% endif %}">{{ beetle.image_asset.image_institution|default:"—" }}</dd>
-                <dt class="col-span-1 text-gray-600 {% if not beetle.image_asset.photographer %}hidden field-hidden{% endif %}">Photographer</dt>
-                <dd class="col-span-2 {% if not beetle.image_asset.photographer %}hidden field-hidden{% endif %}">{{ beetle.image_asset.photographer|default:"—" }}</dd>
-                <dt class="col-span-1 text-gray-600 {% if not beetle.image_asset.image_email %}hidden field-hidden{% endif %}">Image email</dt>
-                <dd class="col-span-2 {% if not beetle.image_asset.image_email %}hidden field-hidden{% endif %}">{{ beetle.image_asset.image_email|default:"—" }}</dd>
-                <dt class="col-span-1 text-gray-600 {% if not beetle.image_asset.photo_usage_statement %}hidden field-hidden{% endif %}">Usage license</dt>
-                <dd class="col-span-2 note-box {% if not beetle.image_asset.photo_usage_statement %}hidden field-hidden{% endif %}">{{ beetle.image_asset.photo_usage_statement|default:"—"|linkify }}</dd>
+              <dl class="grid grid-cols-1 sm:grid-cols-3 gap-x-3 gap-y-1 sm:gap-y-2 text-sm items-baseline sm:items-center">
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not beetle.image_asset.image_institution %}hidden field-hidden{% endif %}">Institution</dt>
+                <dd class="sm:col-span-2 min-w-0 break-words mb-1.5 sm:mb-0 {% if not beetle.image_asset.image_institution %}hidden field-hidden{% endif %}">{{ beetle.image_asset.image_institution|default:"—" }}</dd>
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not beetle.image_asset.photographer %}hidden field-hidden{% endif %}">Photographer</dt>
+                <dd class="sm:col-span-2 min-w-0 break-words mb-1.5 sm:mb-0 {% if not beetle.image_asset.photographer %}hidden field-hidden{% endif %}">{{ beetle.image_asset.photographer|default:"—" }}</dd>
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not beetle.image_asset.image_email %}hidden field-hidden{% endif %}">Image email</dt>
+                <dd class="sm:col-span-2 min-w-0 break-all mb-1.5 sm:mb-0 {% if not beetle.image_asset.image_email %}hidden field-hidden{% endif %}">{{ beetle.image_asset.image_email|default:"—" }}</dd>
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not beetle.image_asset.photo_usage_statement %}hidden field-hidden{% endif %}">Usage license</dt>
+                <dd class="sm:col-span-2 note-box min-w-0 break-words mb-1.5 sm:mb-0 {% if not beetle.image_asset.photo_usage_statement %}hidden field-hidden{% endif %}">{{ beetle.image_asset.photo_usage_statement|default:"—"|linkify }}</dd>
               </dl>
               <button type="button" class="show-all-fields mt-2 text-xs text-gray-500 underline hover:text-gray-700">Show all 4 fields</button>
           </div>
@@ -419,9 +420,9 @@
           {# --- VALIDATION --- #}
           <div class="group-section mt-4">
               <h3 class="section-heading">Validation</h3>
-              <dl class="grid grid-cols-3 gap-x-3 gap-y-2 text-sm items-center">
-                <dt class="col-span-1 text-gray-600">Image</dt>
-                <dd class="col-span-2 flex items-center justify-between gap-2">
+              <dl class="grid grid-cols-1 sm:grid-cols-3 gap-x-3 gap-y-1 sm:gap-y-2 text-sm items-baseline sm:items-center">
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words">Image</dt>
+                <dd class="sm:col-span-2 min-w-0 flex items-center justify-between gap-2 mb-1.5 sm:mb-0">
                     <span class="flex items-center gap-2 text-gray-800">
                       {% if beetle.image_asset.is_validated %}
                         <span class="w-2 h-2 rounded-full bg-green-500 shrink-0"></span>Validated
@@ -430,8 +431,8 @@
                       {% endif %}
                     </span>
                 </dd>
-                <dt class="col-span-1 text-gray-600">This ROI</dt>
-                <dd class="col-span-2 flex items-center justify-between gap-2">
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words">This ROI</dt>
+                <dd class="sm:col-span-2 min-w-0 flex items-center justify-between gap-2 mb-1.5 sm:mb-0">
                     <span class="flex items-center gap-2 text-gray-800">
                       {% if beetle.bbox_x is None %}
                         <span class="w-2 h-2 rounded-full bg-gray-300 shrink-0"></span>No bounding box
@@ -448,17 +449,17 @@
           {# --- TECHNICAL (#618 detail-order: technical and identifiers last) --- #}
           <div class="group-section mt-4">
               <h3 class="section-heading">Technical</h3>
-              <dl class="grid grid-cols-3 gap-x-3 gap-y-2 text-sm items-center">
-                <dt class="col-span-1 text-gray-600 {% if not beetle.aspect %}hidden field-hidden{% endif %}">Aspect</dt>
-                <dd class="col-span-2 {% if not beetle.aspect %}hidden field-hidden{% endif %}">{{ beetle.aspect|aspect_label|default:"—" }}</dd>
-                <dt class="col-span-1 text-gray-600 {% if not beetle.image_asset.resolution_in_ppmm %}hidden field-hidden{% endif %}">Resolution</dt>
-                <dd class="col-span-2 {% if not beetle.image_asset.resolution_in_ppmm %}hidden field-hidden{% endif %}">
+              <dl class="grid grid-cols-1 sm:grid-cols-3 gap-x-3 gap-y-1 sm:gap-y-2 text-sm items-baseline sm:items-center">
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not beetle.aspect %}hidden field-hidden{% endif %}">Aspect</dt>
+                <dd class="sm:col-span-2 min-w-0 break-words mb-1.5 sm:mb-0 {% if not beetle.aspect %}hidden field-hidden{% endif %}">{{ beetle.aspect|aspect_label|default:"—" }}</dd>
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not beetle.image_asset.resolution_in_ppmm %}hidden field-hidden{% endif %}">Resolution</dt>
+                <dd class="sm:col-span-2 min-w-0 break-words mb-1.5 sm:mb-0 {% if not beetle.image_asset.resolution_in_ppmm %}hidden field-hidden{% endif %}">
                   {% if beetle.image_asset.resolution_in_ppmm %}<span title="{{ beetle.image_asset.resolution_in_ppmm }} px/mm">{{ beetle.image_asset.resolution_in_ppmm|floatformat:2 }} px/mm</span>{% else %}—{% endif %}
                 </dd>
-                <dt class="col-span-1 text-gray-600 {% if not beetle.image_asset.image_date_taken %}hidden field-hidden{% endif %}">Image date</dt>
-                <dd class="col-span-2 {% if not beetle.image_asset.image_date_taken %}hidden field-hidden{% endif %}">{{ beetle.image_asset.image_date_taken|default:"—" }}</dd>
-                <dt class="col-span-1 text-gray-600">Multiple individuals</dt>
-                <dd class="col-span-2">{% if beetle.image_asset.image_has_multiple_individuals %}Yes{% else %}No{% endif %}</dd>
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not beetle.image_asset.image_date_taken %}hidden field-hidden{% endif %}">Image date</dt>
+                <dd class="sm:col-span-2 min-w-0 break-words mb-1.5 sm:mb-0 {% if not beetle.image_asset.image_date_taken %}hidden field-hidden{% endif %}">{{ beetle.image_asset.image_date_taken|default:"—" }}</dd>
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words">Multiple individuals</dt>
+                <dd class="sm:col-span-2 min-w-0 break-words mb-1.5 sm:mb-0">{% if beetle.image_asset.image_has_multiple_individuals %}Yes{% else %}No{% endif %}</dd>
               </dl>
               <button type="button" class="show-all-fields mt-2 text-xs text-gray-500 underline hover:text-gray-700">Show all 4 fields</button>
           </div>
@@ -466,11 +467,11 @@
           {# --- IDENTIFIERS, last (#618 detail-ids-first / detail-ids-copy): every id in one card, each copyable --- #}
           <div class="group-section mt-4">
               <h3 class="section-heading">Identifiers</h3>
-              <dl class="grid grid-cols-3 gap-x-3 gap-y-2 text-sm items-center">
-                <dt class="col-span-1 text-gray-600">Record ID</dt>
-                <dd class="col-span-2 flex items-center gap-2">
+              <dl class="grid grid-cols-1 sm:grid-cols-3 gap-x-3 gap-y-1 sm:gap-y-2 text-sm items-baseline sm:items-center">
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words">Record ID</dt>
+                <dd class="sm:col-span-2 min-w-0 flex items-center gap-2 mb-1.5 sm:mb-0">
                   <span class="font-mono text-xs text-gray-600 break-all select-all" data-testid="roi-id-value">{{ beetle.id }}</span>
-                  <button type="button" class="copy-id-btn shrink-0 text-gray-500 hover:text-black transition" data-value="{{ beetle.id }}" title="Copy Record ID" aria-label="Copy Record ID" data-testid="copy-roi-id">
+                  <button type="button" class="copy-id-btn hit-area shrink-0 text-gray-500 hover:text-black transition" data-value="{{ beetle.id }}" title="Copy Record ID" aria-label="Copy Record ID" data-testid="copy-roi-id">
                     <i class="fi fi-rr-copy copy-id-icon text-sm" aria-hidden="true"></i>
                     <i class="fi fi-rr-check copy-id-check hidden text-sm text-green-600" aria-hidden="true"></i>
                   </button>
@@ -478,10 +479,10 @@
                 </dd>
 
                 {% if beetle.image_asset %}
-                <dt class="col-span-1 text-gray-600">Image ID</dt>
-                <dd class="col-span-2 flex items-center gap-2">
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words">Image ID</dt>
+                <dd class="sm:col-span-2 min-w-0 flex items-center gap-2 mb-1.5 sm:mb-0">
                   <span class="font-mono text-xs text-gray-600 break-all select-all" data-testid="image-id-value">{{ beetle.image_asset.id }}</span>
-                  <button type="button" class="copy-id-btn shrink-0 text-gray-500 hover:text-black transition" data-value="{{ beetle.image_asset.id }}" title="Copy Image ID" aria-label="Copy Image ID" data-testid="copy-image-id">
+                  <button type="button" class="copy-id-btn hit-area shrink-0 text-gray-500 hover:text-black transition" data-value="{{ beetle.image_asset.id }}" title="Copy Image ID" aria-label="Copy Image ID" data-testid="copy-image-id">
                     <i class="fi fi-rr-copy copy-id-icon text-sm" aria-hidden="true"></i>
                     <i class="fi fi-rr-check copy-id-check hidden text-sm text-green-600" aria-hidden="true"></i>
                   </button>
@@ -490,17 +491,17 @@
                 {% endif %}
 
                 {# detail-ids-copy skipped (#618): Specimen/Valid Name ID stay plain text, not copyable. #}
-                <dt class="col-span-1 text-gray-600 {% if not beetle.depicts_specimen %}hidden field-hidden{% endif %}">Specimen ID</dt>
-                <dd class="col-span-2 {% if not beetle.depicts_specimen %}hidden field-hidden{% endif %}" data-testid="specimen-id-value">{{ beetle.depicts_specimen|default:"—" }}</dd>
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not beetle.depicts_specimen %}hidden field-hidden{% endif %}">Specimen ID</dt>
+                <dd class="sm:col-span-2 min-w-0 break-all mb-1.5 sm:mb-0 {% if not beetle.depicts_specimen %}hidden field-hidden{% endif %}" data-testid="specimen-id-value">{{ beetle.depicts_specimen|default:"—" }}</dd>
 
-                <dt class="col-span-1 text-gray-600 {% if not beetle.depicts_valid_name_id %}hidden field-hidden{% endif %}">Valid name ID</dt>
-                <dd class="col-span-2 {% if not beetle.depicts_valid_name_id %}hidden field-hidden{% endif %}" data-testid="valid-name-id-value">{{ beetle.depicts_valid_name_id|default:"—" }}</dd>
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not beetle.depicts_valid_name_id %}hidden field-hidden{% endif %}">Valid name ID</dt>
+                <dd class="sm:col-span-2 min-w-0 break-all mb-1.5 sm:mb-0 {% if not beetle.depicts_valid_name_id %}hidden field-hidden{% endif %}" data-testid="valid-name-id-value">{{ beetle.depicts_valid_name_id|default:"—" }}</dd>
 
-                <dt class="col-span-1 text-gray-600 {% if not beetle.depicts_described_name_id %}hidden field-hidden{% endif %}">Described ID</dt>
-                <dd class="col-span-2 flex items-center gap-2 {% if not beetle.depicts_described_name_id %}hidden field-hidden{% endif %}">
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not beetle.depicts_described_name_id %}hidden field-hidden{% endif %}">Described ID</dt>
+                <dd class="sm:col-span-2 min-w-0 flex items-center gap-2 mb-1.5 sm:mb-0 {% if not beetle.depicts_described_name_id %}hidden field-hidden{% endif %}">
                   {% if beetle.depicts_described_name_id %}
                   <span class="font-mono text-xs text-gray-600 break-all select-all" data-testid="described-id-value">{{ beetle.depicts_described_name_id }}</span>
-                  <button type="button" class="copy-id-btn shrink-0 text-gray-500 hover:text-black transition" data-value="{{ beetle.depicts_described_name_id }}" title="Copy Described ID" aria-label="Copy Described ID" data-testid="copy-described-id">
+                  <button type="button" class="copy-id-btn hit-area shrink-0 text-gray-500 hover:text-black transition" data-value="{{ beetle.depicts_described_name_id }}" title="Copy Described ID" aria-label="Copy Described ID" data-testid="copy-described-id">
                     <i class="fi fi-rr-copy copy-id-icon text-sm" aria-hidden="true"></i>
                     <i class="fi fi-rr-check copy-id-check hidden text-sm text-green-600" aria-hidden="true"></i>
                   </button>
@@ -508,11 +509,11 @@
                   {% else %}—{% endif %}
                 </dd>
 
-                <dt class="col-span-1 text-gray-600 {% if not beetle.alias_id %}hidden field-hidden{% endif %}" title="Your own ID for this record, e.g. a catalogue number or file name from your database.">Alias ID</dt>
-                <dd class="col-span-2 flex items-center gap-2 {% if not beetle.alias_id %}hidden field-hidden{% endif %}">
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not beetle.alias_id %}hidden field-hidden{% endif %}" title="Your own ID for this record, e.g. a catalogue number or file name from your database.">Alias ID</dt>
+                <dd class="sm:col-span-2 min-w-0 flex items-center gap-2 mb-1.5 sm:mb-0 {% if not beetle.alias_id %}hidden field-hidden{% endif %}">
                   {% if beetle.alias_id %}
                   <span class="font-mono text-xs text-gray-600 break-all select-all" data-testid="alias-id-value">{{ beetle.alias_id }}</span>
-                  <button type="button" class="copy-id-btn shrink-0 text-gray-500 hover:text-black transition" data-value="{{ beetle.alias_id }}" title="Copy Alias ID" aria-label="Copy Alias ID" data-testid="copy-alias-id">
+                  <button type="button" class="copy-id-btn hit-area shrink-0 text-gray-500 hover:text-black transition" data-value="{{ beetle.alias_id }}" title="Copy Alias ID" aria-label="Copy Alias ID" data-testid="copy-alias-id">
                     <i class="fi fi-rr-copy copy-id-icon text-sm" aria-hidden="true"></i>
                     <i class="fi fi-rr-check copy-id-check hidden text-sm text-green-600" aria-hidden="true"></i>
                   </button>
@@ -572,27 +573,29 @@
       </div>
     </div>
   </div>
-  <div id="pv-bar" data-testid="photo-viewer-bar">
-    <button type="button" id="pv-zoom-out" class="pv-btn" aria-label="Zoom out" title="Zoom out (-)"><i class="fi fi-rr-zoom-out" aria-hidden="true"></i></button>
-    <span id="pv-zoom-level" aria-live="polite">100%</span>
-    <button type="button" id="pv-zoom-in" class="pv-btn" aria-label="Zoom in" title="Zoom in (+)"><i class="fi fi-rr-zoom-in" aria-hidden="true"></i></button>
-    <button type="button" id="pv-light-btn" class="pv-pill" aria-expanded="false" aria-controls="pv-light-panel" title="Make the photo brighter or sharper"><i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span></button>
-    {% if photo_boxes %}
-    <button type="button" id="pv-boxes-btn" class="pv-pill" aria-pressed="true" aria-label="Hide the boxes" title="Hide the boxes" data-testid="photo-viewer-boxes">
-      <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="11" height="9" rx="1.5"/><rect x="10" y="10" width="11" height="9" rx="1.5"/><path class="boxes-off" stroke-linecap="round" d="M3 3l18 18"/></svg>
-      <span class="pv-boxes-label">Hide boxes</span>
-    </button>
-    {% endif %}
-    {% if beetle.bbox_x is not None and areas.flag_images %}
-    <button type="button" id="pv-flag-btn" class="pv-btn" aria-haspopup="dialog" aria-controls="flag-roi-dialog" aria-label="Flag this" title="Flag this" data-testid="photo-viewer-flag" data-url="{% url 'report_roi' beetle.id %}"><i class="fi fi-rr-flag" aria-hidden="true"></i></button>
-    {% endif %}
+  <div id="pv-controls">
+    <div id="pv-light-panel" class="hidden" role="group" aria-label="Photo brightness and contrast" data-testid="photo-viewer-lighting">
+      <label><span>Brightness</span><input type="range" id="pv-brightness" min="50" max="250" step="5" value="100" aria-label="Brightness"></label>
+      <label><span>Contrast</span><input type="range" id="pv-contrast" min="50" max="200" step="5" value="100" aria-label="Contrast"></label>
+      <button type="button" id="pv-light-reset" class="btn-secondary mt-3 w-full">Reset</button>
+    </div>
+    <div id="pv-bar" data-testid="photo-viewer-bar">
+      <button type="button" id="pv-zoom-out" class="pv-btn" aria-label="Zoom out" title="Zoom out (-)"><i class="fi fi-rr-zoom-out" aria-hidden="true"></i></button>
+      <span id="pv-zoom-level" aria-live="polite">100%</span>
+      <button type="button" id="pv-zoom-in" class="pv-btn" aria-label="Zoom in" title="Zoom in (+)"><i class="fi fi-rr-zoom-in" aria-hidden="true"></i></button>
+      <button type="button" id="pv-light-btn" class="pv-pill" aria-expanded="false" aria-controls="pv-light-panel" title="Make the photo brighter or sharper"><i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span></button>
+      {% if photo_boxes %}
+      <button type="button" id="pv-boxes-btn" class="pv-pill" aria-pressed="true" aria-label="Hide the boxes" title="Hide the boxes" data-testid="photo-viewer-boxes">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="11" height="9" rx="1.5"/><rect x="10" y="10" width="11" height="9" rx="1.5"/><path class="boxes-off" stroke-linecap="round" d="M3 3l18 18"/></svg>
+        <span class="pv-boxes-label">Hide boxes</span>
+      </button>
+      {% endif %}
+      {% if beetle.bbox_x is not None and areas.flag_images %}
+      <button type="button" id="pv-flag-btn" class="pv-btn" aria-haspopup="dialog" aria-controls="flag-roi-dialog" aria-label="Flag this" title="Flag this" data-testid="photo-viewer-flag" data-url="{% url 'report_roi' beetle.id %}"><i class="fi fi-rr-flag" aria-hidden="true"></i></button>
+      {% endif %}
+    </div>
   </div>
   {% if beetle.bbox_x is not None and areas.flag_images %}<p id="pv-flag-status" role="status"></p>{% endif %}
-  <div id="pv-light-panel" class="hidden" role="group" aria-label="Photo brightness and contrast" data-testid="photo-viewer-lighting">
-    <label><span>Brightness</span><input type="range" id="pv-brightness" min="50" max="250" step="5" value="100" aria-label="Brightness"></label>
-    <label><span>Contrast</span><input type="range" id="pv-contrast" min="50" max="200" step="5" value="100" aria-label="Contrast"></label>
-    <button type="button" id="pv-light-reset" class="btn-secondary mt-3 w-full">Reset</button>
-  </div>
 </div>
 {% endif %}
 

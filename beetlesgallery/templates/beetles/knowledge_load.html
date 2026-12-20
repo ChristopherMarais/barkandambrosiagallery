@@ -15,7 +15,7 @@
   {% endif %}
 
   <form id="upload-bulk-facts-fallback-form" method="post" action="{% url 'knowledge_load' %}" enctype="multipart/form-data"
-    data-max-bytes="2147483648" data-chunk-input="data_file" data-file-kind="file" data-progress-location="Recent uploads" class="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-xs" data-testid="upload-bulk-facts-form">
+    data-max-bytes="2147483648" data-chunk-input="data_file" data-file-kind="file" data-progress-location="Recent uploads" class="space-y-4 rounded-xl border border-gray-200 bg-white p-4 sm:p-5 shadow-xs" data-testid="upload-bulk-facts-form">
     {% csrf_token %}
     <p class="rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800" data-testid="bulk-facts-size-limit"><strong>Size limit:</strong> the file must be less than 2 GB. Larger datasets need to be split into several uploads (or compressed as <code>.csv.gz</code>).</p>
     <div>

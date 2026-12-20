@@ -120,6 +120,18 @@
   line-height: 1;
 }
 
+@media (max-width: 639px) {
+  .gp-popups {
+    top: auto;
+    bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+    width: min(26rem, calc(100vw - 1.5rem));
+  }
+
+  .gp-popup {
+    transform: translateY(6px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .gp-popup {
     transition: none;

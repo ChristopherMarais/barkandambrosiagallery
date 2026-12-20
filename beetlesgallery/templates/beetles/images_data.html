@@ -7,6 +7,8 @@
 <style>
   .wide-table { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
   .wide-table.wide-table-both { overflow-y: auto; }
+  .modal-sheet { max-height: 90vh; max-height: 90dvh; }
+  [data-drop-zone-filename] { overflow-wrap: anywhere; word-break: break-all; }
   @media (min-width: 640px) { .wide-table > table { min-width: 36rem; } }
 </style>
 {% endblock %}
@@ -78,7 +80,7 @@
                 <p class="mb-3">A CSV with one row per beetle, and a ZIP with the images. Each row's <code>full_path_at_import</code> is the image's path inside the ZIP; an image with several beetles has one row each. New uploads always arrive unvalidated, and you automatically own your unvalidated uploads for annotation on <strong>Images &rarr; Annotate</strong>. Start from the template and see What the columns mean.</p>
                 <p class="mb-3 rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800"><strong>Size limit:</strong> the CSV and ZIP together must be less than 2 GB. Larger datasets need to be split into several uploads.</p>
 
-                <div class="flex gap-3 mb-6">
+                <div class="flex flex-col sm:flex-row gap-2 sm:gap-3 mb-6">
                   <a href="{% static 'downloads/beetles_upload_template.csv' %}"
                     class="btn-secondary flex-1 py-2.5 text-center">
                     <i class="fi fi-rr-download"></i>
@@ -92,23 +94,23 @@
                 </div>
 
                 <div class="mb-4 text-left">
-                  {% include "beetles/includes/drop_zone.html" with input_id="new-csv-file" name="csv_file" label="Metadata" hint=".csv; with the ZIP, under 2 GB" accept=".csv" required=True small=True %}
+                  {% include "beetles/includes/drop_zone.html" with input_id="new-csv-file" name="csv_file" label="Metadata" hint=".csv; with the ZIP, under 2 GB" accept=".csv,text/csv,text/plain" required=True small=True %}
                 </div>
                 <div class="mb-2 text-left">
-                  {% include "beetles/includes/drop_zone.html" with input_id="new-zip-file" name="zip" label="Images" hint=".zip; with the CSV, under 2 GB" accept=".zip" required=True small=True %}
+                  {% include "beetles/includes/drop_zone.html" with input_id="new-zip-file" name="zip" label="Images" hint=".zip; with the CSV, under 2 GB" accept=".zip,application/zip,application/x-zip-compressed" required=True small=True %}
                 </div>
 
                 <div id="progress-container-new" class="hidden mt-4">
                   <div class="progress-bar h-1.5">
                     <div id="progress-bar-new" class="progress-bar-fill transition-all duration-300" style="width: 0%"></div>
                   </div>
-                  <p id="progress-text-new" class="text-sm text-gray-500 mt-2 text-center">Starting upload...</p>
+                  <p id="progress-text-new" class="text-sm text-gray-500 mt-2 text-center break-all">Starting upload...</p>
                 </div>
               </div>
             </div>
           </div>
         </div>
-        <div class="bg-gray-50 px-4 py-3 flex w-full justify-between items-center sm:px-6">
+        <div class="bg-gray-50 px-4 py-3 flex flex-wrap gap-2 w-full justify-between items-center sm:px-6">
           <button type="button" onclick="closeModal('modal-upload-new')" class="btn-secondary">Cancel</button>
           <button type="submit" id="btn-submit-new" class="btn-primary">Submit upload</button>
         </div>
@@ -140,7 +142,7 @@
                 <p class="mb-3">To add a box, fill the four <code>bbox_</code> columns on the record's row. To add another beetle to an image, add a row with <code>record_id</code> = <code>NEW</code> and the <code>image_id</code>. Changing <code>is_validated</code> or <code>bbox_is_validated</code> requires the <strong>Bulk validate</strong> permission (<code>CLEAR</code> is not allowed on validation flags).</p>
                 <p class="mb-3 rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800"><strong>Size limit:</strong> the CSV must be less than 10 MB.</p>
 
-                <div class="flex gap-3 mb-6">
+                <div class="flex flex-col sm:flex-row gap-2 sm:gap-3 mb-6">
                   <a href="{% static 'downloads/beetles_update_template.csv' %}"
                     class="btn-secondary flex-1 py-2.5 text-center">
                     <i class="fi fi-rr-download"></i>
@@ -154,20 +156,20 @@
                 </div>
 
                 <div class="mb-4 text-left">
-                  {% include "beetles/includes/drop_zone.html" with input_id="update-csv-file" name="csv_file" label="Update file" type_label=".csv" max_mb=10 accept=".csv" required=True small=True %}
+                  {% include "beetles/includes/drop_zone.html" with input_id="update-csv-file" name="csv_file" label="Update file" type_label=".csv" max_mb=10 accept=".csv,text/csv,text/plain" required=True small=True %}
                 </div>
 
                 <div id="progress-container-update" class="hidden mt-4">
                   <div class="progress-bar h-1.5">
                     <div id="progress-bar-update" class="progress-bar-fill transition-all duration-300" style="width: 0%"></div>
                   </div>
-                  <p id="progress-text-update" class="text-sm text-gray-500 mt-2 text-center">Starting update...</p>
+                  <p id="progress-text-update" class="text-sm text-gray-500 mt-2 text-center break-all">Starting update...</p>
                 </div>
               </div>
             </div>
           </div>
         </div>
-        <div class="bg-gray-50 px-4 py-3 flex w-full justify-between items-center sm:px-6">
+        <div class="bg-gray-50 px-4 py-3 flex flex-wrap gap-2 w-full justify-between items-center sm:px-6">
           <button type="button" onclick="closeModal('modal-update-existing')" class="btn-secondary">Cancel</button>
           <button type="submit" id="btn-submit-update" class="btn-primary">Submit update</button>
         </div>
@@ -181,8 +183,8 @@
 <div id="modal-field-definitions" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title-fields" role="dialog" aria-modal="true">
   <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-field-definitions')"></div>
   <div class="flex min-h-screen items-center justify-center p-4">
-    <div class="relative w-full max-w-4xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90vh]">
-      <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
+    <div class="relative w-full max-w-4xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col modal-sheet max-h-[90vh] max-h-[90dvh]">
+      <div class="px-4 sm:px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
         <h3 class="text-xl font-bold text-gray-800 flex items-center gap-2" id="modal-title-fields">
           <i class="fi fi-rr-book-alt text-gray-500"></i>
           What the columns mean
@@ -191,12 +193,13 @@
           <i class="fi fi-rr-cross text-lg"></i>
         </button>
       </div>
-      <div class="px-6 py-3 text-sm text-gray-600 border-b border-gray-200 shrink-0 space-y-1.5" data-testid="definitions-blank-or-clear">
-        <p><strong>Field definitions:</strong> New uploads always arrive unvalidated (uploaders own their unvalidated uploads on Images &rarr; Annotate). For <strong>updates</strong>, edit only what should change: a blank cell leaves the field as it is; write <code>CLEAR</code> to empty it.</p>
-        <p class="text-xs text-gray-500"><strong>Formatting rules:</strong> Save as comma-delimited <strong>UTF-8 CSV</strong> (up to 20 000 rows per upload). New uploads require <code>full_path_at_import</code> matching files inside the ZIP (<code>.jpg</code>, <code>.jpeg</code>, <code>.png</code>, <code>.tif</code>, <code>.tiff</code>, <code>.bmp</code>, <code>.gif</code>, <code>.webp</code>). Updates must start from a gallery download or template with <code>record_id</code> and all standard columns intact. Dates use <code>YYYY-MM-DD</code>, booleans accept <code>True/False</code>, <code>0/1</code>, or <code>Yes/No</code>, and bounding boxes use 0 to 1 fractions of image width and height.</p>
-      </div>
-      <div class="wide-table wide-table-both p-0">
-        <table class="table-cards w-full text-sm text-left border-collapse">
+      <div class="flex-1 min-h-0 overflow-y-auto">
+        <div class="px-4 sm:px-6 py-3 text-sm text-gray-600 border-b border-gray-200 space-y-1.5" data-testid="definitions-blank-or-clear">
+          <p><strong>Field definitions:</strong> New uploads always arrive unvalidated (uploaders own their unvalidated uploads on Images &rarr; Annotate). For <strong>updates</strong>, edit only what should change: a blank cell leaves the field as it is; write <code>CLEAR</code> to empty it.</p>
+          <p class="text-xs text-gray-500"><strong>Formatting rules:</strong> Save as comma-delimited <strong>UTF-8 CSV</strong> (up to 20 000 rows per upload). New uploads require <code>full_path_at_import</code> matching files inside the ZIP (<code>.jpg</code>, <code>.jpeg</code>, <code>.png</code>, <code>.tif</code>, <code>.tiff</code>, <code>.bmp</code>, <code>.gif</code>, <code>.webp</code>). Updates must start from a gallery download or template with <code>record_id</code> and all standard columns intact. Dates use <code>YYYY-MM-DD</code>, booleans accept <code>True/False</code>, <code>0/1</code>, or <code>Yes/No</code>, and bounding boxes use 0 to 1 fractions of image width and height.</p>
+        </div>
+        <div class="wide-table p-0">
+          <table class="table-cards w-full text-sm text-left border-collapse">
           <thead class="bg-gray-100 text-xs uppercase text-gray-500 font-bold sticky top-0 shadow-xs z-10">
             <tr>
               <th class="px-6 py-3 border-b border-gray-200 w-1/4" data-label="">Field ID</th>
@@ -353,9 +356,10 @@
               <td class="px-6 py-3"><strong>Updates only, optional.</strong> A note on why the record changed, kept in its history.</td>
             </tr>
           </tbody>
-        </table>
+          </table>
+        </div>
       </div>
-      <div class="px-6 py-3 border-t border-gray-200 bg-gray-50 flex justify-end shrink-0">
+      <div class="px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50 flex flex-wrap gap-2 justify-end shrink-0">
         <button type="button" onclick="closeModal('modal-field-definitions')" class="btn-secondary">Close</button>
       </div>
     </div>
@@ -364,6 +368,35 @@
 
 {% include "beetles/includes/upload_handler_js.html" %}
 <script>
+  (function () {
+    const MODAL_IDS = ['modal-field-definitions', 'modal-upload-new', 'modal-update-existing'];
+    function syncModalBodyLock() {
+      const anyOpen = MODAL_IDS.some(function (id) {
+        const el = document.getElementById(id);
+        return el && !el.classList.contains('hidden');
+      });
+      document.body.style.overflow = anyOpen ? 'hidden' : '';
+    }
+    const baseOpen = window.openModal;
+    const baseClose = window.closeModal;
+    window.openModal = function (modalId) {
+      if (typeof baseOpen === 'function') baseOpen(modalId);
+      else {
+        const el = document.getElementById(modalId);
+        if (el) el.classList.remove('hidden');
+      }
+      syncModalBodyLock();
+    };
+    window.closeModal = function (modalId) {
+      if (typeof baseClose === 'function') baseClose(modalId);
+      else {
+        const el = document.getElementById(modalId);
+        if (el) el.classList.add('hidden');
+      }
+      syncModalBodyLock();
+    };
+  })();
+
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
     for (const id of ['modal-field-definitions', 'modal-upload-new', 'modal-update-existing']) {

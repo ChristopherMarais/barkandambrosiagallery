@@ -13,17 +13,17 @@
   {% if mode_stats.points_ranked %}
   <div class="mb-3 p-4 bg-gray-50 rounded-xl" data-testid="points-by-mode">
     <div class="card-label mb-2">Points by game mode</div>
-    <div class="space-y-1.5">
+    <div class="space-y-2.5 sm:space-y-1.5">
       {% for m in mode_stats.points_ranked %}
-      <div class="flex items-center gap-2 text-xs">
-        <span class="inline-flex items-center gap-1.5 w-32 sm:w-36 shrink-0 text-gray-700 truncate">
+      <div class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 gap-y-1 sm:gap-2 text-xs">
+        <span class="order-1 inline-flex items-center gap-1.5 min-w-0 flex-1 sm:flex-none sm:w-36 text-gray-700 truncate">
           <i class="fi {{ m.icon }} text-gray-500 shrink-0" aria-hidden="true"></i>
           <span class="truncate">{{ m.name }}</span>
         </span>
-        <div class="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
+        <div class="order-3 sm:order-2 basis-full sm:basis-auto w-full sm:w-auto sm:flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
           <div class="h-full rounded-full {% if forloop.first %}bg-gray-800{% else %}bg-gray-500{% endif %}" style="width: {{ m.bar_width_pct }}%"></div>
         </div>
-        <span class="tabular-nums text-gray-700 whitespace-nowrap text-right w-24 shrink-0">+{{ m.net_points|digit_groups }} pt{{ m.net_points|pluralize }} <span class="text-gray-500">({{ m.share_pct }}%)</span></span>
+        <span class="order-2 sm:order-3 tabular-nums text-gray-700 whitespace-nowrap text-right min-w-24 w-auto shrink-0">+{{ m.net_points|digit_groups }} pt{{ m.net_points|pluralize }} <span class="text-gray-500">({{ m.share_pct }}%)</span></span>
       </div>
       {% endfor %}
     </div>
@@ -176,7 +176,7 @@
       {% endif %}
     </div>
 
-    <div class="bg-gray-50 border-t border-gray-200 px-5 py-3 flex items-center justify-between gap-2 shrink-0">
+    <div class="bg-gray-50 border-t border-gray-200 px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2 shrink-0">
       {% if show_play_links and m.unlocked %}
       <a href="{{ m.play_url }}" class="btn-primary" data-testid="mode-modal-play-{{ m.key }}"><i class="fi fi-rr-gamepad text-xs" aria-hidden="true"></i> Play {{ m.name }}</a>
       {% elif show_play_links %}

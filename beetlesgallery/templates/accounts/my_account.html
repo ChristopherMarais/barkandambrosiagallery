@@ -13,7 +13,7 @@
     </div>
     <div class="min-w-0">
       <p class="truncate font-semibold text-gray-900" data-testid="account-username">{{ request.user.username }}</p>
-      <div class="mt-0.5 flex items-center gap-1.5">
+      <div class="mt-0.5 flex flex-wrap items-center gap-1.5">
         {% if request.user.is_superuser %}
           <span class="inline-flex items-center rounded-full bg-gray-700 px-2.5 py-0.5 text-xs font-medium text-white whitespace-nowrap">Superuser</span>
         {% elif request.user.is_staff %}
@@ -83,11 +83,11 @@
           Showing {{ users_list|length }} of {{ users_total_count }} registered account{{ users_total_count|pluralize }}.
         </p>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
         <input type="search" id="user-directory-search" data-testid="user-directory-search"
                placeholder="Filter by username or email..."
                aria-label="Filter users by username or email"
-               class="h-10 w-56 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 focus:border-gray-500">
+               class="h-10 w-full sm:w-56 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 focus:border-gray-500">
         <button type="button" onclick="openModal('modal-create-user')" class="btn-secondary" data-testid="open-create-user">
           <i class="fi fi-rr-user-add"></i>
           <span>Create user</span>
@@ -111,6 +111,19 @@
           <div class="min-w-0 flex-1">
             <p class="truncate font-medium text-gray-900">{{ u.username }}</p>
             {% if u.email %}<p class="truncate text-xs text-gray-500">{{ u.email }}</p>{% endif %}
+            {% if not u.is_active or u.granted_areas and not u.is_superuser or u.removed_areas and not u.is_superuser %}
+            <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+              {% if not u.is_active %}
+                <span class="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700 border border-red-100 whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-red-600"></span>Inactive</span>
+              {% endif %}
+              {% if u.granted_areas and not u.is_superuser %}
+                <span class="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 whitespace-nowrap" title="{{ u.granted_areas }}">+ extra access</span>
+              {% endif %}
+              {% if u.removed_areas and not u.is_superuser %}
+                <span class="inline-flex items-center rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-800 whitespace-nowrap" title="{{ u.removed_areas }}">&minus; less access</span>
+              {% endif %}
+            </div>
+            {% endif %}
           </div>
           {% if u.is_superuser %}
             <span class="inline-flex items-center rounded-full bg-gray-700 px-2.5 py-0.5 text-xs font-medium text-white whitespace-nowrap">Superuser</span>
@@ -155,16 +168,16 @@
               </td>
               {# Role, Date Joined, Last Login, Status #}
               <td class="px-4 py-3">
-                  <div class="flex gap-2">
+                  <div class="flex flex-wrap gap-2">
                     {% if u.is_superuser %}
-                      <span class="inline-flex items-center rounded-full bg-gray-700 px-2.5 py-0.5 text-xs font-medium text-white">Superuser</span>
+                      <span class="inline-flex items-center rounded-full bg-gray-700 px-2.5 py-0.5 text-xs font-medium text-white whitespace-nowrap">Superuser</span>
                     {% elif u.is_staff %}
-                      <span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-800">Staff</span>
+                      <span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-800 whitespace-nowrap">Staff</span>
                     {% else %}
-                      <span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-800">Standard</span>
+                      <span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-800 whitespace-nowrap">Standard</span>
                     {% endif %}
-                    {% if u.granted_areas and not u.is_superuser %}<span class="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800" title="{{ u.granted_areas }}">+ extra access</span>{% endif %}
-                    {% if u.removed_areas and not u.is_superuser %}<span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-800" title="{{ u.removed_areas }}" data-testid="less-access">&minus; less access</span>{% endif %}
+                    {% if u.granted_areas and not u.is_superuser %}<span class="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800 whitespace-nowrap" title="{{ u.granted_areas }}">+ extra access</span>{% endif %}
+                    {% if u.removed_areas and not u.is_superuser %}<span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-800 whitespace-nowrap" title="{{ u.removed_areas }}" data-testid="less-access">&minus; less access</span>{% endif %}
                   </div>
               </td>
               <td class="px-4 py-3 text-gray-600 whitespace-nowrap">{{ u.date_joined|date:"M d, Y" }}</td>
@@ -191,8 +204,8 @@
                      '{{ u.granted_areas }}',
                      '{{ u.removed_areas }}'
                    )"
-                   class="text-gray-500 hover:text-gray-900 transition p-1 rounded-md hover:bg-gray-100"
-                   title="Edit user">
+                   class="text-gray-500 hover:text-gray-900 transition p-1 rounded-md hover:bg-gray-100 hit-area"
+                   title="Edit user" aria-label="Edit user">
                    <i class="fi fi-rr-edit"></i>
                 </button>
                 {% endif %}
@@ -216,220 +229,194 @@
   {% endif %}
 
 {# --- MODAL 1: CHANGE PASSWORD --- #}
-<div id="modal-password" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title-pw" role="dialog" aria-modal="true">
-  <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-password')"></div>
-  <div class="flex min-h-screen items-center justify-center p-4 text-center">
-    <div class="relative w-full max-w-md transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all">
-      <button type="button" onclick="closeModal('modal-password')" aria-label="Close" class="absolute top-4 right-4 z-10 text-gray-400 hover:text-gray-600 transition hit-area"><i class="fi fi-rr-cross text-lg"></i></button>
-      
-      <form action="" method="post">
-        {% csrf_token %}
-        <input type="hidden" name="action_change_password" value="1">
-        
-        <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
-          <div class="block">
-            {# Icon #}
-            <div class="mx-auto flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gray-600 mb-4">
-              <i class="fi fi-rr-lock text-white text-lg"></i>
-            </div>
-            
-            <div class="mt-3 text-center w-full">
-              <h3 class="text-lg font-medium leading-6 text-gray-900" id="modal-title-pw">Change password</h3>
-              
-              <div class="mt-6 text-left space-y-4">
-                {# Display Form Errors (if any) #}
-                {% if password_form.non_field_errors %}
-                  <div class="p-3 bg-red-50 text-red-600 text-sm rounded-sm border border-red-200">
-                    {{ password_form.non_field_errors }}
-                  </div>
-                {% endif %}
-
-                {# Render Fields #}
-                {% include "accounts/field.html" with field=password_form.old_password label="Current password" %}
-                {% include "accounts/field.html" with field=password_form.new_password1 label="New password" %}
-                {% include "accounts/field.html" with field=password_form.new_password2 label="Confirm new password" %}
-              </div>
-            </div>
-          </div>
+<div id="modal-password" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-gray-900/50 backdrop-blur-xs" onclick="if (event.target === this) closeModal('modal-password')" aria-labelledby="modal-title-pw" role="dialog" aria-modal="true">
+  <div class="w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden rounded-xl bg-white text-left shadow-xl">
+    <div class="shrink-0 flex items-center justify-between gap-2 px-4 py-3.5 sm:px-6 border-b border-gray-200 bg-gray-50">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-600">
+          <i class="fi fi-rr-lock text-white text-sm" aria-hidden="true"></i>
         </div>
-
-        <div class="bg-gray-50 px-4 py-3 flex w-full justify-between items-center sm:px-6">
-          <button type="button" onclick="closeModal('modal-password')" class="btn-secondary">
-            Cancel
-          </button>
-          <button type="submit" class="btn-primary">
-            Save password
-          </button>
-        </div>
-      </form>
-
+        <h3 class="text-lg font-medium leading-6 text-gray-900 truncate" id="modal-title-pw">Change password</h3>
+      </div>
+      <button type="button" onclick="closeModal('modal-password')" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition shrink-0 hit-area"><i class="fi fi-rr-cross text-lg"></i></button>
     </div>
+
+    <form action="" method="post" class="flex flex-col flex-1 min-h-0">
+      {% csrf_token %}
+      <input type="hidden" name="action_change_password" value="1">
+
+      <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-white px-4 py-4 sm:px-6 space-y-4">
+        {# Display Form Errors (if any) #}
+        {% if password_form.non_field_errors %}
+          <div class="p-3 bg-red-50 text-red-600 text-sm rounded-sm border border-red-200">
+            {{ password_form.non_field_errors }}
+          </div>
+        {% endif %}
+
+        {# Render Fields #}
+        {% include "accounts/field.html" with field=password_form.old_password label="Current password" %}
+        {% include "accounts/field.html" with field=password_form.new_password1 label="New password" %}
+        {% include "accounts/field.html" with field=password_form.new_password2 label="Confirm new password" %}
+      </div>
+
+      <div class="shrink-0 border-t border-gray-200 bg-gray-50 px-4 py-3 flex w-full flex-wrap justify-between items-center gap-2 sm:px-6">
+        <button type="button" onclick="closeModal('modal-password')" class="btn-secondary">
+          Cancel
+        </button>
+        <button type="submit" class="btn-primary">
+          Save password
+        </button>
+      </div>
+    </form>
   </div>
 </div>
 
 {# --- MODAL 2: CREATE USER (Superusers Only) --- #}
 {% if request.user.is_superuser %}
-<div id="modal-create-user" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title-create" role="dialog" aria-modal="true">
-  <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-create-user')"></div>
-  <div class="flex min-h-screen items-center justify-center p-4 text-center">
-    <div class="relative w-full max-w-md transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all">
-      <button type="button" onclick="closeModal('modal-create-user')" aria-label="Close" class="absolute top-4 right-4 z-10 text-gray-400 hover:text-gray-600 transition hit-area"><i class="fi fi-rr-cross text-lg"></i></button>
-      
-      <form action="" method="post" id="create-user-form">
-        {% csrf_token %}
-        <input type="hidden" name="action_create_user" value="1">
-        
-        <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
-          <div class="block">
-            {# Icon #}
-            <div class="mx-auto flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gray-600 mb-4">
-              <i class="fi fi-rr-user-add text-white text-lg"></i>
-            </div>
-            
-            <div class="mt-3 text-center w-full">
-              <h3 class="text-lg font-medium leading-6 text-gray-900" id="modal-title-create">Create user</h3>
-              <p class="text-sm text-gray-500 mt-2">Create a username and password for a new user.</p>
-
-              <div class="mt-6 text-left space-y-4">
-                {# Display Form Errors (if any) #}
-                {% if create_user_form.non_field_errors %}
-                  <div class="p-3 bg-red-50 text-red-600 text-sm rounded-sm border border-red-200">
-                    {{ create_user_form.non_field_errors }}
-                  </div>
-                {% endif %}
-
-                {# Render Fields using your helper template #}
-                {% include "accounts/field.html" with field=create_user_form.username label="Username" %}
-                {% include "accounts/field.html" with field=create_user_form.email label="Email (optional)" %}
-                {% include "accounts/field.html" with field=create_user_form.password1 label="Password" %}
-                {% include "accounts/field.html" with field=create_user_form.password2 label="Confirm password" %}
-              </div>
-            </div>
-          </div>
+<div id="modal-create-user" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-gray-900/50 backdrop-blur-xs" onclick="if (event.target === this) closeModal('modal-create-user')" aria-labelledby="modal-title-create" role="dialog" aria-modal="true">
+  <div class="w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden rounded-xl bg-white text-left shadow-xl">
+    <div class="shrink-0 flex items-center justify-between gap-2 px-4 py-3.5 sm:px-6 border-b border-gray-200 bg-gray-50">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-600">
+          <i class="fi fi-rr-user-add text-white text-sm" aria-hidden="true"></i>
         </div>
-
-        <div class="bg-gray-50 px-4 py-3 flex w-full justify-between items-center sm:px-6">
-          <button type="button" onclick="closeModal('modal-create-user')" class="btn-secondary">
-            Cancel
-          </button>
-          <button type="submit" class="btn-primary">
-            Create user
-          </button>
-        </div>
-      </form>
-
+        <h3 class="text-lg font-medium leading-6 text-gray-900 truncate" id="modal-title-create">Create user</h3>
+      </div>
+      <button type="button" onclick="closeModal('modal-create-user')" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition shrink-0 hit-area"><i class="fi fi-rr-cross text-lg"></i></button>
     </div>
+
+    <form action="" method="post" id="create-user-form" class="flex flex-col flex-1 min-h-0">
+      {% csrf_token %}
+      <input type="hidden" name="action_create_user" value="1">
+
+      <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-white px-4 py-4 sm:px-6 space-y-4">
+        <p class="text-sm text-gray-500">Create a username and password for a new user.</p>
+
+        {# Display Form Errors (if any) #}
+        {% if create_user_form.non_field_errors %}
+          <div class="p-3 bg-red-50 text-red-600 text-sm rounded-sm border border-red-200">
+            {{ create_user_form.non_field_errors }}
+          </div>
+        {% endif %}
+
+        {# Render Fields using your helper template #}
+        {% include "accounts/field.html" with field=create_user_form.username label="Username" %}
+        {% include "accounts/field.html" with field=create_user_form.email label="Email (optional)" %}
+        {% include "accounts/field.html" with field=create_user_form.password1 label="Password" %}
+        {% include "accounts/field.html" with field=create_user_form.password2 label="Confirm password" %}
+      </div>
+
+      <div class="shrink-0 border-t border-gray-200 bg-gray-50 px-4 py-3 flex w-full flex-wrap justify-between items-center gap-2 sm:px-6">
+        <button type="button" onclick="closeModal('modal-create-user')" class="btn-secondary">
+          Cancel
+        </button>
+        <button type="submit" class="btn-primary">
+          Create user
+        </button>
+      </div>
+    </form>
   </div>
 </div>
 {% endif %}
 
 {# --- MODAL 3: EDIT USER (Superusers Only) --- #}
 {% if request.user.is_superuser %}
-<div id="modal-edit-user" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title-edit" role="dialog" aria-modal="true">
-  <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-edit-user')"></div>
-  <div class="flex min-h-screen items-center justify-center p-4 text-center">
-    <div class="relative w-full max-w-md transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all">
-      
-      <form action="" method="post" id="form-edit-user">
-        {% csrf_token %}
-        <input type="hidden" name="action_edit_user" value="1">
-        <input type="hidden" name="user_id" id="edit-user-id">
-
-        <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
-            <div class="flex items-center justify-between gap-2 mb-4">
-                <h3 class="text-lg font-medium leading-6 text-gray-900" id="modal-title-edit">Edit user details</h3>
-                <button type="button" onclick="closeModal('modal-edit-user')" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition hit-area"><i class="fi fi-rr-cross text-lg"></i></button>
-            </div>
-            
-            <div class="space-y-4">
-                
-                {# 1. Status Toggle #}
-                <div class="flex items-center justify-between border rounded-md p-3 bg-gray-50">
-                    <div class="flex flex-col">
-                        <label for="edit-is-active" class="text-sm font-medium text-gray-900">Active account</label>
-                        <span class="text-xs text-gray-500">Uncheck to disable login (Deactivate).</span>
-                    </div>
-                    <div class="flex items-center">
-                        <input type="checkbox" name="is_active" id="edit-is-active" class="h-5 w-5 rounded-sm border-gray-300 text-gray-600">
-                    </div>
-                </div>
-
-                {# 2. Username #}
-                <div>
-                    <label for="edit-username" class="block text-sm font-medium text-gray-700">Username</label>
-                    <input type="text" name="username" id="edit-username" required
-                           class="mt-1 block w-full rounded-md border-gray-300 shadow-xs focus:border-gray-500 sm:text-sm border p-2">
-                </div>
-
-                {# 3. Role Dropdown #}
-                <div>
-                    <label for="edit-role" class="block text-sm font-medium text-gray-700">Role</label>
-                    <select name="role" id="edit-role" class="select-chevron mt-1 block w-full rounded-md border-gray-300 shadow-xs focus:border-gray-500 sm:text-sm border p-2 bg-white">
-                        <option value="standard">Standard</option>
-                        <option value="staff">Staff</option>
-                        <option value="superuser">Superuser (everything)</option>
-                    </select>
-                    <p class="text-xs text-gray-500 mt-1" data-testid="role-help">Standard and Staff have what every account has, and what is given below.
-                      Choosing Staff ticks the curator set and also opens the Django admin. Superusers can do everything.</p>
-                </div>
-
-                {% comment %}
-                  The person's access switches (superusers only), by section and tab (areas.py). A switch nobody has
-                  by default is a tick box: ticked is given. A switch every account has is a choice of three: as
-                  everyone, give, take away. views._switches_sent reads both.
-                {% endcomment %}
-                <div class="border rounded-md p-3 bg-gray-50" data-testid="edit-switches">
-                    <span class="text-sm font-medium text-gray-900">Permissions</span>
-                    <p class="text-xs text-gray-500 mb-2">By section and tab. Tick a box to give it. Where every account has something, choose to leave it, give it or take it away.</p>
-                    <p class="hidden mb-2 text-sm font-medium text-gray-800" id="edit-superuser-note" data-testid="superuser-has-everything">A superuser has everything: nothing below applies.</p>
-                    {% for group in permission_pages %}
-                    <fieldset class="mb-2" data-testid="permission-page" data-switch-group>
-                      <legend class="text-xs font-bold uppercase text-gray-500 mt-1">{{ group.page }}</legend>
-                      {% for area in group.areas %}
-                      {% if area.everyone %}
-                      <div class="py-2 text-sm text-gray-700" data-testid="switch-choice">
-                          <label for="switch-{{ area.key }}"><span class="font-medium">{{ area.label }}</span><span class="block text-xs text-gray-500">{{ area.description }}</span></label>
-                          <select name="switch_{{ area.key }}" id="switch-{{ area.key }}" data-switch="{{ area.key }}"
-                                  class="select-chevron mt-1 block w-full h-11 rounded-md border border-gray-300 bg-white p-2 text-sm">
-                              <option value="everyone">As everyone: on ({{ area.level_label|lower }})</option>
-                              <option value="given">Give: on, whatever the default</option>
-                              <option value="taken">Take away: off</option>
-                          </select>
-                      </div>
-                      {% else %}
-                      <label class="flex items-start gap-2 py-2 text-sm text-gray-700">
-                          <input type="checkbox" name="areas" value="{{ area.key }}" class="mt-0.5 h-4 w-4 rounded-sm border-gray-300">
-                          <span><span class="font-medium">{{ area.label }}</span><span class="block text-xs text-gray-500">{{ area.description }}</span>
-                            <span class="hidden text-xs text-gray-700" data-taken-note>Taken away: stays off if this is opened to every account.</span></span>
-                      </label>
-                      {% endif %}
-                      {% endfor %}
-                    </fieldset>
-                    {% endfor %}
-                </div>
-
-                {# 4. Password Reset (Optional) #}
-                <div class="border-t border-gray-200 pt-4 mt-2">
-                    <label for="edit-new-password" class="block text-sm font-medium text-gray-700">Set new password (optional)</label>
-                    <input type="text" name="new_password" id="edit-new-password" placeholder="Leave blank to keep current password"
-                           class="mt-1 block w-full rounded-md border-gray-300 shadow-xs focus:border-gray-500 sm:text-sm border p-2">
-                    <p class="text-xs text-gray-500 mt-1">Existing passwords cannot be viewed, only overwritten.</p>
-                </div>
-
-            </div>
-        </div>
-
-        <div class="bg-gray-50 px-4 py-3 flex w-full justify-between items-center sm:px-6">
-          <button type="button" onclick="closeModal('modal-edit-user')" class="btn-secondary">
-            Cancel
-          </button>
-          <button type="submit" class="btn-primary">
-            Save changes
-          </button>
-        </div>
-      </form>
-
+<div id="modal-edit-user" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-gray-900/50 backdrop-blur-xs" onclick="if (event.target === this) closeModal('modal-edit-user')" aria-labelledby="modal-title-edit" role="dialog" aria-modal="true">
+  <div class="w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden rounded-xl bg-white text-left shadow-xl">
+    <div class="shrink-0 flex items-center justify-between gap-2 px-4 py-3.5 sm:px-6 border-b border-gray-200 bg-gray-50">
+      <h3 class="text-lg font-medium leading-6 text-gray-900 truncate" id="modal-title-edit">Edit user details</h3>
+      <button type="button" onclick="closeModal('modal-edit-user')" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition shrink-0 hit-area"><i class="fi fi-rr-cross text-lg"></i></button>
     </div>
+
+    <form action="" method="post" id="form-edit-user" class="flex flex-col flex-1 min-h-0">
+      {% csrf_token %}
+      <input type="hidden" name="action_edit_user" value="1">
+      <input type="hidden" name="user_id" id="edit-user-id">
+
+      <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-white px-4 py-4 sm:px-6 space-y-4">
+          {# 1. Status Toggle #}
+          <div class="flex items-center justify-between gap-3 border rounded-md p-3 bg-gray-50">
+              <div class="flex flex-col min-w-0">
+                  <label for="edit-is-active" class="text-sm font-medium text-gray-900">Active account</label>
+                  <span class="text-xs text-gray-500">Uncheck to disable login (Deactivate).</span>
+              </div>
+              <div class="flex items-center shrink-0">
+                  <input type="checkbox" name="is_active" id="edit-is-active" class="h-5 w-5 rounded-sm border-gray-300 text-gray-600">
+              </div>
+          </div>
+
+          {# 2. Username #}
+          <div>
+              <label for="edit-username" class="block text-sm font-medium text-gray-700">Username</label>
+              <input type="text" name="username" id="edit-username" required
+                     class="mt-1 block w-full rounded-md border-gray-300 shadow-xs focus:border-gray-500 sm:text-sm border p-2">
+          </div>
+
+          {# 3. Role Dropdown #}
+          <div>
+              <label for="edit-role" class="block text-sm font-medium text-gray-700">Role</label>
+              <select name="role" id="edit-role" class="select-chevron mt-1 block w-full rounded-md border-gray-300 shadow-xs focus:border-gray-500 sm:text-sm border p-2 bg-white">
+                  <option value="standard">Standard</option>
+                  <option value="staff">Staff</option>
+                  <option value="superuser">Superuser (everything)</option>
+              </select>
+              <p class="text-xs text-gray-500 mt-1" data-testid="role-help">Standard and Staff have what every account has, and what is given below.
+                Choosing Staff ticks the curator set and also opens the Django admin. Superusers can do everything.</p>
+          </div>
+
+          {% comment %}
+            The person's access switches (superusers only), by section and tab (areas.py). A switch nobody has
+            by default is a tick box: ticked is given. A switch every account has is a choice of three: as
+            everyone, give, take away. views._switches_sent reads both.
+          {% endcomment %}
+          <div class="border rounded-md p-3 bg-gray-50" data-testid="edit-switches">
+              <span class="text-sm font-medium text-gray-900">Permissions</span>
+              <p class="text-xs text-gray-500 mb-2">By section and tab. Tick a box to give it. Where every account has something, choose to leave it, give it or take it away.</p>
+              <p class="hidden mb-2 text-sm font-medium text-gray-800" id="edit-superuser-note" data-testid="superuser-has-everything">A superuser has everything: nothing below applies.</p>
+              {% for group in permission_pages %}
+              <fieldset class="mb-2" data-testid="permission-page" data-switch-group>
+                <legend class="text-xs font-bold uppercase text-gray-500 mt-1">{{ group.page }}</legend>
+                {% for area in group.areas %}
+                {% if area.everyone %}
+                <div class="py-2 text-sm text-gray-700" data-testid="switch-choice">
+                    <label for="switch-{{ area.key }}"><span class="font-medium">{{ area.label }}</span><span class="block text-xs text-gray-500">{{ area.description }}</span></label>
+                    <select name="switch_{{ area.key }}" id="switch-{{ area.key }}" data-switch="{{ area.key }}"
+                            class="select-chevron mt-1 block w-full h-11 rounded-md border border-gray-300 bg-white p-2 text-sm">
+                        <option value="everyone">As everyone: on ({{ area.level_label|lower }})</option>
+                        <option value="given">Give: on, whatever the default</option>
+                        <option value="taken">Take away: off</option>
+                    </select>
+                </div>
+                {% else %}
+                <label class="flex items-start gap-2 py-2 text-sm text-gray-700">
+                    <input type="checkbox" name="areas" value="{{ area.key }}" class="mt-0.5 h-4 w-4 shrink-0 rounded-sm border-gray-300">
+                    <span class="min-w-0"><span class="font-medium">{{ area.label }}</span><span class="block text-xs text-gray-500">{{ area.description }}</span>
+                      <span class="hidden text-xs text-gray-700" data-taken-note>Taken away: stays off if this is opened to every account.</span></span>
+                </label>
+                {% endif %}
+                {% endfor %}
+              </fieldset>
+              {% endfor %}
+          </div>
+
+          {# 4. Password Reset (Optional) #}
+          <div class="border-t border-gray-200 pt-4 mt-2">
+              <label for="edit-new-password" class="block text-sm font-medium text-gray-700">Set new password (optional)</label>
+              <input type="text" name="new_password" id="edit-new-password" placeholder="Leave blank to keep current password"
+                     class="mt-1 block w-full rounded-md border-gray-300 shadow-xs focus:border-gray-500 sm:text-sm border p-2">
+              <p class="text-xs text-gray-500 mt-1">Existing passwords cannot be viewed, only overwritten.</p>
+          </div>
+      </div>
+
+      <div class="shrink-0 border-t border-gray-200 bg-gray-50 px-4 py-3 flex w-full flex-wrap justify-between items-center gap-2 sm:px-6">
+        <button type="button" onclick="closeModal('modal-edit-user')" class="btn-secondary">
+          Cancel
+        </button>
+        <button type="submit" class="btn-primary">
+          Save changes
+        </button>
+      </div>
+    </form>
   </div>
 </div>
 {% endif %}
@@ -439,12 +426,17 @@
   
   function openModal(modalId) {
       const el = document.getElementById(modalId);
-      if(el) el.classList.remove('hidden');
+      if (!el) return;
+      el.classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
   }
 
   function closeModal(modalId) {
       const el = document.getElementById(modalId);
-      if(el) el.classList.add('hidden');
+      if (el) el.classList.add('hidden');
+      if (!document.querySelector('[role="dialog"]:not(.hidden)')) {
+          document.body.style.overflow = '';
+      }
   }
 
   document.addEventListener('keydown', function (e) {
@@ -558,6 +550,36 @@
               emailP.textContent = u.email;
               info.appendChild(emailP);
           }
+          const hasExtra = Boolean(u.granted_areas && !u.is_superuser);
+          const hasLess = Boolean(u.removed_areas && !u.is_superuser);
+          if (!u.is_active || hasExtra || hasLess) {
+              const tags = document.createElement('div');
+              tags.className = 'mt-1.5 flex flex-wrap items-center gap-1.5';
+              if (!u.is_active) {
+                  const inactive = document.createElement('span');
+                  inactive.className = 'inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700 border border-red-100 whitespace-nowrap';
+                  const dot = document.createElement('span');
+                  dot.className = 'h-1.5 w-1.5 rounded-full bg-red-600';
+                  inactive.appendChild(dot);
+                  inactive.appendChild(document.createTextNode('Inactive'));
+                  tags.appendChild(inactive);
+              }
+              if (hasExtra) {
+                  const extra = document.createElement('span');
+                  extra.className = 'inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 whitespace-nowrap';
+                  extra.title = u.granted_areas;
+                  extra.textContent = '+ extra access';
+                  tags.appendChild(extra);
+              }
+              if (hasLess) {
+                  const less = document.createElement('span');
+                  less.className = 'inline-flex items-center rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-800 whitespace-nowrap';
+                  less.title = u.removed_areas;
+                  less.textContent = '\u2212 less access';
+                  tags.appendChild(less);
+              }
+              info.appendChild(tags);
+          }
           btn.appendChild(info);
           btn.appendChild(roleBadge(u));
           const chev = document.createElement('i');
@@ -594,18 +616,18 @@
           const tdRole = document.createElement('td');
           tdRole.className = 'px-4 py-3';
           const badges = document.createElement('div');
-          badges.className = 'flex gap-2';
+          badges.className = 'flex flex-wrap gap-2';
           badges.appendChild(roleBadge(u));
           if (u.granted_areas && !u.is_superuser) {
               const extra = document.createElement('span');
-              extra.className = 'inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800';
+              extra.className = 'inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800 whitespace-nowrap';
               extra.title = u.granted_areas;
               extra.textContent = '+ extra access';
               badges.appendChild(extra);
           }
           if (u.removed_areas && !u.is_superuser) {
               const less = document.createElement('span');
-              less.className = 'inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-800';
+              less.className = 'inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-800 whitespace-nowrap';
               less.title = u.removed_areas;
               less.dataset.testid = 'less-access';
               less.textContent = '\u2212 less access';
@@ -650,8 +672,9 @@
           editBtn.type = 'button';
           editBtn.setAttribute('data-edit-user', '');
           editBtn.dataset.userId = String(u.id);
-          editBtn.className = 'text-gray-500 hover:text-gray-900 transition p-1 rounded-md hover:bg-gray-100';
+          editBtn.className = 'text-gray-500 hover:text-gray-900 transition p-1 rounded-md hover:bg-gray-100 hit-area';
           editBtn.title = 'Edit user';
+          editBtn.setAttribute('aria-label', 'Edit user');
           editBtn.addEventListener('click', () => triggerEdit(u));
           const icon = document.createElement('i');
           icon.className = 'fi fi-rr-edit';

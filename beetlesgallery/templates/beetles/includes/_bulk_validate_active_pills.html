@@ -1,44 +1,44 @@
 {% load beetle_tags %}{% if has_active_filters %}
 <div class="flex flex-wrap items-center gap-2 px-1" data-testid="bulk-active-filters">
   {% if q %}
-    <a href="?{% remove_filter 'q' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-      Text: {{ q }}<span class="ml-1 text-gray-600">&times;</span>
+    <a href="?{% remove_filter 'q' %}" class="inline-flex items-center gap-1 max-w-full break-words rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
+      <span class="min-w-0 break-words">Text: {{ q }}</span><span class="ml-1 text-gray-600 shrink-0">&times;</span>
     </a>
   {% endif %}
 
   {% for pill in active_pills %}
-    <a href="?{% remove_filter pill.param pill.value %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-      {{ pill.label }}<span class="ml-1 text-gray-600">&times;</span>
+    <a href="?{% remove_filter pill.param pill.value %}" class="inline-flex items-center gap-1 max-w-full break-words rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
+      <span class="min-w-0 break-words">{{ pill.label }}</span><span class="ml-1 text-gray-600 shrink-0">&times;</span>
     </a>
   {% endfor %}
 
   {% if photographer %}
-    <a href="?{% remove_filter 'photographer' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-      Photographer: {{ photographer }}<span class="ml-1 text-gray-600">&times;</span>
+    <a href="?{% remove_filter 'photographer' %}" class="inline-flex items-center gap-1 max-w-full break-words rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
+      <span class="min-w-0 break-words">Photographer: {{ photographer }}</span><span class="ml-1 text-gray-600 shrink-0">&times;</span>
     </a>
   {% endif %}
 
   {% if source %}
-    <a href="?{% remove_filter 'source' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-      ID tier: {{ source_label }}<span class="ml-1 text-gray-600">&times;</span>
+    <a href="?{% remove_filter 'source' %}" class="inline-flex items-center gap-1 max-w-full break-words rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
+      <span class="min-w-0 break-words">ID tier: {{ source_label }}</span><span class="ml-1 text-gray-600 shrink-0">&times;</span>
     </a>
   {% endif %}
 
   {% if lock_status %}
-    <a href="?{% remove_filter 'lock_status' %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-      Open in Annotate: {{ lock_status_label }}<span class="ml-1 text-gray-600">&times;</span>
+    <a href="?{% remove_filter 'lock_status' %}" class="inline-flex items-center gap-1 max-w-full break-words rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
+      <span class="min-w-0 break-words">Open in Annotate: {{ lock_status_label }}</span><span class="ml-1 text-gray-600 shrink-0">&times;</span>
     </a>
   {% endif %}
 
   {% if upload_source %}
-    <a href="?{% if upload_source_has_legacy %}{{ clear_upload_source_query }}{% else %}{% remove_filter 'upload_source' %}{% endif %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-      Upload source: {{ upload_source_label }}<span class="ml-1 text-gray-600">&times;</span>
+    <a href="?{% if upload_source_has_legacy %}{{ clear_upload_source_query }}{% else %}{% remove_filter 'upload_source' %}{% endif %}" class="inline-flex items-center gap-1 max-w-full break-words rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
+      <span class="min-w-0 break-words">Upload source: {{ upload_source_label }}</span><span class="ml-1 text-gray-600 shrink-0">&times;</span>
     </a>
   {% endif %}
 
   {% if roi_filter %}
-    <a href="?{% if roi_filter_has_legacy %}{{ clear_roi_filter_query }}{% else %}{% remove_filter 'roi_filter' %}{% endif %}" class="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
-      ROIs: {{ roi_filter_label }}<span class="ml-1 text-gray-600">&times;</span>
+    <a href="?{% if roi_filter_has_legacy %}{{ clear_roi_filter_query }}{% else %}{% remove_filter 'roi_filter' %}{% endif %}" class="inline-flex items-center gap-1 max-w-full break-words rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
+      <span class="min-w-0 break-words">ROIs: {{ roi_filter_label }}</span><span class="ml-1 text-gray-600 shrink-0">&times;</span>
     </a>
   {% endif %}
 

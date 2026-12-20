@@ -7,7 +7,7 @@
 <style>
   /* On a phone the tables' rows are cards (.table-cards, site-tables #618); from 640px up they are tables again, and
      scroll sideways if the screen is still too narrow for them */
-  .wide-table { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
+  .wide-table { overflow-x: auto; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   .wide-table.wide-table-both { overflow-y: auto; }
   @media (min-width: 640px) { .wide-table > table { min-width: 36rem; } }
   @media (max-width: 639px) { .wide-table td[colspan] { text-align: left; } }
@@ -116,10 +116,10 @@
 
                 <td class="px-4 py-3" id="action-download-{{ job.id }}">
                   {% if job.status == 'ready' %}
-                  <div class="flex items-center gap-2">
+                  <div class="flex flex-wrap items-center gap-2">
                     {% if job.csv_file %}
                     <a href="{{ job.csv_file.url }}"
-                      class="inline-flex items-center gap-2 rounded-full bg-gray-100 px-3 py-1.5 text-xs font-bold text-gray-600 hover:bg-gray-200 transition"
+                      class="inline-flex items-center gap-2 rounded-full bg-gray-100 px-3 py-1.5 min-h-10 sm:min-h-0 text-xs font-bold text-gray-600 hover:bg-gray-200 transition"
                       title="Download metadata">
                       <i class="fi fi-rr-download"></i>
                       Metadata
@@ -128,7 +128,7 @@
 
                     {% if job.zip_file %}
                     <a href="{{ job.zip_file.url }}"
-                      class="inline-flex items-center gap-2 rounded-full bg-gray-100 px-3 py-1.5 text-xs font-bold text-gray-600 hover:bg-gray-200 transition"
+                      class="inline-flex items-center gap-2 rounded-full bg-gray-100 px-3 py-1.5 min-h-10 sm:min-h-0 text-xs font-bold text-gray-600 hover:bg-gray-200 transition"
                       title="Download images">
                       <i class="fi fi-rr-download"></i>
                       Images
@@ -334,11 +334,11 @@
 
 {# --- Log Modal & Script --- #}
 <div id="log-modal" onclick="if(event.target === this) closeModal('log-modal')" role="dialog" aria-modal="true" aria-labelledby="log-modal-title"
-  class="fixed inset-0 z-50 hidden bg-gray-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+  class="fixed inset-0 z-50 hidden bg-gray-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
 
-  <div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[80vh] flex flex-col overflow-hidden">
+  <div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[85dvh] flex flex-col overflow-hidden">
 
-    <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50">
+    <div class="px-4 sm:px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
       <h3 id="log-modal-title" class="text-lg font-semibold text-gray-800 flex items-center gap-2">
       </h3>
       <button type="button" onclick="closeModal('log-modal')" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition hit-area">
@@ -346,7 +346,7 @@
       </button>
     </div>
 
-    <div class="p-6 overflow-y-auto bg-gray-50">
+    <div class="p-4 sm:p-6 flex-1 min-h-0 overflow-y-auto overscroll-contain bg-gray-50">
       <pre id="log-modal-text"
         class="whitespace-pre-wrap wrap-break-word text-xs text-gray-700 font-mono bg-white p-4 rounded-sm border border-gray-200 shadow-inner"
         style="white-space: pre-wrap;">
@@ -376,11 +376,11 @@
     const titleArea = document.getElementById('log-modal-title');
     const header = modal.querySelector('div.border-b');
 
-    header.className = "px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50";
+    header.className = "px-4 sm:px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0";
     titleArea.className = "text-lg font-semibold text-gray-800 flex items-center gap-2";
 
     if (title.toLowerCase().includes('error')) {
-      header.className = "px-6 py-4 border-b border-red-200 flex justify-between items-center bg-red-50";
+      header.className = "px-4 sm:px-6 py-4 border-b border-red-200 flex justify-between items-center bg-red-50 shrink-0";
       titleArea.className = "text-lg font-semibold text-red-800 flex items-center gap-2";
       titleArea.innerHTML = `<i class="fi fi-rr-triangle-warning"></i> ${title}`;
     } else {
@@ -411,7 +411,7 @@
     const titleArea = document.getElementById('log-modal-title');
     const header = modal.querySelector('div.border-b');
 
-    header.className = "px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50";
+    header.className = "px-4 sm:px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0";
     titleArea.className = "text-lg font-semibold text-gray-800 flex items-center gap-2";
     titleArea.innerHTML = `<i class="fi fi-rr-triangle-warning"></i> ${title}`;
 
@@ -560,8 +560,8 @@
     updateStatusCell(`status-download-${id}`, info.status, info.status_display, null, info.error_message, 'Details', info.expires_at);
     const actionEl = document.getElementById(`action-download-${id}`);
     if (actionEl && info.status === 'ready') {
-      const pillClass = "inline-flex items-center gap-2 rounded-full bg-gray-100 px-3 py-1.5 text-xs font-bold text-gray-600 hover:bg-gray-200 transition";
-      let linksHtml = '<div class="flex items-center gap-2">';
+      const pillClass = "inline-flex items-center gap-2 rounded-full bg-gray-100 px-3 py-1.5 min-h-10 sm:min-h-0 text-xs font-bold text-gray-600 hover:bg-gray-200 transition";
+      let linksHtml = '<div class="flex flex-wrap items-center gap-2">';
       if (info.csv_url) linksHtml += `<a href="${info.csv_url}" class="${pillClass}"><i class="fi fi-rr-download"></i>Metadata</a>`;
       if (info.zip_url) linksHtml += `<a href="${info.zip_url}" class="${pillClass}"><i class="fi fi-rr-download"></i>Images</a>`;
       linksHtml += '</div>';
@@ -577,12 +577,12 @@
     const restrictionClass = container.getAttribute('data-restriction') || 'max-h-80';
     if (container.classList.contains(restrictionClass)) {
       container.classList.remove(restrictionClass);
-      container.classList.add('max-h-[5000px]');
+      container.classList.add('max-h-none');
       text.innerText = "Show less";
       icon.classList.replace('fi-rr-angle-small-down', 'fi-rr-angle-small-up');
     } else {
       container.classList.add(restrictionClass);
-      container.classList.remove('max-h-[5000px]');
+      container.classList.remove('max-h-none');
       text.innerText = "Show all";
       icon.classList.replace('fi-rr-angle-small-up', 'fi-rr-angle-small-down');
     }

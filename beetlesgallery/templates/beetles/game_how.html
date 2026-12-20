@@ -20,7 +20,7 @@
       <li>Tap <strong>Exit</strong> when you're done.</li>
     </ol>
     <details class="mt-3 text-sm text-gray-600">
-      <summary class="cursor-pointer font-medium text-gray-700 hover:text-gray-900">Your daily goal, and when games unlock</summary>
+      <summary class="cursor-pointer py-2 font-medium text-gray-700 hover:text-gray-900">Your daily goal, and when games unlock</summary>
       <p class="mt-2">Your <strong>daily goal</strong> adapts to how much you play, like a step goal on a fitness watch: beat it and tomorrow's goal goes up a little, fall short or take a day off and it eases down. It never drops below {{ goal_floor }} beetles.</p>
       <p class="mt-2">You start with Aspect, Similarity, and {{ morph_locate_name }} at level 1. Odd One Out,{% if source_on %} Fact Check,{% endif %} and choosing your game unlock at level {{ odd_level }}, Find Them All and {{ morph_pair_name }} at level {{ select_level }}, and Naming at level {{ identify_level }}. New players get more early-level practice and calibration checks, while experienced and proven players see harder specimens and spend most of their time on open scientific data.</p>
       <p class="mt-2" data-testid="rank-steps">New players start with the big groups: only the subfamily at first. The tribe opens after {{ rank_steps.tribe }} beetles, the genus after {{ rank_steps.genus }} and the species after {{ rank_steps.species }}, in every game. From level {{ ranks_all_level }} every rank is open.</p>
@@ -32,20 +32,20 @@
   contents bar stays at the top: chips on a wider screen, a "Jump to" select on a phone (static/js/jump_to.js opens
   the part it jumps to).
   {% endcomment %}
-  <div class="{% if in_modal %}py-2 mb-5 border-b border-gray-100{% else %}sticky top-14 lg:top-0 z-10 bg-white/95 backdrop-blur py-2 mb-6 -mx-4 px-4 sm:mx-0 sm:px-0 border-b border-gray-100{% endif %}" data-testid="how-toc">
-    <nav class="hidden sm:flex flex-wrap gap-2 text-sm" aria-label="On this page">
-      <a href="#scoring" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Scoring</a>
-      <a href="#known" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Known beetles</a>
-      <a href="#unchecked" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Unchecked beetles</a>
-      <a href="#rescoring" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Scores keep up</a>
-      <a href="#mistakes" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Mistakes</a>
-      <a href="#not-sure" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Not sure?</a>
-      <a href="#levels" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Levels</a>
-      <a href="#labels" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Your labels</a>
-      <a href="#leaderboard" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Leaderboard</a>
-      {% if source_on %}<a href="#source" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Fact Check</a>{% endif %}
-      {% if morph_on %}<a href="#morphology" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Morphology</a>{% endif %}
-      <a href="#faq" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Quick answers</a>
+  <div class="{% if in_modal %}py-2 mb-5 border-b border-gray-100{% else %}sticky top-14 lg:top-0 z-10 bg-white/95 backdrop-blur py-2 mb-6 -mx-4 sm:-mx-6 px-4 sm:px-6 border-b border-gray-100{% endif %}" data-testid="how-toc">
+    <nav class="hidden sm:flex overflow-x-auto flex-nowrap lg:flex-wrap lg:overflow-visible page-tabs-scroll gap-2 text-sm" style="scrollbar-width: none" aria-label="On this page">
+      <a href="#scoring" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Scoring</a>
+      <a href="#known" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Known beetles</a>
+      <a href="#unchecked" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Unchecked beetles</a>
+      <a href="#rescoring" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Scores keep up</a>
+      <a href="#mistakes" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Mistakes</a>
+      <a href="#not-sure" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Not sure?</a>
+      <a href="#levels" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Levels</a>
+      <a href="#labels" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Your labels</a>
+      <a href="#leaderboard" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Leaderboard</a>
+      {% if source_on %}<a href="#source" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Fact Check</a>{% endif %}
+      {% if morph_on %}<a href="#morphology" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Morphology</a>{% endif %}
+      <a href="#faq" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Quick answers</a>
     </nav>
     <select class="select-chevron sm:hidden w-full h-10 px-3 border border-gray-300 rounded-lg bg-white" aria-label="Jump to section" data-jump-to>
       <option value="">Jump to&hellip;</option>
@@ -64,7 +64,7 @@
     </select>
   </div>
 
-  <h2 class="text-xl font-semibold text-gray-900 mb-1 scroll-mt-16" id="scoring">Scoring</h2>
+  <h2 class="text-xl font-semibold text-gray-900 mb-1 scroll-mt-32 lg:scroll-mt-20" id="scoring">Scoring</h2>
   {% comment %}
   #618 how-dup: players get the short version here, a few plain lines per game. The point tables, formulas and
   balance checks live only on the Scoring page (game_scoring.html), which superusers reach by the link below.
@@ -73,7 +73,7 @@
   <p class="text-sm text-gray-500 mb-3"><a href="{% url 'game_scoring' %}" class="underline hover:text-gray-900" data-testid="how-scoring-link">See the full numbers, balance checks and settings</a></p>
   {% endif %}
   <div class="border-t border-gray-200">
-    <section class="border-b border-gray-200 scroll-mt-16" id="known" data-testid="how-known">
+    <section class="border-b border-gray-200 scroll-mt-32 lg:scroll-mt-20" id="known" data-testid="how-known">
       <details class="group">
       <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-4 [&::-webkit-details-marker]:hidden">
         <h2 class="text-lg font-semibold text-gray-900">1. Beetles we already know</h2>
@@ -93,7 +93,7 @@
       </details>
     </section>
 
-    <section class="border-b border-gray-200 scroll-mt-16" id="unchecked">
+    <section class="border-b border-gray-200 scroll-mt-32 lg:scroll-mt-20" id="unchecked">
       <details class="group">
       <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-4 [&::-webkit-details-marker]:hidden">
         <h2 class="text-lg font-semibold text-gray-900">2. Beetles nobody has checked yet</h2>
@@ -111,7 +111,7 @@
       </details>
     </section>
 
-    <section class="border-b border-gray-200 scroll-mt-16" id="rescoring">
+    <section class="border-b border-gray-200 scroll-mt-32 lg:scroll-mt-20" id="rescoring">
       <details class="group">
       <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-4 [&::-webkit-details-marker]:hidden">
         <h2 class="text-lg font-semibold text-gray-900">3. Scores keep up with the truth</h2>
@@ -123,7 +123,7 @@
       </details>
     </section>
 
-    <section class="border-b border-gray-200 scroll-mt-16" id="mistakes">
+    <section class="border-b border-gray-200 scroll-mt-32 lg:scroll-mt-20" id="mistakes">
       <details class="group">
       <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-4 [&::-webkit-details-marker]:hidden">
         <h2 class="text-lg font-semibold text-gray-900">4. Learning from mistakes</h2>
@@ -136,7 +136,7 @@
       </details>
     </section>
 
-    <section class="border-b border-gray-200 scroll-mt-16" id="not-sure">
+    <section class="border-b border-gray-200 scroll-mt-32 lg:scroll-mt-20" id="not-sure">
       <details class="group">
       <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-4 [&::-webkit-details-marker]:hidden">
         <h2 class="text-lg font-semibold text-gray-900">5. Not sure?</h2>
@@ -151,7 +151,7 @@
 
   <h2 class="text-xl font-semibold text-gray-900 mt-10 mb-3">Levels, experts and your labels</h2>
   <div class="border-t border-gray-200">
-    <section class="border-b border-gray-200 scroll-mt-16" id="levels">
+    <section class="border-b border-gray-200 scroll-mt-32 lg:scroll-mt-20" id="levels">
       <details class="group">
       <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-4 [&::-webkit-details-marker]:hidden">
         <h2 class="text-lg font-semibold text-gray-900">Levels</h2>
@@ -167,7 +167,7 @@
       </details>
     </section>
 
-    <section class="border-b border-gray-200 scroll-mt-16" id="labels">
+    <section class="border-b border-gray-200 scroll-mt-32 lg:scroll-mt-20" id="labels">
       <details class="group">
       <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-4 [&::-webkit-details-marker]:hidden">
         <h2 class="text-lg font-semibold text-gray-900">Where your labels go</h2>
@@ -189,7 +189,7 @@
       </details>
     </section>
 
-    <section class="border-b border-gray-200 scroll-mt-16" id="leaderboard">
+    <section class="border-b border-gray-200 scroll-mt-32 lg:scroll-mt-20" id="leaderboard">
       <details class="group">
       <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-4 [&::-webkit-details-marker]:hidden">
         <h2 class="text-lg font-semibold text-gray-900">Leaderboard</h2>
@@ -204,7 +204,7 @@
     {% if morph_on %}{% include "beetles/includes/morph_game_how.html" %}{% endif %}
   </div>
 
-  <h2 class="text-xl font-semibold text-gray-900 mt-10 mb-3 scroll-mt-16" id="faq">Quick answers</h2>
+  <h2 class="text-xl font-semibold text-gray-900 mt-10 mb-3 scroll-mt-32 lg:scroll-mt-20" id="faq">Quick answers</h2>
   <section class="p-5 bg-gray-50 rounded-2xl" data-testid="how-faq">
     <dl class="text-sm text-gray-600 space-y-3">
       <div><dt class="font-semibold text-gray-900">Do I lose points if I flag a photo?</dt>

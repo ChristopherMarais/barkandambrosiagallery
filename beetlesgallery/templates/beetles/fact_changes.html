@@ -7,12 +7,18 @@
 <section class="kg-page kg max-w-4xl"{% if editor %} data-kg-edit{% endif %} data-testid="edit-facts-page">
   {% if taxon_link %}{% include "beetles/includes/back_link.html" with url=taxon_link label=taxon_name %}{% elif not editor %}{# editors have the section's tabs #}{% url 'taxonomy_browser' as back_url %}{% include "beetles/includes/back_link.html" with url=back_url label="Taxonomy browser" %}{% endif %}
   <h1 class="page-title">Edit facts</h1>
-  <p class="kg-note">
-    {% if status == "questioned" %}Facts flagged for editor review, most flagged first.{% if taxon_name %} About {{ taxon_name }}. <a href="{% url 'fact_changes' %}?status=questioned">All of them</a>{% endif %}
-    {% elif taxon_name %}About {{ taxon_name }}. <a href="{% url 'fact_changes' %}">All items</a>
-    {% elif mine %}Yours. <a href="{% url 'fact_changes' %}">All items</a>
-    {% else %}Review flagged facts and pending updates. <a href="{% url 'fact_changes' %}?mine=1">Only mine</a>{% endif %}
-    {% if editor %}{% if areas.bulk_facts or areas.species_tables or areas.load_data %}<a href="{% url 'taxonomy_data' %}#edit-history" data-testid="view-update-history">Edit history</a>{% else %}<a href="{% url 'fact_changes' %}?status=accepted" data-testid="view-update-history">Edit history</a>{% endif %}<a href="{% url 'changes_csv' %}">Download all (CSV)</a>{% endif %}
+  <p class="kg-note kg-note-row">
+    <span>{% if status == "questioned" %}Facts flagged for editor review, most flagged first.{% if taxon_name %} About {{ taxon_name }}.{% endif %}
+    {% elif taxon_name %}About {{ taxon_name }}.
+    {% elif mine %}Yours.
+    {% else %}Review flagged facts and pending updates.{% endif %}</span>
+    <span class="kg-note-links">
+      {% if status == "questioned" %}{% if taxon_name %}<a href="{% url 'fact_changes' %}?status=questioned">All of them</a>{% endif %}
+      {% elif taxon_name %}<a href="{% url 'fact_changes' %}">All items</a>
+      {% elif mine %}<a href="{% url 'fact_changes' %}">All items</a>
+      {% else %}<a href="{% url 'fact_changes' %}?mine=1">Only mine</a>{% endif %}
+      {% if editor %}{% if areas.bulk_facts or areas.species_tables or areas.load_data %}<a href="{% url 'taxonomy_data' %}#edit-history" data-testid="view-update-history">Edit history</a>{% else %}<a href="{% url 'fact_changes' %}?status=accepted" data-testid="view-update-history">Edit history</a>{% endif %}<a href="{% url 'changes_csv' %}">Download all (CSV)</a>{% endif %}
+    </span>
   </p>
   {% if editor %}
   <p class="kg-note" data-testid="edit-how">Open the <a href="{% url 'taxonomy_edit' %}">Edit</a> tab to update facts inline, or jump straight to a taxon below.</p>
@@ -57,7 +63,7 @@
         {% for author, text in fact.notes|slice:":3" %}<li><b>{{ author }}:</b> {{ text|truncatechars:200 }}</li>{% endfor %}
       </ul>
       {% endif %}
-      <p class="kg-note">
+      <p class="kg-note kg-note-links">
         <a href="{{ fact.browser_link }}" data-testid="questioned-browser-link">Edit in Taxonomy browser</a>
         <a href="{{ fact.link }}" data-testid="questioned-link">Open fact in Taxonomy Edit</a>
       </p>
@@ -71,7 +77,7 @@
   <form id="many" method="post" action="{% url 'fact_decide' %}" class="kg-many" data-testid="many" data-kg-confirm="Are you sure you want to apply this decision to the selected updates?">{% csrf_token %}<button disabled hidden></button><input type="hidden" name="next" value="{{ here }}">
     <label><input type="checkbox" data-kg-tick-all> All on this page</label>
     <button name="do" value="accept" class="btn-primary">Accept ticked</button>
-    <details class="kg-reason"><summary class="btn-secondary">Decline ticked</summary><span><input name="why" maxlength="300" aria-label="Why decline them" placeholder="Why? The writers see this"> <button name="do" value="decline" class="btn-secondary">Decline</button></span></details>
+    <details class="kg-reason"><summary class="btn-secondary">Decline ticked</summary><span><input type="text" name="why" maxlength="300" aria-label="Why decline them" placeholder="Why? The writers see this"> <button name="do" value="decline" class="btn-secondary">Decline</button></span></details>
   </form>
   {% endif %}
   <ul id="changes" class="kg-change-list">

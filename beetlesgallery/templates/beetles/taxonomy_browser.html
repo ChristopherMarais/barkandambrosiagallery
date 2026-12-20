@@ -9,6 +9,12 @@
   /* --------------------------------------------------------
      Taxonomy browser layout
      -------------------------------------------------------- */
+  /* Override utility z-0 so #taxonomy-browser-root does not create a stacking context
+     that traps .taxonomy-detail-section.mobile-species-open (z-index: 60) under #sidenavWrap (z-index: 40). */
+  #taxonomy-browser-root {
+    z-index: auto;
+  }
+
   .taxonomy-browser-container {
     display: flex;
     gap: 1.5rem;
@@ -63,6 +69,7 @@
       position: fixed; inset: 0; z-index: 60; height: 100vh; height: 100dvh; min-height: 0; width: 100%;
     }
     .taxonomy-detail-section.mobile-species-open > div { border-radius: 0; border: 0; }
+    .mobile-species-open #mobile-species-bar { display: flex; }
     #mobile-species-bar { min-height: 44px; padding-top: calc(0.625rem + env(safe-area-inset-top, 0px)); }
     #mobile-species-back { min-height: 44px; }
 
@@ -70,7 +77,15 @@
     #expand-all-btn { display: none; }
   }
   #mobile-species-bar { display: none; }
-  .mobile-species-open #mobile-species-bar { display: flex; }
+
+  /* Allow search suggestions dropdown to extend outside the tree card when mobile keyboards shrink 60dvh */
+  .taxonomy-tree-section > div {
+    overflow: visible;
+  }
+  .taxonomy-tree-section > div > :first-child {
+    border-top-left-radius: 0.5rem;
+    border-top-right-radius: 0.5rem;
+  }
 
   /* --------------------------------------------------------
      Taxonomy tree styles
@@ -99,6 +114,7 @@
     align-items: center;
     gap: 0.5rem;
     position: relative;
+    min-width: 0;
   }
 
   .tree-toggle {
@@ -106,6 +122,7 @@
     align-items: center;
     gap: 0.35rem;
     flex: 1;
+    min-width: 0;
     padding: 0.35rem 0.5rem;
     background: none;
     border: none;
@@ -137,6 +154,7 @@
   }
   @media (pointer: coarse) {
     .tree-browse-link { min-width: 44px; min-height: 44px; }
+    .tree-species-btn { min-height: 2.75rem; display: flex; align-items: center; }
   }
 
   .tree-browse-icon {
@@ -165,6 +183,8 @@
     font-size: 0.9rem;
     color: #374151;
     font-weight: 500;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .tree-count {
     color: #6b7280;
@@ -197,6 +217,8 @@
   .tree-species-btn {
     display: block;
     flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
     padding: 0.3rem 0.5rem;
     background: none;
     border: none;
@@ -215,6 +237,45 @@
     background-color: #e5e7eb;
     color: #111827;
     font-weight: 600;
+  }
+
+  @media (max-width: 639px) {
+    .tree-branch > .tree-children--open {
+      padding-left: 0.75rem;
+    }
+    .tree-branch > .tree-children--open::before {
+      left: 0.35rem;
+    }
+    .tree-leaf-container {
+      padding-left: 0.5rem;
+    }
+  }
+
+  /* ---------- Taxonomy details key-value rows ---------- */
+  .tax-field-row {
+    display: flex;
+    gap: 0.5rem;
+    padding: 5px 0;
+    border-bottom: 1px solid #f3f4f6;
+  }
+  .tax-field-label {
+    width: 140px;
+    min-width: 140px;
+    flex-shrink: 0;
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: #6b7280;
+  }
+  @media (max-width: 479px) {
+    .tax-field-row {
+      flex-direction: column;
+      gap: 0.1rem;
+    }
+    .tax-field-label {
+      width: auto;
+      min-width: 0;
+      font-size: 0.75rem;
+    }
   }
 
   /* ---------- unified search bar ---------- */
@@ -253,6 +314,7 @@
     right: 0;
     margin-top: 0.25rem;
     max-height: 280px;
+    max-height: min(280px, 45dvh);
     overflow-y: auto;
     background: #fff;
     border: 1px solid #d1d5db;
@@ -529,7 +591,7 @@
         </div>
 
         {# Unified full-text search bar (plus Annotate-style collapsible Filters menu on Edit taxonomy only) #}
-        <div class="px-3 pt-4 pb-3 shrink-0">
+        <div class="px-3 pt-4 pb-3 shrink-0 relative overflow-visible">
           <div class="taxonomy-filter-row">
             <div style="position: relative; flex: 1 1 0; min-width: 0;">
               <input type="search" id="taxonomy-filter-input" data-testid="taxonomy-search-input"
@@ -621,7 +683,7 @@
         </div>
 
         {# Default overview shown until a taxon is chosen: starts with skeleton cards and fills progressively from /taxonomy/overview/ #}
-        <div id="species-detail-placeholder" class="overflow-y-auto p-6 flex-1 min-h-0" data-testid="subfamilies-overview" aria-busy="true">
+        <div id="species-detail-placeholder" class="overflow-y-auto p-4 sm:p-6 flex-1 min-h-0" data-testid="subfamilies-overview" aria-busy="true">
           <div id="subfamilies-grid-wrap" data-testid="subfamilies-skeleton">
             <div class="kg-subfamily-grid" aria-hidden="true">
               <div class="kg-subfamily-card kg-subfamily-card--skel"><span class="kg-subfamily-thumb"><span class="bag-skel" style="width:100%;height:100%;border-radius:0;"></span></span><span class="kg-subfamily-meta"><span class="bag-skel" style="height:0.95rem;width:62%;margin-bottom:0.25rem;"></span><span class="bag-skel" style="height:0.7rem;width:85%;"></span></span></div>
@@ -635,7 +697,7 @@
         </div>
 
         {# populated by JS when a taxon is clicked #}
-        <div id="species-detail-panel" class="hidden p-6 overflow-y-auto flex-1 min-h-0"></div>
+        <div id="species-detail-panel" class="hidden p-4 sm:p-6 overflow-y-auto flex-1 min-h-0"></div>
       </div>
     </div>
 
@@ -815,7 +877,13 @@
       if (browserContainer.style.height !== "") {
         browserContainer.style.height = "";
       }
+      if (detailSection && detailSection.classList.contains("mobile-species-open")) {
+        document.body.style.overflow = "hidden";
+      }
       return;
+    }
+    if (detailSection && detailSection.classList.contains("mobile-species-open")) {
+      document.body.style.overflow = "";
     }
     var rect = browserContainer.getBoundingClientRect();
     var scrollY = window.scrollY || window.pageYOffset || 0;
@@ -1106,6 +1174,7 @@
   function openMobileSpecies(speciesId) {
     var alreadyOpen = detailSection.classList.contains("mobile-species-open");
     detailSection.classList.add("mobile-species-open");
+    document.body.style.overflow = "hidden";
     if (_historyMode === "none") return;
     var parsed = parseMobileTarget(speciesId);
     var url = buildTaxonBrowserUrl(parsed.rank, parsed.target);
@@ -1117,11 +1186,14 @@
       history.replaceState(state, "", url);
     } else if (alreadyOpen || (history.state && history.state.taxSpecies)) {
       if (url !== (window.location.pathname + window.location.search)) {
+        state.taxSpeciesPushed = true;
         history.pushState(state, "", url);
       } else {
+        if (history.state && history.state.taxSpeciesPushed) state.taxSpeciesPushed = true;
         history.replaceState(state, "", url);
       }
     } else {
+      state.taxSpeciesPushed = true;
       history.pushState(state, "");
       if (url) history.replaceState(state, "", url);
     }
@@ -1129,6 +1201,7 @@
 
   function closeMobileSpecies() {
     detailSection.classList.remove("mobile-species-open");
+    document.body.style.overflow = "";
     var active = rootEl.querySelector(".tree-species-btn--active");
     if (active) {
       active.scrollIntoView({ block: "center" });
@@ -1346,8 +1419,8 @@
 
     function fieldRow(label, value, italic) {
       if (!value) return "";
-      return '<div style="display:flex; padding:5px 0; border-bottom:1px solid #f3f4f6;">' +
-        '<span style="width:140px; min-width:140px; font-size:0.85rem; font-weight:500; color:#6b7280;">' + label + '</span>' +
+      return '<div class="tax-field-row">' +
+        '<span class="tax-field-label">' + label + '</span>' +
         '<span' + (italic ? ' class="italic"' : '') + ' style="font-size:0.85rem; color:#1f2937; min-width:0; overflow-wrap:anywhere;' + (italic ? ' font-style:italic;' : '') + '">' + escapeHtml(value) + '</span>' +
         '</div>';
     }
@@ -1913,8 +1986,8 @@
     if (!body) return;
     function row(label, value, italic) {
       if (!value) return "";
-      return '<div style="display:flex; padding:5px 0; border-bottom:1px solid #f3f4f6;">' +
-        '<span style="width:140px; min-width:140px; font-size:0.85rem; font-weight:500; color:#6b7280;">' + label + '</span>' +
+      return '<div class="tax-field-row">' +
+        '<span class="tax-field-label">' + label + '</span>' +
         '<span' + (italic ? ' class="italic"' : '') + ' style="font-size:0.85rem; color:#1f2937; min-width:0; overflow-wrap:anywhere;' + (italic ? ' font-style:italic;' : '') + '">' + escapeHtml(value) + '</span>' +
         '</div>';
     }
@@ -2125,7 +2198,7 @@
       var val = params.get(level);
       if (val) { deepRank = level; deepName = val; }
     });
-    if (deepRank && deepName && !isPhone() && deepName.indexOf("Unknown ") !== 0) {
+    if (deepRank && deepName && deepName.indexOf("Unknown ") !== 0) {
       withHistoryMode("replace", function () {
         showGroupDetail({ level: deepRank, name: deepName }, null);
       });
@@ -2523,7 +2596,12 @@
   var mobileBack = document.getElementById("mobile-species-back");
   if (mobileBack) {
     mobileBack.addEventListener("click", function () {
-      if (history.state && history.state.taxSpecies) { history.back(); } else { closeMobileSpecies(); }
+      if (history.state && history.state.taxSpeciesPushed) {
+        history.back();
+      } else {
+        closeMobileSpecies();
+        withHistoryMode("replace", showOverview);
+      }
     });
   }
 

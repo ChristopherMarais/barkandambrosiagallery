@@ -1,9 +1,9 @@
 {% load beetle_tags %}{# All 8 games ordered easiest to hardest: accuracy/pins and points. Needs ``games`` from game_board.mode_stats; ``link`` makes each card open Play for that game (the game home, #574). #}
-<div class="grid grid-cols-2 sm:grid-cols-4 gap-3" data-testid="game-split">
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3" data-testid="game-split">
   {% if orient_card and link %}
-  <div class="relative p-3 bg-gray-50 border border-gray-100 rounded-2xl hover:border-gray-300 hover:bg-gray-100" data-testid="game-card-orientation">
+  <div class="relative min-w-0 p-2.5 sm:p-3 bg-gray-50 border border-gray-100 rounded-2xl hover:border-gray-300 hover:bg-gray-100" data-testid="game-card-orientation">
     <a href="{% url 'orient_game' %}" class="absolute inset-0 rounded-2xl" aria-label="Play Aspect"></a>
-    <div class="flex items-center gap-1.5 text-xs uppercase tracking-wider text-gray-500 font-semibold"><i class="fi fi-rr-camera-viewfinder flex" aria-hidden="true"></i>Aspect</div>
+    <div class="flex items-center gap-1.5 text-xs uppercase tracking-normal sm:tracking-wider text-gray-500 font-semibold min-w-0"><i class="fi fi-rr-camera-viewfinder flex shrink-0" aria-hidden="true"></i><span class="min-w-0 break-words">Aspect</span></div>
     {% if not orient_card.answers %}
     <div class="mt-1 text-sm font-semibold text-gray-500" data-testid="game-card-unplayed">Not played yet</div>
     <span class="inline-block text-xs text-gray-700 underline">Play</span>
@@ -15,9 +15,9 @@
   {% endif %}
   {% include "beetles/includes/game_split_card.html" with key="pair" icon="fi-rr-copy-alt" s=games.pair title="" %}
   {% if morph_locate_card and link %}
-  <div class="relative p-3 bg-gray-50 border border-gray-100 rounded-2xl hover:border-gray-300 hover:bg-gray-100" data-testid="game-card-morph-locate">
+  <div class="relative min-w-0 p-2.5 sm:p-3 bg-gray-50 border border-gray-100 rounded-2xl hover:border-gray-300 hover:bg-gray-100" data-testid="game-card-morph-locate">
     {% if morph_locate_card.locked %}<a href="{% url 'game_unlocks' %}" class="absolute inset-0 rounded-2xl" aria-label="{{ morph_locate_card.name|default:'Morphology Map' }}: unlocks at level {{ morph_locate_card.unlock_level }}"></a>{% else %}<a href="{{ morph_locate_card.url }}" class="absolute inset-0 rounded-2xl" aria-label="Play {{ morph_locate_card.name|default:'Morphology Map' }}"></a>{% endif %}
-    <div class="flex items-center gap-1.5 text-xs uppercase tracking-wider text-gray-500 font-semibold"><i class="fi fi-rr-marker flex" aria-hidden="true"></i>{{ morph_locate_card.name|default:"Morphology Map" }}</div>
+    <div class="flex items-center gap-1.5 text-xs uppercase tracking-normal sm:tracking-wider text-gray-500 font-semibold min-w-0"><i class="fi fi-rr-marker flex shrink-0" aria-hidden="true"></i><span class="min-w-0 break-words">{{ morph_locate_card.name|default:"Morphology Map" }}</span></div>
     {% if morph_locate_card.locked %}
     <div class="mt-1 flex items-center gap-1 text-sm font-semibold text-gray-500" data-testid="game-card-locked"><i class="fi fi-rr-lock flex" aria-hidden="true"></i>Locked</div>
     <div class="text-xs text-gray-500">Unlocks at level {{ morph_locate_card.unlock_level }}</div>
@@ -32,9 +32,9 @@
   {% endif %}
   {% include "beetles/includes/game_split_card.html" with key="odd" icon="fi-rr-apps" s=games.odd title="" %}
   {% if source_card and link %}
-  <div class="relative p-3 bg-gray-50 border border-gray-100 rounded-2xl hover:border-gray-300 hover:bg-gray-100" data-testid="game-card-source">
+  <div class="relative min-w-0 p-2.5 sm:p-3 bg-gray-50 border border-gray-100 rounded-2xl hover:border-gray-300 hover:bg-gray-100" data-testid="game-card-source">
     {% if source_card.locked %}<a href="{% url 'game_unlocks' %}" class="absolute inset-0 rounded-2xl" aria-label="Fact Check: unlocks at level {{ source_card.unlock_level }}"></a>{% else %}<a href="{% url 'fact_game' %}" class="absolute inset-0 rounded-2xl" aria-label="Play Fact Check"></a>{% endif %}
-    <div class="flex items-center gap-1.5 text-xs uppercase tracking-wider text-gray-500 font-semibold"><i class="fi fi-rr-book-alt flex" aria-hidden="true"></i>Fact Check</div>
+    <div class="flex items-center gap-1.5 text-xs uppercase tracking-normal sm:tracking-wider text-gray-500 font-semibold min-w-0"><i class="fi fi-rr-book-alt flex shrink-0" aria-hidden="true"></i><span class="min-w-0 break-words">Fact Check</span></div>
     {% if source_card.locked %}
     <div class="mt-1 flex items-center gap-1 text-sm font-semibold text-gray-500" data-testid="game-card-locked"><i class="fi fi-rr-lock flex" aria-hidden="true"></i>Locked</div>
     <div class="text-xs text-gray-500">Unlocks at level {{ source_card.unlock_level }}</div>
@@ -49,9 +49,9 @@
   {% endif %}
   {% include "beetles/includes/game_split_card.html" with key="select" icon="fi-rr-list-check" s=games.select title="Perfect grids" %}
   {% if morph_pair_card and link %}
-  <div class="relative p-3 bg-gray-50 border border-gray-100 rounded-2xl hover:border-gray-300 hover:bg-gray-100" data-testid="game-card-morph-pair">
+  <div class="relative min-w-0 p-2.5 sm:p-3 bg-gray-50 border border-gray-100 rounded-2xl hover:border-gray-300 hover:bg-gray-100" data-testid="game-card-morph-pair">
     {% if morph_pair_card.locked %}<a href="{% url 'game_unlocks' %}" class="absolute inset-0 rounded-2xl" aria-label="{{ morph_pair_card.name|default:'Morphology Picker' }}: unlocks at level {{ morph_pair_card.unlock_level }}"></a>{% else %}<a href="{{ morph_pair_card.url }}" class="absolute inset-0 rounded-2xl" aria-label="Play {{ morph_pair_card.name|default:'Morphology Picker' }}"></a>{% endif %}
-    <div class="flex items-center gap-1.5 text-xs uppercase tracking-wider text-gray-500 font-semibold"><i class="fi fi-rr-images flex" aria-hidden="true"></i>{{ morph_pair_card.name|default:"Morphology Picker" }}</div>
+    <div class="flex items-center gap-1.5 text-xs uppercase tracking-normal sm:tracking-wider text-gray-500 font-semibold min-w-0"><i class="fi fi-rr-images flex shrink-0" aria-hidden="true"></i><span class="min-w-0 break-words">{{ morph_pair_card.name|default:"Morphology Picker" }}</span></div>
     {% if morph_pair_card.locked %}
     <div class="mt-1 flex items-center gap-1 text-sm font-semibold text-gray-500" data-testid="game-card-locked"><i class="fi fi-rr-lock flex" aria-hidden="true"></i>Locked</div>
     <div class="text-xs text-gray-500">Unlocks at level {{ morph_pair_card.unlock_level }}</div>

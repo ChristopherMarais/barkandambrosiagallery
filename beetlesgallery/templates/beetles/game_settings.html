@@ -2,16 +2,25 @@
 {% load beetle_tags %}
 {% block title %}Game settings | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
+{% block extra_css %}
+<style>
+  [data-sort] { position: relative; display: inline-flex; align-items: center; padding-top: 0.375rem; padding-bottom: 0.375rem; }
+  @media (pointer: coarse) {
+    [data-sort]::after { content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+  }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="max-w-6xl">
   <h1 class="page-title">Game settings</h1>
-  <nav class="flex flex-wrap gap-x-5 gap-y-1 mb-8 text-sm border-b border-gray-200" aria-label="Sections" data-testid="settings-nav">
-    <a href="#review" data-settings-tab="review" class="px-1 py-2 text-gray-700 border-b-2 border-gray-700 font-medium hover:text-gray-900">Review game labels</a>
-    <a href="#unlocks" data-settings-tab="unlocks" class="px-1 py-2 text-gray-500 border-b-2 border-transparent hover:text-gray-900 hover:border-gray-300">Unlocks</a>
+  <nav class="flex overflow-x-auto flex-nowrap page-tabs-scroll gap-x-5 gap-y-1 mb-8 text-sm border-b border-gray-200" style="scrollbar-width: none" aria-label="Sections" data-testid="settings-nav">
+    <a href="#review" data-settings-tab="review" class="shrink-0 whitespace-nowrap px-1 py-2 text-gray-700 border-b-2 border-gray-700 font-medium hover:text-gray-900">Review game labels</a>
+    <a href="#unlocks" data-settings-tab="unlocks" class="shrink-0 whitespace-nowrap px-1 py-2 text-gray-500 border-b-2 border-transparent hover:text-gray-900 hover:border-gray-300">Unlocks</a>
     {% if request.user.is_superuser %}
-    <a href="#expertise" data-settings-tab="expertise" data-testid="settings-tab-expertise" class="px-1 py-2 text-gray-500 border-b-2 border-transparent hover:text-gray-900 hover:border-gray-300">Expertise metrics</a>
+    <a href="#expertise" data-settings-tab="expertise" data-testid="settings-tab-expertise" class="shrink-0 whitespace-nowrap px-1 py-2 text-gray-500 border-b-2 border-transparent hover:text-gray-900 hover:border-gray-300">Expertise metrics</a>
     {% endif %}
-    <a href="{% url 'game_scoring' %}" class="px-1 py-2 text-gray-500 border-b-2 border-transparent hover:text-gray-900 hover:border-gray-300" data-testid="to-scoring"><i class="fi fi-rr-calculator"></i> Scoring</a>
+    <a href="{% url 'game_scoring' %}" class="shrink-0 whitespace-nowrap px-1 py-2 text-gray-500 border-b-2 border-transparent hover:text-gray-900 hover:border-gray-300" data-testid="to-scoring"><i class="fi fi-rr-calculator"></i> Scoring</a>
   </nav>
 
   <section id="review" class="mb-12 scroll-mt-4" data-testid="settings-review">
@@ -28,16 +37,16 @@
       <div class="mt-2 text-gray-600">
         <span class="card-label">Downloads</span>
         <ul class="mt-1 space-y-0.5">
-          <li><a href="{% url 'game_export' 'labels' %}" class="underline hover:text-gray-900"><i class="fi fi-rr-download"></i> Label proposals CSV</a></li>
-          <li><a href="{% url 'game_export' 'players' %}" class="underline hover:text-gray-900"><i class="fi fi-rr-download"></i> Player reliability CSV</a></li>
-          <li><a href="{% url 'game_export' 'skills' %}" class="underline hover:text-gray-900"><i class="fi fi-rr-download"></i> Expertise CSV</a></li>
+          <li><a href="{% url 'game_export' 'labels' %}" class="inline-flex items-center gap-1 py-1 underline hover:text-gray-900 hit-area"><i class="fi fi-rr-download"></i> Label proposals CSV</a></li>
+          <li><a href="{% url 'game_export' 'players' %}" class="inline-flex items-center gap-1 py-1 underline hover:text-gray-900 hit-area"><i class="fi fi-rr-download"></i> Player reliability CSV</a></li>
+          <li><a href="{% url 'game_export' 'skills' %}" class="inline-flex items-center gap-1 py-1 underline hover:text-gray-900 hit-area"><i class="fi fi-rr-download"></i> Expertise CSV</a></li>
         </ul>
       </div>
     </div>
   </div>
 
   <details class="mb-8 p-4 text-sm text-gray-600 bg-gray-50 rounded-xl" data-testid="expert-backed-help">
-    <summary class="cursor-pointer font-semibold text-gray-800">How labels become expert-backed</summary>
+    <summary class="cursor-pointer py-2 font-semibold text-gray-800">How labels become expert-backed</summary>
     <p class="mt-2">
       A player is a Naming expert at a rank within a taxon (species within a genus, genus within a tribe, tribe within a subfamily,
       or subfamily overall) once they have answered {{ per_species|digit_groups }} validated images each of at least {% widthratio children_share 1 100 %}% of its members
@@ -49,7 +58,7 @@
   </details>
 
   <details class="group mb-8" data-testid="section" id="reports" {% if request.GET.reports_page or request.GET.reports_sort %}open{% endif %}>
-  <summary class="cursor-pointer list-none flex items-center gap-2 mb-2"><i class="fi fi-rr-angle-small-right group-open:rotate-90 transition-transform text-gray-400"></i><h3 class="inline text-lg font-semibold text-gray-900">Open player reports <span class="text-sm font-normal text-gray-500">({{ open_reports.paginator.count|digit_groups }})</span></h3></summary>
+  <summary class="cursor-pointer list-none flex items-center gap-2 py-2 mb-2"><i class="fi fi-rr-angle-small-right group-open:rotate-90 transition-transform text-gray-400"></i><h3 class="inline text-lg font-semibold text-gray-900">Open player reports <span class="text-sm font-normal text-gray-500">({{ open_reports.paginator.count|digit_groups }})</span></h3></summary>
   <p class="text-xs text-gray-500 mb-3">
     Reported ROIs are not used to score anyone until resolved, and the reporter's answer on them is held.
     Open the image, fix it if needed, then resolve the reports from the ROI panel.
@@ -57,7 +66,7 @@
   <!-- A card per report, not a four-column table that forces the reason into a sliver of width on a phone
        (#618 set-reports): ROI and its label on top, the reason below, who reported it and when in the footer. -->
   {% if open_reports.paginator.count %}
-  <div class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-xs text-gray-500" data-testid="reports-sort">
+  <div class="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2 text-xs text-gray-500" data-testid="reports-sort">
     <span class="text-gray-500">Sort:</span>
     {% sort_link "reports_sort" "roi" "ROI" "reports" %}
     {% sort_link "reports_sort" "label" "Label" "reports" %}
@@ -70,14 +79,14 @@
     {% for r in open_reports %}
     <div class="p-3 bg-gray-50 rounded-xl">
       <div class="flex items-baseline gap-2">
-        {% if areas.boxes %}<a class="font-mono text-xs text-gray-900 underline hover:text-gray-600" href="{% url 'tool_annotate' %}?image={{ r.roi.image_asset_id }}&roi={{ r.roi.id }}">{{ r.roi.id|stringformat:"s"|slice:":8" }}</a>{% else %}<span class="font-mono text-xs text-gray-700">{{ r.roi.id|stringformat:"s"|slice:":8" }}</span>{% endif %}
+        {% if areas.boxes %}<a class="font-mono text-xs text-gray-900 underline hover:text-gray-600 inline-block py-1 hit-area" href="{% url 'tool_annotate' %}?image={{ r.roi.image_asset_id }}&roi={{ r.roi.id }}">{{ r.roi.id|stringformat:"s"|slice:":8" }}</a>{% else %}<span class="font-mono text-xs text-gray-700">{{ r.roi.id|stringformat:"s"|slice:":8" }}</span>{% endif %}
         <span class="text-sm text-gray-700">{{ r.roi.taxon.scientific_name|default:"—" }}</span>
       </div>
       {% if r.was_validated %}<div class="text-[10px] text-green-700">was validated</div>{% endif %}
-      <p class="mt-1.5 text-sm text-gray-800">{{ r.get_reason_display }}{% if r.note %}<span class="block mt-0.5 text-xs text-gray-500">&ldquo;{{ r.note }}&rdquo;</span>{% endif %}</p>
+      <p class="mt-1.5 text-sm text-gray-800 break-words">{{ r.get_reason_display }}{% if r.note %}<span class="block mt-0.5 text-xs text-gray-500 break-words">&ldquo;{{ r.note }}&rdquo;</span>{% endif %}</p>
       <div class="mt-2 pt-2 border-t border-gray-200 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
         <span>{{ r.reporter.username }} &middot; {{ r.created_at|date:"M j" }}</span>
-        {% if areas.boxes %}<a class="text-gray-900 underline hover:text-gray-600" href="{% url 'tool_annotate' %}?image={{ r.roi.image_asset_id }}&roi={{ r.roi.id }}">Open in annotator</a>{% endif %}
+        {% if areas.boxes %}<a class="text-gray-900 underline hover:text-gray-600 inline-block py-1 hit-area" href="{% url 'tool_annotate' %}?image={{ r.roi.image_asset_id }}&roi={{ r.roi.id }}">Open in annotator</a>{% endif %}
       </div>
     </div>
     {% empty %}
@@ -88,7 +97,7 @@
   </details>
 
   <details class="group mb-8" data-testid="section" id="players" {% if request.GET.players_page or request.GET.players_sort %}open{% endif %}>
-  <summary class="cursor-pointer list-none flex items-center gap-2 mb-2"><i class="fi fi-rr-angle-small-right group-open:rotate-90 transition-transform text-gray-400"></i><h3 class="inline text-lg font-semibold text-gray-900">Players <span class="text-sm font-normal text-gray-500">({{ players.paginator.count|digit_groups }})</span></h3></summary>
+  <summary class="cursor-pointer list-none flex items-center gap-2 py-2 mb-2"><i class="fi fi-rr-angle-small-right group-open:rotate-90 transition-transform text-gray-400"></i><h3 class="inline text-lg font-semibold text-gray-900">Players <span class="text-sm font-normal text-gray-500">({{ players.paginator.count|digit_groups }})</span></h3></summary>
   <p class="text-xs text-gray-500 mb-3">Correct / judged per rank on validated items. Click a player for their full report.</p>
   <div class="table-scroll border-t border-b border-gray-200 mb-10">
     <table class="w-full text-sm whitespace-nowrap">
@@ -108,7 +117,7 @@
       <tbody>
         {% for p in players %}
         <tr class="border-t border-gray-100">
-          <td class="px-3 py-2 font-medium"><a class="text-gray-900 underline hover:text-gray-600" href="{% url 'game_player_report' p.id %}">{{ p.username }}</a></td>
+          <td class="px-3 py-2 font-medium"><a class="text-gray-900 underline hover:text-gray-600 inline-block py-1 hit-area" href="{% url 'game_player_report' p.id %}">{{ p.username }}</a></td>
           <td class="px-3 py-2 text-right tabular-nums">{{ p.labelled }}</td>
           {% for cell in p.classify %}
           <td class="px-3 py-2 text-right tabular-nums {% if forloop.first %}border-l border-gray-100{% endif %}">
@@ -134,7 +143,7 @@
   </details>
 
   <details class="group mb-8" data-testid="section" id="labels" {% if only_trusted or request.GET.labels_page or request.GET.labels_sort %}open{% endif %}>
-  <summary class="cursor-pointer list-none flex items-center gap-2 mb-2"><i class="fi fi-rr-angle-small-right group-open:rotate-90 transition-transform text-gray-400"></i><h3 class="inline text-lg font-semibold text-gray-900">Label proposals for unvalidated ROIs <span class="text-sm font-normal text-gray-500">({{ consensus_total|digit_groups }})</span></h3></summary>
+  <summary class="cursor-pointer list-none flex items-center gap-2 py-2 mb-2"><i class="fi fi-rr-angle-small-right group-open:rotate-90 transition-transform text-gray-400"></i><h3 class="inline text-lg font-semibold text-gray-900">Label proposals for unvalidated ROIs <span class="text-sm font-normal text-gray-500">({{ consensus_total|digit_groups }})</span></h3></summary>
   <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 mb-2">
     <span></span>
     <div class="tab-segmented-group self-start">
@@ -161,7 +170,7 @@
       <tbody>
         {% for entry in consensus %}
         <tr class="border-t border-gray-100">
-          <td class="px-3 py-2">{% if areas.boxes %}<a class="text-gray-900 underline hover:text-gray-600 font-mono text-xs" href="{% url 'tool_annotate' %}?image={{ entry.roi.image_asset_id }}&roi={{ entry.roi.id }}">{{ entry.roi.id|stringformat:"s"|slice:":8" }}</a>{% else %}<span class="text-gray-700 font-mono text-xs">{{ entry.roi.id|stringformat:"s"|slice:":8" }}</span>{% endif %}</td>
+          <td class="px-3 py-2">{% if areas.boxes %}<a class="text-gray-900 underline hover:text-gray-600 font-mono text-xs inline-block py-1 hit-area" href="{% url 'tool_annotate' %}?image={{ entry.roi.image_asset_id }}&roi={{ entry.roi.id }}">{{ entry.roi.id|stringformat:"s"|slice:":8" }}</a>{% else %}<span class="text-gray-700 font-mono text-xs">{{ entry.roi.id|stringformat:"s"|slice:":8" }}</span>{% endif %}</td>
           <td class="px-3 py-2 text-gray-500">{{ entry.roi.taxon.scientific_name|default:"—" }}</td>
           <td class="px-3 py-2 text-right tabular-nums">{{ entry.answers|digit_groups }} <span class="text-gray-500 text-xs">({{ entry.players|digit_groups }} player{{ entry.players|pluralize }})</span></td>
           {% for r, vote in entry.rank_list %}
@@ -180,7 +189,7 @@
   </details>
 
   <details class="group mb-8" data-testid="section" id="orientation" {% if request.GET.orient_page %}open{% endif %}>
-  <summary class="cursor-pointer list-none flex items-center gap-2 mb-2"><i class="fi fi-rr-angle-small-right group-open:rotate-90 transition-transform text-gray-400"></i><h3 class="inline text-lg font-semibold text-gray-900">Aspect proposals &amp; applied aspects <span class="text-sm font-normal text-gray-500">({{ orient_proposals_total|digit_groups }} pending, {{ orient_applied_rows|length|digit_groups }} applied)</span></h3></summary>
+  <summary class="cursor-pointer list-none flex items-center gap-2 py-2 mb-2"><i class="fi fi-rr-angle-small-right group-open:rotate-90 transition-transform text-gray-400"></i><h3 class="inline text-lg font-semibold text-gray-900">Aspect proposals &amp; applied aspects <span class="text-sm font-normal text-gray-500">({{ orient_proposals_total|digit_groups }} pending, {{ orient_applied_rows|length|digit_groups }} applied)</span></h3></summary>
   <p class="text-xs text-gray-500 mb-3">
     Consensus aspects from the Aspect game. Pending proposals can be accepted or dismissed on the annotation page; applied aspects can be reverted here or on the annotation page.
   </p>
@@ -200,7 +209,7 @@
       <tbody>
         {% for entry in orient_proposals %}
         <tr class="border-t border-gray-100">
-          <td class="px-3 py-2">{% if areas.boxes %}<a class="text-gray-900 underline hover:text-gray-600 font-mono text-xs" href="{% url 'tool_annotate' %}?image={{ entry.roi.image_asset_id }}&roi={{ entry.roi.id }}">{{ entry.roi.id|stringformat:"s"|slice:":8" }}</a>{% else %}<span class="text-gray-700 font-mono text-xs">{{ entry.roi.id|stringformat:"s"|slice:":8" }}</span>{% endif %}</td>
+          <td class="px-3 py-2">{% if areas.boxes %}<a class="text-gray-900 underline hover:text-gray-600 font-mono text-xs inline-block py-1 hit-area" href="{% url 'tool_annotate' %}?image={{ entry.roi.image_asset_id }}&roi={{ entry.roi.id }}">{{ entry.roi.id|stringformat:"s"|slice:":8" }}</a>{% else %}<span class="text-gray-700 font-mono text-xs">{{ entry.roi.id|stringformat:"s"|slice:":8" }}</span>{% endif %}</td>
           <td class="px-3 py-2 font-medium text-gray-900">{{ entry.label }}</td>
           <td class="px-3 py-2 text-right tabular-nums">{% widthratio entry.support 1 100 %}%</td>
           <td class="px-3 py-2 text-right tabular-nums">{{ entry.answers|digit_groups }}</td>
@@ -229,13 +238,13 @@
       <tbody>
         {% for row in orient_applied_rows %}
         <tr class="border-t border-gray-100" data-testid="orient-applied-row">
-          <td class="px-3 py-2">{% if areas.boxes %}<a class="text-gray-900 underline hover:text-gray-600 font-mono text-xs" href="{% url 'tool_annotate' %}?image={{ row.roi.image_asset_id }}&roi={{ row.roi.id }}">{{ row.roi.id|stringformat:"s"|slice:":8" }}</a>{% else %}<span class="text-gray-700 font-mono text-xs">{{ row.roi.id|stringformat:"s"|slice:":8" }}</span>{% endif %}</td>
+          <td class="px-3 py-2">{% if areas.boxes %}<a class="text-gray-900 underline hover:text-gray-600 font-mono text-xs inline-block py-1 hit-area" href="{% url 'tool_annotate' %}?image={{ row.roi.image_asset_id }}&roi={{ row.roi.id }}">{{ row.roi.id|stringformat:"s"|slice:":8" }}</a>{% else %}<span class="text-gray-700 font-mono text-xs">{{ row.roi.id|stringformat:"s"|slice:":8" }}</span>{% endif %}</td>
           <td class="px-3 py-2 font-medium text-gray-900">{{ row.label }}</td>
           <td class="px-3 py-2 text-xs text-gray-600">{% if row.automatic %}Automatic (proven players){% else %}{{ row.by }}{% endif %}</td>
           <td class="px-3 py-2 text-xs text-gray-500">{{ row.at|date:"M j, Y" }}</td>
           <td class="px-3 py-2 text-right">
             {% if row.current and areas.validate %}
-            <button type="button" class="btn-secondary px-2.5 py-1 text-xs" data-orient-revert="{% url 'game_revert_orient_applied' row.roi.id %}" data-testid="settings-revert-orient"><i class="fi fi-rr-undo"></i> Revert</button>
+            <button type="button" class="btn-secondary px-2.5 py-2 text-xs hit-area" data-orient-revert="{% url 'game_revert_orient_applied' row.roi.id %}" data-testid="settings-revert-orient"><i class="fi fi-rr-undo"></i> Revert</button>
             {% elif not row.current %}
             <span class="text-xs text-gray-500">Changed since</span>
             {% else %}
@@ -258,7 +267,7 @@
 
   <form method="get" action="#unlocks" class="flex gap-2 mb-4">
     {% for key, values in request.GET.lists %}{% if key != "q" and key != "unlocks_page" %}{% for v in values %}<input type="hidden" name="{{ key }}" value="{{ v }}">{% endfor %}{% endif %}{% endfor %}
-    <input type="search" name="q" value="{{ q }}" placeholder="Find a player&hellip;" aria-label="Find a player" class="flex-1 h-10 px-3 border border-gray-300 rounded-lg">
+    <input type="search" name="q" value="{{ q }}" placeholder="Find a player&hellip;" aria-label="Find a player" class="flex-1 min-w-0 h-10 px-3 border border-gray-300 rounded-lg">
     <button class="btn-primary h-10">Search</button>
   </form>
 
@@ -268,22 +277,22 @@
       {% csrf_token %}
       <input type="hidden" name="player" value="{{ row.user.id }}">
       <input type="hidden" name="back" value="{{ request.GET.urlencode }}">
-      <div class="flex items-center gap-2 mb-2">
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5 mb-2">
         {% include "beetles/includes/game_level_badge.html" with level=row.level name=row.name %}
-        <span class="font-semibold text-gray-900">{{ row.user.username }}</span>
+        <span class="font-semibold text-gray-900 min-w-0 break-all">{{ row.user.username }}</span>
         <span class="text-xs text-gray-500">{{ row.name }}</span>
-        <label class="ml-auto inline-flex items-center gap-1.5 text-sm font-semibold text-gray-800">
+        <label class="ml-auto inline-flex items-center gap-1.5 py-1.5 text-sm font-semibold text-gray-800 shrink-0 hit-area">
           <input type="checkbox" name="all" value="1" {% if row.all %}checked{% endif %}> Unlock everything
         </label>
       </div>
-      <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
         {% for p in row.perks %}
-        <label class="inline-flex items-center gap-1.5 {% if p.earned %}text-gray-500{% else %}text-gray-700{% endif %}" title="Earned at level {{ p.level }}">
+        <label class="inline-flex items-center gap-1.5 py-1.5 hit-area {% if p.earned %}text-gray-500{% else %}text-gray-700{% endif %}" title="Earned at level {{ p.level }}">
           <input type="checkbox" name="perks" value="{{ p.key }}" {% if p.on %}checked{% endif %}>
           {{ p.title }} <span class="text-[10px] text-gray-500">Level {{ p.level }}{% if p.earned %} &#10003;{% endif %}</span>
         </label>
         {% endfor %}
-        <button class="btn-primary ml-auto px-3 py-1">Save</button>
+        <button class="btn-primary ml-auto px-3 py-1.5">Save</button>
       </div>
     </form>
     {% empty %}
@@ -319,8 +328,8 @@
         </thead>
         <tbody>
           <tr class="border-t border-gray-100">
-            <td class="px-3 py-2 font-semibold text-gray-900 whitespace-nowrap">Naming Expert</td>
-            <td class="px-3 py-2 text-gray-700 whitespace-nowrap">Naming, Find Them All</td>
+            <td class="px-3 py-2 font-semibold text-gray-900 lg:whitespace-nowrap">Naming Expert</td>
+            <td class="px-3 py-2 text-gray-700 lg:whitespace-nowrap">Naming, Find Them All</td>
             <td class="px-3 py-2 text-gray-600 text-xs space-y-1">
               <div>Per taxon branch; drives trusted beetle IDs, Expert Auto-Apply, and the Expertise Tree.</div>
               <div>Needs {{ t.trust_per_species|digit_groups }} validated images per child covering {{ t.trust_children_share_pct }}% of children, at least {{ t.trust_min_judged|digit_groups }} judged answers, and {{ t.trust_min_accuracy_pct }}% accuracy.</div>
@@ -333,8 +342,8 @@
             </td>
           </tr>
           <tr class="border-t border-gray-100">
-            <td class="px-3 py-2 font-semibold text-gray-900 whitespace-nowrap">Distinction Expert</td>
-            <td class="px-3 py-2 text-gray-700 whitespace-nowrap">Similarity, Odd One Out</td>
+            <td class="px-3 py-2 font-semibold text-gray-900 lg:whitespace-nowrap">Distinction Expert</td>
+            <td class="px-3 py-2 text-gray-700 lg:whitespace-nowrap">Similarity, Odd One Out</td>
             <td class="px-3 py-2 text-gray-600 text-xs space-y-1">
               <div>Computed per taxon branch from visual comparison checks; shown on the Expertise Tree and Profile only (does not back proposals or auto-apply IDs).</div>
               <div>Uses the same rules: {{ t.trust_per_species|digit_groups }} answers per child covering {{ t.trust_children_share_pct }}% of children, at least {{ t.trust_min_judged|digit_groups }} judged answers, and {{ t.trust_min_accuracy_pct }}% accuracy.</div>
@@ -344,8 +353,8 @@
             </td>
           </tr>
           <tr class="border-t border-gray-100">
-            <td class="px-3 py-2 font-semibold text-gray-900 whitespace-nowrap">Literature Expert and Proven Reader</td>
-            <td class="px-3 py-2 text-gray-700 whitespace-nowrap">Fact Check</td>
+            <td class="px-3 py-2 font-semibold text-gray-900 lg:whitespace-nowrap">Literature Expert and Proven Reader</td>
+            <td class="px-3 py-2 text-gray-700 lg:whitespace-nowrap">Fact Check</td>
             <td class="px-3 py-2 text-gray-600 text-xs space-y-1">
               <div>Source-shown reading checks only (memory recall excluded); gives 2.0x consensus weight on Fact Check and shows on the Expertise Tree.</div>
               <div>Proven Reader: at least {{ t.lit_reader_min_checks|digit_groups }} reading checks at {{ t.lit_reader_min_accuracy_pct }}% accuracy.</div>
@@ -358,8 +367,8 @@
             </td>
           </tr>
           <tr class="border-t border-gray-100">
-            <td class="px-3 py-2 font-semibold text-gray-900 whitespace-nowrap">Proven Aspect Player</td>
-            <td class="px-3 py-2 text-gray-700 whitespace-nowrap">Aspect</td>
+            <td class="px-3 py-2 font-semibold text-gray-900 lg:whitespace-nowrap">Proven Aspect Player</td>
+            <td class="px-3 py-2 text-gray-700 lg:whitespace-nowrap">Aspect</td>
             <td class="px-3 py-2 text-gray-600 text-xs space-y-1">
               <div>Global Aspect status; drives Aspect consensus proposals and automatic Aspect updates (isolated from Naming and Distinction).</div>
               <div>Proven: at least {{ t.orient_min_checks|digit_groups }} known checks at {{ t.orient_min_accuracy_pct }}% accuracy.</div>
@@ -370,8 +379,8 @@
             </td>
           </tr>
           <tr class="border-t border-gray-100">
-            <td class="px-3 py-2 font-semibold text-gray-900 whitespace-nowrap">Proven Morphology Annotator</td>
-            <td class="px-3 py-2 text-gray-700 whitespace-nowrap">Morphology Map, Morphology Picker</td>
+            <td class="px-3 py-2 font-semibold text-gray-900 lg:whitespace-nowrap">Proven Morphology Annotator</td>
+            <td class="px-3 py-2 text-gray-700 lg:whitespace-nowrap">Morphology Map, Morphology Picker</td>
             <td class="px-3 py-2 text-gray-600 text-xs space-y-1">
               <div>Global status across Morphology Map and Morphology Picker combined; drives spatial landmark consensus settling (isolated from Naming, Distinction, and Literature).</div>
               <div>Proven: at least {{ t.morph_min_checks|digit_groups }} verified checks at {{ t.morph_min_accuracy_pct }}% accuracy.</div>
@@ -406,7 +415,7 @@
           <tr class="border-t border-gray-100" data-testid="expertise-player-row">
             <td class="px-3 py-2">
               <div class="flex flex-wrap items-center gap-1.5">
-                <a class="text-gray-900 underline hover:text-gray-600 font-medium" href="{% url 'game_player_report' p.id %}">{{ p.username }}</a>
+                <a class="text-gray-900 underline hover:text-gray-600 font-medium inline-block py-1 hit-area" href="{% url 'game_player_report' p.id %}">{{ p.username }}</a>
                 {% if p.handle != p.username %}<span class="text-xs text-gray-500">({{ p.handle }})</span>{% endif %}
                 {% if p.elite %}<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-green-50 text-green-800 border border-green-200 text-xs font-medium"><i class="fi fi-rr-shield-check"></i><span>Elite</span></span>{% endif %}
               </div>

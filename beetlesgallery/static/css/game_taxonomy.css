@@ -241,8 +241,13 @@
    (matches Classic #lightbox #lb-names / .lb-names in game_play.html pixel-for-pixel) */
 .grv-lb-taxonomy {
     width: min(94vw, 32rem);
+    max-height: 28vh;
+    max-height: 28dvh;
+    overflow-y: auto;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
     margin: 0.5rem auto 0;
-    padding: 0;
+    padding: 0 0 3rem;
     background: transparent;
     border: 0;
     color: #ffffff;
@@ -289,10 +294,10 @@
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: #6b7280;
+    color: #9ca3af;
 }
 .grv-lb-taxonomy .lb-names .nm {
-    flex: 1 1 0;
+    flex: 1 1 8rem;
     min-width: 0;
     font-weight: 600;
     color: #ffffff;
@@ -300,14 +305,14 @@
     overflow-wrap: break-word;
 }
 .grv-lb-taxonomy .lb-names .none {
-    color: #6b7280;
+    color: #9ca3af;
     font-weight: 400;
 }
 .grv-lb-taxonomy .lb-names .idl {
     flex: none;
     font-size: 0.75em;
     font-weight: 500;
-    white-space: nowrap;
+    white-space: normal;
     opacity: 0.9;
     color: #ffffff;
 }

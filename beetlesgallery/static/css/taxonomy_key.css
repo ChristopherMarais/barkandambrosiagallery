@@ -95,6 +95,18 @@
   white-space: nowrap;
 }
 
+.tk-jump-candidates-count {
+  font-weight: 600;
+  color: var(--color-gray-900);
+  white-space: nowrap;
+}
+
+@media (min-width: 1024px) {
+  .tk-jump-candidates {
+    display: none !important;
+  }
+}
+
 .tk-options-summary {
   font-size: 0.75rem;
   color: var(--color-gray-500);
@@ -325,8 +337,11 @@
 
 .tk-obs-chip {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
+  max-width: 100%;
+  text-align: left;
   padding: 0.3rem 0.6rem;
   border-radius: 9999px;
   border: 1px solid var(--color-gray-300);
@@ -334,6 +349,7 @@
   color: var(--color-gray-800);
   font-size: 0.8125rem;
   line-height: 1.25;
+  overflow-wrap: anywhere;
   transition: background-color 140ms ease, border-color 140ms ease;
 }
 
@@ -616,9 +632,10 @@
 
 .tk-matrix-summary {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.35rem 0.75rem;
   padding: 0.9rem 1.125rem;
   cursor: pointer;
   list-style: none;
@@ -704,6 +721,7 @@
   gap: 0.75rem;
   max-height: 22rem;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding-right: 0.15rem;
 }
 
@@ -995,6 +1013,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  scroll-margin-top: 4.5rem;
 }
 
 .tk-side-head {
@@ -1028,6 +1047,7 @@
   padding: 0;
   max-height: 28rem;
   overflow-y: auto;
+  overscroll-behavior: contain;
   border-top: 1px solid var(--color-gray-200);
 }
 
@@ -1115,9 +1135,10 @@
 
 .tk-choices-summary {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.35rem 0.75rem;
   padding: 0.9rem 1.125rem;
   cursor: pointer;
   list-style: none;
@@ -1138,6 +1159,7 @@
 .tk-choices-summary-left,
 .tk-choices-summary-right {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
@@ -1516,6 +1538,106 @@
   font-size: 0.8125rem;
   color: var(--color-gray-500);
   margin: 0;
+}
+
+@media (max-width: 639px) {
+  .tk-toolbar-left {
+    position: relative;
+    width: 100%;
+  }
+
+  .tk-popover-details {
+    position: static;
+  }
+
+  .tk-popover-panel,
+  .tk-popover-panel--narrow {
+    left: 0;
+    right: 0;
+    width: auto;
+    max-width: 100%;
+  }
+
+  .tk-toolbar-pill {
+    max-width: 100%;
+  }
+
+  .tk-scope-current {
+    max-width: min(14rem, 48vw);
+  }
+
+  .tk-choice-controls-row {
+    padding-left: 0;
+  }
+}
+
+@media (max-width: 479px) {
+  .tk-choice-conf {
+    flex-wrap: wrap;
+    gap: 0.25rem 0.45rem;
+  }
+
+  .tk-conf-label {
+    flex: 1 0 100%;
+  }
+}
+
+@media (pointer: coarse) {
+  .tk-select,
+  .tk-input,
+  .tk-num-input,
+  .tk-measure-input {
+    font-size: 1rem;
+  }
+
+  .tk-obs-chip,
+  .tk-state-pill,
+  .tk-sort-pill,
+  .tk-region-tab {
+    min-height: 2.5rem;
+  }
+
+  .tk-conf-slider {
+    min-height: 2.75rem;
+    height: 2.75rem;
+    background: transparent;
+    padding: 0;
+  }
+
+  .tk-conf-slider::-webkit-slider-runnable-track {
+    height: 0.4rem;
+    border-radius: 9999px;
+    background: linear-gradient(
+      to right,
+      var(--color-gray-700) 0%,
+      var(--color-gray-700) var(--tk-conf-pct, 100%),
+      var(--color-gray-200) var(--tk-conf-pct, 100%),
+      var(--color-gray-200) 100%
+    );
+  }
+
+  .tk-conf-slider::-webkit-slider-thumb {
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-top: -0.55rem;
+  }
+
+  .tk-conf-slider::-moz-range-track {
+    height: 0.4rem;
+    border-radius: 9999px;
+    background: linear-gradient(
+      to right,
+      var(--color-gray-700) 0%,
+      var(--color-gray-700) var(--tk-conf-pct, 100%),
+      var(--color-gray-200) var(--tk-conf-pct, 100%),
+      var(--color-gray-200) 100%
+    );
+  }
+
+  .tk-conf-slider::-moz-range-thumb {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
 }
 
 /* Ensure Tailwind @layer utilities .hidden and [hidden] always override unlayered .tk-* display rules. */

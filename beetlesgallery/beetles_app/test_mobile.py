@@ -11,7 +11,7 @@ def read(*parts):
 
 class PhoneLayoutTests(SimpleTestCase):
     def test_every_page_scales_to_the_device(self):
-        self.assertIn('name="viewport" content="width=device-width, initial-scale=1.0"', read("base.html"))
+        self.assertIn('name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"', read("base.html"))
 
     def test_touch_screens_get_finger_sized_controls_and_no_iphone_zoom(self):
         base = read("base.html")

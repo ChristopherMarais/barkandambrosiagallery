@@ -20,7 +20,7 @@ list of one upload (in_upload), which says at its top who made it, and why when 
     <input type="hidden" name="edit" value="{{ edit.pk }}">{% if card %}<input type="hidden" name="card" value="{{ card }}">{% else %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
     {% if edit.can_decide %}
     <button name="do" value="accept" class="btn-primary">Accept</button>
-    <details class="kg-reason"><summary class="btn-secondary">Decline</summary><span><input name="why" maxlength="300" aria-label="Why decline it" placeholder="Why? The writer sees this"> <button name="do" value="decline" class="btn-secondary">Decline</button></span></details>
+    <details class="kg-reason"><summary class="btn-secondary">Decline</summary><span><input type="text" name="why" maxlength="300" aria-label="Why decline it" placeholder="Why? The writer sees this"> <button name="do" value="decline" class="btn-secondary">Decline</button></span></details>
     {% elif edit.can_accept_again %}<button name="do" value="accept" class="btn-secondary">Accept after all</button>{% endif %}
     {% if edit.can_keep %}<button name="do" value="keep" class="btn-primary">{% if edit.check_again == "changed" %}Keep it{% else %}OK{% endif %}</button>{% endif %}
     {% if edit.can_undo %}<button name="do" value="undo" class="{% if card %}kg-all{% else %}btn-secondary{% endif %}">Undo</button>{% endif %}

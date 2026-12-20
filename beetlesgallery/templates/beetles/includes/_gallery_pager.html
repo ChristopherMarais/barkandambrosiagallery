@@ -4,24 +4,26 @@ The image browser's pager: always shows &lsaquo; and &rsaquo;, disabled (not rem
 "Page X of Y" -- the same shape as the pager on the detail pages (#618 browser-pager). Needs ``page_obj`` and
 ``page_options_html`` (and ``is_paginated``, checked by the caller).
 {% endcomment %}
-<nav class="flex items-center gap-2 pagination-nav" aria-label="Pages">
+<nav class="flex flex-wrap items-center justify-center sm:justify-between gap-2 pagination-nav" aria-label="Pages">
   <button type="button"
           {% if page_obj.has_previous %}onclick="goToPage('{{ page_obj.previous_page_number }}')"{% else %}disabled{% endif %}
-          class="rounded-sm border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-100 transition disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent">
-    &lsaquo; Previous
+          aria-label="Previous page"
+          class="min-h-11 min-w-11 inline-flex items-center justify-center gap-1 rounded-sm border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-100 transition disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent">
+    <span aria-hidden="true">&lsaquo;</span><span class="sr-only sm:not-sr-only">Previous</span>
   </button>
 
-  <div class="flex items-center gap-2 text-sm text-gray-600">
-    <span>Page</span>
-    <select onchange="goToPage(this.value)" class="page-select rounded-sm border border-gray-300 bg-white py-1.5 px-2 text-sm cursor-pointer">
+  <div class="flex items-center gap-1.5 sm:gap-2 text-sm text-gray-600">
+    <span class="sr-only sm:not-sr-only">Page</span>
+    <select onchange="goToPage(this.value)" aria-label="Page number" class="page-select min-h-11 sm:min-h-0 rounded-sm border border-gray-300 bg-white py-1.5 px-2 text-sm cursor-pointer">
       {{ page_options_html }}
     </select>
-    <span>of {{ paginator.num_pages|digit_groups_text }}</span>
+    <span class="whitespace-nowrap"><span class="hidden sm:inline">of </span><span class="sm:hidden">/ </span>{{ paginator.num_pages|digit_groups_text }}</span>
   </div>
 
   <button type="button"
           {% if page_obj.has_next %}onclick="goToPage('{{ page_obj.next_page_number }}')"{% else %}disabled{% endif %}
-          class="rounded-sm border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-100 transition disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent">
-    Next &rsaquo;
+          aria-label="Next page"
+          class="min-h-11 min-w-11 inline-flex items-center justify-center gap-1 rounded-sm border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-100 transition disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent">
+    <span class="sr-only sm:not-sr-only">Next</span><span aria-hidden="true">&rsaquo;</span>
   </button>
 </nav>

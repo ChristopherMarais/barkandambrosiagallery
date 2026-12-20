@@ -24,25 +24,25 @@
           {{ form.non_field_errors }}
 
           <div class="mb-4">
-            <label class="mb-2.5 block font-medium">Username</label>
+            <label for="{{ form.username.id_for_label }}" class="mb-2.5 block font-medium">Username</label>
             {{ form.username }}
             {{ form.username.errors }}
           </div>
 
           <div class="mb-4">
-            <label class="mb-2.5 block font-medium">Email <span class="font-normal text-gray-500">(optional)</span></label>
+            <label for="{{ form.email.id_for_label }}" class="mb-2.5 block font-medium">Email <span class="font-normal text-gray-500">(optional)</span></label>
             {{ form.email }}
             {{ form.email.errors }}
           </div>
 
           <div class="mb-4">
-            <label class="mb-2.5 block font-medium">Password</label>
-            <div class="relative">
+            <label for="{{ form.password1.id_for_label }}" class="mb-2.5 block font-medium">Password</label>
+            <div class="relative [&_input]:pr-11">
               {{ form.password1 }}
 
               <button type="button" onclick="togglePassword('id_password1', this)"
                 aria-label="Toggle password visibility"
-                class="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 hit-area">
+                class="absolute right-0 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center text-gray-500 hover:text-gray-700">
                 <i class="fi fi-rr-eye text-lg" aria-hidden="true"></i>
               </button>
             </div>
@@ -50,13 +50,13 @@
           </div>
 
           <div class="mb-6">
-            <label class="mb-2.5 block font-medium">Re-type password</label>
-            <div class="relative">
+            <label for="{{ form.password2.id_for_label }}" class="mb-2.5 block font-medium">Re-type password</label>
+            <div class="relative [&_input]:pr-11">
               {{ form.password2 }}
 
               <button type="button" onclick="togglePassword('id_password2', this)"
                 aria-label="Toggle password visibility"
-                class="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 hit-area">
+                class="absolute right-0 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center text-gray-500 hover:text-gray-700">
                 <i class="fi fi-rr-eye text-lg" aria-hidden="true"></i>
               </button>
             </div>
