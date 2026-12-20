@@ -802,7 +802,7 @@
     if (f.is_recall) headingParts.push("Memory check");
     if (f.section_label) headingParts.push(f.section_label);
     const eyebrow = headingParts.length ? `<div class="card-label mb-1">${esc(headingParts.join(" · "))}</div>` : "";
-    const spTitle = f.species_name
+    const spTitle = (!f.is_mcq && f.species_name)
       ? `<p class="text-sm font-semibold text-gray-900">${spHref ? `<a href="${esc(spHref)}" target="_blank" rel="noopener" class="italic underline hover:text-gray-900">${esc(f.species_name)}</a>` : `<em>${esc(f.species_name)}</em>`}</p>`
       : "";
     const sourceBox = (!f.is_recall && (f.citation || srcHref))

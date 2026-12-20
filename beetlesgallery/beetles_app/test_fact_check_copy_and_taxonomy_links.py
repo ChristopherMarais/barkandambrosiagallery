@@ -83,18 +83,23 @@ class FactCheckCopyAndReviewCleanupTests(ReadingCase):
         self.assertEqual(resp.status_code, 200)
         card = resp.json()["card"]
 
-        # Redundant verbose feedback and inaccurate "add it on the species page" copy are gone
+        # Redundant summary box, verbose feedback, and inaccurate "add it on the species page" copy are gone
         self.assertNotIn("You picked", card)
         self.assertNotIn("Our record has", card)
         self.assertNotIn("That costs nothing.", card)
         self.assertNotIn("add it on the species page", card)
         self.assertNotIn("species page", card.lower())
         self.assertNotIn("/taxonomy/species/", card)
+        self.assertNotIn('class="fg-says"', card)
+        self.assertNotIn('class="fg-ask"', card)
+        self.assertNotIn("Did not match our record.", card)
+        self.assertNotIn('data-testid="fg-wrong-opt-hint"', card)
+        self.assertNotIn("Flag the fact for review below.", card)
 
-        # Crisp verdict, accurate flag guidance, Flag button, and Taxonomy Browser link
-        self.assertIn("Did not match our record.", card)
-        self.assertIn('data-testid="fg-wrong-opt-hint"', card)
-        self.assertIn("Flag the fact for review below.", card)
+        # Crisp verdict, single green-highlighted Our record option, Flag button, and Taxonomy Browser link
+        self.assertIn("Not quite", card)
+        self.assertEqual(card.count("Our record"), 1)
+        self.assertIn("fg-correct", card)
         self.assertIn('data-testid="fg-flag"', card)
         self.assertIn('data-testid="fg-taxonomy-link"', card)
         self.assertIn("View in Taxonomy browser", card)
@@ -116,9 +121,13 @@ class FactCheckCopyAndReviewCleanupTests(ReadingCase):
         card = resp.json()["card"]
 
         self.assertNotIn("We have no record that this source", card)
+        self.assertNotIn("None of the above are in our records for this source", card)
+        self.assertNotIn('class="fg-says"', card)
+        self.assertNotIn('class="fg-ask"', card)
         self.assertNotIn("species page", card.lower())
         self.assertNotIn("/taxonomy/species/", card)
         self.assertIn("all four options were made up.", card)
+        self.assertIn("All decoys", card)
         self.assertIn('data-testid="fg-taxonomy-link"', card)
         self.assertIn(f"{reverse('taxonomy_browser')}?", card)
 
