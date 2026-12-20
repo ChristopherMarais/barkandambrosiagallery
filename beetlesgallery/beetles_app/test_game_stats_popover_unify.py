@@ -191,6 +191,9 @@ class StatsPopoverRenderedAndApiTests(GameCase):
                         self.assertIn("Level 1", html)
                         self.assertIn("points", html)
 
+                    self.assertNotIn("Full report", html)
+                    self.assertNotIn(f'href="{reverse("game_report")}"', html)
+
                     if mode_container_id:
                         pop_idx = html.index('id="progress-pop"')
                         mode_idx = html.index(f'id="{mode_container_id}"')
@@ -201,7 +204,6 @@ class StatsPopoverRenderedAndApiTests(GameCase):
                         elif mode_container_id == "fg-reading":
                             self.assertIn('data-testid="fg-mode-stats-section"', html)
                             self.assertIn("Reading stats &amp; history", html)
-                            self.assertIn(f'href="{reverse("game_report")}"', html)
 
     def test_answer_endpoints_return_full_level_and_mode_stats_payloads(self):
         self._seed_synthetic()
@@ -824,10 +826,14 @@ process.stdout.write(JSON.stringify({ keydownHandlers: (docListeners["keydown"] 
         self.assertGreater(out["keydownHandlers"], 0)
         self.assertIsNone(out["threw"], f"Non-Escape keydown threw in morph_game.js: {out['threw']}")
 
-    def test_fact_today_unit_morph_report_link_and_combo_milestone_toasts(self):
+    def test_fact_today_unit_no_popover_full_report_link_and_combo_milestone_toasts(self):
         pop_tpl = _read(TEMPLATES / "includes" / "game_progress_popover.html")
+        play_tpl = _read(TEMPLATES / "game_play.html")
         self.assertIn('id="pp-today-unit">{% if pp_mode == \'fact\' %}answers{% else %}beetles{% endif %}</span>', pop_tpl)
-        self.assertGreaterEqual(pop_tpl.count("Full report"), 3)
+        self.assertNotIn("Full report", pop_tpl)
+        self.assertNotIn("game_report", pop_tpl)
+        self.assertNotIn("Full report", play_tpl)
+        self.assertNotIn("url 'game_report'", play_tpl)
         pop_js = _read(STATIC_JS / "game_progress_popover.js")
         self.assertIn("window.GamePopups.show(perfEv)", pop_js)
         self.assertIn("window.GamePopups.show(milestoneEv)", pop_js)

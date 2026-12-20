@@ -348,24 +348,6 @@
 .pp-mode-body {
   margin-top: 0.5rem;
 }
-.pp-mode-foot {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  margin-top: 0.5rem;
-  padding-top: 0.4rem;
-  border-top: 1px solid #f3f4f6;
-}
-.pp-mode-link {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: #4b5563;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.pp-mode-link:hover {
-  color: #111827;
-}
 
 /* Harmonized compact layout for Morphology (#mg-stats) and Fact Check (#fg-reading) inside #progress-pop */
 .pp-popover .mg-totals {
