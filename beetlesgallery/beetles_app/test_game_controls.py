@@ -22,8 +22,8 @@ class GameControlsTests(GameCase):
         self.assertIn('<kbd class="kbd" aria-hidden="true">X</kbd>', actions)    # Skip: X
         self.assertIn('<span>Previous</span><kbd class="kbd" aria-hidden="true">&#9003;</kbd>', actions)   # Previous: Backspace
         self.assertNotIn("Not sure</strong>", page)
-        # equal gaps, 1fr/1fr/2fr (#play-buttons: three different widths and an uneven gap before)
-        self.assertIn("grid-template-columns: 1fr 1fr 2fr", page)
+        # Skip and Previous hug their label + keycap so text and icons never clip; Submit fills remaining space
+        self.assertIn("grid-template-columns: max-content max-content minmax(0, 1fr)", page)
 
     def test_keys_for_both_hands_and_no_number_keys(self):
         page = self.page()

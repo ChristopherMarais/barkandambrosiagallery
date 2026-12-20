@@ -82,20 +82,27 @@
   .rv-select-target-btn { display: inline; padding: 0 0.15rem; border: 0; border-bottom: 1.5px dotted #9ca3af; border-radius: 0.25rem;
                           background: transparent; color: inherit; font: inherit; cursor: pointer; vertical-align: baseline;
                           transition: border-color 0.15s, background-color 0.15s; }
-  .rv-select-target-btn:hover, .rv-select-target-btn:focus-visible, .rv-select-target-btn[aria-expanded="true"] {
+  .rv-select-target-btn:hover, .rv-select-target-btn:focus-visible {
                           border-bottom-color: #374151; background: #f3f4f6; outline: none; }
   .rv-select-target-btn:focus-visible { box-shadow: 0 0 0 2px #4b5563; }
-  .rv-select-target-chev { display: inline-flex; align-items: center; justify-content: center; margin-left: 0.15rem; font-size: 0.85em;
-                           color: #6b7280; vertical-align: middle; transition: transform 0.15s ease; }
-  .rv-select-target-btn[aria-expanded="true"] .rv-select-target-chev { transform: rotate(180deg); }
-  .rv-select-tax-pop { margin-top: 0.45rem; padding: 0.55rem 0.7rem; border: 1px solid #e5e7eb; border-radius: 0.625rem; background: #f9fafb; }
-  .rv-select-tax-pop.hidden { display: none; }
-  .rv-select-tax-head { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #6b7280; margin-bottom: 0.35rem; }
-  .rv-select-tax-list { margin: 0; display: flex; flex-direction: column; gap: 0.2rem; }
-  .rv-select-tax-row { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; padding: 0.2rem 0.4rem;
-                       border-radius: 0.375rem; font-size: 0.8125rem; line-height: 1.3; }
-  .rv-select-tax-row.is-target { background: #fff; border: 1px solid #d1d5db; font-weight: 600; }
-  .rv-select-tax-rank { font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #6b7280; flex: none; }
+  .rv-tax-dialog { width: min(28rem, 94vw); max-height: min(88vh, 42rem); margin: auto; padding: 0; border: 0;
+                   border-radius: 0.75rem; background: #fff; color: #111827; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); overflow: hidden; }
+  .rv-tax-dialog[open] { display: flex; flex-direction: column; }
+  .rv-tax-dialog::backdrop { background: rgba(17, 24, 39, 0.5); backdrop-filter: blur(2px); }
+  .rv-tax-dialog-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+                        padding: 0.875rem 1.25rem; background: #f9fafb; border-bottom: 1px solid #e5e7eb; }
+  .rv-tax-dialog-head h2 { margin: 0; font-size: 1rem; font-weight: 700; color: #111827; }
+  .rv-tax-dialog-close { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border: 0;
+                         border-radius: 0.375rem; background: transparent; color: #6b7280; cursor: pointer; }
+  .rv-tax-dialog-close:hover { background: #e5e7eb; color: #111827; }
+  .rv-tax-dialog-body { padding: 1.15rem 1.25rem; overflow-y: auto; display: flex; flex-direction: column; gap: 0.75rem; }
+  .rv-tax-dialog-foot { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem;
+                        padding: 0.75rem 1.25rem; background: #f9fafb; border-top: 1px solid #e5e7eb; }
+  .rv-select-tax-list { margin: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+  .rv-select-tax-row { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; padding: 0.45rem 0.625rem;
+                       border-radius: 0.5rem; font-size: 0.875rem; line-height: 1.35; }
+  .rv-select-tax-row.is-target { background: #f3f4f6; font-weight: 600; }
+  .rv-select-tax-rank { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #6b7280; flex: none; }
   .rv-select-tax-name { margin: 0; color: #111827; text-align: right; overflow-wrap: anywhere; }
 
   /* A computer (lg, 64rem and up): the summary and where points went in a column on the left, the answer cards two
@@ -185,6 +192,21 @@
 {% if areas.game_flag %}
 {% include "beetles/includes/flag_roi_modal.html" %}
 {% endif %}
+
+<dialog id="rv-select-taxonomy-dialog" class="rv-tax-dialog" data-testid="rv-select-taxonomy-dialog" aria-labelledby="rv-select-taxonomy-title">
+  <div class="rv-tax-dialog-head">
+    <h2 id="rv-select-taxonomy-title">Taxonomy from subfamily</h2>
+    <button type="button" id="rv-select-taxonomy-close" class="rv-tax-dialog-close hit-area" aria-label="Close">
+      <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
+    </button>
+  </div>
+  <div class="rv-tax-dialog-body">
+    <dl id="rv-select-taxonomy-list" class="rv-select-tax-list" data-testid="rv-select-taxonomy-list"></dl>
+  </div>
+  <div class="rv-tax-dialog-foot">
+    <button type="button" id="rv-select-taxonomy-close-btn" class="btn-secondary">Close</button>
+  </div>
+</dialog>
 
 <!-- Full image viewer -->
 <div id="lightbox" class="hidden fixed inset-0 z-100 bg-black/90 flex items-center justify-center p-3" role="dialog" aria-label="Whole image">
@@ -562,31 +584,25 @@
   }
   const taxonWordHtml = (v, rank) => (rank === "genus" || rank === "species" ? `<em>${esc(v)}</em>` : esc(v));
 
+  const rvTaxPayloads = Object.create(null);
+
   // Select all: the group (with mother taxa when deeper than subfamily), how many found, and each beetle's name as far as the round went
   function selectBody(item) {
     const t = item.truth_select || {};
     const entries = normalizeSelectLineage(t.lineage, t.rank, t.target || "");
     const parents = entries.filter((e) => e.rank !== t.rank);
     const hasParents = parents.length > 0;
-    const popId = `rv-tax-pop-${esc(item.index)}`;
+    const taxKey = `rv-tax-${esc(item.index)}`;
+    const lineageUrls = t.lineage_urls && typeof t.lineage_urls === "object" ? t.lineage_urls : null;
+    if (hasParents) {
+      rvTaxPayloads[taxKey] = { entries, rank: t.rank, urls: lineageUrls };
+    }
     const parentTrail = hasParents
-      ? `<div class="rv-select-lineage" data-testid="rv-select-lineage"><button type="button" class="rv-select-lineage-btn" data-rv-tax-toggle="${popId}" aria-expanded="false" aria-controls="${popId}" title="Show taxonomy from subfamily">${parents.map((p, i) => `${i ? '<span class="rv-select-lineage-sep" aria-hidden="true">&rsaquo;</span>' : ""}<span data-rank="${esc(p.rank)}" title="${esc((RANK_TITLE[p.rank] || p.rank) + ": " + p.name)}">${taxonWordHtml(p.name, p.rank)}</span>`).join("")}</button></div>`
+      ? `<div class="rv-select-lineage" data-testid="rv-select-lineage"><button type="button" class="rv-select-lineage-btn" data-rv-tax-toggle="${taxKey}" aria-haspopup="dialog" aria-controls="rv-select-taxonomy-dialog" title="Show taxonomy from subfamily">${parents.map((p, i) => `${i ? '<span class="rv-select-lineage-sep" aria-hidden="true">&rsaquo;</span>' : ""}<span data-rank="${esc(p.rank)}" title="${esc((RANK_TITLE[p.rank] || p.rank) + ": " + p.name)}">${taxonWordHtml(p.name, p.rank)}</span>`).join("")}</button></div>`
       : "";
     const targetHtml = hasParents
-      ? `<button type="button" class="rv-select-target-btn font-semibold" data-rv-tax-toggle="${popId}" aria-expanded="false" aria-controls="${popId}" data-testid="rv-select-target-btn" title="Show taxonomy from subfamily">${taxonWordHtml(t.target || "", t.rank)}<i class="fi fi-rr-angle-small-down rv-select-target-chev" aria-hidden="true"></i></button>`
+      ? `<button type="button" class="rv-select-target-btn font-semibold" data-rv-tax-toggle="${taxKey}" aria-haspopup="dialog" aria-controls="rv-select-taxonomy-dialog" data-testid="rv-select-target-btn" title="Show taxonomy from subfamily">${taxonWordHtml(t.target || "", t.rank)}</button>`
       : `<span class="font-semibold">${taxonWordHtml(t.target || "", t.rank)}</span>`;
-    const lineageUrls = t.lineage_urls && typeof t.lineage_urls === "object" ? t.lineage_urls : null;
-    const taxRowVal = (e) => {
-      const inner = taxonWordHtml(e.name, e.rank);
-      const href = lineageUrls && lineageUrls[e.rank] && typeof safeHttpUrl === "function" ? safeHttpUrl(lineageUrls[e.rank]) : "";
-      return href ? `<a href="${esc(href)}" target="_blank" rel="noopener" class="gtax-link">${inner}</a>` : inner;
-    };
-    const popHtml = hasParents
-      ? `<div id="${popId}" class="rv-select-tax-pop hidden" role="region" aria-label="Taxonomic lineage" data-rv-tax-pop data-testid="rv-select-taxonomy-pop">
-          <div class="rv-select-tax-head">Taxonomy from subfamily</div>
-          <dl class="rv-select-tax-list">${entries.map((e) => `<div class="rv-select-tax-row${e.rank === t.rank ? " is-target" : ""}" data-rank="${esc(e.rank)}"><dt class="rv-select-tax-rank">${esc(RANK_TITLE[e.rank] || e.rank)}</dt><dd class="rv-select-tax-name">${taxRowVal(e)}</dd></div>`).join("")}</dl>
-        </div>`
-      : "";
     const found = t.members ? `Found ${t.right} of ${t.members}${t.wrong ? ` · ${t.wrong} wrong` : ""}` : "";
     const names = item.sides.map((side, i) => `
       <div class="flex items-center justify-between gap-2 text-sm">
@@ -597,7 +613,6 @@
       <div class="mt-3 space-y-1">
         ${parentTrail}
         <p class="text-sm">Select every ${targetHtml}${item.skipped ? ": skipped" : ""}</p>
-        ${popHtml}
         ${found ? `<p class="text-sm">${found}</p>` : ""}
         <p class="text-xs text-gray-500">Green: tapped and in it. Red: tapped, not in it. Dashed: in it, left out.</p>
       </div>
@@ -1219,24 +1234,70 @@
     });
   }
 
+  const rvTaxDlg = $("rv-select-taxonomy-dialog");
+  const rvTaxList = $("rv-select-taxonomy-list");
+  function closeRvTaxDialog() {
+    if (rvTaxDlg && rvTaxDlg.open) {
+      if (typeof rvTaxDlg.close === "function") rvTaxDlg.close();
+      else rvTaxDlg.open = false;
+    }
+  }
+  function openRvTaxDialog(payload) {
+    if (!rvTaxDlg || !rvTaxList || !payload || !Array.isArray(payload.entries) || !payload.entries.length) return;
+    rvTaxList.replaceChildren();
+    payload.entries.forEach((e) => {
+      const row = document.createElement("div");
+      row.className = "rv-select-tax-row" + (e.rank === payload.rank ? " is-target" : "");
+      row.dataset.rank = e.rank;
+      const dt = document.createElement("dt");
+      dt.className = "rv-select-tax-rank";
+      dt.textContent = RANK_TITLE[e.rank] || e.rank;
+      const dd = document.createElement("dd");
+      dd.className = "rv-select-tax-name";
+      const word = document.createElement(e.rank === "genus" || e.rank === "species" ? "em" : "span");
+      word.textContent = e.name;
+      const href = payload.urls && payload.urls[e.rank] ? safeHttpUrl(payload.urls[e.rank]) : "";
+      if (href) {
+        const a = document.createElement("a");
+        a.href = href;
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.className = "gtax-link";
+        a.append(word);
+        dd.append(a);
+      } else {
+        dd.append(word);
+      }
+      row.append(dt, dd);
+      rvTaxList.append(row);
+    });
+    if (!rvTaxDlg.open) {
+      if (typeof rvTaxDlg.showModal === "function") rvTaxDlg.showModal();
+      else rvTaxDlg.open = true;
+    }
+  }
+  if (rvTaxDlg) {
+    if ($("rv-select-taxonomy-close")) $("rv-select-taxonomy-close").addEventListener("click", closeRvTaxDialog);
+    if ($("rv-select-taxonomy-close-btn")) $("rv-select-taxonomy-close-btn").addEventListener("click", closeRvTaxDialog);
+    rvTaxDlg.addEventListener("click", (e) => { if (e.target === rvTaxDlg) closeRvTaxDialog(); });
+  }
+
   root.addEventListener("click", (e) => {
     const toggle = e.target.closest && e.target.closest("[data-rv-tax-toggle]");
     if (!toggle) return;
-    const popId = toggle.getAttribute("data-rv-tax-toggle");
-    const pop = popId ? $(popId) : null;
-    if (!pop) return;
-    const show = pop.classList.contains("hidden");
-    pop.classList.toggle("hidden", !show);
-    root.querySelectorAll("[data-rv-tax-toggle]").forEach((btn) => {
-      if (btn.getAttribute("data-rv-tax-toggle") === popId) btn.setAttribute("aria-expanded", String(show));
-    });
+    const taxKey = toggle.getAttribute("data-rv-tax-toggle");
+    if (taxKey && rvTaxPayloads[taxKey]) {
+      openRvTaxDialog(rvTaxPayloads[taxKey]);
+    }
   });
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      if (rvTaxDlg && rvTaxDlg.open) {
+        closeRvTaxDialog();
+        return;
+      }
       $("lightbox").classList.add("hidden");
-      root.querySelectorAll("[data-rv-tax-pop]:not(.hidden)").forEach((pop) => pop.classList.add("hidden"));
-      root.querySelectorAll("[data-rv-tax-toggle]").forEach((btn) => btn.setAttribute("aria-expanded", "false"));
     }
   });
 

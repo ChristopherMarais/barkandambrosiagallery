@@ -767,13 +767,13 @@ body.consent-showing #og-shell {
 
 .og-actions-bar {
   display: grid;
-  grid-template-columns: 1fr 1fr 2fr;
+  grid-template-columns: max-content max-content minmax(0, 1fr);
   gap: 0.5rem;
 }
 
 .og-panel-foot-result {
   display: grid;
-  grid-template-columns: 1fr 2fr;
+  grid-template-columns: max-content minmax(0, 1fr);
 }
 
 .og-panel-foot-review {
@@ -787,14 +787,18 @@ body.consent-showing #og-shell {
   min-width: 0;
   min-height: 3rem;
   border-radius: 0.75rem;
-  font-size: 1rem;
+  font-size: 0.9375rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
-  padding: 0 0.5rem;
+  padding: 0 0.65rem;
   overflow: hidden;
   white-space: nowrap;
+}
+
+.og-skip-btn {
+  min-width: 4.5rem;
 }
 
 #og-shell.has-kbd .og-panel-foot button[aria-busy="true"] .kbd,
@@ -1499,9 +1503,12 @@ body.consent-showing #og-shell {
   .og-back-btn,
   .og-submit-btn,
   .og-next-btn {
-    padding: 0 0.3rem;
+    padding: 0 0.5rem;
     gap: 0.25rem;
     font-size: 0.875rem;
+  }
+  .og-skip-btn {
+    min-width: 3.75rem;
   }
 }
 

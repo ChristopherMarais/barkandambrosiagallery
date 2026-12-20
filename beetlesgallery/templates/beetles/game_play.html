@@ -153,16 +153,20 @@
   .rung.selected small { color: #d1d5db; }
   .rung.selected::before { background: #fff; border-color: #fff; }
 
-  /* Skip, Previous and Submit in one grid, 1fr/1fr/2fr, the same gap between each pair (#play-buttons: they used to be
-     three different widths with an uneven gap) */
-  #actions { position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 0.5rem; margin-top: 0.5rem; padding: 0 0 calc(0.625rem + env(safe-area-inset-bottom)); background: #fff; }
-  #actions button { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; min-width: 0; overflow: hidden; height: 3rem; padding: 0 0.5rem; border-radius: 0.75rem; font-size: 1rem; white-space: nowrap; }
+  /* Skip, Previous and Submit in one grid: Skip and Previous hug their label + keycap so text and icons never clip */
+  #actions { position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); gap: 0.5rem; margin-top: 0.5rem; padding: 0 0 calc(0.625rem + env(safe-area-inset-bottom)); background: #fff; }
+  #actions button { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; min-width: 0; overflow: hidden; height: 3rem; padding: 0 0.65rem; border-radius: 0.75rem; font-size: 0.9375rem; white-space: nowrap; }
   #actions button .kbd { margin-left: 0; flex: none; }
   #game.has-kbd #actions button[aria-busy="true"] .kbd, #actions button[aria-busy="true"] .kbd { display: none; }
-  #skip { font-weight: 500; color: #4b5563; border: 1px solid #d1d5db; background: #fff; }
+  #skip { min-width: 4.5rem; font-weight: 500; color: #4b5563; border: 1px solid #d1d5db; background: #fff; }
   #skip[aria-disabled="true"] { color: #d1d5db; border-color: #e5e7eb; cursor: default; }
   #back { font-weight: 500; color: #374151; border: 1px solid #d1d5db; background: #fff; }
   #back[aria-disabled="true"] { color: #d1d5db; border-color: #e5e7eb; cursor: default; }
+  @media (max-width: 479px) {
+    #actions { gap: 0.375rem; }
+    #actions button { padding: 0 0.5rem; gap: 0.25rem; font-size: 0.875rem; }
+    #skip { min-width: 3.75rem; }
+  }
   #submit { font-weight: 600; color: #fff; background: #6b7280; }
   /* Disabled: readable grey-on-grey, not near-invisible white-on-light-grey (#play-submit, ~1.5:1 before) */
   #submit:disabled { background: #e5e7eb; color: #6b7280; }
@@ -271,25 +275,27 @@
   .select-target-btn { display: inline; padding: 0 0.15rem; border: 0; border-bottom: 1.5px dotted #9ca3af; border-radius: 0.25rem;
                        background: transparent; color: inherit; font: inherit; cursor: pointer; vertical-align: baseline;
                        transition: border-color 0.15s, background-color 0.15s; }
-  .select-target-btn:hover, .select-target-btn:focus-visible, .select-target-btn[aria-expanded="true"] {
+  .select-target-btn:hover, .select-target-btn:focus-visible {
                        border-bottom-color: #374151; background: #f3f4f6; outline: none; }
   .select-target-btn:focus-visible { box-shadow: 0 0 0 2px #4b5563; }
-  .select-target-chev { display: inline-flex; align-items: center; justify-content: center; margin-left: 0.15rem; font-size: 0.8em;
-                        color: #6b7280; vertical-align: middle; transition: transform 0.15s ease; }
-  .select-target-btn[aria-expanded="true"] .select-target-chev { transform: rotate(180deg); }
-  .select-tax-pop { position: absolute; top: calc(100% + 0.25rem); left: 50%; transform: translateX(-50%); z-index: 15;
-                    width: min(20rem, calc(100vw - 1.5rem)); padding: 0.625rem 0.75rem; border: 1px solid #d1d5db;
-                    border-radius: 0.75rem; background: #fff; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.14); text-align: left; }
-  .select-tax-pop.hidden { display: none; }
-  .select-tax-pop.is-inline { position: static; transform: none; left: auto; top: auto; width: 100%; margin-top: 0.45rem;
-                              box-shadow: none; background: #f9fafb; border-color: #e5e7eb; }
-  .select-tax-head { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #6b7280; margin-bottom: 0.375rem; }
-  .select-tax-list { margin: 0; display: flex; flex-direction: column; gap: 0.2rem; }
-  .select-tax-row { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; padding: 0.2rem 0.4rem;
-                    border-radius: 0.375rem; font-size: 0.8125rem; line-height: 1.3; }
+  .select-tax-dialog { width: min(28rem, 94vw); max-height: min(88vh, 42rem); margin: auto; padding: 0; border: 0;
+                       border-radius: 0.75rem; background: #fff; color: #111827; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); overflow: hidden; }
+  .select-tax-dialog[open] { display: flex; flex-direction: column; }
+  .select-tax-dialog::backdrop { background: rgba(17, 24, 39, 0.5); backdrop-filter: blur(2px); }
+  .select-tax-dialog-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+                            padding: 0.875rem 1.25rem; background: #f9fafb; border-bottom: 1px solid #e5e7eb; }
+  .select-tax-dialog-head h2 { margin: 0; font-size: 1rem; font-weight: 700; color: #111827; }
+  .select-tax-dialog-close { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border: 0;
+                             border-radius: 0.375rem; background: transparent; color: #6b7280; cursor: pointer; }
+  .select-tax-dialog-close:hover { background: #e5e7eb; color: #111827; }
+  .select-tax-dialog-body { padding: 1.15rem 1.25rem; overflow-y: auto; display: flex; flex-direction: column; gap: 0.75rem; }
+  .select-tax-dialog-foot { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem;
+                            padding: 0.75rem 1.25rem; background: #f9fafb; border-top: 1px solid #e5e7eb; }
+  .select-tax-list { margin: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+  .select-tax-row { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; padding: 0.45rem 0.625rem;
+                    border-radius: 0.5rem; font-size: 0.875rem; line-height: 1.35; }
   .select-tax-row.is-target { background: #f3f4f6; font-weight: 600; }
-  .select-tax-pop.is-inline .select-tax-row.is-target { background: #fff; border: 1px solid #d1d5db; }
-  .select-tax-rank { font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #6b7280; flex: none; }
+  .select-tax-rank { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #6b7280; flex: none; }
   .select-tax-name { margin: 0; color: #111827; text-align: right; overflow-wrap: anywhere; }
   .rv-select-prompt { margin-bottom: 0.625rem; padding-bottom: 0.625rem; border-bottom: 1px solid #e5e7eb; }
   .rv-select-prompt .select-lineage { justify-content: flex-start; margin-bottom: 0.15rem; }
@@ -746,8 +752,6 @@
     #panel > #select .select-lineage { width: 100%; justify-content: flex-start; }
     #panel > #select .select-lineage-btn { flex-wrap: wrap; padding-left: 0; border-radius: 0.375rem; font-size: 0.8125rem; }
     #panel > #select .select-lineage-part { white-space: normal; overflow: visible; }
-    #panel > #select .select-tax-pop { position: static; transform: none; left: auto; top: auto; width: 100%; margin-top: 0.5rem; box-shadow: none; background: #f9fafb; border-color: #e5e7eb; }
-    #panel > #select .select-tax-row.is-target { background: #fff; border: 1px solid #d1d5db; }
     /* Back: the photos on the left and the card on the right, as in play */
     #previous:not(.hidden) { display: grid; grid-template-columns: minmax(0, 1fr) var(--side); grid-template-rows: auto minmax(0, 1fr); }
     #previous > :first-child { grid-column: 1 / -1; }
@@ -899,7 +903,6 @@
       <div id="select" class="hidden" data-testid="select-panel">
         <div id="select-lineage" class="select-lineage hidden" data-testid="select-lineage"></div>
         <p id="select-prompt" class="text-base font-semibold text-gray-900"></p>
-        <div id="select-taxonomy-pop" class="select-tax-pop hidden" role="region" aria-label="Taxonomic lineage" data-testid="select-taxonomy-pop"></div>
       </div>
       <div id="photos"></div>
       <button type="button" id="light-btn" class="hidden" aria-expanded="false" aria-controls="light-panel" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)"><i class="fi fi-rr-brightness"></i><span>Lighting</span></button>
@@ -1059,6 +1062,20 @@
 {% include "beetles/includes/game_exit_modal.html" %}
 {% if areas.game_flag %}{% include "beetles/includes/flag_fact_modal.html" %}{% endif %}
 {% include "beetles/includes/morph_game_dialogs.html" %}
+<dialog id="select-taxonomy-dialog" class="select-tax-dialog" data-testid="select-taxonomy-dialog" aria-labelledby="select-taxonomy-title">
+  <div class="select-tax-dialog-head">
+    <h2 id="select-taxonomy-title">Taxonomy from subfamily</h2>
+    <button type="button" id="select-taxonomy-close" class="select-tax-dialog-close hit-area" aria-label="Close">
+      <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
+    </button>
+  </div>
+  <div class="select-tax-dialog-body">
+    <dl id="select-taxonomy-list" class="select-tax-list" data-testid="select-taxonomy-list"></dl>
+  </div>
+  <div class="select-tax-dialog-foot">
+    <button type="button" id="select-taxonomy-close-btn" class="btn-secondary">Close</button>
+  </div>
+</dialog>
 
 <div id="fg-previous-dialog" class="fg-previous-page" data-testid="fg-previous-dialog" role="region" aria-labelledby="fg-previous-title" hidden>
   <div class="fg-previous-head">
@@ -1437,7 +1454,7 @@
       fingers.add(e.pointerId);
       if (fingers.size > 1) { start = null; return; }   // two fingers: a pinch
       const edge = e.clientX < SWIPE_EDGE || e.clientX > innerWidth - SWIPE_EDGE;
-      const busyHere = e.target.closest && e.target.closest("input, select, #light-panel, #flag-roi-dialog, #select-taxonomy-pop");
+      const busyHere = e.target.closest && e.target.closest("input, select, #light-panel, #flag-roi-dialog, #select-taxonomy-dialog");
       start = edge || busyHere || !when(e) ? null : { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp };
     }, true);
     const end = (e) => {
@@ -3259,12 +3276,8 @@
     });
     return out;
   }
-  function buildTaxonomyPopNodes(entries, targetRank, lineageUrls) {
-    const head = document.createElement("div");
-    head.className = "select-tax-head";
-    head.textContent = "Taxonomy from subfamily";
-    const list = document.createElement("dl");
-    list.className = "select-tax-list";
+  function buildTaxonomyRowNodes(entries, targetRank, lineageUrls) {
+    const rows = [];
     entries.forEach((entry) => {
       const row = document.createElement("div");
       row.className = "select-tax-row" + (entry.rank === targetRank ? " is-target" : "");
@@ -3289,48 +3302,46 @@
         dd.append(buildTaxonWord(entry.name, entry.rank));
       }
       row.append(dt, dd);
-      list.append(row);
+      rows.push(row);
     });
-    return [head, list];
+    return rows;
   }
+  let activeSelectTaxPayload = null;
   function selectTaxPopOpen() {
-    const pop = $("select-taxonomy-pop");
-    if (pop && !pop.classList.contains("hidden")) return true;
-    const prev = $("previous-review");
-    if (prev && typeof prev.querySelector === "function") {
-      return Boolean(prev.querySelector(".select-tax-pop:not(.hidden)"));
+    const dlg = $("select-taxonomy-dialog");
+    return Boolean(dlg && dlg.open);
+  }
+  function openSelectTaxDialog(entries, targetRank, lineageUrls) {
+    const dlg = $("select-taxonomy-dialog");
+    const list = $("select-taxonomy-list");
+    if (!dlg || !list || !Array.isArray(entries) || !entries.length) return;
+    list.replaceChildren(...buildTaxonomyRowNodes(entries, targetRank, lineageUrls));
+    if (!dlg.open) {
+      if (typeof dlg.showModal === "function") dlg.showModal();
+      else dlg.open = true;
     }
-    return false;
   }
   function toggleSelectTaxPop(open) {
-    const pop = $("select-taxonomy-pop");
-    const box = $("select");
-    if (pop) {
-      const show = open === undefined ? pop.classList.contains("hidden") : Boolean(open);
-      pop.classList.toggle("hidden", !show);
-      if (box) {
-        box.classList.toggle("tax-open", show);
-        if (typeof box.querySelectorAll === "function") {
-          box.querySelectorAll("[data-select-tax-toggle]").forEach((btn) => btn.setAttribute("aria-expanded", String(show)));
-        }
+    const dlg = $("select-taxonomy-dialog");
+    if (!dlg) return;
+    const shouldOpen = open === undefined ? !dlg.open : Boolean(open);
+    if (shouldOpen) {
+      if (activeSelectTaxPayload) {
+        openSelectTaxDialog(activeSelectTaxPayload.entries, activeSelectTaxPayload.rank, activeSelectTaxPayload.urls);
       }
-    }
-    if (open === false) {
-      const prev = $("previous-review");
-      if (prev && typeof prev.querySelectorAll === "function") {
-        prev.querySelectorAll(".select-tax-pop").forEach((el) => el.classList.add("hidden"));
-        prev.querySelectorAll("[data-select-tax-toggle]").forEach((btn) => btn.setAttribute("aria-expanded", "false"));
-      }
+    } else if (dlg.open) {
+      if (typeof dlg.close === "function") dlg.close();
+      else dlg.open = false;
     }
   }
-  function renderSelectPrompt(target, rank, rawLineage) {
+  function renderSelectPrompt(target, rank, rawLineage, lineageUrls) {
     toggleSelectTaxPop(false);
     const entries = normalizeSelectLineage(rawLineage, rank, target);
     const parents = entries.filter((e) => e.rank !== rank);
     const hasParents = parents.length > 0;
     const selectBox = $("select");
     const lineageEl = $("select-lineage");
-    const popEl = $("select-taxonomy-pop");
+    activeSelectTaxPayload = hasParents ? { entries, rank, urls: lineageUrls || null } : null;
     if (selectBox) selectBox.classList.toggle("has-lineage", hasParents);
     root.classList.toggle("has-select-lineage", hasParents);
     if (lineageEl) {
@@ -3340,11 +3351,11 @@
         trailBtn.className = "select-lineage-btn";
         trailBtn.dataset.selectTaxToggle = "active";
         trailBtn.dataset.testid = "select-lineage-btn";
-        trailBtn.setAttribute("aria-expanded", "false");
-        trailBtn.setAttribute("aria-controls", "select-taxonomy-pop");
+        trailBtn.setAttribute("aria-haspopup", "dialog");
+        trailBtn.setAttribute("aria-controls", "select-taxonomy-dialog");
         trailBtn.title = "Show taxonomy from subfamily";
         trailBtn.append(...buildParentTrailNodes(parents));
-        trailBtn.addEventListener("click", (e) => { e.stopPropagation(); toggleSelectTaxPop(); });
+        trailBtn.addEventListener("click", (e) => { e.stopPropagation(); openSelectTaxDialog(entries, rank, lineageUrls || null); });
         lineageEl.replaceChildren(trailBtn);
         lineageEl.classList.remove("hidden");
       } else {
@@ -3352,10 +3363,10 @@
         lineageEl.classList.add("hidden");
       }
     }
-    if (popEl) {
-      if (hasParents) popEl.replaceChildren(...buildTaxonomyPopNodes(entries, rank));
-      else popEl.replaceChildren();
-      popEl.classList.add("hidden");
+    const listEl = $("select-taxonomy-list");
+    if (listEl) {
+      if (hasParents) listEl.replaceChildren(...buildTaxonomyRowNodes(entries, rank, lineageUrls || null));
+      else listEl.replaceChildren();
     }
     if (!hasParents) return buildTaxonWord(target, rank);
     const btn = document.createElement("button");
@@ -3363,14 +3374,11 @@
     btn.className = "select-target-btn";
     btn.dataset.selectTaxToggle = "active";
     btn.dataset.testid = "select-target-btn";
-    btn.setAttribute("aria-expanded", "false");
-    btn.setAttribute("aria-controls", "select-taxonomy-pop");
+    btn.setAttribute("aria-haspopup", "dialog");
+    btn.setAttribute("aria-controls", "select-taxonomy-dialog");
     btn.title = "Show taxonomy from subfamily";
-    const chev = document.createElement("i");
-    chev.className = "fi fi-rr-angle-small-down select-target-chev";
-    chev.setAttribute("aria-hidden", "true");
-    btn.append(buildTaxonWord(target, rank), chev);
-    btn.addEventListener("click", (e) => { e.stopPropagation(); toggleSelectTaxPop(); });
+    btn.append(buildTaxonWord(target, rank));
+    btn.addEventListener("click", (e) => { e.stopPropagation(); openSelectTaxDialog(entries, rank, lineageUrls || null); });
     return btn;
   }
   function buildReviewSelectPrompt(grid) {
@@ -3382,15 +3390,9 @@
     const wrap = document.createElement("div");
     wrap.className = "rv-select-prompt";
     wrap.dataset.testid = "previous-select-prompt";
-    const popId = "prev-select-taxonomy-pop";
-    let pop = null;
-    const togglePrevPop = () => {
-      if (!pop) return;
-      const show = pop.classList.contains("hidden");
-      pop.classList.toggle("hidden", !show);
-      if (typeof wrap.querySelectorAll === "function") {
-        wrap.querySelectorAll("[data-select-tax-toggle]").forEach((b) => b.setAttribute("aria-expanded", String(show)));
-      }
+    const openPrevModal = (e) => {
+      e.stopPropagation();
+      openSelectTaxDialog(entries, rank, grid.lineage_urls || null);
     };
     if (hasParents) {
       const lineageRow = document.createElement("div");
@@ -3400,11 +3402,11 @@
       trailBtn.type = "button";
       trailBtn.className = "select-lineage-btn";
       trailBtn.dataset.selectTaxToggle = "previous";
-      trailBtn.setAttribute("aria-expanded", "false");
-      trailBtn.setAttribute("aria-controls", popId);
+      trailBtn.setAttribute("aria-haspopup", "dialog");
+      trailBtn.setAttribute("aria-controls", "select-taxonomy-dialog");
       trailBtn.title = "Show taxonomy from subfamily";
       trailBtn.append(...buildParentTrailNodes(parents));
-      trailBtn.addEventListener("click", (e) => { e.stopPropagation(); togglePrevPop(); });
+      trailBtn.addEventListener("click", openPrevModal);
       lineageRow.append(trailBtn);
       wrap.append(lineageRow);
     }
@@ -3416,51 +3418,25 @@
       btn.className = "select-target-btn";
       btn.dataset.selectTaxToggle = "previous";
       btn.dataset.testid = "previous-select-target-btn";
-      btn.setAttribute("aria-expanded", "false");
-      btn.setAttribute("aria-controls", popId);
+      btn.setAttribute("aria-haspopup", "dialog");
+      btn.setAttribute("aria-controls", "select-taxonomy-dialog");
       btn.title = "Show taxonomy from subfamily";
-      const chev = document.createElement("i");
-      chev.className = "fi fi-rr-angle-small-down select-target-chev";
-      chev.setAttribute("aria-hidden", "true");
-      btn.append(buildTaxonWord(target, rank), chev);
-      btn.addEventListener("click", (e) => { e.stopPropagation(); togglePrevPop(); });
+      btn.append(buildTaxonWord(target, rank));
+      btn.addEventListener("click", openPrevModal);
       line.append("Select every ", btn);
-      pop = document.createElement("div");
-      pop.id = popId;
-      pop.className = "select-tax-pop is-inline";
-      pop.classList.add("hidden");
-      pop.setAttribute("role", "region");
-      pop.setAttribute("aria-label", "Taxonomic lineage");
-      pop.dataset.testid = "previous-select-taxonomy-pop";
-      pop.append(...buildTaxonomyPopNodes(entries, rank, grid.lineage_urls || null));
-      wrap.append(line, pop);
+      wrap.append(line);
     } else {
       line.append("Select every ", buildTaxonWord(target, rank));
       wrap.append(line);
     }
     return wrap;
   }
-  if ($("select-taxonomy-pop")) {
-    $("select-taxonomy-pop").addEventListener("click", (e) => e.stopPropagation());
+  const selectTaxDlg = $("select-taxonomy-dialog");
+  if (selectTaxDlg) {
+    if ($("select-taxonomy-close")) $("select-taxonomy-close").addEventListener("click", () => toggleSelectTaxPop(false));
+    if ($("select-taxonomy-close-btn")) $("select-taxonomy-close-btn").addEventListener("click", () => toggleSelectTaxPop(false));
+    selectTaxDlg.addEventListener("click", (e) => { if (e.target === selectTaxDlg) toggleSelectTaxPop(false); });
   }
-  let selectTaxPointerInside = false;
-  function closeSelectTaxPopOnOutside(e) {
-    const pop = $("select-taxonomy-pop");
-    const box = $("select");
-    if (!pop || pop.classList.contains("hidden")) { selectTaxPointerInside = false; return; }
-    const target = e.target;
-    const inside = Boolean(target && ((box && box.contains(target)) || pop.contains(target)));
-    if (e.type === "pointerdown") {
-      selectTaxPointerInside = inside;
-      if (!inside) toggleSelectTaxPop(false);
-      return;
-    }
-    const wasInside = selectTaxPointerInside;
-    selectTaxPointerInside = false;
-    if (!inside && !wasInside) toggleSelectTaxPop(false);
-  }
-  document.addEventListener("pointerdown", closeSelectTaxPopOnOutside, true);
-  document.addEventListener("click", closeSelectTaxPopOnOutside, true);
   document.addEventListener("game:close-overlays", () => toggleSelectTaxPop(false));
 
   // Lay the tiles (#602): the new beetle's empty tiles go down at once, quickly one after another, and each photo
@@ -5382,12 +5358,12 @@
       if (lossesModalOpen()) { closeLossesModal(); return; }
       if (flagModalOpen()) { closeReportMenu(); return; }   // the Flag modal first
       if (recapIsOpen()) return;
+      if (selectTaxPopOpen()) { toggleSelectTaxPop(false); return; }
       if (document.querySelector("dialog[open]")) {
         if (mixedMorphHost && mixedMorphHost.handleEscape()) return;
         if (mixedFactHost && mixedFactHost.handleEscape()) return;
         return;
       }
-      if (selectTaxPopOpen()) { toggleSelectTaxPop(false); return; }
       if (!$("light-panel").classList.contains("hidden")) { toggleLight(false); return; }
       if (!$("progress-pop").classList.contains("hidden")) { toggleProgress(false); return; }
       if (mixedMorphHost && mixedMorphHost.handleEscape()) return;

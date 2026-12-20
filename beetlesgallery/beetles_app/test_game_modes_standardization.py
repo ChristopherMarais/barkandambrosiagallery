@@ -164,7 +164,8 @@ class SubmitButtonAndWordingStandardizationTests(SimpleTestCase):
     def test_uniform_action_grid_toolbar_height_and_clean_exit_wording(self):
         for css_file in ("orient_game.css", "morph_game.css", "fact_game.css"):
             css = _read(STATIC_CSS / css_file)
-            self.assertIn("grid-template-columns: 1fr 1fr 2fr;", css, css_file)
+            self.assertIn("grid-template-columns: max-content max-content minmax(0, 1fr);", css, css_file)
+            self.assertIn("grid-template-columns: max-content minmax(0, 1fr);", css, css_file)
             self.assertIn("@media (pointer: coarse)", css, css_file)
             self.assertIn(".has-kbd", css, css_file)
 

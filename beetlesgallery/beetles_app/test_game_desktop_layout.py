@@ -86,7 +86,7 @@ class PhoneLayoutUntouchedTests(SimpleTestCase):
             "#panel { flex: 0 1 auto; max-height: 68%; overflow-y: auto; overscroll-behavior: contain; padding: 0.625rem 0.75rem 0; border-top: 1px solid #e5e7eb; background: #fff; }",
             '#game[data-mode="classify"] #photos { flex: 0 1 auto; max-height: 45vh; width: 100%; background: none; }',
             "width: min(100%, calc((min(45vh, 100cqh) - 1rem) * var(--ar, 1.3333))); aspect-ratio: var(--photo-ar, 4 / 3); }",
-            "#actions { position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: 1fr 1fr 2fr;",
+            "#actions { position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: max-content max-content minmax(0, 1fr);",
             "@media (min-width: 700px) { #panel { padding-left: calc((100% - 38rem) / 2); padding-right: calc((100% - 38rem) / 2); } }",
             '@media (max-width: 639px) { #game[data-mode="pair"] #photos { flex-direction: column; }',
             "#stage:has(#photos:is([data-size=\"16\"], [data-size=\"25\"])) #panel { max-height: 45%; }",
