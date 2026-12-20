@@ -158,7 +158,10 @@
       <button type="button" class="og-zoom-reset og-lb-reset hit-area" data-og-lb-reset hidden aria-label="Reset zoom" title="Reset zoom">
         <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
       </button>
-      <img id="og-lightbox-img" class="og-lightbox-img" src="" alt="Full specimen crop">
+      <div id="og-lightbox-canvas" class="og-lightbox-canvas" data-og-lb-canvas>
+        <img id="og-lightbox-img" class="og-lightbox-img" src="" alt="Full specimen crop">
+        <span class="game-crop-box" data-testid="og-lightbox-box" aria-hidden="true"></span>
+      </div>
       <button
         type="button"
         id="og-lb-flag"

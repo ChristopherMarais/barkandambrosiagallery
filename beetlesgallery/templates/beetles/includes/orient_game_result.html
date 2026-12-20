@@ -8,14 +8,17 @@
       data-og-frame
       style="{% if r.aspect_ratio %}--og-ar: {{ r.aspect_ratio }};{% endif %}{% if r.consensus_source == 'players' and r.verdict == 'right' %} --og-ring: #9333ea;{% elif r.consensus_source == 'players' and r.verdict == 'partly' %} --og-ring: #9333ea;{% elif r.verdict_color %} --og-ring: {{ r.verdict_color }};{% endif %}"
     >
-      <img
-        src="{{ r.crop_small }}"
-        data-src-large="{{ r.crop_large }}"
-        alt="Beetle specimen photo"
-        class="og-photo-img"
-        data-og-img
-        decoding="async"
-      >
+      <div class="og-photo-canvas" data-og-canvas>
+        <img
+          src="{{ r.crop_small }}"
+          data-src-large="{{ r.crop_large }}"
+          alt="Beetle specimen photo"
+          class="og-photo-img"
+          data-og-img
+          decoding="async"
+        >
+        <span class="game-crop-box" data-testid="game-crop-box" aria-hidden="true"></span>
+      </div>
       <div class="og-result-overlay" data-og-overlay data-testid="og-photo-overlay">
         <div class="og-overlay-main">
           <span class="gtax-dot gtax-dot--{% if r.expected_label %}{% if r.consensus_source == 'players' %}players{% else %}truth{% endif %}{% else %}unknown{% endif %}" aria-hidden="true"></span>

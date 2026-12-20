@@ -81,6 +81,7 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
           <div class="mg-match-frame mg-match-frame--result" data-mg="photo-wrap" data-crop-pad="0.25">
             <div class="mg-photo-canvas mg-match-canvas" data-mg="photo-canvas"{% if p.ar %} style="aspect-ratio:{{ p.ar }};"{% endif %}>
               <img src="{{ p_small }}" data-large="{{ p_large }}" alt="{{ p.species_name|default:'Beetle specimen' }}" draggable="false" data-mg="photo-img">
+              <span class="game-crop-box game-crop-box--compact" data-testid="game-crop-box" aria-hidden="true"></span>
               {% if p.consensus_pin and not p.consensus_pin.not_visible and p.consensus_pin.x is not None %}
               <div class="mg-pin-overlay" data-mg="pin-overlay">
                 <span class="mg-pin mg-pin-target-dot{% if not p.consensus_pin.curator_verified %} mg-pin-target-dot--community{% endif %}" data-mg="result-pin" data-roi-x="{{ p.consensus_pin.x }}" data-roi-y="{{ p.consensus_pin.y }}" aria-hidden="true"></span>
@@ -191,6 +192,7 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
             <img class="mg-photo-img" src="{{ small_url|default:large_url }}" data-large="{{ large_url }}"
               {% if photo.ar %}style="aspect-ratio:{{ photo.ar }};"{% endif %}
               alt="{{ species_name|default:'Beetle specimen' }}" draggable="false" data-mg="photo-img">
+            <span class="game-crop-box" data-testid="game-crop-box" aria-hidden="true"></span>
             <div class="mg-pin-overlay" data-mg="pin-overlay">
               <div class="mg-overlay-layer mg-overlay-layer--mask" data-mg-layer="validated-mask" hidden></div>
               <div class="mg-overlay-layer mg-overlay-layer--heatmap" data-mg-layer="xai-heatmap" hidden></div>

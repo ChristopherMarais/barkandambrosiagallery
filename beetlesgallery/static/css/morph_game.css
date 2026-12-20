@@ -273,7 +273,7 @@ body.consent-showing #morph-game.mg-page { bottom: var(--consent-h, 0px); }
 .mg-photo-wrap[data-needs-pin="1"] .mg-photo-viewport:not(.dragging) .mg-photo-canvas { cursor: crosshair; }
 .mg-photo-wrap[data-needs-pin="1"] .mg-photo-viewport.dragging .mg-photo-canvas { cursor: grabbing; }
 .mg-photo-img { display: block; max-width: 100%; max-height: 24rem; width: auto; height: auto; border-radius: 0.5rem; filter: var(--mg-photo-filter, none); -webkit-user-drag: none; }
-.mg-pin-overlay { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.mg-pin-overlay { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: visible; }
 .mg-pin-overlay[hidden] { display: none; }
 .mg-overlay-layer { position: absolute; inset: 0; pointer-events: none; }
 .mg-overlay-layer[hidden] { display: none; }
@@ -732,7 +732,7 @@ body.has-kbd .mg-previous-page .kbd { display: inline-flex; }
 .mg-match-tile:hover { border-color: #9ca3af; }
 .mg-match-tile:has(input:checked) { border-color: #6b7280; box-shadow: 0 0 0 2px rgba(107, 114, 128, 0.25); }
 .mg-match-tile.is-not-visible { border-style: dashed; border-color: #9ca3af; background: #f9fafb; }
-.mg-match-tile.is-not-visible .mg-match-frame > img { opacity: 0.35; filter: grayscale(0.85); }
+.mg-match-tile.is-not-visible .mg-match-frame img { opacity: 0.35; filter: grayscale(0.85); }
 .mg-match-tile input[type="radio"],
 .mg-match-tile input[type="checkbox"] { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
 .mg-match-tile:has(input:focus-visible) { outline: 2px solid #4b5563; outline-offset: 2px; }

@@ -19,6 +19,7 @@
   const toastsEl = document.getElementById("og-toasts");
   const lightboxDlg = document.getElementById("og-lightbox");
   const lightboxFrame = lightboxDlg ? lightboxDlg.querySelector("[data-og-lb-frame]") : null;
+  const lightboxCanvas = lightboxDlg ? lightboxDlg.querySelector("[data-og-lb-canvas]") : null;
   const lightboxImg = document.getElementById("og-lightbox-img");
   const lightboxReset = lightboxDlg ? lightboxDlg.querySelector("[data-og-lb-reset]") : null;
   const lightboxLightToggle = document.getElementById("og-lb-light-toggle");
@@ -389,7 +390,15 @@
     return { reset };
   }
 
-  const lbZoom = makeZoomable(lightboxFrame, lightboxImg, lightboxReset);
+  function syncCanvasAspect(canvas, img, frame) {
+    if (!canvas || !img || !img.naturalWidth || !img.naturalHeight) return;
+    const ar = img.naturalWidth / img.naturalHeight;
+    if (!Number.isFinite(ar) || ar <= 0) return;
+    canvas.style.aspectRatio = String(ar);
+    if (frame) frame.style.setProperty("--og-ar", String(ar));
+  }
+
+  const lbZoom = makeZoomable(lightboxFrame, lightboxCanvas || lightboxImg, lightboxReset);
 
   function syncFrameAspect(frame, img) {
     if (!frame || !img || !frame.style || typeof frame.style.setProperty !== "function") return;
@@ -410,12 +419,20 @@
     const st = targetRoot ? targetRoot.querySelector(".og-stage") : null;
     const isResultStage = Boolean(st && (st.dataset.ogPhase === "result" || st.dataset.ogPhase === "review"));
     const frame = st ? st.querySelector("[data-og-frame]") : null;
+    const canvas = st ? st.querySelector("[data-og-canvas]") : null;
     const img = st ? st.querySelector("[data-og-img]") : null;
     syncFrameAspect(frame, img);
+    if (canvas && img) {
+      if (img.complete && img.naturalWidth && img.naturalHeight) {
+        syncCanvasAspect(canvas, img, frame);
+      } else if (typeof img.addEventListener === "function") {
+        img.addEventListener("load", () => syncCanvasAspect(canvas, img, frame));
+      }
+    }
     const zoom = st
       ? makeZoomable(
         frame,
-        img,
+        canvas || img,
         st.querySelector("[data-og-zoom-reset]"),
         isResultStage ? () => openLightbox(st) : null
       )
