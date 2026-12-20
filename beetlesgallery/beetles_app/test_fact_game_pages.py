@@ -338,7 +338,8 @@ class NothingLoadedTests(PageBehaviourCase):
     def test_the_page_says_so_and_asks_nothing(self):
         page = self.client.get(reverse("fact_game"))
         self.assertContains(page, "There is nothing to read yet")
-        self.assertNotContains(page, "fact_game.js")
+        self.assertNotContains(page, 'id="fg-card"')
+        self.assertContains(page, "fact_game.js")
         self.assertNotContains(page, "Your reading")
         answer = self.client.post(reverse("fact_game_next")).json()
         self.assertIn("fg-nothing-left", answer["card"])
