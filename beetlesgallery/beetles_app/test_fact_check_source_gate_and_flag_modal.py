@@ -175,7 +175,7 @@ class FactCheckSourceGateAndReviewTests(ReadingCase):
         self.assertIn("Flag fact for review", page_html)
         self.assertIn("Why should reviewers check this fact?", page_html)
         self.assertIn("Submit flag", page_html)
-        self.assertIn('id="fg-back-btn"', page_html)
+        self.assertNotIn('id="fg-back-btn"', page_html)
         self.assertIn('data-testid="fg-back"', page_html)
         self.assertIn('id="fg-previous-dialog"', page_html)
         self.assertIn('flag_fact_modal.js', page_html)

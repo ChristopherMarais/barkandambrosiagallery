@@ -223,12 +223,18 @@
       if (verified) {
         kind = complete ? "validated" : (sz <= POP_SIZE ? "pop" : "partial");
         colour = opts.colour || "green";
+      } else if (opts.ai && opts.players) {
+        kind = "ai_players";
+        colour = opts.colour || "blue purple";
       } else if (opts.ai) {
-        kind = opts.players ? "ai_players" : "ai";
-        colour = opts.colour || (opts.players ? "blue purple" : "blue");
-      } else {
+        kind = "ai";
+        colour = opts.colour || "blue";
+      } else if (opts.players) {
         kind = sz <= POP_SIZE ? "pop" : "players";
         colour = opts.colour || "purple";
+      } else {
+        kind = sz <= POP_SIZE ? "pop" : "partial";
+        colour = opts.colour || "grey";
       }
       return {
         kind: kind,

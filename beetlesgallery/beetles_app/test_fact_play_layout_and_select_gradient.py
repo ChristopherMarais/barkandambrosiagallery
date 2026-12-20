@@ -252,7 +252,7 @@ class StaleSidebarAndMobileCssTests(SimpleTestCase):
             ".fg-side-footer",
             ".fg-actions.fg-actions-bar",
             ".fg-actions.fg-actions-result",
-            "grid-template-columns: 1fr 2fr;",
+            "grid-template-columns: max-content minmax(0, 1fr);",
             "clamp(24rem, 30vw, 30rem)",
             ".fg-option.is-selected",
             ".fg-previous-page",

@@ -25,6 +25,7 @@ from django.views.decorators.http import require_GET, require_POST
 from . import (
     fact_game,
     game,
+    game_agreement,
     game_answer_review,
     game_crops,
     game_feedback,
@@ -56,7 +57,9 @@ _MAP_BODY_GROUP_LABELS = dict(rules.MAP_BODY_GROUPS)
 _SAFE_REFUSED_MESSAGES = frozenset({
     "Please pick an answer.",
     "Please tap/click on the beetle photo to mark the body part first.",
-    "Please pick one of the numbered points on the photo.",
+    "Please pick one of the numbered locations on the photo.",
+    "Please pick 1 or 2 of the numbered locations on the photo.",
+    "Please pick at most 2 locations.",
     "Invalid pin coordinates.",
     "Pin coordinates must be finite numbers.",
     "Pin coordinates are out of range.",
@@ -269,13 +272,19 @@ def _stats_html(request):
     return render_to_string("beetles/includes/morph_game_stats.html", morph_game.player_stats(request.user), request)
 
 
-def _question_html(request, note="", info=None, submode=None, region=None, group=None):
+def _question_html(request, note="", info=None, submode=None, region=None, group=None, locked_submode=False):
     if info is None:
         info = game_levels.for_player(request.user)
     if submode is None or region is None or group is None:
         submode, region, group = _filters(request, info=info)
     row = morph_game.next_question(request.user, submode=submode, region=region, group=group, info=info)
-    context = {"q": morph_game.question(row, info=info) if row is not None else None, "note": note}
+    is_locked = bool(locked_submode or request.POST.get("locked_submode"))
+    has_filter = bool(region or group or (submode and not is_locked))
+    context = {
+        "q": morph_game.question(row, info=info) if row is not None else None,
+        "note": note,
+        "has_filter": has_filter,
+    }
     return render_to_string("beetles/includes/morph_game_question.html", context, request), _focus_label(region, group)
 
 
@@ -346,7 +355,12 @@ def _render_page(request, *, forced_submode=None):
     prog_payload = _progress_payload(prog)
     if is_available:
         initial_card, focus_label = _question_html(
-            request, info=info, submode=submode, region=region, group=group,
+            request,
+            info=info,
+            submode=submode,
+            region=region,
+            group=group,
+            locked_submode=bool(forced_submode is not None or pair_locked),
         )
     else:
         initial_card = ""
@@ -450,11 +464,13 @@ def next_question(request):
         )
     if pair_locked and submode == "":
         submode = "locate"
-    card, label = _question_html(request, info=info, submode=submode, region=region, group=group)
+    card, label = _question_html(
+        request, info=info, submode=submode, region=region, group=group, locked_submode=pair_locked,
+    )
     return JsonResponse({"card": card, "focus_label": label})
 
 
-def _morph_celebrate(row, points_val):
+def _morph_celebrate(row, points_val, *, agreement_score=None):
     """Build the classic confetti payload for one judged Morphology answer."""
     if points_val <= 0:
         return None
@@ -463,10 +479,15 @@ def _morph_celebrate(row, points_val):
         if none_match:
             if row.right is False:
                 return None
+            is_verified = bool(row.right is True)
+            if not is_verified and agreement_score is None:
+                p_agree, p_disagree = morph_scores.peer_agreement_for_row(row, for_points=False)
+                agreement_score = game_agreement.agreement_score(p_agree, p_disagree)
             return game_answer_review.celebrate_points(
                 points_val,
-                verified=bool(row.right is True),
+                verified=is_verified,
                 complete=True,
+                players=bool(not is_verified and agreement_score is not None and agreement_score > 0.5),
             )
         if row.right is False:
             return None
@@ -486,6 +507,7 @@ def _morph_celebrate(row, points_val):
     if row.right is False or row.pin_hit is False:
         return None
     is_verified_win = bool(row.right is True or row.pin_hit is True)
+    players_agreed = False
     complete = True
     if row.format == MorphGameAnswer.Format.CHECK_PHOTO and (
         row.pin_hit is True or (row.choice == MorphGameAnswer.Choice.NOT_VISIBLE and row.right is True)
@@ -509,6 +531,7 @@ def _morph_celebrate(row, points_val):
             and not row.pin_check
             and not is_pin_mode
         )
+        players_agreed = not is_verified_win
         if (
             morph_scores.is_pin_review(row)
             and row.choice == MorphGameAnswer.Choice.MATCH
@@ -545,10 +568,16 @@ def _morph_celebrate(row, points_val):
                 hit_count = sum(1 for sl in chosen_slots if sl in target_slots)
                 if 0 < hit_count < len(chosen_slots):
                     complete = False
+    if not is_verified_win and not players_agreed:
+        if agreement_score is None:
+            p_agree, p_disagree = morph_scores.peer_agreement_for_row(row, for_points=False)
+            agreement_score = game_agreement.agreement_score(p_agree, p_disagree)
+        players_agreed = bool(agreement_score is not None and agreement_score > 0.5)
     return game_answer_review.celebrate_points(
         points_val,
         verified=is_verified_win,
         complete=complete,
+        players=players_agreed,
     )
 
 
@@ -591,8 +620,10 @@ def answer(request):
     except Refused as exc:
         return JsonResponse({"error": _safe_refused_message(exc)}, status=400)
 
+    looked = None
     if row.choice in rules.JUDGED:
-        card = _result_html(request, row, info=info)
+        looked = morph_game.look(row, info=info)
+        card = render_to_string("beetles/includes/morph_game_result.html", looked, request)
     else:
         submode, region, group = _filters(request, info=info)
         if _morph_pair_locked(info) and submode != "locate":
@@ -613,7 +644,11 @@ def answer(request):
                     request.user, before, now=now, answered_at=row.answered_at, source="morph",
                 )
                 events += game_views._late_level_events(request.user, before, events, now["level"], now=now)
-            celebrate = _morph_celebrate(row, points_val)
+            celebrate = _morph_celebrate(
+                row,
+                points_val,
+                agreement_score=looked.get("agreement_score") if looked else None,
+            )
 
     payload = {"card": card, "stats": _stats_html(request), "events": events, "celebrate": celebrate}
     if points_val is not None:
@@ -743,21 +778,59 @@ def report_image(request):
     morph_game.clear_cache()
 
     if photo_idx == 0 and row.choice == "":
-        updated = MorphGameAnswer.objects.filter(pk=row.pk, player=request.user, choice="").update(
-            choice=MorphGameAnswer.Choice.SKIP,
-            picked="",
-            text="",
-            paid=True,
-            right=None,
-            pin_hit=None,
-            points=0.0,
-            answered_at=timezone.now(),
-        )
+        if row.format == MorphGameAnswer.Format.MATCH_BEETLE:
+            shown = dict(row.shown or {})
+            slots = shown.get("slots") or []
+            n_slots = len(slots)
+            raw_flagged = shown.get("flagged_slots") or []
+            flagged_slots = sorted({
+                int(s) for s in raw_flagged
+                if (isinstance(s, int) or (isinstance(s, str) and s.isdigit())) and 0 <= int(s) < n_slots
+            } | ({slot} if 0 <= slot < n_slots else set()))
+            shown["flagged_slots"] = flagged_slots
+            if n_slots > 0 and 2 * len(flagged_slots) < n_slots:
+                updated = MorphGameAnswer.objects.filter(
+                    pk=row.pk, player=request.user, choice="",
+                ).update(shown=shown)
+                if updated:
+                    return JsonResponse({
+                        "ok": True,
+                        "reported": True,
+                        "advance": False,
+                        "slot": slot,
+                        "flagged_slots": flagged_slots,
+                        "photo": photo_idx,
+                        "reason": report.get_reason_display(),
+                    })
+            updated = MorphGameAnswer.objects.filter(pk=row.pk, player=request.user, choice="").update(
+                shown=shown,
+                choice=MorphGameAnswer.Choice.SKIP,
+                picked="",
+                text="",
+                paid=True,
+                right=None,
+                pin_hit=None,
+                points=0.0,
+                answered_at=timezone.now(),
+            )
+        else:
+            updated = MorphGameAnswer.objects.filter(pk=row.pk, player=request.user, choice="").update(
+                choice=MorphGameAnswer.Choice.SKIP,
+                picked="",
+                text="",
+                paid=True,
+                right=None,
+                pin_hit=None,
+                points=0.0,
+                answered_at=timezone.now(),
+            )
         if updated:
             submode, region, group = _filters(request, info=info)
             if _morph_pair_locked(info) and submode != "locate":
                 submode = "locate"
-            card, focus_label = _question_html(request, info=info, submode=submode, region=region, group=group)
+            card, focus_label = _question_html(
+                request, info=info, submode=submode, region=region, group=group, locked_submode=_morph_pair_locked(info),
+            )
             prog = game_rewards.progress(request.user)
             return JsonResponse({
                 "ok": True,

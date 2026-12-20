@@ -35,43 +35,46 @@ what other readers answered (numbers only), and where the answer went. Only ever
         <p class="fg-says"><strong>{{ says.what }} = {% if says.italic %}<i>{{ says.value }}</i>{% else %}{{ says.value }}{% endif %}</strong></p>
         {% endif %}
         {% endif %}
-        <p class="fg-verdict fg-{{ verdict }}{% if is_reader_consensus and verdict == 'matched' %} fg-verdict-community{% elif is_reader_consensus and verdict == 'passed' %} fg-verdict-community{% endif %}" data-testid="fg-verdict" data-settled="{{ settled|default:'' }}">
+        <div class="fg-verdict fg-{{ verdict }}{% if is_reader_consensus and verdict == 'matched' %} fg-verdict-community{% elif is_reader_consensus and verdict == 'passed' %} fg-verdict-community{% endif %}" data-testid="fg-verdict" data-settled="{{ settled|default:'' }}">
           <span class="fg-verdict-dot" data-testid="fg-verdict-dot"{% if is_reader_consensus and verdict == 'matched' %} style="background: #9333ea;"{% elif is_reader_consensus and verdict == 'passed' %} style="background: #9333ea;"{% elif verdict_color %} style="background: {{ verdict_color }};"{% endif %} aria-hidden="true"></span>
-          <span>{% if verdict == "recall_right" %}Correct. You remembered this fact from your earlier reading.
-            {% elif verdict == "recall_wrong" %}Not quite. {% if truth_says %}The source states this fact.{% else %}The source does not state this fact.{% endif %} Missing a memory check costs nothing.
-            {% elif verdict == "passed" %}Correct. This was a check: {% if made %}{% if is_mcq %}{% if mcq_count == 4 %}all four options{% else %}all of those options{% endif %} were made up.{% else %}we made this statement up.{% endif %}{% elif settled %}this fact is validated.{% else %}we are fairly sure of this fact.{% endif %}
-            {% elif verdict == "failed" %}Not quite. This was a check: {% if made %}{% if is_mcq %}{% if mcq_count == 4 %}all four options{% else %}all of those options{% endif %} were made up.{% else %}we made this statement up.{% endif %}{% elif settled == "editor" %}this fact was validated by an editor.{% else %}this fact was validated by readers.{% endif %}
-            {% elif verdict == "missed" %}Not quite. This was a check: we are fairly sure the source says this. The release can be wrong, so it costs nothing.
-            {% elif verdict == "wrong_opt" %}Not quite. Did not match our record.
-            {% elif verdict == "matched" %}Correct. This fact was validated the way you answered{% if settled == "editor" %}: validated by an editor{% else %}: readers agree{% endif %}.
-            {% elif verdict == "other" %}Recorded. This fact was validated the other way{% if settled == "editor" %}: validated by an editor{% else %}: readers agree{% endif %}. That costs nothing.
-            {% else %}In review. This fact is not validated yet.{% endif %}</span>
+          <span class="fg-verdict-headline">{% if verdict == "recall_right" or verdict == "passed" or verdict == "matched" %}Correct{% elif verdict == "recall_wrong" or verdict == "failed" or verdict == "missed" or verdict == "wrong_opt" %}Not quite{% elif verdict == "other" %}Recorded{% else %}Submitted for review{% endif %}</span>
+          {% if row.points != 0 or row.paid and verdict != "open" and verdict != "other" %}
           <strong class="fg-points{% if row.points > 0 %} is-gain{% elif row.points < 0 %} is-loss{% endif %}" data-testid="fg-points">{{ row.points|signed_points }} pts</strong>
-        </p>
-        {% if not row.paid and verdict != "failed" and verdict != "recall_wrong" and verdict != "wrong_opt" %}<p class="fg-sure" data-testid="fg-unpaid">Your answer is saved. You will receive points once it is reviewed or when other players agree with your choice.</p>{% endif %}
+          {% endif %}
+        </div>
+        <p class="fg-verdict-detail" data-testid="fg-verdict-detail">{% if verdict == "recall_right" %}You remembered this fact from your earlier reading.
+          {% elif verdict == "recall_wrong" %}{% if truth_says %}The source states this fact.{% else %}The source does not state this fact.{% endif %} Missing a memory check costs nothing.
+          {% elif verdict == "passed" %}This was a check: {% if made %}{% if is_mcq %}{% if mcq_count == 4 %}all four options{% else %}all of those options{% endif %} were made up.{% else %}we made this statement up.{% endif %}{% elif settled %}this fact is validated.{% else %}we are fairly sure of this fact.{% endif %}
+          {% elif verdict == "failed" %}This was a check: {% if made %}{% if is_mcq %}{% if mcq_count == 4 %}all four options{% else %}all of those options{% endif %} were made up.{% else %}we made this statement up.{% endif %}{% elif settled == "editor" %}this fact was validated by a curator.{% else %}this fact was validated by readers.{% endif %}
+          {% elif verdict == "missed" %}This was a check: we are fairly sure the source says this. The release can be wrong, so it costs nothing.
+          {% elif verdict == "wrong_opt" %}Did not match our record.
+          {% elif verdict == "matched" %}This fact was validated the way you answered{% if settled == "editor" %}: validated by a curator{% else %}: readers agree{% endif %}.
+          {% elif verdict == "other" %}This fact was validated the other way{% if settled == "editor" %}: validated by a curator{% else %}: readers agree{% endif %}. That costs nothing.
+          {% else %}This fact is not validated yet.{% endif %}</p>
+        {% if not row.paid and verdict != "failed" and verdict != "recall_wrong" and verdict != "wrong_opt" %}<p class="fg-sure" data-testid="fg-unpaid">Your pick is saved. You will receive points once it is reviewed or when other players agree with your choice.</p>{% endif %}
         {% if not is_recall %}
         {% if row.paid and verdict == "open" %}<p class="fg-sure">{% if early_credit %}Includes early credit for agreement with other readers. If it is validated the way you answered, you get up to {{ bonus|floatformat:"-1" }} more pts.{% else %}These pts are for the reading. If it is validated the way you answered, you get {{ bonus }} more pts.{% endif %}</p>{% endif %}
-        {% if sent %}<p class="fg-sure" data-testid="fg-sent">Your answer{% if row.text %} and your note{% endif %} went to the editors, and show beside the fact in the Taxonomy browser.</p>
-        {% elif held %}<p class="fg-sure" data-testid="fg-held">Your answer is saved and will be shared with editors once confirmed by review or other players.</p>{% endif %}
+        {% if sent %}<p class="fg-sure" data-testid="fg-sent">Your pick{% if row.text %} and your note{% endif %} went to the curators, and show beside the fact in the Taxonomy browser.</p>
+        {% elif held %}<p class="fg-sure" data-testid="fg-held">Your pick is saved and will be shared with curators once confirmed by review or other players.</p>{% endif %}
         {% if is_wrong_opt and picked_text and not made %}
         {% if can_flag and areas.game_flag %}
         <p class="fg-hint" data-testid="fg-wrong-opt-hint">Think the source states this? Flag the fact for review below.</p>
         {% endif %}
         {% elif verdict == "failed" and made %}
-        <p class="fg-hint" data-testid="fg-wrong-opt-hint">Think the source states this? If an editor confirms it later, you get these pts back.</p>
+        <p class="fg-hint" data-testid="fg-wrong-opt-hint">Think the source states this? If a curator confirms it later, you get these pts back.</p>
         {% endif %}
         {% if is_mcq %}
         <ul class="fg-options fg-done" data-testid="fg-mcq-result">
           {% for opt in mcq_options %}
           <li class="fg-option{% if opt.mine %} fg-mine{% endif %}{% if opt.is_candidate %} {% if is_reader_consensus and not made %}fg-correct-community{% else %}fg-correct{% endif %}{% endif %}{% if opt.is_none %} fg-option-none{% endif %}">
-            <span>{% if opt.is_none %}{{ opt.text }}{% else %}{% if opt.species_url %}<a href="{{ opt.species_url }}" target="_blank" rel="noopener" class="gtax-link"><i>{{ opt.species }}</i></a>{% else %}<i>{{ opt.species }}</i>{% endif %}{% if opt.sex %} ({{ opt.sex }}){% endif %} {{ opt.relation }} {% if opt.italic %}<i>{{ opt.value }}</i>{% else %}{{ opt.value }}{% endif %}{% endif %}{% if opt.mine %} <span class="fg-tag">Your answer</span>{% endif %}{% if opt.is_candidate %} <span class="fg-tag {% if is_reader_consensus and not made %}fg-tag-community{% else %}fg-tag-record{% endif %}">{% if made %}All decoys{% elif is_reader_consensus %}Reader consensus{% elif settled %}Validated{% else %}Our record{% endif %}</span>{% endif %}</span>
+            <span>{% if opt.is_none %}{{ opt.text }}{% else %}{% if opt.species_url %}<a href="{{ opt.species_url }}" target="_blank" rel="noopener" class="gtax-link"><i>{{ opt.species }}</i></a>{% else %}<i>{{ opt.species }}</i>{% endif %}{% if opt.sex %} ({{ opt.sex }}){% endif %} {{ opt.relation }} {% if opt.italic %}<i>{{ opt.value }}</i>{% else %}{{ opt.value }}{% endif %}{% endif %}{% if opt.mine %} <span class="fg-tag">Your pick</span>{% endif %}{% if opt.is_candidate %} <span class="fg-tag {% if is_reader_consensus and not made %}fg-tag-community{% else %}fg-tag-record{% endif %}">{% if made %}All decoys{% elif is_reader_consensus %}Reader consensus{% elif settled %}Validated{% else %}Our record{% endif %}</span>{% endif %}</span>
           </li>
           {% endfor %}
         </ul>
         {% else %}
         <ul class="fg-options fg-done" data-testid="fg-chosen">
           {% for label, n, mine in counts %}
-          <li class="fg-option{% if mine %} fg-mine{% endif %}"><span>{{ label }}{% if mine %} <span class="fg-tag">Your answer</span>{% endif %}</span><span class="fg-count">{{ n }} reader{{ n|pluralize }}</span></li>
+          <li class="fg-option{% if mine %} fg-mine{% endif %}"><span>{{ label }}{% if mine %} <span class="fg-tag">Your pick</span>{% endif %}</span><span class="fg-count">{{ n }} reader{{ n|pluralize }}</span></li>
           {% endfor %}
         </ul>
         <p class="fg-hint">{% if readers %}The numbers: what {{ readers }} other reader{{ readers|pluralize }} answered.{% else %}No other reader has answered this one yet.{% endif %}</p>
@@ -116,7 +119,7 @@ what other readers answered (numbers only), and where the answer went. Only ever
       <div class="fg-side-footer">
         <form method="post" action="{% url 'fact_game_next' %}" data-fg="next" class="fg-actions fg-actions-result">{% csrf_token %}
           <button type="button" data-fg="back" class="btn-secondary fg-tap fg-back-btn" data-testid="fg-back" aria-disabled="true" title="Previous round (Backspace)"><span>Previous</span><kbd class="kbd" aria-hidden="true">&#9003;</kbd></button>
-          <button type="submit" class="btn-primary fg-tap" data-testid="fg-next"><span>Next</span><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
+          <button type="submit" class="btn-primary fg-tap" data-testid="fg-next"><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><span>Next</span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
         </form>
       </div>
     </div>

@@ -338,7 +338,8 @@ class NothingLoadedTests(PageBehaviourCase):
     def test_the_page_says_so_and_asks_nothing(self):
         page = self.client.get(reverse("fact_game"))
         self.assertContains(page, "There is nothing to read yet")
-        self.assertNotContains(page, "fact_game.js")
+        self.assertNotContains(page, 'id="fg-card"')
+        self.assertContains(page, "fact_game.js")
         self.assertNotContains(page, "Your reading")
         answer = self.client.post(reverse("fact_game_next")).json()
         self.assertIn("fg-nothing-left", answer["card"])
@@ -460,38 +461,39 @@ class PageTests(ReadingCase):
         row = self.hand(self.anna, fact_id="h2", source=SCHEDL)
         first = self.send("yes", row)
         card = first.json()["card"]
-        for part in ("In review. This fact is not validated yet.", "+45 pts", "you get 15 more pts", "Your answer", "Host plant = <i>Picea abies",
+        for part in ("Submitted for review", "This fact is not validated yet.", "+45 pts", "you get 15 more pts", "Your pick", "Host plant = <i>Picea abies",
                      "No other reader has answered this one yet.", "Flag this fact for review"):
             self.assertIn(part, card)
         self.assertNotIn("See the facts on the species page", card)
         self.assertNotIn('data-testid="fg-species"', card)
-        self.assertNotIn("went to the editors", card)
+        self.assertNotIn("went to the curators", card)
         self.assertIn("Source points", first.json()["reading"])
         again = self.send("absent", row).json()   # a second answer changes nothing and shows the first result
-        self.assertIn("In review. This fact is not validated yet.", again["card"])
+        self.assertIn("Submitted for review", again["card"])
+        self.assertIn("This fact is not validated yet.", again["card"])
         self.assertEqual(again["events"], [])
         self.assertEqual((FactGameAnswer.objects.get().choice, FactGameReader.objects.get().points), ("yes", WORK))
         self.assertFalse(KnowledgeVote.objects.exists())
 
     def test_a_denial_of_a_fact_of_ours_says_where_it_went(self):
         card = self.card("no", "Abies alba", fact_id="h2", source=SCHEDL)
-        for part in ("In review. This fact is not validated yet.", "+45 pts", "Your answer and your note went to the editors"):
+        for part in ("Submitted for review", "This fact is not validated yet.", "+45 pts", "Your pick and your note went to the curators"):
             self.assertIn(part, card)
         self.assertNotIn("Flag this fact", card)   # it is flagged
         self.assertEqual((KnowledgeVote.objects.get().reason, KnowledgeComment.objects.get().text), ("other", "The source says: Abies alba"))
-        self.assertIn("Your answer went to the editors", self.card("absent", fact_id="p1"))
+        self.assertIn("Your pick went to the curators", self.card("absent", fact_id="p1"))
 
     def test_what_the_result_of_a_check_says(self):
         self.settle()
         for pick, which, said in (
-                ("no", {"kind": "made", "says": ALBA}, ("Correct. This was a check: we made this statement up.", "+45 pts")),
-                ("yes", {"kind": "made", "says": ALBA}, ("Not quite. This was a check: we made this statement up.", "−45 pts", "View in Taxonomy browser")),
-                ("yes", {"kind": "settled", "fact_id": "h2", "source": SCHEDL}, ("Correct. This was a check: this fact is validated.", "+45 pts")),
+                ("no", {"kind": "made", "says": ALBA}, ("Correct", "This was a check: we made this statement up.", "+45 pts")),
+                ("yes", {"kind": "made", "says": ALBA}, ("Not quite", "This was a check: we made this statement up.", "−45 pts", "View in Taxonomy browser")),
+                ("yes", {"kind": "settled", "fact_id": "h2", "source": SCHEDL}, ("Correct", "This was a check: this fact is validated.", "+45 pts")),
                 ("absent", {"kind": "settled", "fact_id": "h2", "source": SCHEDL},
-                 ("Not quite. This was a check: this fact was validated by an editor.", "−45 pts", "Still sure? Flag this fact for review",
+                 ("Not quite", "This was a check: this fact was validated by a curator.", "−45 pts", "Still sure? Flag this fact for review",
                   'data-testid="fg-flag"', "data-flag-fact-open", 'data-flag-reason="not_in_source"')),
-                ("yes", {"kind": "sure"}, ("Correct. This was a check: we are fairly sure of this fact.", "+45 pts")),
-                ("no", {"kind": "sure"}, ("Not quite. This was a check: we are fairly sure the source says this", "it costs nothing", "0 pts", "Your answer went to the editors"))):
+                ("yes", {"kind": "sure"}, ("Correct", "This was a check: we are fairly sure of this fact.", "+45 pts")),
+                ("no", {"kind": "sure"}, ("Not quite", "This was a check: we are fairly sure the source says this", "it costs nothing", "0 pts", "Your pick went to the curators"))):
             with self.subTest(pick=pick, which=which):
                 FactGameAnswer.objects.all().delete()
                 card = self.card(pick, **which)
@@ -499,7 +501,7 @@ class PageTests(ReadingCase):
                     self.assertIn(part, card)
                 if which["kind"] == "made":
                     self.assertNotIn("Flag this fact", card)   # there is no fact
-                    self.assertNotIn("editors", card)
+                    self.assertNotIn("curators", card)
         self.assertEqual([vote.fact_id for vote in KnowledgeVote.objects.all()], ["h1"])   # only the last: a settled fact is not flagged by itself
 
     def test_what_it_says_when_too_many_checks_were_wrong(self):
@@ -507,12 +509,11 @@ class PageTests(ReadingCase):
             self.check(self.anna, right)
         card = self.card("no", "Abies alba", fact_id="h2", source=SCHEDL)
         for part in (
-            "0 pts",
-            "Your answer is saved. You will receive points once it is reviewed or when other players agree with your choice.",
-            "Your answer is saved and will be shared with editors once confirmed by review or other players.",
+            "Your pick is saved. You will receive points once it is reviewed or when other players agree with your choice.",
+            "Your pick is saved and will be shared with curators once confirmed by review or other players.",
         ):
             self.assertIn(part, card)
-        for part in ("went to the editors", "Flag this fact", "you get 15 more"):
+        for part in ("0 pts", 'data-testid="fg-points"', "went to the curators", "Flag this fact", "you get 15 more"):
             self.assertNotIn(part, card)
         self.assertFalse(KnowledgeVote.objects.exists())
         page = self.client.get(reverse("fact_game")).content.decode()

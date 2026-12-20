@@ -44,6 +44,33 @@ class PastReviewTests(GameCase):
         page = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
         self.assertIn(f'data-last-review-url="{reverse("game_past_review", args=[rnd.id, index])}"', page)
 
+    def test_last_review_url_excludes_skips_and_stale_classic_rounds_after_other_modes(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from beetlesgallery.beetles_app.orient_game_models import OrientGameAnswer
+
+        # A skipped Classic round never populates data-last-review-url
+        roi = self.roi(self.t_affinis)
+        rnd, item = self.play("classify")
+        self.post("game_answer", {"index": item["index"], "skipped": True}, rnd.id)
+        self.assertIn('data-last-review-url=""', self.client.get(reverse("game_play", args=["mixed"])).content.decode())
+
+        # Answering a Classic round populates it, then a newer non-skipped Aspect answer clears Mixed reload fallback
+        rnd2, idx2, _ = self.answered()
+        expected = f'data-last-review-url="{reverse("game_past_review", args=[rnd2.id, idx2])}"'
+        self.assertIn(expected, self.client.get(reverse("game_play", args=["mixed"])).content.decode())
+
+        OrientGameAnswer.objects.create(
+            player=self.user,
+            beetle=roi,
+            kind=OrientGameAnswer.Kind.OPEN,
+            choice="dorsal",
+            answered_at=timezone.now() + timedelta(seconds=5),
+        )
+        self.assertIn('data-last-review-url=""', self.client.get(reverse("game_play", args=["mixed"])).content.decode())
+        # Single-mode Naming still retains its own latest Naming review
+        self.assertIn(expected, self.client.get(reverse("game_play", args=["classify"])).content.decode())
+
 
 class PageTests(GameCase):
     def page(self):

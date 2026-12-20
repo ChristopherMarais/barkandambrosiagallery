@@ -72,7 +72,7 @@ class MixedModeParityStaticTests(SimpleTestCase):
         self.assertIn('extraInner.classList.toggle("mg-card-host", mode === "morph")', play_src)
         self.assertIn('extraInner.classList.toggle("fg-stage-inner", mode === "fact")', play_src)
         self.assertIn('include "beetles/includes/morph_game_dialogs.html"', play_src)
-        self.assertIn('id="fg-previous-dialog"', play_src)
+        self.assertIn('include "beetles/includes/fact_game_previous.html"', play_src)
 
         morph_js = _read(STATIC_JS / "morph_game.js")
         self.assertIn("window.MorphGameCard =", morph_js)
@@ -125,14 +125,14 @@ class SubmitButtonAndWordingStandardizationTests(SimpleTestCase):
 
         mg_q = _read(TEMPLATES / "includes/morph_game_question.html")
         self.assertEqual(mg_q.count('data-testid="mg-answer"'), 2)
-        self.assertEqual(mg_q.count('data-testid="mg-back"'), 2)
+        self.assertEqual(mg_q.count('data-testid="mg-back"'), 3)
         self.assertEqual(mg_q.count('data-testid="mg-skip"'), 2)
         self.assertEqual(mg_q.count("<span>Submit</span>"), 2)
         self.assertEqual(mg_q.count("mg-actions-bar"), 2)
 
         fg_q = _read(TEMPLATES / "includes/fact_game_question.html")
         self.assertEqual(fg_q.count('data-testid="fg-answer"'), 3)
-        self.assertEqual(fg_q.count('data-testid="fg-back"'), 3)
+        self.assertEqual(fg_q.count('data-testid="fg-back"'), 4)
         self.assertEqual(fg_q.count('data-testid="fg-skip"'), 3)
         self.assertEqual(fg_q.count("<span>Submit</span>"), 3)
         self.assertEqual(fg_q.count("fg-actions-bar"), 3)
@@ -164,7 +164,8 @@ class SubmitButtonAndWordingStandardizationTests(SimpleTestCase):
     def test_uniform_action_grid_toolbar_height_and_clean_exit_wording(self):
         for css_file in ("orient_game.css", "morph_game.css", "fact_game.css"):
             css = _read(STATIC_CSS / css_file)
-            self.assertIn("grid-template-columns: 1fr 1fr 2fr;", css, css_file)
+            self.assertIn("grid-template-columns: max-content max-content minmax(0, 1fr);", css, css_file)
+            self.assertIn("grid-template-columns: max-content minmax(0, 1fr);", css, css_file)
             self.assertIn("@media (pointer: coarse)", css, css_file)
             self.assertIn(".has-kbd", css, css_file)
 
@@ -344,7 +345,8 @@ class AllFourGameShellsRenderedParityTests(GameCase):
         self.assertIn("fi-rr-flame", og_html)
         self.assertIn('data-testid="og-submit"', og_html)
         self.assertIn("<span>Submit</span>", og_html)
-        self.assertIn('data-testid="og-previous-dialog"', og_html)
+        self.assertIn('data-testid="og-review"', og_html)
+        self.assertNotIn('data-testid="og-previous-dialog"', og_html)
 
         # Fact Check renders Submit (never Answer) and Back button
         fg_html = self.client.get(urls["fact_game"]).content.decode()

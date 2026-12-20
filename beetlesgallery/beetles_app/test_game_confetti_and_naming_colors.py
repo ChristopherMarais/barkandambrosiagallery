@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import SimpleTestCase
 from django.urls import reverse
@@ -16,8 +17,10 @@ from beetlesgallery.beetles_app import (
     morph_game,
     orient_game,
 )
+from beetlesgallery.beetles_app.areas import GAME_PLAY
 from beetlesgallery.beetles_app.fact_game_models import FactGameAnswer
 from beetlesgallery.beetles_app.models import (
+    AreaGrant,
     GamePreference,
     KnowledgeEvidence,
     KnowledgeFact,
@@ -26,6 +29,8 @@ from beetlesgallery.beetles_app.models import (
 )
 from beetlesgallery.beetles_app.morph_game_models import MorphGameAnswer
 from beetlesgallery.beetles_app.test_game import GameCase
+
+User = get_user_model()
 
 BASE = Path(settings.BASE_DIR) / "beetlesgallery"
 TEMPLATES = BASE / "templates" / "beetles"
@@ -185,6 +190,7 @@ function runScenario(reducedMotion, hasDialog) {
   const negResult = api.celebrateForPoints({ points: -10 });
   const verifiedResult = api.celebrateForPoints({ points: 15, verified: true });
   const openResult = api.celebrateForPoints({ points: 10, verified: false });
+  const playersResult = api.celebrateForPoints({ points: 10, verified: false, players: true });
   const levelResult = api.forEvent({ kind: "level", colour: "#f59e0b" });
   const badgeResult = api.forEvent({ kind: "badge", colour: "#22c55e" });
   const goalResult = api.forEvent({ kind: "goal" });
@@ -204,6 +210,7 @@ function runScenario(reducedMotion, hasDialog) {
     negResult,
     verifiedResult,
     openResult,
+    playersResult,
     levelResult,
     badgeResult,
     goalResult,
@@ -241,27 +248,30 @@ console.log(JSON.stringify({ normal, withDialog, reduced }));
         self.assertFalse(normal["negResult"])
         self.assertTrue(normal["verifiedResult"])
         self.assertTrue(normal["openResult"])
+        self.assertTrue(normal["playersResult"])
         self.assertTrue(normal["levelResult"])
         self.assertTrue(normal["badgeResult"])
         self.assertTrue(normal["goalResult"])
         self.assertTrue(normal["defaultBurst"])
 
-        # Exact Classic rules: 6 bursts (verified +15, open +10, level, badge, goal, default)
-        self.assertEqual(len(normal["calls"]), 6)
+        # Exact Classic rules: 7 bursts (verified +15, open +10 grey, players +10 purple, level, badge, goal, default)
+        self.assertEqual(len(normal["calls"]), 7)
         self.assertEqual(normal["calls"][0]["kind"], "validated")
         self.assertEqual(normal["calls"][0]["colour"], "green")
         self.assertEqual(normal["calls"][0]["zIndex"], "120")
         self.assertEqual(normal["calls"][0]["pointerEvents"], "none")
-        self.assertEqual(normal["calls"][1]["kind"], "players")
-        self.assertEqual(normal["calls"][1]["colour"], "purple")
-        self.assertEqual(normal["calls"][2]["kind"], "level")
-        self.assertEqual(normal["calls"][2]["accent"], "#f59e0b")
+        self.assertEqual(normal["calls"][1]["kind"], "partial")
+        self.assertEqual(normal["calls"][1]["colour"], "grey")
+        self.assertEqual(normal["calls"][2]["kind"], "players")
+        self.assertEqual(normal["calls"][2]["colour"], "purple")
         self.assertEqual(normal["calls"][3]["kind"], "level")
-        self.assertEqual(normal["calls"][3]["accent"], "#22c55e")
-        self.assertEqual(normal["calls"][4]["kind"], "validated")
-        self.assertEqual(normal["calls"][4]["colour"], "green")
+        self.assertEqual(normal["calls"][3]["accent"], "#f59e0b")
+        self.assertEqual(normal["calls"][4]["kind"], "level")
+        self.assertEqual(normal["calls"][4]["accent"], "#22c55e")
         self.assertEqual(normal["calls"][5]["kind"], "validated")
         self.assertEqual(normal["calls"][5]["colour"], "green")
+        self.assertEqual(normal["calls"][6]["kind"], "validated")
+        self.assertEqual(normal["calls"][6]["colour"], "green")
 
         # Canvas created cleanly and removed on cleanup
         self.assertEqual(normal["beforeCleanupCount"], 1)
@@ -471,12 +481,24 @@ class AllGameShellsConfettiIntegrationTests(GameCase):
         open_small = game_answer_review.celebrate_points(1, verified=False)
         self.assertEqual(
             open_small,
-            {"kind": "pop", "size": game_answer_review.confetti_size(1), "colour": "purple"},
+            {"kind": "pop", "size": game_answer_review.confetti_size(1), "colour": "grey"},
         )
 
         open_med = game_answer_review.celebrate_points(10, verified=False)
         self.assertEqual(
             open_med,
+            {"kind": "partial", "size": game_answer_review.confetti_size(10), "colour": "grey"},
+        )
+
+        players_small = game_answer_review.celebrate_points(1, verified=False, players=True)
+        self.assertEqual(
+            players_small,
+            {"kind": "pop", "size": game_answer_review.confetti_size(1), "colour": "purple"},
+        )
+
+        players_med = game_answer_review.celebrate_points(10, verified=False, players=True)
+        self.assertEqual(
+            players_med,
             {"kind": "players", "size": game_answer_review.confetti_size(10), "colour": "purple"},
         )
 
@@ -537,7 +559,48 @@ class AllGameShellsConfettiIntegrationTests(GameCase):
         self.assertEqual(res_open.status_code, 200)
         body_open = res_open.json()
         self.assertGreater(body_open["result"]["points"], 0)
-        self.assertEqual(body_open["celebrate"]["colour"], "purple")
+        self.assertEqual(body_open["celebrate"]["colour"], "grey")
+
+        # Peer agrees on the same unknown aspect -> purple confetti
+        peer_agree = User.objects.create_user(username="peer_agree_aspect", password="pw")
+        AreaGrant.objects.get_or_create(user=peer_agree, area=GAME_PLAY, defaults={"allowed": True})
+        row_agree = OrientGameAnswer.objects.create(
+            player=peer_agree,
+            beetle=roi_open,
+            kind=OrientGameAnswer.Kind.OPEN,
+            expected="",
+        )
+        self.client.force_login(peer_agree)
+        res_agree = self.client.post(
+            reverse("orient_game_answer"),
+            data=json.dumps({"id": row_agree.pk, "choice": "dorsal", "seconds": 2}),
+            content_type="application/json",
+        )
+        self.assertEqual(res_agree.status_code, 200)
+        body_agree = res_agree.json()
+        self.assertGreater(body_agree["result"]["points"], 0)
+        self.assertEqual(body_agree["celebrate"]["colour"], "purple")
+
+        # Peer disagrees on an unknown aspect -> grey confetti (never purple)
+        peer_disagree = User.objects.create_user(username="peer_disagree_aspect", password="pw")
+        AreaGrant.objects.get_or_create(user=peer_disagree, area=GAME_PLAY, defaults={"allowed": True})
+        row_disagree = OrientGameAnswer.objects.create(
+            player=peer_disagree,
+            beetle=roi_open,
+            kind=OrientGameAnswer.Kind.OPEN,
+            expected="",
+        )
+        self.client.force_login(peer_disagree)
+        res_disagree = self.client.post(
+            reverse("orient_game_answer"),
+            data=json.dumps({"id": row_disagree.pk, "choice": "ventral", "seconds": 2}),
+            content_type="application/json",
+        )
+        self.assertEqual(res_disagree.status_code, 200)
+        body_disagree = res_disagree.json()
+        self.assertGreater(body_disagree["result"]["points"], 0)
+        self.assertEqual(body_disagree["celebrate"]["colour"], "grey")
+        self.client.force_login(self.user)
 
     def test_morph_answer_returns_celebrate_only_on_positive_points(self):
         roi_a = self.roi(self.t_affinis, validated=True)

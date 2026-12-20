@@ -103,8 +103,9 @@ class PromptTests(PlayPageCase):
     def test_the_seen_before_tag_is_gone_from_the_photo_but_the_server_still_marks_it(self):
         page = self.play_page()
         self.assertNotIn("Seen before: have another go", page)
-        self.assertNotIn('r.again ? node("span", "rv-pill", "Seen before")', page)   # no headline pill: a mark on the photo (#615)
-        self.assertIn("function seenMark(testid)", page)
+        self.assertNotIn('r.again ? node("span", "rv-pill", "Seen before")', page)
+        self.assertNotIn("function seenMark(testid)", page)
+        self.assertNotIn("Seen before", page)
         source = (APP / "beetles_app" / "game_views.py").read_text(encoding="utf-8")
         self.assertIn('payload["again"] = True', source)
 
@@ -114,7 +115,7 @@ class PhotoRuleTests(PlayPageCase):
 
     def test_the_help_the_tip_and_the_tour_say_just_the_rule(self):
         page = self.play_page()
-        self.assertIn(f"<li>{self.RULE}</li>", page)                                           # How to play
+        self.assertIn(f'<li data-help-mode="classify pair odd select orient morph">{self.RULE}</li>', page)  # How to play
         self.assertIn(f'data-testid="report-tip-note">{self.RULE}</p>', page)                 # the report tip
         report_step = next(line for line in tour_js().splitlines() if 'el: "report-chip-0"' in line)
         self.assertIn(self.RULE, report_step)

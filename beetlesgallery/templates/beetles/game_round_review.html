@@ -2,7 +2,10 @@
 {% load static beetle_tags %}
 
 {% block extra_css %}
-{% if areas.game_flag %}<link rel="stylesheet" href="{% static 'css/flag_roi_modal.css' %}">{% endif %}
+{% if areas.game_flag %}
+<link rel="stylesheet" href="{% static 'css/flag_roi_modal.css' %}">
+<link rel="stylesheet" href="{% static 'css/flag_fact_modal.css' %}">
+{% endif %}
 <link rel="stylesheet" href="{% static 'css/game_taxonomy.css' %}">
 <style>
   .game-crop { display: block; margin: 0 auto; max-width: 100%; width: auto; height: auto; max-height: 30vh; border-radius: 0.5rem; background: #f3f4f6; }
@@ -17,11 +20,43 @@
   #lightbox-pins { position: absolute; inset: 0; pointer-events: none; }
   #lightbox-pins.hidden { display: none; }
 
+  /* Live-matching inline verdict header + rounded tinted points pill */
+  .rv-verdict-head { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.875rem; font-weight: 600; line-height: 1.25; color: #111827; }
+  .rv-verdict-head.is-community { color: #6b21a8; }
+  .rv-verdict { display: inline-block; flex: none; width: 0.625rem; height: 0.625rem; border-radius: 9999px; background: #9ca3af; }
+  .rv-verdict.right { background: #22c55e; }
+  .rv-verdict.partly { background: hsl(142, 26%, 47%); }
+  .rv-verdict.wrong { background: #ef4444; }
+  .rv-verdict.none { background: #9ca3af; }
+  .rv-points { flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0.2rem 0.625rem; border-radius: 9999px; background: #f3f4f6; color: #374151; font-size: 0.8125rem; font-weight: 700; line-height: 1.25; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .rv-points.is-gain { background: #dcfce7; color: #166534; }
+  .rv-points.is-community { background: #f3e8ff; color: #7e22ce; }
+  .rv-points.is-loss { background: #fee2e2; color: #991b1b; }
+
+  /* Unified live tile ring palette for Odd One Out and Find Them All grids */
+  .rv-tile { overflow: hidden; }
+  .rv-tile::after { content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none; border-radius: inherit; border: 4px solid var(--rv-ring, transparent); }
+  .rv-tile--right { --rv-ring: #16a34a; }
+  .rv-tile--wrong { --rv-ring: #dc2626; }
+  .rv-tile--missed { --rv-ring: #16a34a; }
+  .rv-tile--missed::after { border-style: dashed; border-width: 3px; opacity: 0.78; }
+  .rv-tile--avoided { --rv-ring: #dc2626; }
+  .rv-tile--avoided::after { border-style: dashed; border-width: 3px; opacity: 0.4; }
+  .rv-tile--open { --rv-ring: #6b7280; }
+  .rv-tile--open-ai { --rv-ring: #2563eb; }
+  .rv-tile--open-players { --rv-ring: #9333ea; }
+  .rv-tile--unknown { --rv-ring: #6b7280; }
+  .rv-tile--unknown-ai { --rv-ring: #2563eb; }
+  .rv-tile--unknown-players { --rv-ring: #9333ea; }
+  .rv-tile--unknown::after, .rv-tile--unknown-ai::after, .rv-tile--unknown-players::after { border-style: dashed; border-width: 3px; opacity: 0.65; }
+  .rv-tile-reported { position: absolute; left: 0.375rem; bottom: 0.375rem; z-index: 5; display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.92); border: 1px solid #d1d5db; color: #4b5563; font-size: 0.6875rem; pointer-events: none; }
+
   /* Morphology Map pin overlays (positioned in crop % matching MorphPinOverlay pad=0.25) */
   .rv-morph-wrap { display: flex; justify-content: center; }
   .rv-morph-canvas { position: relative; display: inline-block; max-width: 100%; line-height: 0; border-radius: 0.5rem; overflow: visible; }
-  .rv-pin-overlay { position: absolute; inset: 0; pointer-events: none; }
+  .rv-pin-overlay { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
   .rv-pin { position: absolute; transform: translate(-50%, -50%); pointer-events: none; }
+  .rv-pin-community { width: 0.45rem; height: 0.45rem; border-radius: 9999px; background: rgba(147, 51, 234, 0.72); border: 1px solid rgba(255, 255, 255, 0.85); z-index: 2; }
   .rv-pin-ring { border-radius: 9999px; border: 2px dashed #16a34a; background: rgba(22, 163, 74, 0.12); aspect-ratio: 1; z-index: 2; }
   .rv-pin-ring.is-community { border-color: #9333ea; background: rgba(147, 51, 234, 0.12); }
   .rv-pin-target { width: 0.75rem; height: 0.75rem; border-radius: 9999px; background: #16a34a; border: 2px solid #ffffff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); z-index: 3; }
@@ -48,28 +83,66 @@
   .rv-pin-dot.is-community { background: #9333ea; }
   .rv-pin-dot.is-miss { background: #dc2626; }
 
-  /* Morphology Picker specimen tiles */
-  .rv-mp-tile { border: 1px solid #e5e7eb; border-radius: 0.5rem; padding: 0.375rem; background: #f9fafb; display: flex; flex-direction: column; gap: 0.35rem; }
-  .rv-mp-tile.is-right { border-color: #16a34a; background: #f0fdf4; }
-  .rv-mp-tile.is-wrong { border-color: #dc2626; background: #fef2f2; }
-  .rv-mp-tile.is-missed { border-color: #16a34a; border-style: dashed; background: #f0fdf4; }
-  .rv-mp-img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 0.375rem; background: #f3f4f6; }
+  /* Morphology Picker specimen tiles (flattened soft fills inside bordered review cards) */
+  .rv-mp-tile { border: 0; border-radius: 0.625rem; padding: 0.375rem; background: #f9fafb; display: flex; flex-direction: column; gap: 0.35rem; }
+  .rv-mp-tile.is-right { box-shadow: inset 0 0 0 1.5px #16a34a; background: #f0fdf4; }
+  .rv-mp-tile.is-wrong { box-shadow: inset 0 0 0 1.5px #dc2626; background: #fef2f2; }
+  .rv-mp-tile.is-missed { outline: 1.5px dashed #16a34a; outline-offset: -1.5px; background: #f0fdf4; }
+  .rv-mp-tile.is-flagged { background: #f3f4f6; opacity: 0.72; }
+  .rv-mp-tile.is-flagged .rv-mp-img { filter: grayscale(0.85); }
+  .rv-mp-frame { display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 1; border-radius: 0.375rem; background: #f3f4f6; overflow: hidden; }
+  .rv-mp-canvas { position: relative; display: flex; align-items: center; justify-content: center; max-width: 100%; max-height: 100%; line-height: 0; }
+  .rv-mp-img { display: block; width: 100%; height: 100%; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 0.375rem; background: #f3f4f6; }
   .rv-mp-badge { display: inline-flex; align-items: center; padding: 0.1rem 0.4rem; border-radius: 9999px; font-size: 0.6875rem; font-weight: 600; line-height: 1.25; }
   .rv-mp-badge--target { background: #dcfce7; color: #166534; }
   .rv-mp-badge--mine { background: #bbf7d0; color: #166534; }
   .rv-mp-badge--wrong { background: #fee2e2; color: #991b1b; }
   .rv-mp-badge--missed { background: #fef3c7; color: #92400e; }
   .rv-mp-badge--nv { background: #e5e7eb; color: #374151; }
+  .rv-mp-badge--flagged { background: #e5e7eb; color: #4b5563; }
 
-  /* Fact Check options & community consensus badge */
-  .rv-fc-opt { padding: 0.5rem 0.625rem; border-radius: 0.5rem; border: 1px solid #e5e7eb; background: #ffffff; font-size: 0.8125rem; line-height: 1.4; }
-  .rv-fc-opt.is-mine { border-color: #6b7280; background: #f9fafb; }
-  .rv-fc-opt.is-cand { border-color: #86efac; background: #f0fdf4; }
-  .rv-fc-opt.is-community { border-color: #d8b4fe; background: #faf5ff; }
+  /* Fact Check options (flattened soft fills inside bordered review cards) & flag row */
+  .rv-fc-opt { padding: 0.5rem 0.625rem; border-radius: 0.5rem; border: 0; background: #f9fafb; font-size: 0.8125rem; line-height: 1.4; }
+  .rv-fc-opt.is-mine { background: #f3f4f6; box-shadow: inset 0 0 0 1px #9ca3af; }
+  .rv-fc-opt.is-cand { background: #f0fdf4; box-shadow: inset 0 0 0 1px #86efac; }
+  .rv-fc-opt.is-community { background: #faf5ff; box-shadow: inset 0 0 0 1px #d8b4fe; }
   .rv-fc-tag { display: inline-flex; align-items: center; padding: 0.05rem 0.4rem; border-radius: 9999px; font-size: 0.6875rem; font-weight: 600; background: #e5e7eb; color: #374151; }
   .rv-fc-tag.is-record { background: #dcfce7; color: #166534; }
   .rv-fc-tag.is-community { background: #f3e8ff; color: #7e22ce; }
-  .rv-chip-community { background: #faf5ff; color: #7e22ce; border-color: #e9d5ff; }
+  .rv-fact-flag-row { margin-top: 0.75rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+  .rv-fact-flag-btn { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.25rem; padding: 0.35rem 0.75rem; font-size: 0.75rem; font-weight: 600; }
+
+  /* Full-screen dark lightbox matching live game_play.html and orient_game.html */
+  .rv-lightbox { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0.75rem; background: rgba(0, 0, 0, 0.9); color: #ffffff; overflow: hidden; }
+  .rv-lightbox.hidden { display: none; }
+  .rv-lb-close { position: absolute; top: 0.75rem; right: 0.75rem; z-index: 10; display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: 9999px; background: transparent; color: #ffffff; font-size: 1.25rem; line-height: 1; cursor: pointer; }
+  .rv-lb-close:hover { background: rgba(255, 255, 255, 0.14); color: #ffffff; }
+  .rv-lb-frame { position: relative; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 0.5rem; flex: 0 1 auto; min-height: 0; max-width: 94vw; max-height: 85vh; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .rv-lb-frame.is-zoomed { cursor: grab; }
+  .rv-lb-frame.is-dragging { cursor: grabbing; }
+  .rv-lb-canvas { position: relative; display: inline-block; max-width: 100%; line-height: 0; transform-origin: center center; transition: transform 0.14s ease-out; }
+  .rv-lb-frame.is-dragging .rv-lb-canvas { transition: none; }
+  .rv-lb-img { display: block; max-width: 94vw; max-height: 85vh; width: auto; height: auto; object-fit: contain; border-radius: 0.5rem; filter: var(--rv-lb-filter, none); -webkit-user-drag: none; }
+  .rv-lightbox.with-names .rv-lb-frame, .rv-lightbox.with-names .rv-lb-img { max-height: calc(85vh - 7rem); }
+  .rv-lb-reset { position: absolute; top: 0.5rem; right: 0.5rem; z-index: 6; display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem; height: 2rem; padding: 0 0.65rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16); color: #374151; font-size: 0.75rem; font-weight: 600; cursor: pointer; }
+  .rv-lb-reset:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
+  .rv-lb-reset[hidden] { display: none; }
+  .rv-lb-flag { position: absolute; left: 0.5rem; bottom: 0.5rem; z-index: 6; display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16); color: #374151; font-size: 1rem; cursor: pointer; }
+  .rv-lb-flag:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
+  .rv-lb-flag[hidden] { display: none; }
+  .rv-lb-light { position: absolute; right: 0.75rem; bottom: 0.75rem; z-index: 8; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; height: 2.25rem; padding: 0 0.75rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16); color: #374151; font-size: 0.75rem; font-weight: 600; cursor: pointer; }
+  .rv-lb-light:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
+  .rv-lb-light[aria-expanded="true"] { border-color: #4b5563; background: #f3f4f6; color: #111827; }
+  .rv-lb-light-panel { position: absolute; right: 0.75rem; bottom: 3.5rem; z-index: 12; width: 15rem; padding: 0.75rem 0.875rem; border-radius: 0.75rem; background: #ffffff; border: 1px solid #e5e7eb; color: #111827; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28); display: flex; flex-direction: column; gap: 0.5rem; }
+  .rv-lb-light-panel[hidden] { display: none; }
+  .rv-lb-light-row { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.75rem; font-weight: 600; color: #374151; }
+  .rv-lb-light-row input[type="range"] { width: 100%; accent-color: #4b5563; }
+  .rv-lb-light-foot { display: flex; justify-content: flex-end; }
+  .rv-lb-light-reset { padding: 0.25rem 0.5rem; border: 0; border-radius: 0.375rem; background: transparent; color: #4b5563; font-size: 0.75rem; font-weight: 600; text-decoration: underline; cursor: pointer; }
+  .rv-lb-light-reset:hover { color: #111827; }
+  @media (prefers-reduced-motion: reduce) {
+    .rv-lb-canvas { transition: none; }
+  }
 
   /* Find Them All mother-taxa prompt and taxonomy card */
   .rv-select-lineage { display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem; }
@@ -82,20 +155,27 @@
   .rv-select-target-btn { display: inline; padding: 0 0.15rem; border: 0; border-bottom: 1.5px dotted #9ca3af; border-radius: 0.25rem;
                           background: transparent; color: inherit; font: inherit; cursor: pointer; vertical-align: baseline;
                           transition: border-color 0.15s, background-color 0.15s; }
-  .rv-select-target-btn:hover, .rv-select-target-btn:focus-visible, .rv-select-target-btn[aria-expanded="true"] {
+  .rv-select-target-btn:hover, .rv-select-target-btn:focus-visible {
                           border-bottom-color: #374151; background: #f3f4f6; outline: none; }
   .rv-select-target-btn:focus-visible { box-shadow: 0 0 0 2px #4b5563; }
-  .rv-select-target-chev { display: inline-flex; align-items: center; justify-content: center; margin-left: 0.15rem; font-size: 0.85em;
-                           color: #6b7280; vertical-align: middle; transition: transform 0.15s ease; }
-  .rv-select-target-btn[aria-expanded="true"] .rv-select-target-chev { transform: rotate(180deg); }
-  .rv-select-tax-pop { margin-top: 0.45rem; padding: 0.55rem 0.7rem; border: 1px solid #e5e7eb; border-radius: 0.625rem; background: #f9fafb; }
-  .rv-select-tax-pop.hidden { display: none; }
-  .rv-select-tax-head { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #6b7280; margin-bottom: 0.35rem; }
-  .rv-select-tax-list { margin: 0; display: flex; flex-direction: column; gap: 0.2rem; }
-  .rv-select-tax-row { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; padding: 0.2rem 0.4rem;
-                       border-radius: 0.375rem; font-size: 0.8125rem; line-height: 1.3; }
-  .rv-select-tax-row.is-target { background: #fff; border: 1px solid #d1d5db; font-weight: 600; }
-  .rv-select-tax-rank { font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #6b7280; flex: none; }
+  .rv-tax-dialog { width: min(28rem, 94vw); max-height: min(88vh, 42rem); margin: auto; padding: 0; border: 0;
+                   border-radius: 0.75rem; background: #fff; color: #111827; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); overflow: hidden; }
+  .rv-tax-dialog[open] { display: flex; flex-direction: column; }
+  .rv-tax-dialog::backdrop { background: rgba(17, 24, 39, 0.5); backdrop-filter: blur(2px); }
+  .rv-tax-dialog-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+                        padding: 0.875rem 1.25rem; background: #f9fafb; border-bottom: 1px solid #e5e7eb; }
+  .rv-tax-dialog-head h2 { margin: 0; font-size: 1rem; font-weight: 700; color: #111827; }
+  .rv-tax-dialog-close { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border: 0;
+                         border-radius: 0.375rem; background: transparent; color: #6b7280; cursor: pointer; }
+  .rv-tax-dialog-close:hover { background: #e5e7eb; color: #111827; }
+  .rv-tax-dialog-body { padding: 1.15rem 1.25rem; overflow-y: auto; display: flex; flex-direction: column; gap: 0.75rem; }
+  .rv-tax-dialog-foot { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem;
+                        padding: 0.75rem 1.25rem; background: #f9fafb; border-top: 1px solid #e5e7eb; }
+  .rv-select-tax-list { margin: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+  .rv-select-tax-row { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; padding: 0.45rem 0.625rem;
+                       border-radius: 0.5rem; font-size: 0.875rem; line-height: 1.35; }
+  .rv-select-tax-row.is-target { background: #f3f4f6; font-weight: 600; }
+  .rv-select-tax-rank { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #6b7280; flex: none; }
   .rv-select-tax-name { margin: 0; color: #111827; text-align: right; overflow-wrap: anywhere; }
 
   /* A computer (lg, 64rem and up): the summary and where points went in a column on the left, the answer cards two
@@ -119,6 +199,7 @@
   data-report-url="{% url 'game_report_roi' %}"
   data-orient-report-url="{% url 'orient_game_report_image' %}"
   data-morph-report-url="{% url 'morph_game_report_image' %}"
+  data-fact-flag-url="{% url 'fact_game_flag' %}"
   data-round="{% if round %}{{ round.id }}{% endif %}"
 >
 
@@ -184,14 +265,58 @@
 
 {% if areas.game_flag %}
 {% include "beetles/includes/flag_roi_modal.html" %}
+{% include "beetles/includes/flag_fact_modal.html" %}
 {% endif %}
 
+<dialog id="rv-select-taxonomy-dialog" class="rv-tax-dialog" data-testid="rv-select-taxonomy-dialog" aria-labelledby="rv-select-taxonomy-title">
+  <div class="rv-tax-dialog-head">
+    <h2 id="rv-select-taxonomy-title">Taxonomy from subfamily</h2>
+    <button type="button" id="rv-select-taxonomy-close" class="rv-tax-dialog-close hit-area" aria-label="Close">
+      <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
+    </button>
+  </div>
+  <div class="rv-tax-dialog-body">
+    <dl id="rv-select-taxonomy-list" class="rv-select-tax-list" data-testid="rv-select-taxonomy-list"></dl>
+  </div>
+  <div class="rv-tax-dialog-foot">
+    <button type="button" id="rv-select-taxonomy-close-btn" class="btn-secondary">Close</button>
+  </div>
+</dialog>
+
 <!-- Full image viewer -->
-<div id="lightbox" class="hidden fixed inset-0 z-100 bg-black/90 flex items-center justify-center p-3" role="dialog" aria-label="Whole image">
-  <div class="relative inline-block overflow-hidden">
-    <img id="lightbox-img" alt="Whole image" draggable="false" class="block max-w-[94vw] max-h-[85vh] object-contain">
-    <div id="lightbox-box" class="roi-box pointer-events-none" data-testid="lightbox-box"></div>
-    <div id="lightbox-pins" class="hidden" aria-hidden="true"></div>
+<div id="lightbox" class="rv-lightbox hidden" role="dialog" aria-modal="true" aria-label="Inspect specimen" data-testid="rv-lightbox">
+  <button type="button" id="lightbox-close" class="rv-lb-close hit-area" aria-label="Close" data-testid="lightbox-close">
+    <i class="fi fi-rr-cross" aria-hidden="true"></i>
+  </button>
+  <div id="lightbox-frame" class="rv-lb-frame" title="Scroll, pinch or double-click to zoom">
+    <div id="lightbox-canvas" class="rv-lb-canvas">
+      <img id="lightbox-img" alt="Whole image" draggable="false" class="rv-lb-img">
+      <div id="lightbox-box" class="roi-box pointer-events-none" data-testid="lightbox-box"></div>
+      <div id="lightbox-pins" class="hidden" aria-hidden="true"></div>
+    </div>
+    <button type="button" id="lightbox-reset-zoom" class="rv-lb-reset hit-area" hidden aria-label="Reset zoom" title="Reset zoom" data-testid="lightbox-reset-zoom">
+      <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
+    </button>
+    <button type="button" id="lightbox-flag" class="rv-lb-flag hit-area" hidden aria-label="Flag photo" title="Flag photo" data-testid="lightbox-flag">
+      <i class="fi fi-rr-flag" aria-hidden="true"></i><span class="sr-only">Flag</span>
+    </button>
+  </div>
+  <div id="lightbox-taxonomy" class="grv-lb-taxonomy" data-testid="lightbox-taxonomy" hidden></div>
+  <button type="button" id="lightbox-light-toggle" class="rv-lb-light hit-area" aria-expanded="false" aria-controls="lightbox-light-panel" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast" data-testid="lightbox-light-toggle">
+    <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span>
+  </button>
+  <div id="lightbox-light-panel" class="rv-lb-light-panel" hidden role="group" aria-label="Photo brightness and contrast" data-testid="lightbox-light-panel">
+    <label class="rv-lb-light-row">
+      <span>Brightness</span>
+      <input type="range" id="lightbox-brightness" min="50" max="250" step="5" value="100" aria-label="Brightness">
+    </label>
+    <label class="rv-lb-light-row">
+      <span>Contrast</span>
+      <input type="range" id="lightbox-contrast" min="50" max="250" step="5" value="100" aria-label="Contrast">
+    </label>
+    <div class="rv-lb-light-foot">
+      <button type="button" id="lightbox-light-reset" class="rv-lb-light-reset">Reset</button>
+    </div>
   </div>
 </div>
 
@@ -200,7 +325,10 @@
 
 {% block extra_js %}
 <script src="{% static 'js/long_press.js' %}"></script>
-{% if areas.game_flag %}<script src="{% static 'js/flag_roi_modal.js' %}"></script>{% endif %}
+{% if areas.game_flag %}
+<script src="{% static 'js/flag_roi_modal.js' %}"></script>
+<script src="{% static 'js/flag_fact_modal.js' %}"></script>
+{% endif %}
 <script>
 (function () {
   const root = document.getElementById("review");
@@ -230,10 +358,10 @@
   };
   const safeHsl = (raw) => (/^hsl\(\d{1,3},\s*\d{1,3}%,\s*\d{1,3}%\)$/.test(String(raw || "")) ? String(raw) : "");
 
-  const VERDICT = {
-    right: ['<i class="fi fi-rr-check" aria-hidden="true"></i> Correct', "bg-green-100 text-green-800 border-green-200"],
-    partly: ['<i class="fi fi-rr-minus" aria-hidden="true"></i> Partly correct', "bg-gray-100 text-gray-800 border-gray-300"],
-    wrong: ['<i class="fi fi-rr-cross-small" aria-hidden="true"></i> Not quite', "bg-red-100 text-red-800 border-red-200"],
+  const VERDICT_LABEL = {
+    right: "Correct",
+    partly: "Partly correct",
+    wrong: "Not quite",
   };
 
   function selectVerdictColor(review) {
@@ -272,43 +400,46 @@
   window.selectVerdictColor = selectVerdictColor;
 
   function chip(item) {
-    let html, cls;
-    if (item.held) [html, cls] = ['<i class="fi fi-rr-flag" aria-hidden="true"></i> Reported · not counted', "bg-gray-100 text-gray-700 border-gray-200"];
-    else if (item.skipped) [html, cls] = [esc(item.status_label || "Skipped"), "bg-gray-100 text-gray-600 border-gray-200"];
-    else if (item.verdict) {
+    if (item.held) {
+      return '<span class="rv-verdict-head" data-testid="item-verdict"><i class="fi fi-rr-flag text-gray-500" aria-hidden="true"></i><span>Reported · not counted</span></span>';
+    }
+    if (item.skipped) {
+      return `<span class="rv-verdict-head" data-testid="item-verdict"><span class="rv-verdict none" aria-hidden="true"></span><span>${esc(item.status_label || "Skipped")}</span></span>`;
+    }
+    if (item.verdict) {
       if (item.consensus_source === "players" && (item.verdict === "right" || item.verdict === "partly")) {
         const label = item.verdict === "right" ? "Consensus match" : "Partly matched";
-        html = `<span class="gtax-dot gtax-dot--players" aria-hidden="true"></span> ${label}`;
-        cls = "rv-chip-community";
-      } else {
-        const dotColor = safeHsl(item.verdict_color) || selectVerdictColor(item);
-        if (dotColor) {
-          const label = item.verdict === "right" ? "Correct" : item.verdict === "partly" ? "Partly correct" : "Not quite";
-          html = `<span class="rv-verdict" style="background-color:${dotColor}" aria-hidden="true"></span> ${label}`;
-          cls = "bg-gray-50 text-gray-800 border-gray-200";
-        } else {
-          [html, cls] = VERDICT[item.verdict];
-        }
+        return `<span class="rv-verdict-head is-community" data-testid="item-verdict"><span class="rv-verdict" style="background-color:#9333ea" aria-hidden="true"></span><span>${label}</span></span>`;
       }
-    } else {
-      const openColor = safeHsl(item.verdict_color);
-      const label = esc(item.status_label || "In review");
-      html = openColor
-        ? `<span class="rv-verdict" style="background-color:${openColor}" aria-hidden="true"></span> ${label}`
-        : `<span class="rv-verdict none" aria-hidden="true"></span> ${label}`;
-      cls = "bg-gray-100 text-gray-700 border-gray-200";
+      const dotColor = safeHsl(item.verdict_color) || selectVerdictColor(item);
+      const label = VERDICT_LABEL[item.verdict] || "Submitted for review";
+      const dotHtml = dotColor
+        ? `<span class="rv-verdict" style="background-color:${dotColor}" aria-hidden="true"></span>`
+        : `<span class="rv-verdict ${esc(item.verdict)}" aria-hidden="true"></span>`;
+      return `<span class="rv-verdict-head" data-testid="item-verdict">${dotHtml}<span>${label}</span></span>`;
     }
-    return `<span class="inline-flex items-center justify-center gap-1 text-[11px] font-semibold leading-none px-2 py-1 rounded-sm border ${cls}">${html}</span>`;
+    const openColor = safeHsl(item.verdict_color);
+    const label = esc(item.status_label || "Submitted for review");
+    const openDot = openColor
+      ? `<span class="rv-verdict" style="background-color:${openColor}" aria-hidden="true"></span>`
+      : '<span class="rv-verdict none" aria-hidden="true"></span>';
+    return `<span class="rv-verdict-head" data-testid="item-verdict">${openDot}<span>${label}</span></span>`;
   }
 
-  // Points for a checked item: what it earned, and where the rest went
+  // Points for a checked item: rounded tinted pill matching live modes (hiding 0 pts on open/skipped/unpaid)
   const fmt = (n) => (n > 0 ? "+" : n < 0 ? "\u2212" : "") + Math.abs(n).toFixed(1).replace(/\.0$/, "");
   function pointsLine(item) {
     const l = item.losses;
     if (!l) return "";
-    const unit = Math.abs(Number(l.earned) || 0) === 1 ? "pt" : "pts";
-    const cls = l.earned > 0 ? "text-green-700" : l.earned < 0 ? "text-red-700" : "text-gray-900";
-    return `<span class="text-sm font-semibold tabular-nums ${cls}" data-testid="item-points">${fmt(l.earned)} ${unit}</span>`;
+    const earned = Number(l.earned) || 0;
+    if (earned === 0) {
+      if (item.skipped || item.held || !item.scored) return "";
+      if (item.paid === false || item.fact_verdict === "open" || item.fact_verdict === "other") return "";
+    }
+    const unit = Math.abs(earned) === 1 ? "pt" : "pts";
+    const isCommunity = item.consensus_source === "players" && earned > 0;
+    const tone = earned > 0 ? (isCommunity ? " is-community" : " is-gain") : earned < 0 ? " is-loss" : "";
+    return `<span class="rv-points${tone}" data-testid="item-points">${fmt(earned)} ${unit}</span>`;
   }
   function pointsSub(item) {
     const l = item.losses;
@@ -358,33 +489,6 @@
     }).join("");
     return `<span class="gtax-inline-dots">${spans}</span>`;
   }
-  function renderTaxonomyBlockHtml(tax, showSource, testid) {
-    if (!tax || !tax.has_any || !Array.isArray(tax.ranks)) return "";
-    const safeUrl = safeHttpUrl(tax.species_url);
-    const rows = tax.ranks.filter((rk) => rk && rk.name).map((rk) => {
-      const dotsHtml = showSource && !tax.validated && Array.isArray(rk.dots) && rk.dots.length
-        ? `<span class="gtax-row-dots">${rk.dots.map((d) => {
-            const safeD = ["truth", "ai", "players", "expert"].includes(d) ? d : "players";
-            return `<span class="gtax-dot gtax-dot--${safeD}" aria-hidden="true"></span>`;
-          }).join("")}</span>`
-        : "";
-      const rankHref = safeHttpUrl(rk.url || (rk.rank === "species" ? safeUrl : ""));
-      let valHtml = rk.italic ? `<em>${esc(rk.name)}</em>` : esc(rk.name);
-      if (rankHref) {
-        valHtml = `<a href="${esc(rankHref)}" target="_blank" rel="noopener" class="gtax-link">${valHtml}</a>`;
-      }
-      const sureHtml = showSource && !tax.validated && rk.sure != null
-        ? `<span class="gtax-sure gtax-sure--${esc(rk.source || "")}">${esc(rk.sure)}%</span>`
-        : "";
-      return `<div class="gtax-row" data-tax-rank="${esc(rk.rank)}"><dt>${esc(rk.label || rk.rank)}</dt><dd>${dotsHtml}${valHtml}${sureHtml}</dd></div>`;
-    }).join("");
-    if (!rows) return "";
-    const srcHtml = showSource && tax.source_label
-      ? `<span class="gtax-source gtax-source--${esc(tax.source || "unverified")}" data-testid="game-taxonomy-source">${renderDotsHtml(tax.dots, tax.source_label)}<span>${esc(tax.source_label)}${!tax.validated && tax.sure != null ? ` · ${esc(tax.sure)}%` : ""}</span></span>`
-      : "";
-    return `<div class="gtax-block" data-testid="${esc(testid || "game-taxonomy")}" data-tax-source="${esc(tax.source || "")}"><div class="gtax-head"><span class="gtax-heading">Taxonomy</span>${srcHtml}</div><dl class="gtax-list">${rows}</dl></div>`;
-  }
-
   function dbName(side) {
     const tax = side.taxonomy;
     if (tax && tax.has_any && Array.isArray(tax.ranks)) {
@@ -473,15 +577,39 @@
     return "";
   }
 
+  function classifyDbCellHtml(side, r) {
+    const tax = side.taxonomy;
+    const rk = tax && Array.isArray(tax.ranks) ? tax.ranks.find((entry) => entry && entry.rank === r) : null;
+    const rawName = (rk && rk.name) || (side.label && side.label[r]) || "";
+    if (!rawName) return '<span class="text-gray-500">—</span>';
+    const dots = rk && Array.isArray(rk.dots) && rk.dots.length
+      ? rk.dots
+      : (side.verified ? ["truth"] : (tax && Array.isArray(tax.dots) ? tax.dots : []));
+    const dotTitle = rk && rk.source && SOURCE_DOT_LABELS[rk.source]
+      ? SOURCE_DOT_LABELS[rk.source]
+      : (tax && tax.source_label ? tax.source_label : "");
+    const dotsHtml = renderDotsHtml(dots, dotTitle);
+    const isItalic = Boolean((rk && rk.italic) || r === "genus" || r === "species");
+    const labelHtml = isItalic ? `<em>${esc(rawName)}</em>` : esc(rawName);
+    const href = safeHttpUrl((rk && rk.url) || (r === "species" && tax ? tax.species_url : ""));
+    const linked = href
+      ? `<a href="${esc(href)}" target="_blank" rel="noopener" class="gtax-link">${labelHtml}</a>`
+      : labelHtml;
+    const sureHtml = !side.verified && rk && rk.sure != null
+      ? `<span class="gtax-sure gtax-sure--${esc(rk.source || "")}">${esc(rk.sure)}%</span>`
+      : "";
+    return `${dotsHtml}${linked}${sureHtml}`;
+  }
+
   function classifyBody(item) {
     const side = item.sides[0];
     const rows = RANKS.map((r) => {
       const yours = item.answer[r] ? esc(item.answer[r]) : '<span class="text-gray-500">—</span>';
-      const db = side.label && side.label[r] ? esc(side.label[r]) : '<span class="text-gray-500">—</span>';
+      const db = classifyDbCellHtml(side, r);
       return `<tr class="border-t border-gray-100">
         <td class="py-1.5 pr-2 text-xs uppercase tracking-wider text-gray-500">${r}</td>
-        <td class="py-1.5 px-2 ${r === "species" ? "italic" : ""}">${yours}</td>
-        <td class="py-1.5 px-2 ${r === "species" ? "italic" : ""} text-gray-700">${db}</td>
+        <td class="py-1.5 px-2 ${r === "species" || r === "genus" ? "italic" : ""}">${yours}</td>
+        <td class="py-1.5 px-2 text-gray-700" data-testid="classify-db-${r}">${db}</td>
         <td class="py-1.5 pl-2 text-right">${side.verified && !item.held ? mark(item.results[r]) : ""}</td>
         <td class="py-1.5 pl-2 text-right text-xs">${rankPoints(item, r)}</td>
       </tr>`;
@@ -519,7 +647,7 @@
       <div class="mt-3 space-y-2">${names}</div>`;
   }
 
-  // Odd One Out: what you picked, which one was odd and the names at the round's rank, and each beetle's name
+  // Odd One Out: concise summary; clicking any tile opens the lightbox with full taxonomy and Flag
   function oddBody(item) {
     const t = item.truth_odd || {};
     const em = (v) => (t.rank === "genus" || t.rank === "species" ? `<em>${esc(v)}</em>` : esc(v));
@@ -527,18 +655,12 @@
       ? `<p class="text-sm">Odd one${t.count > 1 ? "s" : ""} (green): <span class="font-semibold">${em(t.odd_name)}</span> · the rest: <span class="font-semibold">${em(t.group)}</span></p>` : "";
     const note = item.losses && item.losses.kind === "odd" && item.losses.state === "wrong"
       ? `<p class="text-xs text-red-700">${t.count > 1 ? "A pick" : "That one"} shares the ${esc(t.rank)} with the rest. ${fmt(-item.losses.lost)} pts missed.</p>` : "";
-    const names = item.sides.map((side, i) => `
-      <div class="flex items-center justify-between gap-2 text-sm">
-        <span><span class="font-semibold">Image #${i + 1}:</span> ${dbName(side)} ${sideStatus(side)}</span>
-        ${reportControl(item, side)}
-      </div>`).join("");
     return `
       <div class="mt-3 space-y-1">
-        <p class="text-sm">You picked: <span class="font-semibold">${item.skipped ? "Skipped" : esc(item.answer)}</span>${item.skipped ? "" : " (dark ring)"}</p>
+        <p class="text-sm">You picked: <span class="font-semibold">${item.skipped ? "Skipped" : esc(item.answer)}</span></p>
         ${line}
         ${note}
-      </div>
-      <div class="mt-3 space-y-2">${names}</div>`;
+      </div>`;
   }
 
   const RANK_TITLE = { subfamily: "Subfamily", tribe: "Tribe", genus: "Genus", species: "Species" };
@@ -562,46 +684,32 @@
   }
   const taxonWordHtml = (v, rank) => (rank === "genus" || rank === "species" ? `<em>${esc(v)}</em>` : esc(v));
 
-  // Select all: the group (with mother taxa when deeper than subfamily), how many found, and each beetle's name as far as the round went
+  const rvTaxPayloads = Object.create(null);
+
+  // Find Them All: prompt and score summary; clicking any tile opens the lightbox with full taxonomy and Flag
   function selectBody(item) {
     const t = item.truth_select || {};
     const entries = normalizeSelectLineage(t.lineage, t.rank, t.target || "");
     const parents = entries.filter((e) => e.rank !== t.rank);
     const hasParents = parents.length > 0;
-    const popId = `rv-tax-pop-${esc(item.index)}`;
+    const taxKey = `rv-tax-${esc(item.index)}`;
+    const lineageUrls = t.lineage_urls && typeof t.lineage_urls === "object" ? t.lineage_urls : null;
+    if (hasParents) {
+      rvTaxPayloads[taxKey] = { entries, rank: t.rank, urls: lineageUrls };
+    }
     const parentTrail = hasParents
-      ? `<div class="rv-select-lineage" data-testid="rv-select-lineage"><button type="button" class="rv-select-lineage-btn" data-rv-tax-toggle="${popId}" aria-expanded="false" aria-controls="${popId}" title="Show taxonomy from subfamily">${parents.map((p, i) => `${i ? '<span class="rv-select-lineage-sep" aria-hidden="true">&rsaquo;</span>' : ""}<span data-rank="${esc(p.rank)}" title="${esc((RANK_TITLE[p.rank] || p.rank) + ": " + p.name)}">${taxonWordHtml(p.name, p.rank)}</span>`).join("")}</button></div>`
+      ? `<div class="rv-select-lineage" data-testid="rv-select-lineage"><button type="button" class="rv-select-lineage-btn" data-rv-tax-toggle="${taxKey}" aria-haspopup="dialog" aria-controls="rv-select-taxonomy-dialog" title="Show taxonomy from subfamily">${parents.map((p, i) => `${i ? '<span class="rv-select-lineage-sep" aria-hidden="true">&rsaquo;</span>' : ""}<span data-rank="${esc(p.rank)}" title="${esc((RANK_TITLE[p.rank] || p.rank) + ": " + p.name)}">${taxonWordHtml(p.name, p.rank)}</span>`).join("")}</button></div>`
       : "";
     const targetHtml = hasParents
-      ? `<button type="button" class="rv-select-target-btn font-semibold" data-rv-tax-toggle="${popId}" aria-expanded="false" aria-controls="${popId}" data-testid="rv-select-target-btn" title="Show taxonomy from subfamily">${taxonWordHtml(t.target || "", t.rank)}<i class="fi fi-rr-angle-small-down rv-select-target-chev" aria-hidden="true"></i></button>`
+      ? `<button type="button" class="rv-select-target-btn font-semibold" data-rv-tax-toggle="${taxKey}" aria-haspopup="dialog" aria-controls="rv-select-taxonomy-dialog" data-testid="rv-select-target-btn" title="Show taxonomy from subfamily">${taxonWordHtml(t.target || "", t.rank)}</button>`
       : `<span class="font-semibold">${taxonWordHtml(t.target || "", t.rank)}</span>`;
-    const lineageUrls = t.lineage_urls && typeof t.lineage_urls === "object" ? t.lineage_urls : null;
-    const taxRowVal = (e) => {
-      const inner = taxonWordHtml(e.name, e.rank);
-      const href = lineageUrls && lineageUrls[e.rank] && typeof safeHttpUrl === "function" ? safeHttpUrl(lineageUrls[e.rank]) : "";
-      return href ? `<a href="${esc(href)}" target="_blank" rel="noopener" class="gtax-link">${inner}</a>` : inner;
-    };
-    const popHtml = hasParents
-      ? `<div id="${popId}" class="rv-select-tax-pop hidden" role="region" aria-label="Taxonomic lineage" data-rv-tax-pop data-testid="rv-select-taxonomy-pop">
-          <div class="rv-select-tax-head">Taxonomy from subfamily</div>
-          <dl class="rv-select-tax-list">${entries.map((e) => `<div class="rv-select-tax-row${e.rank === t.rank ? " is-target" : ""}" data-rank="${esc(e.rank)}"><dt class="rv-select-tax-rank">${esc(RANK_TITLE[e.rank] || e.rank)}</dt><dd class="rv-select-tax-name">${taxRowVal(e)}</dd></div>`).join("")}</dl>
-        </div>`
-      : "";
     const found = t.members ? `Found ${t.right} of ${t.members}${t.wrong ? ` · ${t.wrong} wrong` : ""}` : "";
-    const names = item.sides.map((side, i) => `
-      <div class="flex items-center justify-between gap-2 text-sm">
-        <span><span class="font-semibold">Image #${i + 1}:</span> ${dbName(side)} ${sideStatus(side)}</span>
-        ${reportControl(item, side)}
-      </div>`).join("");
     return `
       <div class="mt-3 space-y-1">
         ${parentTrail}
         <p class="text-sm">Select every ${targetHtml}${item.skipped ? ": skipped" : ""}</p>
-        ${popHtml}
         ${found ? `<p class="text-sm">${found}</p>` : ""}
-        <p class="text-xs text-gray-500">Green: tapped and in it. Red: tapped, not in it. Dashed: in it, left out.</p>
-      </div>
-      <div class="mt-3 space-y-2">${names}</div>`;
+      </div>`;
   }
 
   function roiToCropPct(rx, ry) {
@@ -624,57 +732,45 @@
         : "";
       rows.push(`<div class="flex items-baseline justify-between gap-2"><dt class="text-xs uppercase tracking-wider text-gray-500">${expTitle}</dt><dd class="text-sm font-medium text-gray-800">${expDot}${esc(o.expected_label)}</dd></div>`);
     }
-    if (!o.taxonomy && o.species_name) {
-      rows.push(`<div class="flex items-baseline justify-between gap-2"><dt class="text-xs uppercase tracking-wider text-gray-500">Species</dt><dd class="text-sm italic text-gray-700">${esc(o.species_name)}</dd></div>`);
-    }
-    const taxHtml = renderTaxonomyBlockHtml(o.taxonomy, true, "rv-orient-taxonomy");
     const detail = o.detail ? `<p class="mt-2 text-xs text-gray-500">${esc(o.detail)}</p>` : "";
     const actions = extraReportControl("orient", o.row_id, 0, o);
     return `
-      <dl class="mt-3 space-y-1.5 border-t border-gray-100 pt-3">${rows.join("")}</dl>
-      ${taxHtml}
+      <dl class="mt-3 space-y-1.5">${rows.join("")}</dl>
       ${detail}
       ${actions ? `<div class="mt-2 flex justify-end">${actions}</div>` : ""}`;
   }
 
   function morphLocateBody(item) {
     const m = item.morph_locate || {};
-    const spHref = safeHttpUrl(m.species_url);
-    const spHtml = m.species_name
-      ? (spHref
-        ? `<a href="${esc(spHref)}" target="_blank" rel="noopener" class="italic underline hover:text-gray-900">${esc(m.species_name)}</a>`
-        : `<span class="italic">${esc(m.species_name)}</span>`)
-      : "";
     const rows = [];
     if (m.body_part) {
       rows.push(`<div class="flex items-baseline justify-between gap-2"><dt class="text-xs uppercase tracking-wider text-gray-500">Body part</dt><dd class="text-sm font-semibold text-gray-900">${esc(m.body_part)}</dd></div>`);
     }
-    if (!m.taxonomy && spHtml) {
-      rows.push(`<div class="flex items-baseline justify-between gap-2"><dt class="text-xs uppercase tracking-wider text-gray-500">Species</dt><dd class="text-sm text-gray-800">${spHtml}</dd></div>`);
-    }
-    if (m.picked_label) {
-      rows.push(`<div class="flex items-baseline justify-between gap-2"><dt class="text-xs uppercase tracking-wider text-gray-500">Your answer</dt><dd class="text-sm font-medium text-gray-900">${esc(m.picked_label)}</dd></div>`);
+    if (m.picked_label && !m.is_pin_only) {
+      const pickDt = m.is_pin_review && Array.isArray(m.chosen_slots) && m.chosen_slots.length > 1 ? "Your picks" : "Your pick";
+      rows.push(`<div class="flex items-baseline justify-between gap-2"><dt class="text-xs uppercase tracking-wider text-gray-500">${pickDt}</dt><dd class="text-sm font-medium text-gray-900">${esc(m.picked_label)}</dd></div>`);
     }
     if (m.recorded_state && !m.is_pin_only && !m.is_pin_review) {
       rows.push(`<div class="flex items-baseline justify-between gap-2"><dt class="text-xs uppercase tracking-wider text-gray-500">Recorded state</dt><dd class="text-sm text-gray-700">${esc(m.recorded_state)}</dd></div>`);
     }
     const legend = [];
-    if (m.user_pin && Number.isFinite(Number(m.user_pin.x))) {
-      const dotCls = m.pin_hit === true ? "is-hit" : m.pin_hit === false ? "is-miss" : "";
-      legend.push(`<span class="rv-pin-legend-item"><span class="rv-pin-dot ${dotCls}" aria-hidden="true"></span><span>${m.is_pin_review ? "Your choice" : "Your pin"}</span></span>`);
-    }
     if (m.consensus_pin && Number.isFinite(Number(m.consensus_pin.x))) {
       const targetCls = m.consensus_pin.curator_verified ? "is-target" : "is-community";
-      legend.push(`<span class="rv-pin-legend-item"><span class="rv-pin-dot ${targetCls}" aria-hidden="true"></span><span>${m.consensus_pin.curator_verified ? "Curator target" : "Consensus target"}</span></span>`);
+      legend.push(`<span class="rv-pin-legend-item"><span class="rv-pin-dot ${targetCls}" aria-hidden="true"></span><span>${m.consensus_pin.curator_verified ? "Curator gold target" : "Consensus target"}</span></span>`);
+    }
+    const commCount = Number(m.community_pin_count) || 0;
+    if (commCount > 0) {
+      legend.push(`<span class="rv-pin-legend-item" data-testid="rv-legend-community"><span class="rv-pin-dot is-community" aria-hidden="true"></span><span>Other ${commCount === 1 ? "player" : "players"} (${commCount})</span></span>`);
     }
     const legendHtml = legend.length ? `<div class="rv-pin-legend" data-testid="rv-pin-legend">${legend.join("")}</div>` : "";
-    const taxHtml = renderTaxonomyBlockHtml(m.taxonomy, true, "rv-morph-taxonomy");
-    const detail = m.verdict_text ? `<p class="mt-2 text-xs text-gray-500">${esc(m.verdict_text)}</p>` : "";
+    const detailText = m.verdict_text && !(m.verdict_text === "Submitted for review" && !item.verdict && item.status_label === "Submitted for review")
+      ? m.verdict_text
+      : "";
+    const detail = detailText ? `<p class="mt-2 text-xs text-gray-500">${esc(detailText)}</p>` : "";
     const actions = extraReportControl("morph", m.row_id, 0, m);
     return `
       ${legendHtml}
-      <dl class="mt-3 space-y-1.5 border-t border-gray-100 pt-3">${rows.join("")}</dl>
-      ${taxHtml}
+      ${rows.length ? `<dl class="mt-3 space-y-1.5">${rows.join("")}</dl>` : ""}
       ${detail}
       ${actions ? `<div class="mt-2 flex justify-end">${actions}</div>` : ""}`;
   }
@@ -682,10 +778,8 @@
   function morphPairBody(item) {
     const mp = item.morph_pair || {};
     const title = mp.trait_title ? `<p class="text-sm font-semibold text-gray-900 mb-2">${esc(mp.trait_title)}</p>` : "";
-    const detail = mp.verdict_text ? `<p class="mt-2 text-xs text-gray-500">${esc(mp.verdict_text)}</p>` : "";
-    const picked = mp.picked_label && !item.skipped
-      ? `<p class="mt-2 text-xs text-gray-600">Your pick: <span class="font-medium text-gray-900">${esc(mp.picked_label)}</span></p>` : "";
-    return `${title}<div data-mp-grid></div>${picked}${detail}`;
+    const detail = mp.verdict_text && !item.skipped ? `<p class="mt-2 text-xs text-gray-500">${esc(mp.verdict_text)}</p>` : "";
+    return `${title}<div data-mp-grid></div>${detail}`;
   }
 
   function formatFactOption(opt) {
@@ -712,7 +806,7 @@
       ? `<p class="text-sm font-semibold text-gray-900">${spHref ? `<a href="${esc(spHref)}" target="_blank" rel="noopener" class="italic underline hover:text-gray-900">${esc(f.species_name)}</a>` : `<em>${esc(f.species_name)}</em>`}</p>`
       : "";
     const sourceBox = (!f.is_recall && (f.citation || srcHref))
-      ? `<div class="mt-2 p-3 rounded-lg bg-gray-50 border border-gray-200 space-y-1.5" data-testid="rv-fact-source">
+      ? `<div class="mt-2 p-3 rounded-lg bg-gray-50 space-y-1.5" data-testid="rv-fact-source">
           ${f.citation ? `<p class="text-xs text-gray-700 leading-relaxed">${esc(f.citation)}</p>` : ""}
           ${f.where ? `<p class="text-xs text-gray-500">Where: ${esc(f.where)}</p>` : ""}
           ${srcHref ? `<a href="${esc(srcHref)}" target="_blank" rel="noopener noreferrer" class="btn-secondary h-8 px-2.5 text-xs inline-flex items-center gap-1.5" data-testid="rv-fact-open-source"><i class="fi fi-rr-arrow-up-right-from-square" aria-hidden="true"></i><span>Open the source</span></a>` : ""}
@@ -726,7 +820,7 @@
         if (opt.mine) cls.push("is-mine");
         if (opt.is_candidate) cls.push(f.is_reader_consensus && !f.made ? "is-community" : "is-cand");
         const tags = [];
-        if (opt.mine) tags.push('<span class="rv-fc-tag">Your answer</span>');
+        if (opt.mine) tags.push('<span class="rv-fc-tag">Your pick</span>');
         if (opt.is_candidate) {
           const isComm = Boolean(f.is_reader_consensus && !f.made);
           const recLabel = f.made ? "All decoys" : (isComm ? "Reader consensus" : (f.settled ? "Validated" : "Our record"));
@@ -742,34 +836,100 @@
       const stmtHtml = stmtVal
         ? `<p class="mt-2 text-sm text-gray-900"><span class="text-gray-500">${esc(f.statement_what)}:</span> <strong>${stmtVal}</strong></p>`
         : "";
-      const ansHtml = f.your_answer
-        ? `<p class="mt-1.5 text-sm text-gray-700">Your answer: <span class="font-semibold text-gray-900">${esc(f.your_answer)}</span></p>`
+      const ansHtml = !item.skipped && f.your_answer
+        ? `<p class="mt-1.5 text-sm text-gray-700">Your pick: <span class="font-semibold text-gray-900">${esc(f.your_answer)}</span></p>`
         : "";
       bodyHtml = stmtHtml + ansHtml;
     }
-    const detail = f.verdict_text ? `<p class="mt-2 text-xs text-gray-500">${esc(f.verdict_text)}</p>` : "";
-    return `${eyebrow}${spTitle}${sourceBox}${bodyHtml}${detail}`;
+    const detail = !item.skipped && f.verdict_text ? `<p class="mt-2 text-xs text-gray-500">${esc(f.verdict_text)}</p>` : "";
+    let flagRow = "";
+    if (IS_SELF && CAN_FLAG) {
+      if (f.can_flag && !f.sent) {
+        flagRow = `<div class="rv-fact-flag-row">
+          <button
+            type="button"
+            class="btn-secondary rv-fact-flag-btn"
+            data-flag-fact-open
+            data-flag-url="${esc(root.dataset.factFlagUrl || "")}"
+            data-flag-row-id="${esc(f.row_id)}"
+            data-flag-fact="${esc(f.flag_fact_text || "")}"
+            data-flag-reason="${esc(f.flag_reason || "")}"
+            data-flag-note="${esc(f.flag_note || "")}"
+            aria-haspopup="dialog"
+            aria-controls="flag-fact-dialog"
+            data-testid="rv-fact-flag"
+          >
+            <i class="fi fi-rr-flag" aria-hidden="true"></i>
+            <span data-flag-fact-label>Flag this fact for review</span>
+          </button>
+        </div>`;
+      } else if (f.sent) {
+        flagRow = `<div class="rv-fact-flag-row">
+          <span class="ffm-flagged-pill" data-testid="rv-fact-flagged">
+            <i class="fi fi-rr-flag" aria-hidden="true"></i>
+            <span>Flagged for review</span>
+          </span>
+        </div>`;
+      }
+    }
+    return `${eyebrow}${spTitle}${sourceBox}${bodyHtml}${detail}${flagRow}`;
   }
 
   function drawCrop(canvas, img, box) {
     const W = img.naturalWidth, H = img.naturalHeight;
     const [bx, by, bw, bh] = box;
-    const pad = 0.08;
+    const pad = MORPH_CROP_PAD;
     const x0 = Math.max(0, bx - bw * pad), y0 = Math.max(0, by - bh * pad);
     const x1 = Math.min(1, bx + bw * (1 + pad)), y1 = Math.min(1, by + bh * (1 + pad));
     const sw = Math.max(1, (x1 - x0) * W), sh = Math.max(1, (y1 - y0) * H);
     const scale = Math.min(1, 800 / Math.max(sw, sh));
     canvas.width = Math.round(sw * scale);
     canvas.height = Math.round(sh * scale);
-    canvas.getContext("2d").drawImage(img, x0 * W, y0 * H, sw, sh, 0, 0, canvas.width, canvas.height);
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(img, x0 * W, y0 * H, sw, sh, 0, 0, canvas.width, canvas.height);
+    const rx = ((bx - x0) * W) * scale;
+    const ry = ((by - y0) * H) * scale;
+    const rw = (bw * W) * scale;
+    const rh = (bh * H) * scale;
+    const lw = Math.max(2, Math.round(Math.max(canvas.width, canvas.height) * 0.004));
+    const radius = Math.min(lw * 4, Math.abs(rw) / 4, Math.abs(rh) / 4);
+    const outline = () => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(rx, ry, rw, rh, radius); else ctx.rect(rx, ry, rw, rh); ctx.stroke(); };
+    ctx.lineWidth = lw * 2;
+    ctx.strokeStyle = "rgba(17,24,39,.7)";
+    outline();
+    ctx.lineWidth = lw;
+    ctx.strokeStyle = "#fff";
+    outline();
   }
 
-  function buildMorphPinOverlay(m) {
+  function buildMorphPinOverlay(m, wholeBox) {
     const overlay = document.createElement("div");
     overlay.className = "rv-pin-overlay";
     let hasAny = false;
+    const mapPos = (rx, ry) => {
+      if (Array.isArray(wholeBox) && wholeBox.length === 4) {
+        return {
+          left: ((wholeBox[0] + rx * wholeBox[2]) * 100).toFixed(3) + "%",
+          top: ((wholeBox[1] + ry * wholeBox[3]) * 100).toFixed(3) + "%",
+          span: wholeBox[2],
+        };
+      }
+      return roiToCropPct(rx, ry);
+    };
+    if (Array.isArray(m.community_pins) && m.community_pins.length) {
+      m.community_pins.forEach((p) => {
+        if (!Number.isFinite(Number(p.x)) || !Number.isFinite(Number(p.y))) return;
+        const pos = mapPos(Number(p.x), Number(p.y));
+        const dot = document.createElement("span");
+        dot.className = "rv-pin rv-pin-community";
+        dot.style.left = pos.left;
+        dot.style.top = pos.top;
+        overlay.appendChild(dot);
+        hasAny = true;
+      });
+    }
     if (m.consensus_pin && Number.isFinite(Number(m.consensus_pin.x)) && Number.isFinite(Number(m.consensus_pin.y))) {
-      const pos = roiToCropPct(Number(m.consensus_pin.x), Number(m.consensus_pin.y));
+      const pos = mapPos(Number(m.consensus_pin.x), Number(m.consensus_pin.y));
       const r = Number(m.consensus_pin.radius) || 0.14;
       const diamPct = (r * 2 * pos.span * 100).toFixed(3) + "%";
       const isCurator = Boolean(m.consensus_pin.curator_verified);
@@ -795,7 +955,7 @@
     if (m.is_pin_review && Array.isArray(m.review_pins) && m.review_pins.length) {
       m.review_pins.forEach((p) => {
         if (!Number.isFinite(Number(p.x)) || !Number.isFinite(Number(p.y))) return;
-        const pos = roiToCropPct(Number(p.x), Number(p.y));
+        const pos = mapPos(Number(p.x), Number(p.y));
         const pin = document.createElement("span");
         const pinHit = p.is_hit === true || p.is_hit === false ? p.is_hit : m.pin_hit;
         pin.className = "rv-pin rv-pin-choice"
@@ -809,7 +969,7 @@
         hasAny = true;
       });
     } else if (m.user_pin && Number.isFinite(Number(m.user_pin.x)) && Number.isFinite(Number(m.user_pin.y))) {
-      const pos = roiToCropPct(Number(m.user_pin.x), Number(m.user_pin.y));
+      const pos = mapPos(Number(m.user_pin.x), Number(m.user_pin.y));
       const pin = document.createElement("span");
       pin.className = "rv-pin rv-pin-user" + (m.pin_hit === true ? " is-hit" : m.pin_hit === false ? " is-miss" : "");
       pin.style.left = pos.left;
@@ -825,7 +985,46 @@
     return hasAny ? overlay : null;
   }
 
-  function attachCropOrCanvas(container, smallUrl, largeUrl, wholeUrl, box, altText, right, overlayNode) {
+  function sideTaxonomyForLightbox(side) {
+    if (side && side.taxonomy && side.taxonomy.has_any) return side.taxonomy;
+    if (side && side.label) {
+      const ranks = RANKS.map((r) => ({
+        rank: r,
+        name: side.label[r] || "",
+        italic: r === "genus" || r === "species",
+        dots: side.verified && side.label[r] ? ["truth"] : [],
+      })).filter((entry) => entry.name);
+      if (ranks.length) {
+        return {
+          has_any: true,
+          validated: Boolean(side.verified),
+          source: side.verified ? "truth" : "",
+          source_label: side.verified ? "Validated ID" : "",
+          dots: side.verified ? ["truth"] : [],
+          ranks,
+        };
+      }
+    }
+    return null;
+  }
+
+  function extraTaxonomyForLightbox(obj) {
+    if (obj && obj.taxonomy && obj.taxonomy.has_any) return obj.taxonomy;
+    if (obj && obj.species_name) {
+      return {
+        has_any: true,
+        validated: Boolean(obj.verified),
+        source: obj.verified ? "truth" : "",
+        source_label: obj.verified ? "Validated ID" : "",
+        dots: obj.verified ? ["truth"] : [],
+        species_url: obj.species_url || "",
+        ranks: [{ rank: "species", name: obj.species_name, italic: true, url: obj.species_url || "", dots: obj.verified ? ["truth"] : [] }],
+      };
+    }
+    return null;
+  }
+
+  function attachCropOrCanvas(container, smallUrl, largeUrl, wholeUrl, box, altText, right, overlayNode, lbOpts) {
     const safeSmall = safeImageUrl(smallUrl);
     const safeLarge = safeImageUrl(largeUrl) || safeSmall;
     const safeWhole = safeImageUrl(wholeUrl);
@@ -847,20 +1046,30 @@
       if (right) correctPhotos.push(() => { img.src = safeSmall; });
       else img.src = safeSmall;
       canvasWrap.appendChild(img);
+      const cropBox = document.createElement("span");
+      cropBox.className = "game-crop-box game-crop-box--compact";
+      cropBox.dataset.testid = "game-crop-box";
+      cropBox.setAttribute("aria-hidden", "true");
+      canvasWrap.appendChild(cropBox);
       if (overlayNode) canvasWrap.appendChild(overlayNode);
       btn.appendChild(canvasWrap);
-      const open = () => openCropLightbox(safeLarge, overlayNode);
+      const open = () => openCropLightbox(safeLarge, overlayNode, lbOpts);
       btn.addEventListener("click", open);
       openers.set(btn, open);
     } else {
+      const canvasWrap = document.createElement("div");
+      canvasWrap.className = "rv-morph-canvas";
       const canvas = document.createElement("canvas");
       canvas.className = "game-crop";
-      btn.appendChild(canvas);
+      canvasWrap.appendChild(canvas);
+      if (overlayNode) canvasWrap.appendChild(overlayNode);
+      btn.appendChild(canvasWrap);
       const img = new Image();
       img.onload = () => drawCrop(canvas, img, box);
       if (right) correctPhotos.push(() => { img.src = safeWhole; });
       else img.src = safeWhole;
-      const open = () => openLightbox(safeWhole, box);
+      const wholeOpts = lbOpts && lbOpts.wholeOverlay ? { ...lbOpts, overlayNode: lbOpts.wholeOverlay } : lbOpts;
+      const open = () => openLightbox(safeWhole, box, wholeOpts);
       btn.addEventListener("click", open);
       openers.set(btn, open);
     }
@@ -879,7 +1088,8 @@
     tiles.forEach((t) => {
       const tileEl = document.createElement("div");
       let stateCls = "";
-      if (t.is_target && t.is_mine) stateCls = " is-right";
+      if (t.is_flagged) stateCls = " is-flagged";
+      else if (t.is_target && t.is_mine) stateCls = " is-right";
       else if (!t.is_target && t.is_mine) stateCls = " is-wrong";
       else if (t.is_missed) stateCls = " is-missed";
       tileEl.className = "rv-mp-tile" + stateCls;
@@ -893,18 +1103,29 @@
         photoBtn.type = "button";
         photoBtn.className = "review-photo relative block w-full rounded-md overflow-hidden";
         photoBtn.setAttribute("aria-label", `Inspect ${t.species_name || "specimen"} photo`);
-        let dotOverlay = null;
-        if (t.consensus_pin && Number.isFinite(Number(t.consensus_pin.x)) && Number.isFinite(Number(t.consensus_pin.y))) {
-          const pos = roiToCropPct(Number(t.consensus_pin.x), Number(t.consensus_pin.y));
-          dotOverlay = document.createElement("div");
-          dotOverlay.className = "rv-pin-overlay";
+        const makePinDot = (wholeBox) => {
+          if (!t.consensus_pin || !Number.isFinite(Number(t.consensus_pin.x)) || !Number.isFinite(Number(t.consensus_pin.y))) return null;
+          const pos = Array.isArray(wholeBox) && wholeBox.length === 4
+            ? { left: ((wholeBox[0] + Number(t.consensus_pin.x) * wholeBox[2]) * 100).toFixed(3) + "%", top: ((wholeBox[1] + Number(t.consensus_pin.y) * wholeBox[3]) * 100).toFixed(3) + "%" }
+            : roiToCropPct(Number(t.consensus_pin.x), Number(t.consensus_pin.y));
+          const overlay = document.createElement("div");
+          overlay.className = "rv-pin-overlay";
           const dot = document.createElement("span");
           dot.className = "rv-pin rv-pin-target" + (t.consensus_pin.curator_verified ? "" : " is-community");
           dot.style.left = pos.left;
           dot.style.top = pos.top;
-          dotOverlay.appendChild(dot);
-        }
+          overlay.appendChild(dot);
+          return overlay;
+        };
+        const dotOverlay = makePinDot(null);
+        const lbFlag = IS_SELF && CAN_FLAG && t.roi_id && !t.report && !t.is_flagged ? () => openMorphSheet(mp.row_id, t.slot) : null;
+        const lbOpts = { taxonomy: extraTaxonomyForLightbox(t), showEmptyTaxonomy: true, onFlag: lbFlag };
         if (safeSmall) {
+          const frame = document.createElement("span");
+          frame.className = "rv-mp-frame";
+          const canvas = document.createElement("span");
+          canvas.className = "rv-mp-canvas";
+          if (t.aspect_ratio) canvas.style.aspectRatio = String(t.aspect_ratio);
           const img = document.createElement("img");
           img.className = "rv-mp-img";
           img.alt = t.species_name || "Beetle specimen";
@@ -912,20 +1133,35 @@
           img.loading = "lazy";
           if (right) correctPhotos.push(() => { img.src = safeSmall; });
           else img.src = safeSmall;
-          photoBtn.appendChild(img);
-          if (dotOverlay) photoBtn.appendChild(dotOverlay);
-          const open = () => openCropLightbox(safeLarge, dotOverlay);
+          canvas.appendChild(img);
+          const cropBox = document.createElement("span");
+          cropBox.className = "game-crop-box game-crop-box--compact";
+          cropBox.dataset.testid = "game-crop-box";
+          cropBox.setAttribute("aria-hidden", "true");
+          canvas.appendChild(cropBox);
+          if (dotOverlay) canvas.appendChild(dotOverlay);
+          frame.appendChild(canvas);
+          photoBtn.appendChild(frame);
+          const open = () => openCropLightbox(safeLarge, dotOverlay, lbOpts);
           photoBtn.addEventListener("click", open);
           openers.set(photoBtn, open);
         } else {
+          const frame = document.createElement("span");
+          frame.className = "rv-mp-frame";
+          const canvasWrap = document.createElement("span");
+          canvasWrap.className = "rv-mp-canvas";
           const canvas = document.createElement("canvas");
           canvas.className = "rv-mp-img";
-          photoBtn.appendChild(canvas);
+          canvasWrap.appendChild(canvas);
+          if (dotOverlay) canvasWrap.appendChild(dotOverlay);
+          frame.appendChild(canvasWrap);
+          photoBtn.appendChild(frame);
           const img = new Image();
           img.onload = () => drawCrop(canvas, img, t.box);
           if (right) correctPhotos.push(() => { img.src = safeWhole; });
           else img.src = safeWhole;
-          const open = () => openLightbox(safeWhole, t.box);
+          const wholeOverlay = makePinDot(t.box);
+          const open = () => openLightbox(safeWhole, t.box, { ...lbOpts, overlayNode: wholeOverlay });
           photoBtn.addEventListener("click", open);
           openers.set(photoBtn, open);
         }
@@ -935,9 +1171,6 @@
       const meta = document.createElement("div");
       meta.className = "space-y-1";
       const spHref = safeHttpUrl(t.species_url);
-      const ancHtml = t.taxonomy && t.taxonomy.ancestors_text
-        ? `<div class="gtax-ancestors" data-testid="rv-mp-taxonomy">${esc(t.taxonomy.ancestors_text)}</div>`
-        : "";
       const dotsHtml = t.taxonomy && Array.isArray(t.taxonomy.dots)
         ? renderDotsHtml(t.taxonomy.dots, t.taxonomy.source_label)
         : "";
@@ -949,14 +1182,18 @@
       const stateLabel = t.state_display || t.recorded_state || "Unknown";
       const stateHtml = `<div class="text-[11px] text-gray-600">${esc(stateLabel)}</div>`;
       const badges = [];
-      if (t.is_target) badges.push('<span class="rv-mp-badge rv-mp-badge--target">Match</span>');
-      if (t.is_mine) badges.push(`<span class="rv-mp-badge ${t.is_target ? "rv-mp-badge--mine" : "rv-mp-badge--wrong"}">Your pick</span>`);
-      if (t.is_missed) badges.push('<span class="rv-mp-badge rv-mp-badge--missed">Missed</span>');
-      if (t.is_not_visible) badges.push('<span class="rv-mp-badge rv-mp-badge--nv">Not visible</span>');
+      if (t.is_flagged) {
+        badges.push('<span class="rv-mp-badge rv-mp-badge--flagged" data-testid="rv-mp-flagged-badge">Flagged</span>');
+      } else {
+        if (t.is_target) badges.push('<span class="rv-mp-badge rv-mp-badge--target">Match</span>');
+        if (t.is_mine) badges.push(`<span class="rv-mp-badge ${t.is_target ? "rv-mp-badge--mine" : "rv-mp-badge--wrong"}">Your pick</span>`);
+        if (t.is_missed) badges.push('<span class="rv-mp-badge rv-mp-badge--missed">Missed</span>');
+        if (t.is_not_visible) badges.push('<span class="rv-mp-badge rv-mp-badge--nv">Not visible</span>');
+      }
       const flagHtml = extraReportControl("morph", mp.row_id, t.slot, t);
       meta.innerHTML = `
         <div class="flex items-start justify-between gap-1">
-          <div class="min-w-0">${ancHtml}${spHtml}${stateHtml}</div>
+          <div class="min-w-0">${spHtml}${stateHtml}</div>
           ${flagHtml}
         </div>
         ${badges.length ? `<div class="flex flex-wrap gap-1">${badges.join("")}</div>` : ""}`;
@@ -964,6 +1201,39 @@
       grid.appendChild(tileEl);
     });
     holder.appendChild(grid);
+  }
+
+  function tileOpenSourceSuffix(side) {
+    const src = side && side.taxonomy ? String(side.taxonomy.source || "") : "";
+    if (src === "ai") return "-ai";
+    if (src === "players" || src === "expert") return "-players";
+    return "";
+  }
+
+  function gridTileRingClass(item, side) {
+    if (side.flagged) return "";
+    if (item.mode === "select") {
+      if (side.state === "right") return " rv-tile rv-tile--right";
+      if (side.state === "wrong") return " rv-tile rv-tile--wrong";
+      if (side.state === "missed") return " rv-tile rv-tile--missed";
+      if (side.state === "clear") return " rv-tile rv-tile--avoided";
+      if (side.state === "vote") return ` rv-tile rv-tile--open${tileOpenSourceSuffix(side)}`;
+      if (side.state === "unknown") return ` rv-tile rv-tile--unknown${tileOpenSourceSuffix(side)}`;
+      return "";
+    }
+    if (item.mode === "odd") {
+      if (side.picked && side.odd) return " rv-tile rv-tile--right";
+      if (side.picked && !side.odd) {
+        return (side.verified || item.scored)
+          ? " rv-tile rv-tile--wrong"
+          : ` rv-tile rv-tile--open${tileOpenSourceSuffix(side)}`;
+      }
+      if (!side.picked && side.odd) return " rv-tile rv-tile--missed";
+      return (side.verified || item.scored)
+        ? " rv-tile rv-tile--avoided"
+        : ` rv-tile rv-tile--unknown${tileOpenSourceSuffix(side)}`;
+    }
+    return "";
   }
 
   // Fully correct answers stay in their open section with all photos visible, and can still be collapsed on long sessions.
@@ -1038,7 +1308,7 @@
       const right = isCorrect(item);
       if (right) correct += 1;
       else cards.push({ n, item });
-      li.className = "p-4 border border-gray-200 rounded-lg bg-white scroll-mt-16";
+      li.className = "p-4 border border-gray-200 rounded-xl bg-white scroll-mt-16";
       li.dataset.testid = right ? "item-row-correct" : "item-card";
       li.dataset.mode = item.mode;
 
@@ -1066,24 +1336,35 @@
         item.sides.forEach((side, i) => {
           const btn = document.createElement("button");
           btn.type = "button";
-          btn.className = "review-photo relative block mx-auto rounded-lg" + (item.mode === "select"
-            ? ({ right: " ring-4 ring-green-600", wrong: " ring-4 ring-red-600", missed: " outline-dashed outline-4 outline-green-600 -outline-offset-4",
-                 vote: " ring-4 ring-gray-700" }[side.state] || "")
-            : side.odd ? " ring-4 ring-green-600" : side.picked ? " ring-4 ring-gray-700" : "") + (side.flagged ? " opacity-40" : "");
-          btn.setAttribute("aria-label", "See the whole image");
+          btn.className = "review-photo relative block mx-auto rounded-lg"
+            + gridTileRingClass(item, side)
+            + (side.flagged ? " opacity-40" : "");
+          btn.setAttribute("aria-label", "Inspect specimen photo");
           const canvas = document.createElement("canvas");
           canvas.className = "game-crop";
           btn.appendChild(canvas);
           if (item.sides.length > 1) {
             const tag = document.createElement("span");
-            tag.className = "absolute top-1.5 left-1.5 inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 text-xs font-bold leading-none bg-white/90 rounded-sm";
+            tag.className = "absolute top-1.5 left-1.5 z-10 inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 text-xs font-bold leading-none bg-white/90 rounded-sm";
             tag.textContent = item.mode === "odd" || item.mode === "select"
               ? (item.sides.length > 9 ? "#" + (i + 1) : "Image #" + (i + 1))
               : (i === 0 ? "Image A" : "Image B");
             btn.appendChild(tag);
           }
-          btn.addEventListener("click", () => openLightbox(side.url, side.box));
-          openers.set(btn, () => openLightbox(side.url, side.box));
+          if ((item.mode === "odd" || item.mode === "select") && side.report) {
+            const rep = document.createElement("span");
+            rep.className = "rv-tile-reported";
+            rep.title = "Reported";
+            rep.innerHTML = '<i class="fi fi-rr-flag" aria-hidden="true"></i>';
+            btn.appendChild(rep);
+          }
+          const lbFlag = IS_SELF && CAN_FLAG && side.roi_id && !side.report
+            ? () => openSheet(item.index, side.roi_id)
+            : null;
+          const lbOpts = { taxonomy: sideTaxonomyForLightbox(side), showEmptyTaxonomy: true, onFlag: lbFlag };
+          const open = () => openLightbox(side.url, side.box, lbOpts);
+          btn.addEventListener("click", open);
+          openers.set(btn, open);
           holder.appendChild(btn);
           const img = new Image();
           img.onload = () => drawCrop(canvas, img, side.box);
@@ -1092,22 +1373,27 @@
         });
       } else if (item.mode === "orient" && item.orient) {
         const o = item.orient;
+        const lbFlag = IS_SELF && CAN_FLAG && o.roi_id && !o.report ? () => openOrientSheet(o.row_id) : null;
         attachCropOrCanvas(
           li.querySelector("[data-images]"),
           o.crop_small, o.crop_large, o.whole_url, o.box,
           o.species_name ? `${o.species_name} specimen photo` : "Beetle specimen photo",
           right,
-          null
+          null,
+          { taxonomy: extraTaxonomyForLightbox(o), showEmptyTaxonomy: !item.skipped, onFlag: lbFlag }
         );
       } else if (item.mode === "morph_locate" && item.morph_locate) {
         const m = item.morph_locate;
-        const overlay = buildMorphPinOverlay(m);
+        const overlay = buildMorphPinOverlay(m, null);
+        const wholeOverlay = m.box ? buildMorphPinOverlay(m, m.box) : null;
+        const lbFlag = IS_SELF && CAN_FLAG && m.roi_id && !m.report ? () => openMorphSheet(m.row_id, 0) : null;
         attachCropOrCanvas(
           li.querySelector("[data-images]"),
           m.crop_small, m.crop_large, m.whole_url, m.box,
           m.species_name ? `${m.species_name} ${m.body_part || ""}`.trim() : "Beetle specimen photo",
           right,
-          overlay
+          overlay,
+          { taxonomy: extraTaxonomyForLightbox(m), showEmptyTaxonomy: true, onFlag: lbFlag, wholeOverlay }
         );
       } else if (item.mode === "morph_pair") {
         mountMorphPairGrid(li, item, right);
@@ -1130,38 +1416,330 @@
       b.addEventListener("click", () => openMorphSheet(Number(b.dataset.reportMorph), Number(b.dataset.slot)))));
   }
 
-  function openLightbox(url, box) {
-    const safeUrl = safeImageUrl(url);
-    if (!safeUrl) return;
-    $("lightbox-img").src = safeUrl;
-    const b = $("lightbox-box");
-    b.classList.remove("hidden");
-    b.style.left = box[0] * 100 + "%"; b.style.top = box[1] * 100 + "%";
-    b.style.width = box[2] * 100 + "%"; b.style.height = box[3] * 100 + "%";
-    const pins = $("lightbox-pins");
-    pins.replaceChildren();
-    pins.classList.add("hidden");
-    $("lightbox").classList.remove("hidden");
-  }
+  // ---------- upgraded full-screen dark lightbox (zoom, lighting, taxonomy, flag) ----------
+  const lightboxEl = $("lightbox");
+  const lbFrame = $("lightbox-frame");
+  const lbCanvas = $("lightbox-canvas");
+  const lbImg = $("lightbox-img");
+  const lbBox = $("lightbox-box");
+  const lbPins = $("lightbox-pins");
+  const lbTax = $("lightbox-taxonomy");
+  const lbCloseBtn = $("lightbox-close");
+  const lbResetBtn = $("lightbox-reset-zoom");
+  const lbFlagBtn = $("lightbox-flag");
+  const lbLightToggle = $("lightbox-light-toggle");
+  const lbLightPanel = $("lightbox-light-panel");
+  const lbBrightness = $("lightbox-brightness");
+  const lbContrast = $("lightbox-contrast");
+  const lbLightReset = $("lightbox-light-reset");
+  let activeLightboxFlag = null;
 
-  function openCropLightbox(url, overlayNode) {
-    const safeUrl = safeImageUrl(url);
-    if (!safeUrl) return;
-    $("lightbox-img").src = safeUrl;
-    $("lightbox-box").classList.add("hidden");
-    const pins = $("lightbox-pins");
-    pins.replaceChildren();
-    if (overlayNode) {
-      Array.from(overlayNode.children).forEach((child) => pins.appendChild(child.cloneNode(true)));
-      pins.classList.remove("hidden");
-    } else {
-      pins.classList.add("hidden");
+  function makeLightboxZoom(frame, target, resetBtn) {
+    let scale = 1, x = 0, y = 0;
+    let drag = null, pinch = null;
+    const pointers = new Map();
+
+    function clampPan() {
+      const fr = frame.getBoundingClientRect();
+      const maxX = Math.max(0, (fr.width * (scale - 1)) / 2 + 24);
+      const maxY = Math.max(0, (fr.height * (scale - 1)) / 2 + 24);
+      x = Math.max(-maxX, Math.min(maxX, x));
+      y = Math.max(-maxY, Math.min(maxY, y));
     }
-    $("lightbox").classList.remove("hidden");
+    function sync() {
+      if (scale <= 1.01) {
+        scale = 1; x = 0; y = 0;
+        target.style.transform = "";
+        frame.classList.remove("is-zoomed", "is-dragging");
+        if (resetBtn) resetBtn.hidden = true;
+        return;
+      }
+      clampPan();
+      target.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+      frame.classList.add("is-zoomed");
+      if (resetBtn) resetBtn.hidden = false;
+    }
+    function zoomAt(nextScale, clientX, clientY) {
+      const clamped = Math.max(1, Math.min(5, nextScale));
+      if (clamped <= 1.01) { scale = 1; x = 0; y = 0; sync(); return; }
+      const fr = frame.getBoundingClientRect();
+      const cx = clientX - (fr.left + fr.width / 2);
+      const cy = clientY - (fr.top + fr.height / 2);
+      const ratio = clamped / scale;
+      x = cx - (cx - x) * ratio;
+      y = cy - (cy - y) * ratio;
+      scale = clamped;
+      sync();
+    }
+    function reset() {
+      scale = 1; x = 0; y = 0; drag = null; pinch = null; pointers.clear();
+      sync();
+    }
+    const isCtrl = (el) => Boolean(el && el.closest && el.closest("button, a[href], input, label, #lightbox-light-panel"));
+    frame.addEventListener("dblclick", (e) => {
+      if (isCtrl(e.target)) return;
+      e.preventDefault();
+      if (scale > 1.1) reset();
+      else zoomAt(2.5, e.clientX, e.clientY);
+    });
+    frame.addEventListener("wheel", (e) => {
+      if (isCtrl(e.target)) return;
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+      zoomAt(scale * factor, e.clientX, e.clientY);
+    }, { passive: false });
+    frame.addEventListener("pointerdown", (e) => {
+      if (isCtrl(e.target)) return;
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try { frame.setPointerCapture(e.pointerId); } catch (_) {}
+      if (pointers.size === 2) {
+        const pts = Array.from(pointers.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+        pinch = { dist, scale };
+        drag = null;
+        frame.classList.add("is-dragging");
+      } else if (pointers.size === 1 && scale > 1.01) {
+        drag = { id: e.pointerId, ox: e.clientX - x, oy: e.clientY - y };
+        frame.classList.add("is-dragging");
+      }
+    });
+    frame.addEventListener("pointermove", (e) => {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && pointers.size === 2) {
+        const pts = Array.from(pointers.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+        zoomAt(pinch.scale * (dist / pinch.dist), (pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2);
+      } else if (drag && drag.id === e.pointerId) {
+        x = e.clientX - drag.ox;
+        y = e.clientY - drag.oy;
+        sync();
+      }
+    });
+    function endPtr(e) {
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) pinch = null;
+      if (drag && drag.id === e.pointerId) drag = null;
+      if (!drag && !pinch) frame.classList.remove("is-dragging");
+    }
+    frame.addEventListener("pointerup", endPtr);
+    frame.addEventListener("pointercancel", endPtr);
+    if (resetBtn) resetBtn.addEventListener("click", reset);
+    return { reset };
   }
-  $("lightbox").addEventListener("click", () => $("lightbox").classList.add("hidden"));
+  const lbZoom = makeLightboxZoom(lbFrame, lbCanvas, lbResetBtn);
 
-  // ---------- flag photo modal ----------
+  function applyLightboxFilter() {
+    const b = Number(lbBrightness ? lbBrightness.value : 100) || 100;
+    const c = Number(lbContrast ? lbContrast.value : 100) || 100;
+    const val = (b === 100 && c === 100) ? "none" : `brightness(${b}%) contrast(${c}%)`;
+    lightboxEl.style.setProperty("--rv-lb-filter", val);
+  }
+  function toggleLightboxLightPanel(force) {
+    if (!lbLightPanel || !lbLightToggle) return;
+    const open = typeof force === "boolean" ? force : lbLightPanel.hidden;
+    lbLightPanel.hidden = !open;
+    lbLightToggle.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  function resetLightboxLighting() {
+    if (lbBrightness) lbBrightness.value = "100";
+    if (lbContrast) lbContrast.value = "100";
+    applyLightboxFilter();
+  }
+  if (lbLightToggle) lbLightToggle.addEventListener("click", (e) => { e.stopPropagation(); toggleLightboxLightPanel(); });
+  if (lbBrightness) lbBrightness.addEventListener("input", applyLightboxFilter);
+  if (lbContrast) lbContrast.addEventListener("input", applyLightboxFilter);
+  if (lbLightReset) lbLightReset.addEventListener("click", resetLightboxLighting);
+  if (lbLightPanel) lbLightPanel.addEventListener("click", (e) => e.stopPropagation());
+
+  function renderLightboxTaxonomy(tax, showEmpty) {
+    if (!lbTax) return;
+    lbTax.textContent = "";
+    const byRank = {};
+    if (tax && tax.has_any && Array.isArray(tax.ranks)) {
+      tax.ranks.forEach((rk) => {
+        if (rk && rk.rank) byRank[String(rk.rank)] = rk;
+      });
+    }
+    const hasAnyName = RANKS.some((rkKey) => Boolean(byRank[rkKey] && String(byRank[rkKey].name || "").trim()));
+    if (!hasAnyName) {
+      if (!showEmpty) {
+        lbTax.hidden = true;
+        lightboxEl.classList.remove("with-names");
+        return;
+      }
+      const emptyBox = document.createElement("div");
+      emptyBox.className = "lb-names";
+      emptyBox.setAttribute("data-testid", "photo-names");
+      const emptyRow = document.createElement("span");
+      emptyRow.className = "rv-unnamed";
+      const emptyNm = document.createElement("span");
+      emptyNm.className = "nm none";
+      emptyNm.textContent = "Not named yet";
+      emptyRow.appendChild(emptyNm);
+      emptyBox.appendChild(emptyRow);
+      lbTax.appendChild(emptyBox);
+      lbTax.hidden = false;
+      lightboxEl.classList.add("with-names");
+      return;
+    }
+    const box = document.createElement("div");
+    box.className = "lb-names";
+    box.setAttribute("data-testid", "photo-names");
+    const spFallbackUrl = safeHttpUrl(tax.species_url || "");
+    RANKS.forEach((rkKey) => {
+      const rk = byRank[rkKey] || {};
+      const name = String(rk.name || "").trim();
+      const row = document.createElement("span");
+      row.setAttribute("data-tax-rank", rkKey);
+
+      const lead = document.createElement("span");
+      lead.className = "lead";
+      const dots = name ? (tax.validated ? ["truth"] : (Array.isArray(rk.dots) ? rk.dots : [])) : [];
+      dots.forEach((d) => {
+        const safeD = ["truth", "ai", "players", "expert"].includes(d) ? d : "players";
+        const dot = document.createElement("span");
+        dot.className = `gtax-dot gtax-dot--${safeD}`;
+        dot.setAttribute("role", "img");
+        const lbl = SOURCE_DOT_LABELS[safeD] || "Player ID";
+        dot.setAttribute("aria-label", lbl);
+        dot.title = lbl;
+        lead.appendChild(dot);
+      });
+      row.appendChild(lead);
+
+      const rkEl = document.createElement("span");
+      rkEl.className = "rk";
+      rkEl.textContent = rkKey;
+      row.appendChild(rkEl);
+
+      const nmEl = document.createElement("span");
+      if (name) {
+        nmEl.className = "nm";
+        const isItalic = Boolean(rk.italic || rkKey === "genus" || rkKey === "species");
+        const labelNode = document.createElement(isItalic ? "em" : "span");
+        labelNode.textContent = name;
+        const href = safeHttpUrl(rk.url || (rkKey === "species" ? spFallbackUrl : ""));
+        if (href) {
+          const a = document.createElement("a");
+          a.className = "rv-taxon-link";
+          a.href = href;
+          a.target = "_blank";
+          a.rel = "noopener";
+          a.appendChild(labelNode);
+          a.addEventListener("click", (ev) => ev.stopPropagation());
+          nmEl.appendChild(a);
+        } else {
+          nmEl.appendChild(labelNode);
+        }
+      } else {
+        nmEl.className = "nm none";
+        nmEl.textContent = "Unknown";
+      }
+      row.appendChild(nmEl);
+
+      if (name) {
+        const srcKind = tax.validated ? "truth" : String(rk.source || tax.source || "");
+        const idLabel = tax.validated ? "Validated ID" : (SOURCE_DOT_LABELS[srcKind] || tax.source_label || "");
+        if (idLabel) {
+          const idl = document.createElement("span");
+          const safeSrc = ["ai", "players", "expert"].includes(srcKind) ? srcKind : "";
+          idl.className = "idl" + (safeSrc ? ` idl--${safeSrc}` : "");
+          idl.textContent = idLabel + (!tax.validated && rk.sure != null ? ` \u00b7 ${rk.sure}%` : "");
+          row.appendChild(idl);
+        }
+      }
+      box.appendChild(row);
+    });
+    lbTax.appendChild(box);
+    lbTax.hidden = false;
+    lightboxEl.classList.add("with-names");
+  }
+
+  function closeLightbox() {
+    toggleLightboxLightPanel(false);
+    lbZoom.reset();
+    lightboxEl.classList.add("hidden");
+    activeLightboxFlag = null;
+  }
+
+  function configureLightboxExtras(opts) {
+    const o = opts || {};
+    lbZoom.reset();
+    toggleLightboxLightPanel(false);
+    renderLightboxTaxonomy(o.taxonomy || null, Boolean(o.showEmptyTaxonomy));
+    activeLightboxFlag = typeof o.onFlag === "function" ? o.onFlag : null;
+    if (lbFlagBtn) lbFlagBtn.hidden = !activeLightboxFlag;
+  }
+
+  function openLightbox(url, box, opts) {
+    const safeUrl = safeImageUrl(url);
+    if (!safeUrl) return;
+    lbImg.src = safeUrl;
+    if (Array.isArray(box) && box.length === 4) {
+      lbBox.classList.remove("hidden");
+      lbBox.style.left = box[0] * 100 + "%"; lbBox.style.top = box[1] * 100 + "%";
+      lbBox.style.width = box[2] * 100 + "%"; lbBox.style.height = box[3] * 100 + "%";
+    } else {
+      lbBox.classList.add("hidden");
+    }
+    lbPins.replaceChildren();
+    if (opts && opts.overlayNode) {
+      Array.from(opts.overlayNode.children).forEach((child) => lbPins.appendChild(child.cloneNode(true)));
+      lbPins.classList.remove("hidden");
+    } else {
+      lbPins.classList.add("hidden");
+    }
+    configureLightboxExtras(opts);
+    lightboxEl.classList.remove("hidden");
+  }
+
+  function openCropLightbox(url, overlayNode, opts) {
+    const safeUrl = safeImageUrl(url);
+    if (!safeUrl) return;
+    lbImg.src = safeUrl;
+    lbBox.classList.remove("hidden");
+    lbBox.style.left = "16.6667%"; lbBox.style.top = "16.6667%";
+    lbBox.style.width = "66.6667%"; lbBox.style.height = "66.6667%";
+    lbPins.replaceChildren();
+    if (overlayNode) {
+      Array.from(overlayNode.children).forEach((child) => lbPins.appendChild(child.cloneNode(true)));
+      lbPins.classList.remove("hidden");
+    } else {
+      lbPins.classList.add("hidden");
+    }
+    configureLightboxExtras(opts);
+    lightboxEl.classList.remove("hidden");
+  }
+
+  if (lbCloseBtn) lbCloseBtn.addEventListener("click", (e) => { e.stopPropagation(); closeLightbox(); });
+  if (lbFlagBtn) {
+    lbFlagBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (typeof activeLightboxFlag === "function") activeLightboxFlag();
+    });
+  }
+  lightboxEl.addEventListener("click", (e) => {
+    if (e.target === lightboxEl) closeLightbox();
+  });
+
+  // ---------- flag photo & fact modals ----------
+  document.addEventListener("flagfact:submitted", (ev) => {
+    const detail = ev && ev.detail ? ev.detail : null;
+    if (!detail || !detail.rowId) return;
+    const rid = String(detail.rowId);
+    let changed = false;
+    items.forEach((it) => {
+      if (it.mode === "source" && it.fact && String(it.fact.row_id) === rid) {
+        it.fact.sent = true;
+        it.fact.can_flag = false;
+        changed = true;
+      }
+    });
+    if (changed) render();
+  });
+
   function openSheet(index, roi) {
     if (!window.FlagRoiModal) return;
     window.FlagRoiModal.open({
@@ -1176,6 +1754,8 @@
         // held while checked: in Odd One Out only when it is the beetle picked or the odd one
         const holds = (s) => s.verified && s.roi_id === roi && item.mode !== "select" && (item.mode !== "odd" || s.picked || s.odd);
         if (item.scored && item.sides.some(holds)) item.held = true;
+        if (lbFlagBtn) lbFlagBtn.hidden = true;
+        activeLightboxFlag = null;
         render();
       },
     });
@@ -1192,6 +1772,8 @@
         const item = items.find((it) => it.mode === "orient" && it.orient && it.orient.row_id === rowId);
         if (!item) return;
         item.orient.report = { status: data.status || "open", reason: data.reason || "" };
+        if (lbFlagBtn) lbFlagBtn.hidden = true;
+        activeLightboxFlag = null;
         render();
       },
     });
@@ -1199,13 +1781,14 @@
 
   function openMorphSheet(rowId, slot) {
     if (!window.FlagRoiModal) return;
+    const targetItem = items.find((it) => (it.mode === "morph_locate" || it.mode === "morph_pair") && Number(it.row_id) === Number(rowId));
     window.FlagRoiModal.open({
       url: root.dataset.morphReportUrl,
       payload: { id: rowId, slot },
       contentType: "json",
-      includeWrongName: true,
+      includeWrongName: Boolean(targetItem && !targetItem.skipped),
       onSuccess: (data) => {
-        const item = items.find((it) => (it.mode === "morph_locate" || it.mode === "morph_pair") && it.row_id === rowId);
+        const item = targetItem || items.find((it) => (it.mode === "morph_locate" || it.mode === "morph_pair") && Number(it.row_id) === Number(rowId));
         if (!item) return;
         if (item.mode === "morph_locate" && item.morph_locate) {
           item.morph_locate.report = { status: "open", reason: data.reason || "" };
@@ -1214,29 +1797,83 @@
             if (t.slot === slot) t.report = { status: "open", reason: data.reason || "" };
           });
         }
+        if (lbFlagBtn) lbFlagBtn.hidden = true;
+        activeLightboxFlag = null;
         render();
       },
     });
   }
 
+  const rvTaxDlg = $("rv-select-taxonomy-dialog");
+  const rvTaxList = $("rv-select-taxonomy-list");
+  function closeRvTaxDialog() {
+    if (rvTaxDlg && rvTaxDlg.open) {
+      if (typeof rvTaxDlg.close === "function") rvTaxDlg.close();
+      else rvTaxDlg.open = false;
+    }
+  }
+  function openRvTaxDialog(payload) {
+    if (!rvTaxDlg || !rvTaxList || !payload || !Array.isArray(payload.entries) || !payload.entries.length) return;
+    rvTaxList.replaceChildren();
+    payload.entries.forEach((e) => {
+      const row = document.createElement("div");
+      row.className = "rv-select-tax-row" + (e.rank === payload.rank ? " is-target" : "");
+      row.dataset.rank = e.rank;
+      const dt = document.createElement("dt");
+      dt.className = "rv-select-tax-rank";
+      dt.textContent = RANK_TITLE[e.rank] || e.rank;
+      const dd = document.createElement("dd");
+      dd.className = "rv-select-tax-name";
+      const word = document.createElement(e.rank === "genus" || e.rank === "species" ? "em" : "span");
+      word.textContent = e.name;
+      const href = payload.urls && payload.urls[e.rank] ? safeHttpUrl(payload.urls[e.rank]) : "";
+      if (href) {
+        const a = document.createElement("a");
+        a.href = href;
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.className = "gtax-link";
+        a.append(word);
+        dd.append(a);
+      } else {
+        dd.append(word);
+      }
+      row.append(dt, dd);
+      rvTaxList.append(row);
+    });
+    if (!rvTaxDlg.open) {
+      if (typeof rvTaxDlg.showModal === "function") rvTaxDlg.showModal();
+      else rvTaxDlg.open = true;
+    }
+  }
+  if (rvTaxDlg) {
+    if ($("rv-select-taxonomy-close")) $("rv-select-taxonomy-close").addEventListener("click", closeRvTaxDialog);
+    if ($("rv-select-taxonomy-close-btn")) $("rv-select-taxonomy-close-btn").addEventListener("click", closeRvTaxDialog);
+    rvTaxDlg.addEventListener("click", (e) => { if (e.target === rvTaxDlg) closeRvTaxDialog(); });
+  }
+
   root.addEventListener("click", (e) => {
     const toggle = e.target.closest && e.target.closest("[data-rv-tax-toggle]");
     if (!toggle) return;
-    const popId = toggle.getAttribute("data-rv-tax-toggle");
-    const pop = popId ? $(popId) : null;
-    if (!pop) return;
-    const show = pop.classList.contains("hidden");
-    pop.classList.toggle("hidden", !show);
-    root.querySelectorAll("[data-rv-tax-toggle]").forEach((btn) => {
-      if (btn.getAttribute("data-rv-tax-toggle") === popId) btn.setAttribute("aria-expanded", String(show));
-    });
+    const taxKey = toggle.getAttribute("data-rv-tax-toggle");
+    if (taxKey && rvTaxPayloads[taxKey]) {
+      openRvTaxDialog(rvTaxPayloads[taxKey]);
+    }
   });
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      $("lightbox").classList.add("hidden");
-      root.querySelectorAll("[data-rv-tax-pop]:not(.hidden)").forEach((pop) => pop.classList.add("hidden"));
-      root.querySelectorAll("[data-rv-tax-toggle]").forEach((btn) => btn.setAttribute("aria-expanded", "false"));
+      if (rvTaxDlg && rvTaxDlg.open) {
+        closeRvTaxDialog();
+        return;
+      }
+      if (lbLightPanel && !lbLightPanel.hidden) {
+        toggleLightboxLightPanel(false);
+        return;
+      }
+      if (!lightboxEl.classList.contains("hidden")) {
+        closeLightbox();
+      }
     }
   });
 

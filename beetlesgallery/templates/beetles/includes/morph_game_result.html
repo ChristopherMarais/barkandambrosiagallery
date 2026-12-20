@@ -5,55 +5,10 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
 {% with part_label=body_part_display|default:body_part small_url=photo.small|default:crop_small large_url=photo.large|default:crop_large match_list=match_photos|default:photos %}
 <div class="mg-card" data-testid="mg-result" data-mg-row-id="{{ row.pk|default:answer_id }}">
   {% if terms %}<div hidden data-mg-terms-json>{{ terms|json_script:"mg-card-terms" }}</div>{% endif %}
-  {% if extra_photos_by_slot %}<div hidden data-mg-extra-photos-json>{{ extra_photos_by_slot|json_script:"mg-card-extra-photos" }}</div>{% endif %}
   {% if taxonomy_by_slot %}<div hidden data-mg-taxonomy-json>{{ taxonomy_by_slot|json_script:"mg-card-taxonomy" }}</div>{% endif %}
 
   <div class="mg-play-grid {% if format == 'match_beetle' or match_list %}mg-play-grid--match{% else %}mg-play-grid--locate{% endif %}">
     <div class="mg-area-prompt">
-      <div class="card-label">{% if mode_label %}{{ mode_label }}{% elif format == 'match_beetle' or match_list %}Morphology Picker{% else %}Morphology Map{% endif %}</div>
-      <p class="mg-verdict {% if verdict == 'right' or verdict == 'not_visible_agreed' %}{% if consensus_is_community %}mg-verdict-community{% else %}mg-verdict-right{% endif %}{% elif verdict == 'partly' %}mg-verdict-partly{% elif verdict == 'wrong' or verdict == 'pin_missed' %}mg-verdict-wrong{% else %}mg-verdict-open{% endif %}" data-testid="mg-verdict">
-        <span class="mg-verdict-dot" data-testid="mg-verdict-dot"{% if consensus_is_community and verdict == 'right' %} style="background: #9333ea;"{% elif consensus_is_community and verdict == 'not_visible_agreed' %} style="background: #9333ea;"{% elif verdict_color %} style="background: {{ verdict_color }};"{% endif %} aria-hidden="true"></span>
-        <span>
-          {% if verdict_text %}{{ verdict_text }}
-          {% elif verdict == "right" %}Correct.
-          {% elif verdict == "partly" %}Partly correct.
-          {% elif verdict == "not_visible_agreed" %}Correct. Others also marked this part not visible from this angle.
-          {% elif verdict == "not_visible_disagreed" %}Recorded. Consensus shows this part is visible in this photo.
-          {% elif verdict == "not_visible" %}Recorded. Marked as not visible from this angle.
-          {% elif verdict == "pin_missed" %}Not quite. Your pin missed the target body part.
-          {% elif verdict == "wrong" %}Not quite.
-          {% elif verdict == "mismatch" %}Recorded. Mismatch saved for review.
-          {% else %}Recorded. Answer saved.{% endif %}
-        </span>
-        <strong class="mg-points{% if points is not None and points > 0 %} is-gain{% elif points is not None and points < 0 %} is-loss{% endif %}" data-testid="mg-points">{% if points is not None %}{{ points|signed_points }} pts{% endif %}</strong>
-      </p>
-
-      {% if paid is False and verdict != "wrong" and verdict != "pin_missed" %}
-      <p class="mg-hint" data-testid="mg-unpaid">Your answer is saved. You will receive points once it is reviewed or when other players agree with your choice.</p>
-      {% endif %}
-
-      {% if species_name and format != "match_beetle" and not match_list %}
-      <div class="mg-species-row">
-        <span>
-          {% if species_url %}
-          <a href="{{ species_url }}" target="_blank" rel="noopener" class="mg-species-link" data-testid="mg-species"><i>{{ species_name }}</i></a>
-          {% else %}
-          <strong data-testid="mg-species"><i>{{ species_name }}</i></strong>
-          {% endif %}
-          {% if part_label and format != "match_beetle" and not match_list %}
-            &middot;
-            {% if terms %}
-            <button type="button" class="mg-term-trigger" data-mg-terms-open data-testid="mg-term-word"
-              title="Click for morphology definition (I)"
-              aria-haspopup="dialog" aria-controls="mg-term-dialog">{{ part_label }}</button>
-            {% else %}
-            {{ part_label }}
-            {% endif %}
-          {% endif %}
-        </span>
-      </div>
-      {% endif %}
-
       {% if format == "match_beetle" or match_list %}
       <div class="mg-trait-chip-row">
         <div class="mg-trait-chip">
@@ -69,28 +24,50 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
         </div>
       </div>
       {% endif %}
+
+      <p class="mg-verdict {% if verdict == 'right' or verdict == 'not_visible_agreed' %}{% if consensus_is_community %}mg-verdict-community{% else %}mg-verdict-right{% endif %}{% elif verdict == 'partly' %}mg-verdict-partly{% elif verdict == 'wrong' or verdict == 'pin_missed' or verdict == 'not_visible_disagreed' %}mg-verdict-wrong{% else %}mg-verdict-open{% endif %}" data-testid="mg-verdict">
+        <span class="mg-verdict-dot" data-testid="mg-verdict-dot"{% if consensus_is_community and verdict == 'right' %} style="background: #9333ea;"{% elif consensus_is_community and verdict == 'not_visible_agreed' %} style="background: #9333ea;"{% elif verdict_color %} style="background: {{ verdict_color }};"{% endif %} aria-hidden="true"></span>
+        <span>
+          {% if verdict_text %}{{ verdict_text }}
+          {% elif verdict == "right" %}Correct
+          {% elif verdict == "partly" %}Partly correct
+          {% elif verdict == "not_visible_agreed" %}Correct &middot; Consensus agrees not visible
+          {% elif verdict == "not_visible_disagreed" %}Not quite &middot; Consensus shows it here
+          {% elif verdict == "not_visible" %}Submitted for review
+          {% elif verdict == "pin_missed" %}Not quite &middot; Pin missed
+          {% elif verdict == "wrong" %}Not quite
+          {% elif verdict == "mismatch" %}Submitted for review
+          {% else %}Submitted for review{% endif %}
+        </span>
+        {% if points is not None %}{% if points != 0 or verdict != "open" and verdict != "not_visible" and paid is not False %}<strong class="mg-points{% if points > 0 %} is-gain{% elif points < 0 %} is-loss{% endif %}" data-testid="mg-points">{{ points|signed_points }} pts</strong>{% endif %}{% endif %}
+      </p>
+
+      {% if part_label and format != "match_beetle" and not match_list %}
+      <div class="mg-species-row">
+        <span>
+          {% if terms %}
+          <button type="button" class="mg-term-trigger" data-mg-terms-open data-testid="mg-term-word"
+            title="Click for morphology definition (I)"
+            aria-haspopup="dialog" aria-controls="mg-term-dialog">{{ part_label|capfirst }}</button>
+          {% else %}
+          {{ part_label|capfirst }}
+          {% endif %}
+        </span>
+      </div>
+      {% endif %}
     </div>
 
     <div class="mg-play-media mg-area-media">
       {% if format == "match_beetle" or match_list %}
-      <div class="mg-match-toolbar">
-        <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)">
-          <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
-        </button>
-        <div class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
-          <label class="mg-light-row"><span>Brightness</span><input type="range" min="50" max="250" step="5" value="100" data-mg="brightness" aria-label="Brightness"></label>
-          <label class="mg-light-row"><span>Contrast</span><input type="range" min="50" max="250" step="5" value="100" data-mg="contrast" aria-label="Contrast"></label>
-          <div class="mg-light-foot"><button type="button" class="mg-light-reset" data-mg="light-reset">Reset</button></div>
-        </div>
-      </div>
       {% with res_grid_n=match_list|length %}
       <div class="mg-match-grid mg-match-grid--{{ res_grid_n }} mg-match-grid--results" data-grid-size="{{ res_grid_n }}" data-testid="mg-match-results">
         {% for p in match_list %}
         {% with p_small=p.small|default:p.crop_small p_large=p.large|default:p.crop_large p_state=p.recorded_state|default:p.state %}
-        <div class="mg-match-result-tile is-ring-{{ p.status_ring|default:'avoided' }}{% if p.is_target %} is-target{% endif %}{% if p.is_mine or p.is_picked %} is-mine{% endif %}{% if p.is_not_visible %} is-not-visible{% endif %}{% if p.is_missed %} is-missed{% endif %}" data-testid="mg-result-slot-{{ p.slot }}">
+        <div class="mg-match-result-tile is-ring-{{ p.status_ring|default:'avoided' }}{% if p.is_target %} is-target{% endif %}{% if p.is_mine or p.is_picked %} is-mine{% endif %}{% if p.is_flagged %} is-flagged-tile{% endif %}{% if p.is_not_visible %} is-not-visible{% endif %}{% if p.is_missed %} is-missed{% endif %}" data-testid="mg-result-slot-{{ p.slot }}">
           <div class="mg-match-frame mg-match-frame--result" data-mg="photo-wrap" data-crop-pad="0.25">
             <div class="mg-photo-canvas mg-match-canvas" data-mg="photo-canvas"{% if p.ar %} style="aspect-ratio:{{ p.ar }};"{% endif %}>
               <img src="{{ p_small }}" data-large="{{ p_large }}" alt="{{ p.species_name|default:'Beetle specimen' }}" draggable="false" data-mg="photo-img">
+              <span class="game-crop-box game-crop-box--compact" data-testid="game-crop-box" aria-hidden="true"></span>
               {% if p.consensus_pin and not p.consensus_pin.not_visible and p.consensus_pin.x is not None %}
               <div class="mg-pin-overlay" data-mg="pin-overlay">
                 <span class="mg-pin mg-pin-target-dot{% if not p.consensus_pin.curator_verified %} mg-pin-target-dot--community{% endif %}" data-mg="result-pin" data-roi-x="{{ p.consensus_pin.x }}" data-roi-y="{{ p.consensus_pin.y }}" aria-hidden="true"></span>
@@ -98,42 +75,31 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
               {% endif %}
             </div>
             <span class="mg-tile-marks" data-testid="mg-tile-marks-{{ p.slot }}">
-              {% if p.is_target %}<span class="mg-pill mg-pill--target">Match</span>{% endif %}
-              {% if p.is_mine or p.is_picked %}<span class="mg-pill {% if p.is_target %}mg-pill--mine{% else %}mg-pill--mine-wrong{% endif %}">Your pick</span>{% endif %}
-              {% if p.is_not_visible %}<span class="mg-pill mg-pill--nv">Marked not visible</span>{% endif %}
+              <span class="mg-pill mg-pill--num"><span class="mg-num-word">Image </span>#{{ forloop.counter }}</span>
               {% if p.is_missed %}<span class="mg-pill mg-pill--missed">Missed</span>{% endif %}
             </span>
+            {% if p.is_flagged %}
+            <span class="mg-flag-badge" data-testid="mg-flag-badge"><i class="fi fi-rr-flag" aria-hidden="true"></i><span>Flagged</span></span>
+            {% else %}
             <div class="mg-tile-overlay" data-testid="mg-tile-overlay">
               <span class="mg-tile-overlay-state{% if not p_state %} is-unknown{% endif %}" data-testid="mg-tile-state">{{ p.state_display|default:p_state|default:"Unknown" }}</span>
               {% if p.species_name %}
               <span class="mg-tile-overlay-species">
                 {% if p.taxonomy and p.taxonomy.dots %}<span class="gtax-inline-dots" title="{{ p.taxonomy.source_label }}{% if not p.taxonomy.validated and p.taxonomy.sure is not None %} ({{ p.taxonomy.sure }}%){% endif %}">{% for dot in p.taxonomy.dots %}<span class="gtax-dot gtax-dot--{{ dot }}" role="img" aria-label="{% if dot == 'truth' %}Validated ID{% elif dot == 'ai' %}AI ID{% elif dot == 'expert' %}Player ID, backed by an expert{% else %}Player ID{% endif %}"></span>{% endfor %}</span>{% endif %}
-                {% if p.species_url %}<a href="{{ p.species_url }}" target="_blank" rel="noopener" class="rv-taxon-link"><i>{{ p.species_name }}</i></a>{% else %}<i>{{ p.species_name }}</i>{% endif %}
+                <i>{{ p.species_name }}</i>
               </span>
               {% endif %}
             </div>
+            {% endif %}
             {% if areas.game_flag %}
-            <button type="button" class="mg-tile-flag hit-area" data-mg-report-open
+            <button type="button" class="mg-tile-flag{% if p.is_flagged %} is-flagged{% endif %} hit-area" data-mg-report-open
               data-row-id="{{ row.pk|default:answer_id }}" data-slot="{{ p.slot }}" data-answered="1"
               data-testid="mg-report-tile-btn"
-              title="Flag photo (R)" aria-label="Flag photo">
+              {% if p.is_flagged %}disabled {% endif %}title="{% if p.is_flagged %}Photo flagged{% else %}Flag photo (R){% endif %}" aria-label="{% if p.is_flagged %}Photo flagged{% else %}Flag photo{% endif %}">
               <i class="fi fi-rr-flag" aria-hidden="true"></i>
             </button>
             {% endif %}
             <span class="mg-tile-tools-right">
-              {% if p.extra_photos %}
-              <button type="button" class="mg-tile-more hit-area" data-mg="more-photos"
-                data-zoom-src="{{ p_large|default:p_small }}"
-                data-zoom-slot="{{ p.slot }}"
-                data-zoom-label="{{ p.species_name|default:'Specimen' }}"
-                data-testid="mg-tile-more-{{ p.slot }}"
-                data-slot="{{ p.slot }}"
-                title="More photos of this specimen"
-                aria-label="More photos of this specimen (+{{ p.extra_photos|length }})">
-                <i class="fi fi-rr-images" aria-hidden="true"></i>
-                <span class="mg-tile-more-count">+{{ p.extra_photos|length }}</span>
-              </button>
-              {% endif %}
               <button type="button" class="mg-tile-zoom hit-area" data-mg="zoom-open"
                 data-zoom-src="{{ p_large|default:p_small }}"
                 data-zoom-slot="{{ p.slot }}"
@@ -148,6 +114,16 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
         {% endfor %}
       </div>
       {% endwith %}
+      <div class="mg-match-toolbar">
+        <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)">
+          <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span>
+        </button>
+        <div class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
+          <label class="mg-light-row"><span>Brightness</span><input type="range" min="50" max="250" step="5" value="100" data-mg="brightness" aria-label="Brightness"></label>
+          <label class="mg-light-row"><span>Contrast</span><input type="range" min="50" max="250" step="5" value="100" data-mg="contrast" aria-label="Contrast"></label>
+          <div class="mg-light-foot"><button type="button" class="mg-light-reset" data-mg="light-reset">Reset</button></div>
+        </div>
+      </div>
       {% elif small_url or large_url %}
       <div
         class="mg-photo-wrap mg-photo-wrap--result{% if consensus_is_community and verdict == 'right' %} is-ring-community{% elif consensus_is_community and verdict == 'not_visible_agreed' %} is-ring-community{% elif verdict == 'right' or verdict == 'not_visible_agreed' %} is-ring-right{% elif verdict == 'wrong' or verdict == 'pin_missed' %} is-ring-wrong{% elif verdict == 'partly' %} is-ring-partly{% else %} is-ring-open{% endif %}"
@@ -157,89 +133,76 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
         {% if consensus_is_community and verdict == 'right' %}style="--mg-ring: #9333ea;"{% elif consensus_is_community and verdict == 'not_visible_agreed' %}style="--mg-ring: #9333ea;"{% elif verdict_color %}style="--mg-ring: {{ verdict_color }};"{% endif %}
       >
         {% if community_pins %}<div hidden data-mg-community-pins-json>{{ community_pins|json_script:"mg-community-pins" }}</div>{% endif %}
-        <div class="mg-map-overlay" data-testid="mg-map-overlay">
-          <span class="gtax-dot gtax-dot--{{ map_overlay_source|default:'unknown' }}" aria-hidden="true"></span>
-          {% if part_label %}<span class="mg-map-overlay-part">{{ part_label|capfirst }}</span><span aria-hidden="true">&middot;</span>{% endif %}
-          <span class="mg-map-overlay-status" data-testid="mg-map-overlay-status">{{ map_overlay_status|default:"Unknown" }}</span>
-        </div>
-        <div class="mg-photo-top-right">
-          <button type="button" class="mg-reset-zoom hit-area" data-mg="reset-zoom" data-testid="mg-reset-zoom" aria-label="Reset zoom" title="Reset zoom" hidden>
-            <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
-          </button>
-          {% if extra_photos %}
-          <button type="button" class="mg-more-chip hit-area" data-mg="more-photos"
-            data-zoom-src="{{ large_url|default:small_url }}"
-            data-zoom-slot="0"
-            data-zoom-label="{{ species_name|default:'Specimen' }}{% if part_label %} &middot; {{ part_label }}{% endif %}"
-            data-testid="more-photos"
-            title="More photos of this specimen (Q)" aria-label="More photos of this specimen (+{{ extra_photos|length }})">
-            <i class="fi fi-rr-images" aria-hidden="true"></i>
-            <span class="mg-more-word">More photos</span>
-            <span class="mg-more-badge">+{{ extra_photos|length }}</span>
-          </button>
-          {% endif %}
-          <button type="button" class="mg-tool-btn mg-tool-icon-only mg-expand-btn hit-area" data-mg="zoom-open"
-            data-zoom-src="{{ large_url|default:small_url }}"
-            data-zoom-slot="0"
-            data-zoom-label="{{ species_name|default:'Specimen' }}{% if part_label %} &middot; {{ part_label }}{% endif %}"
-            title="Inspect specimen (Q)" aria-label="Inspect specimen">
-            <i class="fi fi-rr-expand" aria-hidden="true"></i><kbd class="kbd" aria-hidden="true">Q</kbd>
-          </button>
-        </div>
-        <div class="mg-photo-viewport">
-          <div class="mg-photo-canvas" data-mg="photo-canvas">
-            <img class="mg-photo-img" src="{{ small_url|default:large_url }}" data-large="{{ large_url }}"
-              {% if photo.ar %}style="aspect-ratio:{{ photo.ar }};"{% endif %}
-              alt="{{ species_name|default:'Beetle specimen' }}" draggable="false" data-mg="photo-img">
-            <div class="mg-pin-overlay" data-mg="pin-overlay">
-              <div class="mg-overlay-layer mg-overlay-layer--mask" data-mg-layer="validated-mask" hidden></div>
-              <div class="mg-overlay-layer mg-overlay-layer--heatmap" data-mg-layer="xai-heatmap" hidden></div>
-              <div class="mg-overlay-layer mg-overlay-layer--community" data-mg-layer="community-pins"
-                data-community-pin-count="{{ community_pin_count|default:0 }}"
-                {% if not community_pins %}hidden{% endif %}></div>
-              {% if consensus_pin and not consensus_pin.not_visible and consensus_pin.x is not None %}
-              <span class="mg-pin mg-pin-target-ring{% if not consensus_pin.curator_verified %} mg-pin-target-ring--community{% endif %}" data-mg="result-ring"
-                data-roi-x="{{ consensus_pin.x }}" data-roi-y="{{ consensus_pin.y }}"
-                data-roi-r="{{ consensus_pin.radius|default:radius|default:'0.14' }}" aria-hidden="true"></span>
-              <span class="mg-pin mg-pin-target-dot{% if not consensus_pin.curator_verified %} mg-pin-target-dot--community{% endif %}" data-mg="result-pin"
-                data-roi-x="{{ consensus_pin.x }}" data-roi-y="{{ consensus_pin.y }}" aria-hidden="true">
-                <span class="mg-pin-tag {% if consensus_pin.curator_verified %}mg-pin-tag--target{% else %}mg-pin-tag--community{% endif %}">{% if consensus_pin.curator_verified %}Curator{% else %}Consensus{% endif %}</span>
-              </span>
-              {% endif %}
-              {% if is_pin_review and review_pins %}
-              {% for p in review_pins %}
-              <span class="mg-review-pin mg-review-pin--result{% if p.is_chosen %} is-selected{% if p.is_hit is True %} is-hit{% elif p.is_hit is False %} is-miss{% elif p.is_hit is None and pin_hit is True %} is-hit{% elif p.is_hit is None and pin_hit is False %} is-miss{% endif %}{% elif p.is_target %} is-target{% endif %}"
-                data-mg="result-pin"
-                data-slot="{{ p.slot }}"
-                data-roi-x="{{ p.x }}"
-                data-roi-y="{{ p.y }}"
-                data-testid="mg-result-review-pin-{{ p.slot }}"
-                aria-hidden="true">{{ p.label }}</span>
-              {% endfor %}
-              {% elif user_pin and user_pin.x is not None %}
-              <span class="mg-pin mg-pin-user{% if pin_hit is True %} mg-pin-hit{% elif pin_hit is False %} mg-pin-miss{% endif %}"
-                data-mg="result-pin" data-roi-x="{{ user_pin.x }}" data-roi-y="{{ user_pin.y }}" aria-hidden="true">
-                <span class="mg-pin-tag{% if pin_hit is False %} mg-pin-tag--miss{% endif %}">You</span>
-              </span>
-              {% endif %}
+        <div class="mg-photo-frame mg-photo-frame--result">
+          <div class="mg-map-overlay" data-testid="mg-map-overlay">
+            <span class="gtax-dot gtax-dot--{{ map_overlay_source|default:'unknown' }}" aria-hidden="true"></span>
+            {% if part_label %}<span class="mg-map-overlay-part">{{ part_label|capfirst }}</span><span aria-hidden="true">&middot;</span>{% endif %}
+            <span class="mg-map-overlay-status" data-testid="mg-map-overlay-status">{{ map_overlay_status|default:"Unknown" }}</span>
+          </div>
+          <div class="mg-photo-top-right">
+            <button type="button" class="mg-reset-zoom hit-area" data-mg="reset-zoom" data-testid="mg-reset-zoom" aria-label="Reset zoom" title="Reset zoom" hidden>
+              <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
+            </button>
+            <button type="button" class="mg-tool-btn mg-tool-icon-only mg-expand-btn hit-area" data-mg="zoom-open"
+              data-zoom-src="{{ large_url|default:small_url }}"
+              data-zoom-slot="0"
+              data-zoom-label="{{ species_name|default:'Specimen' }}{% if part_label %} &middot; {{ part_label }}{% endif %}"
+              title="Inspect specimen (Q)" aria-label="Inspect specimen">
+              <i class="fi fi-rr-expand" aria-hidden="true"></i>
+            </button>
+          </div>
+          <div class="mg-photo-viewport">
+            <div class="mg-photo-canvas" data-mg="photo-canvas">
+              <img class="mg-photo-img" src="{{ small_url|default:large_url }}" data-large="{{ large_url }}"
+                {% if photo.ar %}style="aspect-ratio:{{ photo.ar }};"{% endif %}
+                alt="{{ species_name|default:'Beetle specimen' }}" draggable="false" data-mg="photo-img">
+              <span class="game-crop-box" data-testid="game-crop-box" aria-hidden="true"></span>
+              <div class="mg-pin-overlay" data-mg="pin-overlay">
+                <div class="mg-overlay-layer mg-overlay-layer--mask" data-mg-layer="validated-mask" hidden></div>
+                <div class="mg-overlay-layer mg-overlay-layer--heatmap" data-mg-layer="xai-heatmap" hidden></div>
+                <div class="mg-overlay-layer mg-overlay-layer--community" data-mg-layer="community-pins"
+                  data-community-pin-count="{{ community_pin_count|default:0 }}"
+                  {% if not community_pins %}hidden{% endif %}></div>
+                {% if consensus_pin and not consensus_pin.not_visible and consensus_pin.x is not None %}
+                <span class="mg-pin mg-pin-target-ring{% if not consensus_pin.curator_verified %} mg-pin-target-ring--community{% endif %}" data-mg="result-ring"
+                  data-roi-x="{{ consensus_pin.x }}" data-roi-y="{{ consensus_pin.y }}"
+                  data-roi-r="{{ consensus_pin.radius|default:radius|default:'0.14' }}" aria-hidden="true"></span>
+                <span class="mg-pin mg-pin-target-dot{% if not consensus_pin.curator_verified %} mg-pin-target-dot--community{% endif %}" data-mg="result-pin"
+                  data-roi-x="{{ consensus_pin.x }}" data-roi-y="{{ consensus_pin.y }}" aria-hidden="true">
+                  <span class="mg-pin-tag {% if consensus_pin.curator_verified %}mg-pin-tag--target{% else %}mg-pin-tag--community{% endif %}">{% if consensus_pin.curator_verified %}Curator{% else %}Consensus{% endif %}</span>
+                </span>
+                {% endif %}
+                {% if is_pin_review and review_pins %}
+                {% for p in review_pins %}
+                <span class="mg-review-pin mg-review-pin--result{% if p.is_chosen %} is-selected{% if p.is_hit is True %} is-hit{% elif p.is_hit is False %} is-miss{% elif p.is_hit is None and pin_hit is True %} is-hit{% elif p.is_hit is None and pin_hit is False %} is-miss{% endif %}{% elif p.is_target %} is-target{% endif %}"
+                  data-mg="result-pin"
+                  data-slot="{{ p.slot }}"
+                  data-roi-x="{{ p.x }}"
+                  data-roi-y="{{ p.y }}"
+                  data-testid="mg-result-review-pin-{{ p.slot }}"
+                  aria-hidden="true">{{ p.label }}</span>
+                {% endfor %}
+                {% elif user_pin and user_pin.x is not None %}
+                <span class="mg-pin mg-pin-user{% if pin_hit is True %} mg-pin-hit{% elif pin_hit is False %} mg-pin-miss{% endif %}"
+                  data-mg="result-pin" data-roi-x="{{ user_pin.x }}" data-roi-y="{{ user_pin.y }}" aria-hidden="true">
+                  <span class="mg-pin-tag{% if pin_hit is False %} mg-pin-tag--miss{% endif %}">You</span>
+                </span>
+                {% endif %}
+              </div>
             </div>
           </div>
-        </div>
-        <div class="mg-photo-tools">
-          <div class="mg-photo-tools-group">
-            {% if areas.game_flag %}
-            <button type="button" class="mg-tool-btn hit-area" data-mg-report-open
-              data-row-id="{{ row.pk|default:answer_id }}" data-slot="0" data-answered="1"
-              data-testid="mg-report-photo-btn"
-              title="Flag photo (R)" aria-label="Flag photo">
-              <i class="fi fi-rr-flag" aria-hidden="true"></i><span>Flag</span><kbd class="kbd" aria-hidden="true">R</kbd>
-            </button>
-            {% endif %}
-          </div>
-          <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)">
-            <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
+          {% if areas.game_flag %}
+          <button type="button" class="mg-photo-flag-btn hit-area" data-mg-report-open
+            data-row-id="{{ row.pk|default:answer_id }}" data-slot="0" data-answered="1"
+            data-testid="mg-report-photo-btn"
+            title="Flag photo (R)" aria-label="Flag photo">
+            <i class="fi fi-rr-flag" aria-hidden="true"></i><span class="sr-only">Flag</span>
           </button>
+          {% endif %}
         </div>
+        <button type="button" class="mg-tool-btn mg-light-btn hit-area" data-mg="light-toggle" aria-expanded="false" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)">
+          <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span>
+        </button>
         <div class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
           <label class="mg-light-row"><span>Brightness</span><input type="range" min="50" max="250" step="5" value="100" data-mg="brightness" aria-label="Brightness"></label>
           <label class="mg-light-row"><span>Contrast</span><input type="range" min="50" max="250" step="5" value="100" data-mg="contrast" aria-label="Contrast"></label>
@@ -247,14 +210,8 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
         </div>
       </div>
 
-      {% if user_pin or consensus_pin or community_pin_count %}
+      {% if consensus_pin and not consensus_pin.not_visible and consensus_pin.x is not None or community_pin_count %}
       <div class="mg-pin-legend" data-testid="mg-pin-legend">
-        {% if user_pin and user_pin.x is not None %}
-        <span class="mg-legend-item">
-          <span class="mg-legend-dot {% if pin_hit is True %}mg-legend-dot--hit{% elif pin_hit is False %}mg-legend-dot--miss{% else %}mg-legend-dot--user{% endif %}"></span>
-          <span>{% if is_pin_review %}{% if chosen_slots|length > 1 %}Your picks{% else %}Your pick{% endif %}{% else %}Your pin{% endif %}</span>
-        </span>
-        {% endif %}
         {% if consensus_pin and not consensus_pin.not_visible and consensus_pin.x is not None %}
         <span class="mg-legend-item">
           <span class="mg-legend-dot {% if consensus_pin.curator_verified %}mg-legend-dot--target{% else %}mg-legend-dot--target-community{% endif %}"></span>
@@ -274,24 +231,6 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
 
     <div class="mg-play-side mg-area-side">
       {% if format == "match_beetle" or match_list %}
-        <dl class="mg-summary-box" data-testid="mg-result-summary">
-          <div class="mg-summary-row">
-            <dt>{% if match_summary and match_summary.picked_count > 1 %}Your picks{% else %}Your pick{% endif %}</dt>
-            <dd data-testid="mg-picked-label">{% if match_summary and match_summary.none_match %}None of the visible beetles match{% elif match_summary and match_summary.picked_items %}{% for item in match_summary.picked_items %}{% if item.url %}<a href="{{ item.url }}" target="_blank" rel="noopener" class="gtax-link"><i>{{ item.name }}</i></a>{% else %}<i>{{ item.name }}</i>{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}{% elif match_summary and match_summary.picked_names %}{% for name in match_summary.picked_names %}<i>{{ name }}</i>{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}{{ picked_label|default:"None" }}{% endif %}</dd>
-          </div>
-          {% if match_summary and match_summary.target_items or match_summary and match_summary.target_names %}
-          <div class="mg-summary-row">
-            <dt>{% if match_summary.target_count == 1 %}Matching beetle{% else %}Matching beetles{% endif %}</dt>
-            <dd data-testid="mg-match-targets">{% if match_summary.target_items %}{% for item in match_summary.target_items %}{% if item.url %}<a href="{{ item.url }}" target="_blank" rel="noopener" class="gtax-link"><i>{{ item.name }}</i></a>{% else %}<i>{{ item.name }}</i>{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}{% for name in match_summary.target_names %}<i>{{ name }}</i>{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</dd>
-          </div>
-          {% endif %}
-          {% if match_summary and match_summary.not_visible_count %}
-          <div class="mg-summary-row">
-            <dt>Marked not visible</dt>
-            <dd data-testid="mg-match-nv-count">{{ match_summary.not_visible_count }} beetle{{ match_summary.not_visible_count|pluralize }}</dd>
-          </div>
-          {% endif %}
-        </dl>
       {% elif is_pin_review %}
         {% if picked_label %}
         <dl class="mg-summary-box" data-testid="mg-result-summary">
@@ -308,16 +247,11 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
           <div class="mg-summary-row"><dt>Recorded state</dt><dd data-testid="mg-recorded-state">{{ recorded_state }}</dd></div>
           {% endif %}
           {% if picked_label %}
-          <div class="mg-summary-row"><dt>Your answer</dt><dd data-testid="mg-picked-label">{{ picked_label }}</dd></div>
+          <div class="mg-summary-row"><dt>Your pick</dt><dd data-testid="mg-picked-label">{{ picked_label }}</dd></div>
           {% endif %}
         </dl>
         {% endif %}
       {% endif %}
-
-      <p class="grv-click-hint" data-testid="mg-click-hint">
-        <i class="fi fi-rr-expand" aria-hidden="true"></i>
-        <span>{% if format == "match_beetle" or match_list %}Click an image to inspect taxonomy.{% else %}Click image to inspect taxonomy.{% endif %}</span>
-      </p>
 
       {% if sent %}
       <p class="mg-sent-banner" data-testid="mg-sent">Your report was sent to the curators and shows beside the fact in the Taxonomy browser.</p>

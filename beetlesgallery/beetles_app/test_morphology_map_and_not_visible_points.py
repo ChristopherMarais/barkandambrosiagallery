@@ -475,8 +475,10 @@ class MorphologyMapRenderedPagesTests(MorphGameBase):
         card = res_ans.json()["card"]
 
         # Concise verdict without echoing "pronotum"; no redundant Body part/Your answer box; no Enter/Space hint
-        self.assertIn("Recorded. Pin saved.", card)
+        self.assertIn("Submitted for review", card)
+        self.assertNotIn("Recorded. Pin saved.", card)
         self.assertNotIn("Pin recorded for", card)
+        self.assertNotIn('data-testid="mg-pin-legend"', card)
         self.assertIn("+2 pts", card)
         self.assertNotIn('data-testid="mg-result-summary"', card)
         self.assertNotIn("Pinned pronotum", card)
@@ -592,8 +594,9 @@ class NotVisibleAndPartScaledScoringTests(MorphGameBase):
         self.assertEqual(pending.points_first, 0.5)
         self.assertIsNone(pending.right)
         self.assertIn("+0.5 pts", payload["card"])
-        self.assertIn("Marked not visible.", payload["card"])
-        self.assertIn("Morphology Map", payload["card"])
+        self.assertIn("Submitted for review", payload["card"])
+        self.assertNotIn("Marked not visible.", payload["card"])
+        self.assertNotIn("Morphology Map", payload["card"])
         self.assertNotIn("Morpho Locate", payload["card"])
         self.assertNotIn('data-testid="mg-result-summary"', payload["card"])
         self.assertIsNone(PROSE_DASH_RE.search(payload["card"]))
@@ -638,7 +641,8 @@ class NotVisibleAndPartScaledScoringTests(MorphGameBase):
         self.assertEqual(PlayerScore.objects.get(player=self.player).score, 0.0)
 
         ctx = morph_game.look(row)
-        self.assertEqual(ctx["verdict_text"], "Recorded. Marked not visible. Consensus shows it here.")
+        self.assertEqual(ctx["verdict"], "wrong")
+        self.assertEqual(ctx["verdict_text"], "Not quite \u00b7 Consensus shows it here")
         self.assertIsNone(PROSE_DASH_RE.search(ctx["verdict_text"]))
 
     def test_open_not_visible_is_revoked_to_zero_when_landmark_later_settles_visible(self):
@@ -738,13 +742,13 @@ class NotVisibleAndPartScaledScoringTests(MorphGameBase):
         hit_fine, _ = morph_game.answer(self.other, c_fine.pk, "pin", pin_x=0.51, pin_y=0.50)
         self.assertEqual(hit_large.points, 3.5)
         self.assertEqual(hit_fine.points, 7.5)
-        self.assertEqual(morph_game.look(hit_fine)["verdict_text"], "Correct. Pin on target.")
+        self.assertEqual(morph_game.look(hit_fine)["verdict_text"], "Correct \u00b7 Pin on target")
 
         u_miss = User.objects.create_user("morph_fine_miss", password="pw")
         c_fine_miss = self._create_pending_check_row(u_miss, beetle, fine_fact, body_part="scutellum", body_region="scutellum", pin_check=True)
         miss_fine, _ = morph_game.answer(u_miss, c_fine_miss.pk, "pin", pin_x=0.05, pin_y=0.05)
         self.assertEqual(miss_fine.points, -7.5)
-        self.assertEqual(morph_game.look(miss_fine)["verdict_text"], "Not quite. Pin missed.")
+        self.assertEqual(morph_game.look(miss_fine)["verdict_text"], "Not quite \u00b7 Pin missed")
 
         # Full recompute_game_scores preserves every scaled total identically
         call_command("recompute_game_scores")

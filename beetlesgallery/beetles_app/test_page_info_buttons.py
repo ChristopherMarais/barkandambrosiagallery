@@ -164,7 +164,7 @@ class GlobalDialogHandlerAndStylesTests(SimpleTestCase):
 
         game_play = (TEMPLATES / "beetles" / "game_play.html").read_text(encoding="utf-8")
         self.assertIn('id="open-help" class="icon-btn"', game_play)
-        self.assertIn('data-testid="open-help"><i class="fi fi-rr-info text-xl"></i></button>', game_play)
+        self.assertIn('data-testid="open-help"><i class="fi fi-rr-info text-xl" aria-hidden="true"></i></button>', game_play)
         self.assertIn("#open-help { width: 2.75rem; height: 2.75rem;", game_play)
 
         # In-page info buttons (inside cards/sections) remain compact and do not use page-level .btn-info-icon

@@ -36,7 +36,7 @@
     level: ["#ca8a04", "#eab308", "#facc15", "#a16207", "#3f2a14", "#5b3a1e", "#7c4a1e", "#8b5a2b"],
     plain: ["#111827", "#374151", "#9ca3af", "#d1d5db", "#ffffff", "#16a34a"],
   };
-  const COLOURS = { green: GREEN, blue: BLUE, purple: PURPLE };   // the ID type that gave the points (#615)
+  const COLOURS = { green: GREEN, blue: BLUE, purple: PURPLE, grey: GREY };   // the ID type that gave the points (#615)
   // How each kind's pieces look: [base size, how much it varies]; paper is the only kind that isn't beetles
   const LOOK = { pop: [16, 8], partial: [18, 10], level: [26, 16], plain: [6, 6], accent: [22, 12] };
   const BEETLE_LOOK = [18, 12];

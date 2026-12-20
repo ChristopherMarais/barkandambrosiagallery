@@ -5,7 +5,7 @@
 <div data-testid="losses">
   <p class="text-xs text-gray-500 mb-3">{% if losses.has_non_beetle %}{{ losses.answers|digit_groups }} checked item{{ losses.answers|pluralize }}{% else %}{{ losses.answers|digit_groups }} checked beetle{{ losses.answers|pluralize }}{% endif %}{% if period %} &middot; {{ period }}{% endif %}</p>
 {% else %}
-<section class="p-4 bg-gray-50 rounded-2xl" data-testid="losses">
+<section class="p-4 bg-gray-50 rounded-xl" data-testid="losses">
   <div class="flex items-baseline justify-between gap-2 mb-2">
     <h2 class="text-base font-semibold text-gray-900">{% if is_self == False %}Where points were lost{% else %}Where you lost points{% endif %}</h2>
     <span class="text-xs text-gray-500">{% if losses.has_non_beetle %}{{ losses.answers|digit_groups }} checked item{{ losses.answers|pluralize }}{% else %}{{ losses.answers|digit_groups }} checked beetle{{ losses.answers|pluralize }}{% endif %}{% if period %} &middot; {{ period }}{% endif %}</span>

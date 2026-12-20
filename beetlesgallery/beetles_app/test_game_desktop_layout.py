@@ -68,12 +68,13 @@ class DesktopLayoutTests(SimpleTestCase):
         # so the letter, Flag and chips sit on the photo; the shape comes with the item, as Naming's (#642)
         self.assertIn('#game[data-mode="pair"] #photos .cell { flex: 0 1 auto; height: auto; aspect-ratio: var(--photo-ar, 4 / 3);', self.lg)
         self.assertIn('if (MODE === "pair" && im.ar) photoShape(cell, im.ar);', PAGE)
-        self.assertIn('if ((MODE === "classify" || MODE === "pair") && (!im.ar || Math.abs(ar - im.ar) > 0.02 * im.ar)) photoShape(cell, ar);', PAGE)
+        self.assertIn('if ((MODE === "classify" || MODE === "orient" || MODE === "pair") && (!im.ar || Math.abs(ar - im.ar) > 0.02 * im.ar)) photoShape(cell, ar);', PAGE)
 
     def test_back_the_sheets_and_the_recap_use_the_width(self):
         self.assertIn("#previous:not(.hidden) { display: grid; grid-template-columns: minmax(0, 1fr) var(--side);", self.lg)
         self.assertIn("#previous #previous-side { max-height: none;", self.lg)
-        self.assertIn('id="previous-side" class="p-4 space-y-3 overflow-y-auto max-h-[60%]"', PAGE)
+        self.assertIn('id="previous-side" class="flex flex-col min-h-0 max-h-[60%] bg-white border-t border-gray-200"', PAGE)
+        self.assertIn('id="previous-foot"', PAGE)
         exit_css = (Path(__file__).resolve().parent.parent / "static" / "css" / "game_exit_modal.css").read_text(encoding="utf-8")
         self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr));", exit_css)
 
@@ -86,7 +87,7 @@ class PhoneLayoutUntouchedTests(SimpleTestCase):
             "#panel { flex: 0 1 auto; max-height: 68%; overflow-y: auto; overscroll-behavior: contain; padding: 0.625rem 0.75rem 0; border-top: 1px solid #e5e7eb; background: #fff; }",
             '#game[data-mode="classify"] #photos { flex: 0 1 auto; max-height: 45vh; width: 100%; background: none; }',
             "width: min(100%, calc((min(45vh, 100cqh) - 1rem) * var(--ar, 1.3333))); aspect-ratio: var(--photo-ar, 4 / 3); }",
-            "#actions { position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: 1fr 1fr 2fr;",
+            "#actions { position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: max-content max-content minmax(0, 1fr);",
             "@media (min-width: 700px) { #panel { padding-left: calc((100% - 38rem) / 2); padding-right: calc((100% - 38rem) / 2); } }",
             '@media (max-width: 639px) { #game[data-mode="pair"] #photos { flex-direction: column; }',
             "#stage:has(#photos:is([data-size=\"16\"], [data-size=\"25\"])) #panel { max-height: 45%; }",

@@ -33,12 +33,14 @@ class RoundReviewWholePhotoTests(HistoryFilterCase):
         page = self.page()
         self.assertIn("#lightbox-box { box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4), inset 0 0 0 1px rgb(0 0 0 / 0.4), "
                       "0 0 0 9999px rgb(0 0 0 / 0.35); }", page)
-        self.assertIn('<div class="relative inline-block overflow-hidden">', page)   # the dimming stays on the photo
+        self.assertIn('<div id="lightbox-frame" class="rv-lb-frame"', page)   # the dimming stays clipped inside the photo frame
+        self.assertIn(".rv-lb-frame { position: relative; display: inline-flex; align-items: center; justify-content: center; overflow: hidden;", page)
 
     def test_a_held_photo_opens_the_whole_photo_and_a_tap_still_does(self):
         page = self.page()
         self.assertIn("js/long_press.js", page)
-        self.assertIn('btn.addEventListener("click", () => openLightbox(side.url, side.box));', page)
+        self.assertIn("const open = () => openLightbox(side.url, side.box, lbOpts);", page)
+        self.assertIn('btn.addEventListener("click", open);', page)
         self.assertIn('window.onLongPress($("items"), ".review-photo",', page)
         self.assertIn(".review-photo { -webkit-touch-callout: none;", page)
 

@@ -318,7 +318,8 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
         self.assertIn('data-testid="og-orient-menu"', standalone)
         self.assertNotIn('data-testid="og-tilted-toggle"', standalone)
         self.assertNotIn('role="switch"', standalone)
-        self.assertIn("Pick up to 3 angles.", standalone)
+        self.assertIn("Pick up to 3.", standalone)
+        self.assertNotIn("Pick up to 3 angles", standalone)
         self.assertNotIn('data-testid="og-choice-tilted"', standalone)
         self.assertNotIn('data-testid="og-choice-oblique"', standalone)
         self.assertNotIn(">Oblique<", standalone)
@@ -501,7 +502,7 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
           btns[k] = b;
           choices.append(b);
         });
-        const hint = makeEl('p', { 'data-og-submit-hint': '', text: 'Pick up to 3 angles.' });
+        const hint = makeEl('p', { 'data-og-submit-hint': '', text: 'Pick up to 3.' });
         const submitBtn = makeEl('button', { 'data-testid': 'og-submit', disabled: true });
         const errEl = makeEl('p', { 'data-og-error': '', hidden: true });
         form.append(errEl, choices, hint, submitBtn);
@@ -637,7 +638,7 @@ class TiltedMigrationUiAndGameTests(PageBehaviourCase):
         self.assertEqual(out["snapUnclear"]["unclearChecked"], "true")
         self.assertFalse(out["snapUnclear"]["submitDisabled"])
         self.assertTrue(out["snapCleared"]["submitDisabled"])
-        self.assertEqual(out["snapCleared"]["hintText"], "Pick up to 3 angles.")
+        self.assertEqual(out["snapCleared"]["hintText"], "Pick up to 3.")
         self.assertFalse(out["snapCleared"]["hintHidden"])
         self.assertEqual(out["lastPosted"]["choice"], "dorsal+lateral")
 

@@ -1566,9 +1566,12 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
 
     def test_report_image_match_beetle_slots_ui_and_permissions(self):
         self._seed_four_species()
-        # Add a 5th species so Match the Beetle still has 4 eligible species even after flagging one
+        # Add 5th & 6th species so Match the Beetle still has 4 eligible species even after flagging 2 tiles
         self._make_species_with_specimen("M-5", "Alterus epsilon", tribe="Alterini", genus="Alterus", aspect="dorsal")
         self._add_trait("mf-p-5", "M-5", target="pronotum.sculpture", label="reticulate",
+                        group="pronotum", region="thorax", aspect="sculpture")
+        self._make_species_with_specimen("M-6", "Alterus zeta", tribe="Alterini", genus="Alterus", aspect="dorsal")
+        self._add_trait("mf-p-6", "M-6", target="pronotum.sculpture", label="striate",
                         group="pronotum", region="thorax", aspect="sculpture")
         morph_game.clear_cache()
         self.client.force_login(self.player)
@@ -1598,19 +1601,39 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         )
         self.assertEqual(res_bad_slot.status_code, 400)
 
-        # Flagging slot 2 before answering reports that exact slot's ROI, auto-skips, and returns live stats + progress
+        # Flagging 1 of 4 tiles keeps the player on the grid with that tile greyed out (matching Classic grid flagging)
         res_slot2 = self.client.post(
             reverse("morph_game_report_image"),
             {"id": str(pending.pk), "slot": "2", "reason": "bad_box", "note": "Cuts off head"},
         )
         self.assertEqual(res_slot2.status_code, 200)
         slot2_body = res_slot2.json()
-        self.assertTrue(slot2_body["advance"])
-        self.assertIn("stats", slot2_body)
-        self.assertIn("progress", slot2_body)
+        self.assertFalse(slot2_body["advance"])
+        self.assertEqual(slot2_body["slot"], 2)
+        self.assertEqual(slot2_body["flagged_slots"], [2])
         self.assertTrue(
             GameReport.objects.filter(
                 roi_id=slot2_roi_id,
+                reporter=self.player,
+                reason=GameReport.Reason.BAD_BOX,
+                status=GameReport.Status.OPEN,
+            ).exists()
+        )
+
+        # Flagging a 2nd tile (>= half of the 4-tile grid) auto-skips cleanly and returns live stats + progress
+        slot3_roi_id = pending.shown["slots"][3]["beetle_id"]
+        res_slot3 = self.client.post(
+            reverse("morph_game_report_image"),
+            {"id": str(pending.pk), "slot": "3", "reason": "bad_box", "note": "Blurry"},
+        )
+        self.assertEqual(res_slot3.status_code, 200)
+        slot3_body = res_slot3.json()
+        self.assertTrue(slot3_body["advance"])
+        self.assertIn("stats", slot3_body)
+        self.assertIn("progress", slot3_body)
+        self.assertTrue(
+            GameReport.objects.filter(
+                roi_id=slot3_roi_id,
                 reporter=self.player,
                 reason=GameReport.Reason.BAD_BOX,
                 status=GameReport.Status.OPEN,
@@ -1789,8 +1812,10 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         self.assertIn('title="Click for morphology definition (I)"', loc_html)
         self.assertNotIn('data-testid="mg-term-info-btn"', loc_html)
         self.assertIn("data-mg-terms-open", loc_html)
-        for cap in ('<kbd class="kbd" aria-hidden="true">Enter</kbd>', '<kbd class="kbd" aria-hidden="true">N</kbd>', '<kbd class="kbd" aria-hidden="true">X</kbd>', '<kbd class="kbd" aria-hidden="true">L</kbd>', '<kbd class="kbd" aria-hidden="true">Q</kbd>', '<kbd class="kbd" aria-hidden="true">R</kbd>'):
+        for cap in ('<kbd class="kbd" aria-hidden="true">Enter</kbd>', '<kbd class="kbd" aria-hidden="true">N</kbd>', '<kbd class="kbd" aria-hidden="true">X</kbd>'):
             self.assertIn(cap, loc_html)
+        for photo_cap in ('<kbd class="kbd" aria-hidden="true">L</kbd>', '<kbd class="kbd" aria-hidden="true">Q</kbd>', '<kbd class="kbd" aria-hidden="true">R</kbd>'):
+            self.assertNotIn(photo_cap, loc_html)
         loc_terms, loc_visible = extract_terms_and_visible_html(loc_html)
         self.assertTrue(any(t["term"] == "Pronotum" for t in loc_terms))
         for entry in loc_terms:
@@ -1804,8 +1829,10 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         match_html = res_match.json()["card"]
         self.assertIn('data-testid="mg-term-word"', match_html)
         self.assertNotIn('data-testid="mg-term-info-btn"', match_html)
-        for digit in ("1", "2", "3", "4"):
-            self.assertIn(f'<kbd class="kbd" aria-hidden="true">{digit}</kbd>', match_html)
+        for digit in ("1", "2", "3", "4", "0"):
+            self.assertNotIn(f'<kbd class="kbd" aria-hidden="true">{digit}</kbd>', match_html)
+        for cap in ('<kbd class="kbd" aria-hidden="true">Enter</kbd>', '<kbd class="kbd" aria-hidden="true">X</kbd>'):
+            self.assertIn(cap, match_html)
         match_terms, match_visible = extract_terms_and_visible_html(match_html)
         self.assertTrue(any(t["term"] == "Pronotum" for t in match_terms))
         for entry in match_terms:
@@ -2045,7 +2072,7 @@ class MorphSplitOrientationAndNegationTests(MorphGameBase):
         loc_html = res_loc.content.decode("utf-8")
         loc_card = res_loc.context["initial_card"]
         self.assertIn('data-testid="mg-locate-card"', loc_card)
-        self.assertIn("Morphology Map", loc_card)
+        self.assertNotIn("Morphology Map", loc_card)
         self.assertNotIn("Morpho Locate", loc_html)
         self.assertNotIn("mg-view-pill", loc_html)
         self.assertNotIn("Locate &amp; Check", loc_card)
@@ -2066,7 +2093,7 @@ class MorphSplitOrientationAndNegationTests(MorphGameBase):
         )
         self.assertEqual(res_loc_ans.status_code, 200)
         loc_res_html = res_loc_ans.json()["card"]
-        self.assertIn("Morphology Map", loc_res_html)
+        self.assertNotIn("Morphology Map", loc_res_html)
         self.assertNotIn("Morpho Locate", loc_res_html)
         self.assertNotIn("mg-view-pill", loc_res_html)
 
@@ -2079,11 +2106,11 @@ class MorphSplitOrientationAndNegationTests(MorphGameBase):
         pair_html = res_pair.content.decode("utf-8")
         pair_card = res_pair.context["initial_card"]
         self.assertIn('data-testid="mg-match-card"', pair_card)
-        self.assertIn("Morphology Picker", pair_card)
+        self.assertNotIn("Morphology Picker", pair_card)
         self.assertNotIn("mg-view-pill", pair_html)
         self.assertNotIn("Match the Beetle", pair_card)
-        for digit in ("1", "2", "3", "4"):
-            self.assertIn(f'<kbd class="kbd" aria-hidden="true">{digit}</kbd>', pair_card)
+        for digit in ("1", "2", "3", "4", "0"):
+            self.assertNotIn(f'<kbd class="kbd" aria-hidden="true">{digit}</kbd>', pair_card)
 
         # Answering Morphology Picker renders Morphology Picker result card with zero orientation pills
         pending_pair = MorphGameAnswer.objects.filter(
@@ -2095,7 +2122,7 @@ class MorphSplitOrientationAndNegationTests(MorphGameBase):
         )
         self.assertEqual(res_pair_ans.status_code, 200)
         pair_res_html = res_pair_ans.json()["card"]
-        self.assertIn("Morphology Picker", pair_res_html)
+        self.assertNotIn("Morphology Picker", pair_res_html)
         self.assertNotIn("mg-view-pill", pair_res_html)
 
         # Backward-compatible /game/morphology/?submode=pair|locate|match and POST submode=pair

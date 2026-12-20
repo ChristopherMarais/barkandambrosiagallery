@@ -86,7 +86,7 @@ class IdentificationTests(ReviewCase):
         review = self.classify(roi, AFFINIS)
         self.assertEqual((review["verdict"], review["points"]["basis"], review["classify"]["truth"]),
                          (None, "agreement", None))
-        self.assertEqual(review["headline"], "In review")
+        self.assertEqual(review["headline"], "Submitted for review")
         self.assertEqual(review["classify"]["players"], 1)
         genus, species = review["classify"]["ranks"][2:]
         self.assertEqual(genus["players"], {"name": "Xyleborus", "sure": 100, "agrees": True, "votes": 1, "experts": 0})
@@ -150,6 +150,7 @@ class SimilarityTests(ReviewCase):
         review = self.answer({"a": str(open_one.id), "b": str(partner.id), "check": False, "mode": "pair"},
                              {"pair_answer": "genus"})
         self.assertEqual(review["points"]["basis"], "agreement")
+        self.assertEqual(review["headline"], "Submitted for review")
         unknown, known = review["pair"]["sides"]   # not flipped: A is the open one, as shown
         self.assertEqual((known["letter"], known["validated"], known["name"]), ("B", True, "Xyleborus ferrugineus"))
         self.assertEqual((unknown["letter"], unknown["validated"]), ("A", False))
@@ -213,14 +214,14 @@ class OddOneOutTests(ReviewCase):
                          ("Xyleborus", 95, True, False))
         self.assertEqual((cells[3]["ai"]["in"], cells[3]["pays"]), (False, True))   # picking that one would pay
         self.assertEqual((cells[1]["validated"], cells[1]["name"]), (False, ""))
-        self.assertEqual(review["headline"], "In review")
+        self.assertEqual(review["headline"], "Submitted for review")
         self.assertIsNone(review["celebrate"])
 
     def test_a_skip_gives_nothing_away(self):
         review = self.grid([self.rest[0], self.odd, self.rest[1], self.rest[2]], {"skipped": True})
         self.assertNotIn("grid", review)
         self.assertNotIn("Platypus", str(review))
-        self.assertEqual(review["headline"], "Skipped · 0 pts")
+        self.assertEqual(review["headline"], "Skipped")
 
 
 class SelectAllTests(ReviewCase):
@@ -301,5 +302,5 @@ class ConfettiTests(ReviewCase):
         AnswerPoints.objects.create(answer=answer, points=9.5, basis=AnswerPoints.Basis.CONSENSUS,
                                     detail={"agreement": {"species": 0.8}, "participation": 0.5})
         review = game_answer_review.past(rnd, 0)
-        self.assertEqual(review["headline"], "In review · +9 pts so far")
+        self.assertEqual(review["headline"], "Submitted for review · +9 pts")
         self.assertEqual(review["celebrate"], {"kind": "players", "size": game_answer_review.confetti_size(9), "colour": "purple"})

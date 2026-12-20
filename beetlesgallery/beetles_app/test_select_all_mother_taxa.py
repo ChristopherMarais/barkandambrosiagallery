@@ -309,13 +309,17 @@ class FrontendMotherTaxaBehaviorTests(SimpleTestCase):
         for marker in (
             'id="select-lineage"',
             'data-testid="select-lineage"',
-            'id="select-taxonomy-pop"',
-            'data-testid="select-taxonomy-pop"',
+            'id="select-taxonomy-dialog"',
+            'data-testid="select-taxonomy-dialog"',
+            'id="select-taxonomy-list"',
+            'data-testid="select-taxonomy-list"',
             "function renderSelectPrompt(",
             "function buildReviewSelectPrompt(",
             "Taxonomy from subfamily",
         ):
             self.assertIn(marker, play_html)
+        self.assertNotIn('id="select-taxonomy-pop"', play_html)
+        self.assertNotIn("select-target-chev", play_html)
 
         # Check new JS helper block in game_play.html for prose dashes
         js_block = play_html[
@@ -328,10 +332,14 @@ class FrontendMotherTaxaBehaviorTests(SimpleTestCase):
             "function normalizeSelectLineage(",
             'data-testid="rv-select-lineage"',
             'data-testid="rv-select-target-btn"',
-            'data-testid="rv-select-taxonomy-pop"',
+            'id="rv-select-taxonomy-dialog"',
+            'data-testid="rv-select-taxonomy-dialog"',
+            'id="rv-select-taxonomy-list"',
             "data-rv-tax-toggle",
         ):
             self.assertIn(marker, review_html)
+        self.assertNotIn('data-testid="rv-select-taxonomy-pop"', review_html)
+        self.assertNotIn("rv-select-target-chev", review_html)
 
         review_css_block = review_html[
             review_html.index("/* Find Them All mother-taxa prompt and taxonomy card */") : review_html.index("/* A computer (lg")
@@ -454,15 +462,21 @@ const selectBox = makeEl("div", "select");
 const selectLineage = makeEl("div", "select-lineage");
 selectLineage.classList.add("hidden");
 const selectPrompt = makeEl("p", "select-prompt");
-const selectPop = makeEl("div", "select-taxonomy-pop");
-selectPop.classList.add("hidden");
-selectBox.append(selectLineage, selectPrompt, selectPop);
+const selectDlg = makeEl("dialog", "select-taxonomy-dialog");
+selectDlg.open = false;
+selectDlg.showModal = function () { this.open = true; };
+selectDlg.close = function () { this.open = false; };
+const selectList = makeEl("dl", "select-taxonomy-list");
+const selectClose = makeEl("button", "select-taxonomy-close");
+const selectCloseBtn = makeEl("button", "select-taxonomy-close-btn");
+selectDlg.append(selectList, selectClose, selectCloseBtn);
+selectBox.append(selectLineage, selectPrompt);
 const previousReview = makeEl("div", "previous-review");
 const outsideNode = makeEl("div", "outside");
-root.append(selectBox, previousReview, outsideNode);
+root.append(selectBox, previousReview, selectDlg, outsideNode);
 """ + extracted + r"""
 
-// 1. Subfamily round: concise prompt, no mother taxa breadcrumb, no popover trigger, strict anti-leak
+// 1. Subfamily round: concise prompt, no mother taxa breadcrumb, no modal trigger, strict anti-leak
 const subName = renderSelectPrompt("Scolytinae", "subfamily", [
   { rank: "subfamily", name: "Scolytinae" },
   { rank: "tribe", name: "LeakedTribe" },
@@ -475,11 +489,11 @@ const subfamilyOut = {
   lineageHidden: selectLineage.classList.contains("hidden"),
   hasLineageClass: selectBox.classList.contains("has-lineage"),
   rootHasClass: root.classList.contains("has-select-lineage"),
-  popText: selectPop.textContent,
+  popText: selectList.textContent,
   links: selectBox.querySelectorAll("a").length,
 };
 
-// 2. Tribe round: Subfamily mother taxon shown upright, target upright button, popover toggles + closes on outside click
+// 2. Tribe round: Subfamily mother taxon shown upright, target opens modal dialog, backdrop click closes it
 const tribeName = renderSelectPrompt("Ipini", "tribe", [
   { rank: "subfamily", name: "Scolytinae" },
   { rank: "tribe", name: "Ipini" },
@@ -489,11 +503,17 @@ selectPrompt.replaceChildren("Select every ", tribeName);
 const tribeBeforeOpen = selectTaxPopOpen();
 tribeName.click();
 const tribeAfterOpen = selectTaxPopOpen();
-const tribeExpanded = tribeName.getAttribute("aria-expanded");
-const tribeRows = selectPop.querySelectorAll(".select-tax-row").map((r) => ({ rank: r.dataset.rank, text: r.textContent }));
-// Outside pointerdown closes popover
-(docListeners.pointerdown || []).forEach((fn) => fn({ type: "pointerdown", target: outsideNode }));
+const tribeHasPopup = tribeName.getAttribute("aria-haspopup");
+const tribeControls = tribeName.getAttribute("aria-controls");
+const tribeRows = selectList.querySelectorAll(".select-tax-row").map((r) => ({ rank: r.dataset.rank, text: r.textContent }));
+// Backdrop click closes modal
+selectDlg.click();
 const tribeAfterOutside = selectTaxPopOpen();
+// Re-open via lineage button and close via Close button
+selectLineage.querySelector("[data-select-tax-toggle]").click();
+const tribeReopened = selectTaxPopOpen();
+selectCloseBtn.click();
+const tribeAfterCloseBtn = selectTaxPopOpen();
 const tribeOut = {
   lineageText: selectLineage.textContent,
   lineageHidden: selectLineage.classList.contains("hidden"),
@@ -503,8 +523,11 @@ const tribeOut = {
   targetItalics: tribeName.querySelectorAll("em").length,
   beforeOpen: tribeBeforeOpen,
   afterOpen: tribeAfterOpen,
-  expanded: tribeExpanded,
+  hasPopup: tribeHasPopup,
+  controls: tribeControls,
   afterOutside: tribeAfterOutside,
+  reopened: tribeReopened,
+  afterCloseBtn: tribeAfterCloseBtn,
   rows: tribeRows,
   links: selectBox.querySelectorAll("a").length,
 };
@@ -522,8 +545,8 @@ const genusOut = {
   lineageSeps: selectLineage.querySelectorAll(".select-lineage-sep").length,
   promptText: selectPrompt.textContent,
   targetItalics: genusName.querySelectorAll("em").map((e) => e.textContent),
-  popText: selectPop.textContent,
-  rows: selectPop.querySelectorAll(".select-tax-row").map((r) => ({ rank: r.dataset.rank, isTarget: r.className.includes("is-target") })),
+  popText: selectList.textContent,
+  rows: selectList.querySelectorAll(".select-tax-row").map((r) => ({ rank: r.dataset.rank, isTarget: r.className.includes("is-target") })),
 };
 
 // 4. Genus round with blank tribe: no dangling separator, only 2 rows
@@ -536,7 +559,7 @@ selectPrompt.replaceChildren("Select every ", noTribeName);
 const noTribeOut = {
   lineageText: selectLineage.textContent,
   lineageSeps: selectLineage.querySelectorAll(".select-lineage-sep").length,
-  rows: selectPop.querySelectorAll(".select-tax-row").map((r) => r.dataset.rank),
+  rows: selectList.querySelectorAll(".select-tax-row").map((r) => r.dataset.rank),
 };
 
 // 5. Species round: Subfamily › Tribe › *Genus* above, *Species* italicized in prompt
@@ -552,10 +575,10 @@ const speciesOut = {
   lineageSeps: selectLineage.querySelectorAll(".select-lineage-sep").length,
   lineageItalics: selectLineage.querySelectorAll("em").map((e) => e.textContent),
   targetItalics: spName.querySelectorAll("em").map((e) => e.textContent),
-  rows: selectPop.querySelectorAll(".select-tax-row").map((r) => r.dataset.rank),
+  rows: selectList.querySelectorAll(".select-tax-row").map((r) => r.dataset.rank),
 };
 
-// 6. Previous round (Last) review prompt: inline taxonomy card toggles cleanly and closes on Escape helper
+// 6. Previous round review prompt: opens the shared taxonomy modal dialog cleanly
 const prevWrap = buildReviewSelectPrompt({
   rank: "genus",
   target: "Ips",
@@ -571,12 +594,13 @@ const prevBtn = prevWrap.querySelector("[data-select-tax-toggle]");
 const prevBefore = selectTaxPopOpen();
 prevBtn.click();
 const prevAfterClick = selectTaxPopOpen();
+const prevModalRows = selectList.querySelectorAll(".select-tax-row").map((r) => r.dataset.rank);
 toggleSelectTaxPop(false);
 const prevAfterClose = selectTaxPopOpen();
 const prevOut = {
   text: prevWrap.textContent,
   italics: prevWrap.querySelectorAll("em").map((e) => e.textContent),
-  rows: prevWrap.querySelectorAll(".select-tax-row").map((r) => r.dataset.rank),
+  rows: prevModalRows,
   before: prevBefore,
   afterClick: prevAfterClick,
   afterClose: prevAfterClose,
@@ -618,8 +642,11 @@ process.stdout.write(JSON.stringify({ subfamilyOut, tribeOut, genusOut, noTribeO
         self.assertEqual(tr["targetItalics"], 0)
         self.assertFalse(tr["beforeOpen"])
         self.assertTrue(tr["afterOpen"])
-        self.assertEqual(tr["expanded"], "true")
+        self.assertEqual(tr["hasPopup"], "dialog")
+        self.assertEqual(tr["controls"], "select-taxonomy-dialog")
         self.assertFalse(tr["afterOutside"])
+        self.assertTrue(tr["reopened"])
+        self.assertFalse(tr["afterCloseBtn"])
         self.assertEqual([r["rank"] for r in tr["rows"]], ["subfamily", "tribe"])
         self.assertNotIn("SecretGenus", json.dumps(tr["rows"]))
         self.assertEqual(tr["links"], 0)
@@ -777,14 +804,16 @@ process.stdout.write(JSON.stringify({ subHtml, genusHtml, noTribeHtml, speciesHt
         self.assertNotIn("rv-select-target-btn", out["subHtml"])
         self.assertNotIn("LeakTribe", out["subHtml"])
 
-        # Genus: mother taxa trail + italicized target + popover up to genus only
+        # Genus: mother taxa trail + italicized target opening the taxonomy modal (no inline dropdown)
         self.assertIn('data-testid="rv-select-lineage"', out["genusHtml"])
         self.assertIn("Scolytinae", out["genusHtml"])
         self.assertIn("&rsaquo;", out["genusHtml"])
         self.assertIn("Ipini", out["genusHtml"])
         self.assertIn('data-testid="rv-select-target-btn"', out["genusHtml"])
+        self.assertIn('aria-haspopup="dialog"', out["genusHtml"])
+        self.assertIn('aria-controls="rv-select-taxonomy-dialog"', out["genusHtml"])
         self.assertIn("<em>Ips</em>", out["genusHtml"])
-        self.assertIn('data-testid="rv-select-taxonomy-pop"', out["genusHtml"])
+        self.assertNotIn('data-testid="rv-select-taxonomy-pop"', out["genusHtml"])
         self.assertNotIn("secretus", out["genusHtml"])
 
         # Blank tribe: single parent, no dangling separator

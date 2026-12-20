@@ -52,6 +52,7 @@ class BackReviewTemplateAndCssTests(SimpleTestCase):
         play_html = (TEMPLATES / "game_play.html").read_text(encoding="utf-8")
         mg_dialogs = (TEMPLATES / "includes" / "morph_game_dialogs.html").read_text(encoding="utf-8")
         fg_html = (TEMPLATES / "fact_game.html").read_text(encoding="utf-8")
+        fg_prev = (TEMPLATES / "includes" / "fact_game_previous.html").read_text(encoding="utf-8")
         og_html = (TEMPLATES / "orient_game.html").read_text(encoding="utf-8")
         mg_js = (STATIC_JS / "morph_game.js").read_text(encoding="utf-8")
         fg_js = (STATIC_JS / "fact_game.js").read_text(encoding="utf-8")
@@ -62,10 +63,11 @@ class BackReviewTemplateAndCssTests(SimpleTestCase):
 
         # 1. Every review/Back close button says "Back to game" (zero "Return to current" / "Return to game")
         self.assertIn('id="previous-done" class="btn-primary w-full h-12 text-base rounded-xl">Back to game</button>', play_html)
-        self.assertIn('id="fg-previous-done" class="btn-primary fg-tap" data-testid="fg-previous-done">Back to game</button>', play_html)
+        self.assertIn('include "beetles/includes/fact_game_previous.html"', play_html)
+        self.assertIn('include "beetles/includes/fact_game_previous.html"', fg_html)
+        self.assertIn('id="fg-previous-done" class="btn-primary fg-tap" data-testid="fg-previous-done">Back to game</button>', fg_prev)
         self.assertIn('id="mg-previous-done" class="btn-primary mg-tap" data-testid="mg-previous-done">Back to game</button>', mg_dialogs)
-        self.assertIn('id="fg-previous-done" class="btn-primary fg-tap" data-testid="fg-previous-done">Back to game</button>', fg_html)
-        self.assertIn('data-og-previous-close>Back to game</button>', og_html)
+        self.assertNotIn('id="og-previous-dialog"', og_html)
         self.assertIn('returnSpan.textContent = "Back to game";', og_js)
 
         for label, src in (
@@ -123,16 +125,17 @@ class BackReviewTemplateAndCssTests(SimpleTestCase):
         self.assertIn("const MAX_HISTORY = 2;", og_js)
 
         # 4. CSS cascade ordering & full-viewport inline Previous round pages (not floating <dialog> modals)
-        og_prev_idx = og_css.index(".og-previous-dialog {")
+        og_prev_idx = og_css.index(".og-previous-page {")
         self.assertGreater(og_prev_idx, og_css.index(".og-dialog {"))
         self.assertGreater(og_prev_idx, og_css.index("@media (min-width: 64rem)"))
-        self.assertIn(".og-previous-body .og-stage", og_css[og_prev_idx:])
+        self.assertIn(".og-previous-body > .og-stage", og_css[og_prev_idx:])
+        self.assertNotIn(".og-previous-dialog", og_css)
 
         self.assertIn('<div id="mg-previous-dialog" class="mg-previous-page"', mg_dialogs)
         self.assertNotIn('<dialog id="mg-previous-dialog"', mg_dialogs)
-        self.assertIn('<div id="fg-previous-dialog" class="fg-previous-page"', fg_html)
+        self.assertIn('<div id="fg-previous-dialog" class="fg-previous-page"', fg_prev)
+        self.assertNotIn('<dialog id="fg-previous-dialog"', fg_prev)
         self.assertNotIn('<dialog id="fg-previous-dialog"', fg_html)
-        self.assertIn('<div id="fg-previous-dialog" class="fg-previous-page"', play_html)
         self.assertNotIn('<dialog id="fg-previous-dialog"', play_html)
 
         mg_prev_idx = mg_css.index(".mg-previous-page {")
@@ -782,19 +785,38 @@ const classicReview1 = {
   mode: "classify",
   where: { round: "r-1", index: 0 },
   headline: "Right on classic round 1",
-  verdict: "right",
+  verdict: "wrong",
   points: 5,
   images: classicItem1.images,
+  classify: {
+    truth: { subfamily: "Scolytinae", tribe: "Ipini", genus: "Ips", species: "Ips calligraphus" },
+    ranks: [
+      { rank: "subfamily", yours: "Scolytinae", yours_url: "/taxonomy/?subfamily=Scolytinae", truth: "Scolytinae", state: "right" },
+      { rank: "tribe", yours: "Ipini", yours_url: "/taxonomy/?subfamily=Scolytinae&tribe=Ipini", truth: "Ipini", state: "right" },
+      { rank: "genus", yours: "Ips", yours_url: "/taxonomy/?subfamily=Scolytinae&tribe=Ipini&genus=Ips", truth: "Ips", state: "right" },
+      { rank: "species", yours: "Ips typographus", yours_url: "/taxonomy/?species=sp_ips_typo", truth: "Ips calligraphus", state: "wrong" },
+    ],
+  },
   beetles: [{ validated: true, ranks: [{ rank: "subfamily", name: "Scolytinae" }] }],
 };
 const classicReview2 = {
   mode: "classify",
   where: { round: "r-1", index: 1 },
   headline: "Right on classic round 6",
-  verdict: "right",
+  verdict: null,
   points: 5,
   images: classicItem2.images,
-  beetles: [{ validated: true, ranks: [{ rank: "subfamily", name: "Platypodinae" }] }],
+  classify: {
+    truth: null,
+    players: 0,
+    ranks: [
+      { rank: "subfamily", yours: "Platypodinae", yours_url: "/taxonomy/?subfamily=Platypodinae", players: null, ai: null },
+      { rank: "tribe", yours: "", players: null, ai: null },
+      { rank: "genus", yours: "", players: null, ai: null },
+      { rank: "species", yours: "", players: null, ai: null },
+    ],
+  },
+  beetles: [{ validated: false, ranks: [{ rank: "subfamily", name: "Platypodinae" }] }],
 };
 
 let classicAnswerCount = 0;
@@ -980,6 +1002,15 @@ vm.runInNewContext(payload.playJs, sandbox);
   byId["submit"].click();
   await flush(8);
   const r1ResultBackDisabled = byId["back"].getAttribute("aria-disabled");
+  const r1LiveReviewText = byId["review"].textContent;
+  const r1LivePicksEl = byId["review"].querySelector("[data-testid='rv-classify-picks']");
+  const r1LivePicks = r1LivePicksEl ? {
+    text: r1LivePicksEl.textContent,
+    rightTicks: r1LivePicksEl.querySelectorAll(".rv-yes").length,
+    wrongTicks: r1LivePicksEl.querySelectorAll(".rv-no").length,
+    links: r1LivePicksEl.querySelectorAll("a.rv-taxon-link").length,
+    italics: r1LivePicksEl.querySelectorAll("em").length,
+  } : null;
 
   // Advance to Round 2: Aspect (orient)
   nowMs += 1000;
@@ -992,6 +1023,7 @@ vm.runInNewContext(payload.playJs, sandbox);
   byId["back"].click();
   await flush(4);
   const r2QBackOpenedClassic = !prevOverlay.classList.contains("hidden") && byId["previous-review"].textContent.includes("Right on classic round 1");
+  const r2QBackClassicPicksText = (byId["previous-review"].querySelector("[data-testid='rv-classify-picks']") || {}).textContent || "";
   byId["previous-done"].click();
 
   // Answer Round 2 Aspect -> On Round 2 Aspect Result, Back is ENABLED and opens Round 1 Classic!
@@ -1120,6 +1152,8 @@ vm.runInNewContext(payload.playJs, sandbox);
   await flush(6);
   byId["submit"].click();
   await flush(8);
+  const r6LiveReviewText = byId["review"].textContent;
+  const r6LivePicksText = (byId["review"].querySelector("[data-testid='rv-classify-picks']") || {}).textContent || "";
   const r6ResBackDisabled = byId["back"].getAttribute("aria-disabled");
   byId["back"].click();
   await flush(4);
@@ -1129,9 +1163,12 @@ vm.runInNewContext(payload.playJs, sandbox);
   console.log(JSON.stringify({
     r1QBackDisabled,
     r1ResultBackDisabled,
+    r1LiveReviewText,
+    r1LivePicks,
     r2Mode,
     r2QBackDisabled,
     r2QBackOpenedClassic,
+    r2QBackClassicPicksText,
     r2ResultBackDisabled,
     r2ResultBackOpenedR1Classic,
     r3Mode,
@@ -1149,6 +1186,8 @@ vm.runInNewContext(payload.playJs, sandbox);
     r6Mode,
     r6QBackOpenedFact,
     r6CtrlClosedFact,
+    r6LiveReviewText,
+    r6LivePicksText,
     r6ResBackDisabled,
     r6ResBackOpenedFact,
   }));
@@ -1161,9 +1200,24 @@ vm.runInNewContext(payload.playJs, sandbox);
         )
         self.assertEqual(res["r1QBackDisabled"], "true")
         self.assertEqual(res["r1ResultBackDisabled"], "true")
+        self.assertIsNotNone(res["r1LivePicks"])
+        self.assertIn("Your pick", res["r1LivePicks"]["text"])
+        self.assertIn("Subfamily", res["r1LivePicks"]["text"])
+        self.assertIn("Scolytinae", res["r1LivePicks"]["text"])
+        self.assertIn("Genus", res["r1LivePicks"]["text"])
+        self.assertIn("Ips", res["r1LivePicks"]["text"])
+        self.assertIn("Species", res["r1LivePicks"]["text"])
+        self.assertIn("Ips typographus", res["r1LivePicks"]["text"])
+        self.assertEqual(res["r1LivePicks"]["rightTicks"], 3)
+        self.assertEqual(res["r1LivePicks"]["wrongTicks"], 1)
+        self.assertEqual(res["r1LivePicks"]["links"], 4)
+        self.assertEqual(res["r1LivePicks"]["italics"], 2)
+        self.assertNotIn("Click image to inspect taxonomy.", res["r1LiveReviewText"])
         self.assertEqual(res["r2Mode"], "orient")
         self.assertEqual(res["r2QBackDisabled"], "false")
         self.assertTrue(res["r2QBackOpenedClassic"])
+        self.assertIn("Your pick", res["r2QBackClassicPicksText"])
+        self.assertIn("Ips typographus", res["r2QBackClassicPicksText"])
         self.assertEqual(res["r2ResultBackDisabled"], "false")
         self.assertTrue(res["r2ResultBackOpenedR1Classic"])
         self.assertEqual(res["r3Mode"], "morph")
@@ -1172,7 +1226,7 @@ vm.runInNewContext(payload.playJs, sandbox);
         self.assertTrue(res["r3QBackOpenedOrient"]["hasPhotoCell"])
         self.assertIn("Right on aspect!", res["r3QBackOpenedOrient"]["text"])
         self.assertIn("Recorded aspect", res["r3QBackOpenedOrient"]["text"])
-        self.assertIn("Click image to inspect taxonomy.", res["r3QBackOpenedOrient"]["text"])
+        self.assertNotIn("Click image to inspect taxonomy.", res["r3QBackOpenedOrient"]["text"])
         self.assertNotIn("Ips typographus", res["r3QBackOpenedOrient"]["text"])
         self.assertIn("Dorsal", res["r3QBackOpenedOrient"]["photoOverlayText"])
         self.assertIn("Ips typographus", res["r3QBackOpenedOrient"]["lightboxNames"])
@@ -1192,6 +1246,11 @@ vm.runInNewContext(payload.playJs, sandbox);
         self.assertEqual(res["r6Mode"], "classify")
         self.assertTrue(res["r6QBackOpenedFact"])
         self.assertTrue(res["r6CtrlClosedFact"])
+        self.assertIn("Your pick", res["r6LivePicksText"])
+        self.assertIn("Platypodinae", res["r6LivePicksText"])
+        self.assertNotIn("Tribe", res["r6LivePicksText"])
+        self.assertIn("Nobody else has named it yet.", res["r6LiveReviewText"])
+        self.assertNotIn("Click image to inspect taxonomy.", res["r6LiveReviewText"])
         self.assertEqual(res["r6ResBackDisabled"], "false")
         self.assertTrue(res["r6ResBackOpenedFact"])
 
@@ -1701,13 +1760,13 @@ function flush() {
   // Answer Round 1 -> on Result 1, Back is disabled
   card.querySelector("form[data-fg='answer']").dispatchEvent({ type: "submit", bubbles: true });
   await flush();
-  const r1ResBackDisabled = backBtn.disabled && card.querySelector("[data-testid='fg-back']").getAttribute("aria-disabled") === "true";
+  const r1ResBackDisabled = card.querySelector("[data-testid='fg-back']").getAttribute("aria-disabled") === "true";
 
   // Advance to Round 2 Question -> Back enabled, opens Round 1
   card.querySelector("form[data-fg='next']").dispatchEvent({ type: "submit", bubbles: true });
   await flush();
-  const r2QBackEnabled = !backBtn.disabled && card.querySelector("[data-testid='fg-back']").getAttribute("aria-disabled") === "false";
-  backBtn.click();
+  const r2QBackEnabled = card.querySelector("[data-testid='fg-back']").getAttribute("aria-disabled") === "false";
+  card.querySelector("[data-testid='fg-back']").click();
   const r2QPrevRow = !prevDlg.hidden ? prevBody.querySelector("[data-testid='fg-result']").getAttribute("data-fg-row-id") : "";
   const r2QInlineReturn = prevBody.querySelector("[data-testid='fg-previous-return']");
   const r2QInlineReturnMounted = Boolean(r2QInlineReturn && r2QInlineReturn.textContent === "Back to game" && prevFoot.hidden);
@@ -1733,7 +1792,7 @@ function flush() {
   await flush();
   card.querySelector("form[data-fg='answer']").dispatchEvent({ type: "submit", bubbles: true });
   await flush();
-  backBtn.click();
+  card.querySelector("[data-testid='fg-back']").click();
   const r3ResPrevRow = !prevDlg.hidden ? prevBody.querySelector("[data-testid='fg-result']").getAttribute("data-fg-row-id") : "";
   // ArrowLeft does NOT page back to Round 1
   (docListeners.keydown || []).forEach((fn) => fn({ key: "ArrowLeft", target: root, repeat: false, preventDefault() {} }));
@@ -2074,19 +2133,19 @@ function fireKey(type, key) {
   reviewEl.querySelector("[data-testid='og-review-return']").click();
   const returnedToQ12 = reviewEl.hidden && !card.hidden && card.querySelector(".og-stage").dataset.rowId === "12";
 
-  // Skip Question 12 -> Question 13 loads, Back opens skipped Row 12 (never steps back to Row 11!)
+  // Skip Question 12 -> skips are excluded from Previous history, so Question 13 Back opens answered Row 11!
   nowMs += 1000;
   card.querySelector("[data-choice='skip']").click();
   await flush();
   card.querySelector("[data-og-back]").click();
   const rev12RowId = reviewEl.querySelector(".og-stage").dataset.rowId;
-  // ArrowLeft does NOT step back to Row 11; Backspace exits back to game!
+  // ArrowLeft does NOT page history; Backspace exits back to game!
   fireKey("keydown", "ArrowLeft");
   const rev12AfterArrowLeft = reviewEl.querySelector(".og-stage").dataset.rowId;
   fireKey("keydown", "Backspace");
   const bExitedReview = reviewEl.hidden && !card.hidden;
 
-  // Answer Question 13 -> on Result 13, Back opens Row 12!
+  // Answer Question 13 -> on Result 13, Back opens last answered Row 11 (never skipped Row 12!)
   nowMs += 1000;
   card.querySelector("[data-choice='dorsal']").click();
   card.querySelector("[data-og-form='answer']").dispatchEvent({ type: "submit", bubbles: true });
@@ -2126,8 +2185,8 @@ function fireKey(type, key) {
         self.assertTrue(res["flagNoteShown"])
         self.assertEqual(res["flaggedPayloads"], [{"id": "11"}])
         self.assertTrue(res["returnedToQ12"])
-        self.assertEqual(res["rev12RowId"], "12")
-        self.assertEqual(res["rev12AfterArrowLeft"], "12")
+        self.assertEqual(res["rev12RowId"], "11")
+        self.assertEqual(res["rev12AfterArrowLeft"], "11")
         self.assertTrue(res["bExitedReview"])
         self.assertFalse(res["r13ResBackDisabled"])
-        self.assertEqual(res["r13ResBackRowId"], "12")
+        self.assertEqual(res["r13ResBackRowId"], "11")

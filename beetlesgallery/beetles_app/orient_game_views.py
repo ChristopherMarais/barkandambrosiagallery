@@ -13,7 +13,7 @@ import json
 import uuid
 
 from django.db import transaction
-from django.http import FileResponse, Http404, HttpResponseForbidden, JsonResponse
+from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.template.loader import render_to_string
 from django.views.decorators.http import require_GET, require_POST
@@ -222,11 +222,24 @@ def answer(request):
         )
         events += game_views._late_level_events(request.user, before, events, after["level"], now=after)
     html, res = _result_card(request, row, info=info)
+    is_verified_aspect = row.kind == OrientGameAnswer.Kind.CHECK and res["verdict"] in ("right", "partly")
+    agr_score = res.get("agreement_score")
+    agrees_with_players = (
+        (row.kind == OrientGameAnswer.Kind.SETTLED and res["verdict"] in ("right", "partly"))
+        or (
+            row.kind == OrientGameAnswer.Kind.OPEN
+            and (
+                res["verdict"] in ("right", "partly")
+                or (res["verdict"] == "open" and agr_score is not None and agr_score > 0.5)
+            )
+        )
+    )
     celebrate = (
         game_answer_review.celebrate_points(
             res["points"],
-            verified=row.kind == OrientGameAnswer.Kind.CHECK and res["verdict"] in ("right", "partly"),
+            verified=is_verified_aspect,
             complete=res["verdict"] == "right",
+            players=agrees_with_players,
         )
         if fresh and res["verdict"] != "wrong"
         else None
@@ -250,7 +263,7 @@ def report_image(request):
     note = data.get("note", "")
     raw_photo = data.get("photo", 0)
     photo_idx = game.parse_photo_index(raw_photo)
-    if photo_idx is None:
+    if photo_idx is None or photo_idx > 0:
         return JsonResponse({"error": "Unknown photo."}, status=400)
     try:
         if not sent.isdigit() or len(sent) > 15:
@@ -275,7 +288,7 @@ def report_image(request):
     if was_pending:
         info = game_levels.for_player(request.user)
         next_row = orient_game.next_question(request.user)
-        html, q = _question_card(request, next_row, note="Photo flagged for curators. Here is the next one.", info=info)
+        html, q = _question_card(request, next_row, info=info)
         out["card"] = html
         out["q"] = q
         out["chip"] = _chip(request.user)
@@ -292,17 +305,9 @@ def crop(request, row_id, size):
         player=request.user,
     )
     photo_idx = game.parse_photo_index(request.GET.get("photo"))
-    if photo_idx is None:
+    if photo_idx is None or photo_idx > 0:
         raise Http404("Unknown photo.")
-    target_roi = row.beetle
-    if photo_idx > 0:
-        if not game.has_specimen_photos(request.user):
-            return HttpResponseForbidden("Other specimen photos are not unlocked yet.")
-        others = game.specimen_photos(row.beetle)
-        if photo_idx > len(others):
-            raise Http404("Unknown photo.")
-        target_roi = others[photo_idx - 1]
-    return _serve_crop(target_roi, size)
+    return _serve_crop(row.beetle, size)
 
 
 # ---------------------------------------------------------------------------

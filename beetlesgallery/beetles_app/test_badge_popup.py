@@ -42,7 +42,9 @@ class BadgePopupTests(SimpleTestCase):
 
     def test_confetti_in_its_colour_but_not_with_reduced_motion(self):
         toast_fn = js_function(PLAY, "toast")
-        self.assertIn('if (event.kind === "level" || event.kind === "badge")', toast_fn)
+        self.assertIn("celebrateEvent(event);", toast_fn)
+        celebrate_fn = js_function(PLAY, "celebrateEvent")
+        self.assertIn('if (event.kind === "level" || event.kind === "badge")', celebrate_fn)
         self.assertIn('if (!reduceMotion && window.beetleConfetti) window.beetleConfetti($("confetti"), "level", 1, event.colour);',
-                      toast_fn)
+                      celebrate_fn)
 

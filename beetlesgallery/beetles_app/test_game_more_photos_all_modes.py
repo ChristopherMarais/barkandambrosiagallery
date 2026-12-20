@@ -210,118 +210,87 @@ class OrientMorePhotosTests(_SpecimenMediaMixin, PageBehaviourCase):
             expected="dorsal",
         )
 
-    def test_locked_player_gets_no_extra_photos_and_403_on_crop_and_report(self):
-        # Question payload stays strictly unchanged (no extra_photos key)
+    def test_locked_player_gets_no_extra_photos_and_404_on_extra_crop_and_400_on_extra_report(self):
+        # Question payload omits extra_photos and includes taxonomy for lightbox inspection
         q = orient_game.question(self.row)
-        self.assertEqual(set(q.keys()), {"id", "crop_small", "crop_large", "aspect_ratio", "choices"})
+        self.assertEqual(set(q.keys()), {"id", "crop_small", "crop_large", "aspect_ratio", "taxonomy", "choices"})
+        self.assertNotIn("extra_photos", q)
 
         self.client.force_login(self.player)
         page = self.client.get(reverse("orient_game"))
         self.assertEqual(page.status_code, 200)
         html = page.content.decode()
         self.assertNotIn("data-og-more-photos", html)
+        self.assertNotIn('data-testid="more-photos"', html)
         self.assertNotIn("?photo=1", html)
 
-        # Primary crop works (200), extra crop blocked (403)
+        # Primary crop works (200), extra crop rejected (404)
         ok_primary = self.client.get(reverse("orient_game_crop", args=[self.row.pk, "small"]))
         self.assertEqual(ok_primary.status_code, 200)
         _close_response(ok_primary)
 
         denied = self.client.get(reverse("orient_game_crop", args=[self.row.pk, "small"]) + "?photo=1")
-        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(denied.status_code, 404)
 
-        # Reporting photo=1 while locked returns 403 and creates zero reports
+        # Reporting photo=1 returns 400 and creates zero reports
         rep = self.client.post(
             reverse("orient_game_report_image"),
             {"id": str(self.row.pk), "reason": "bad_image", "photo": "1"},
         )
-        self.assertEqual(rep.status_code, 403)
+        self.assertEqual(rep.status_code, 400)
         self.assertEqual(GameReport.objects.count(), 0)
 
-    def test_unlocked_player_gets_zero_leakage_gallery_owner_scoped_crops_and_extra_flagging(self):
+    def test_unlocked_player_in_aspect_never_sees_more_photos_and_keeps_taxonomy_on_enlarge(self):
         _grant_perks(self.player, game_levels.SPECIMEN_PHOTOS)
         _grant_perks(self.other_user, game_levels.SPECIMEN_PHOTOS)
 
-        # Question payload includes 2 extra photos with zero ROI UUID / species / aspect leakage
+        # Even when SPECIMEN_PHOTOS is unlocked, Aspect never attaches extra_photos (single photo only)
         q = orient_game.question(self.row)
-        self.assertIn("extra_photos", q)
-        self.assertEqual(len(q["extra_photos"]), 2)
-        self.assertEqual([ep["photo"] for ep in q["extra_photos"]], [1, 2])
-        self.assertIn("photo=1", q["extra_photos"][0]["small"])
-        self.assertIn("photo=2", q["extra_photos"][1]["large"])
+        self.assertNotIn("extra_photos", q)
+        self.assertIsNotNone(q["taxonomy"])
+        self.assertEqual(q["taxonomy"]["species"], "Xyleborus ferrugineus")
         q_dump = json.dumps(q)
         for secret in (
             str(self.primary.id),
             str(self.extra_lat.id),
             str(self.extra_ven.id),
-            "Xyleborus",
-            "ferrugineus",
             "UF-OR-1",
         ):
             self.assertNotIn(secret, q_dump)
-        for ep in q["extra_photos"]:
-            self.assertNotIn("aspect", ep)
 
-        # Standalone page renders More photos chip (+2) and lightbox gallery controls
+        # Standalone Aspect page has NO More photos chip and NO gallery prev/next controls,
+        # while exposing lightbox Flag, Lighting, and Taxonomy
         self.client.force_login(self.player)
         page = self.client.get(reverse("orient_game"))
         self.assertEqual(page.status_code, 200)
         html = page.content.decode()
-        self.assertIn("data-og-more-photos", html)
-        self.assertIn('data-testid="more-photos"', html)
-        self.assertIn("+2", html)
-        self.assertIn('id="og-lightbox-count"', html)
-        self.assertIn('id="og-lb-prev"', html)
-        self.assertIn('id="og-lb-next"', html)
+        self.assertNotIn("data-og-more-photos", html)
+        self.assertNotIn('data-testid="more-photos"', html)
+        self.assertNotIn('id="og-lightbox-count"', html)
+        self.assertNotIn('id="og-lb-prev"', html)
+        self.assertNotIn('id="og-lb-next"', html)
         self.assertIn('id="og-lb-flag"', html)
         self.assertIn('id="og-lb-light-toggle"', html)
-        for secret in (str(self.extra_lat.id), str(self.extra_ven.id), "Xyleborus", "ferrugineus"):
+        self.assertIn('id="og-lb-taxonomy"', html)
+        self.assertIn("data-og-taxonomy-json", html)
+        for secret in (str(self.primary.id), str(self.extra_lat.id), str(self.extra_ven.id)):
             self.assertNotIn(secret, html)
 
-        # Extra crop URLs serve real cropped image bytes to owner
-        for ep in q["extra_photos"]:
-            resp = self.client.get(ep["small"])
-            self.assertEqual(resp.status_code, 200)
-            self.assertTrue(resp["Content-Type"].startswith("image/"))
-            _close_response(resp)
-
-        # Out-of-range and malformed ?photo values return 404
-        for bad in ("3", "abc", "-1"):
+        # Extra crop URLs are rejected (404) even for unlocked owner and for other users
+        for bad in ("1", "2", "3", "abc", "-1"):
             self.assertEqual(
                 self.client.get(reverse("orient_game_crop", args=[self.row.pk, "small"]) + f"?photo={bad}").status_code,
                 404,
             )
 
-        # Cross-user isolation: another user (even unlocked) gets 404
         self.client.force_login(self.other_user)
         self.assertEqual(
-            self.client.get(reverse("orient_game_crop", args=[self.row.pk, "small"]) + "?photo=1").status_code,
+            self.client.get(reverse("orient_game_crop", args=[self.row.pk, "small"])).status_code,
             404,
         )
 
-        # Flagging extra photo=1 reports exact extra ROI without skipping the active question!
+        # Result phase ALSO omits extra_photos and More photos chip while preserving taxonomy
         self.client.force_login(self.player)
-        rep = self.client.post(
-            reverse("orient_game_report_image"),
-            {"id": str(self.row.pk), "reason": "bad_image", "note": "Blurry side shot", "photo": "1"},
-        )
-        self.assertEqual(rep.status_code, 200)
-        rep_body = rep.json()
-        self.assertTrue(rep_body["ok"])
-        self.assertFalse(rep_body["advanced"])
-        self.assertEqual(rep_body["photo"], 1)
-        self.assertTrue(
-            GameReport.objects.filter(
-                roi_id=self.extra_lat.id,
-                reporter=self.player,
-                reason=GameReport.Reason.BAD_IMAGE,
-            ).exists()
-        )
-        self.assertFalse(GameReport.objects.filter(roi_id=self.primary.id).exists())
-        self.row.refresh_from_db()
-        self.assertEqual(self.row.choice, "")
-
-        # Result phase ALSO carries extra_photos and renders More photos chip
         ans = self.client.post(
             reverse("orient_game_answer"),
             json.dumps({"id": self.row.pk, "choice": "dorsal", "seconds": 4}),
@@ -329,8 +298,10 @@ class OrientMorePhotosTests(_SpecimenMediaMixin, PageBehaviourCase):
         )
         self.assertEqual(ans.status_code, 200)
         ans_body = ans.json()
-        self.assertEqual(len(ans_body["result"]["extra_photos"]), 2)
-        self.assertIn("data-og-more-photos", ans_body["card"])
+        self.assertNotIn("extra_photos", ans_body["result"])
+        self.assertNotIn("data-og-more-photos", ans_body["card"])
+        self.assertNotIn('data-testid="more-photos"', ans_body["card"])
+        self.assertIn("data-og-taxonomy-json", ans_body["card"])
 
 
 class MorphMorePhotosTests(_SpecimenMediaMixin, PageBehaviourCase):
@@ -493,13 +464,12 @@ class MorphMorePhotosTests(_SpecimenMediaMixin, PageBehaviourCase):
         _grant_perks(self.player, game_levels.SPECIMEN_PHOTOS, game_levels.MORPH_PAIR)
         _grant_perks(self.other_user, game_levels.SPECIMEN_PHOTOS, game_levels.MORPH_PAIR)
 
-        # 1. Morphology Map (pin, pin_review, mcq)
+        # 1. Morphology Map (pin, pin_review, mcq): multiple specimen photos disabled even when perk is unlocked
         for mode in ("pin", "pin_review", "mcq"):
             row = self._make_map_row(mode)
             q = morph_game.question(row)
-            self.assertEqual(len(q["extra_photos"]), 2, mode)
-            self.assertEqual([ep["photo"] for ep in q["extra_photos"]], [1, 2])
-            self.assertIn("0", q["extra_photos_by_slot"])
+            self.assertEqual(q["extra_photos"], [], mode)
+            self.assertEqual(q["extra_photos_by_slot"], {}, mode)
             q_dump = json.dumps(q)
             for secret in (
                 str(self.map_primary.id),
@@ -511,7 +481,7 @@ class MorphMorePhotosTests(_SpecimenMediaMixin, PageBehaviourCase):
             ):
                 self.assertNotIn(secret, q_dump)
 
-        # Render question & result templates for Map
+        # Render question & result templates for Map: zero More photos chip or extra photos JSON
         from django.template.loader import render_to_string
         from django.test import RequestFactory
 
@@ -524,44 +494,52 @@ class MorphMorePhotosTests(_SpecimenMediaMixin, PageBehaviourCase):
             {"q": morph_game.question(pin_row), "note": "", "areas": {"game_flag": True}},
             request=req,
         )
-        self.assertIn('data-mg="more-photos"', q_html)
-        self.assertIn("+2", q_html)
-        self.assertIn("data-mg-extra-photos-json", q_html)
+        self.assertNotIn('data-mg="more-photos"', q_html)
+        self.assertNotIn("data-mg-extra-photos-json", q_html)
         for secret in (str(self.map_extra_1.id), "Xyleborus", "dispar"):
             self.assertNotIn(secret, q_html)
 
-        # 2. Morphology Picker: slot 0 gets chip, slot 1 (no extra photos) does not
+        # 2. Morphology Picker: multiple specimen photos disabled on question & result cards
         picker_row = self._make_picker_row()
         q_picker = morph_game.question(picker_row)
-        self.assertEqual(len(q_picker["photos"][0]["extra_photos"]), 2)
+        self.assertEqual(q_picker["photos"][0]["extra_photos"], [])
         self.assertEqual(q_picker["photos"][1]["extra_photos"], [])
-        self.assertEqual(list(q_picker["extra_photos_by_slot"].keys()), ["0"])
+        self.assertEqual(q_picker["extra_photos_by_slot"], {})
         picker_q_html = render_to_string(
             "beetles/includes/morph_game_question.html",
             {"q": q_picker, "note": "", "areas": {"game_flag": True}},
             request=req,
         )
-        self.assertIn('data-testid="mg-tile-more-0"', picker_q_html)
+        self.assertNotIn('data-testid="mg-tile-more-0"', picker_q_html)
         self.assertNotIn('data-testid="mg-tile-more-1"', picker_q_html)
+        self.assertNotIn('data-mg="more-photos"', picker_q_html)
+        self.assertNotIn("data-mg-extra-photos-json", picker_q_html)
         for secret in (str(self.map_extra_1.id), "Xyleborus", "dispar", "Ambrosiodmus"):
             self.assertNotIn(secret, picker_q_html)
 
-        # Result card for Picker & Map also include extra_photos
         picker_row.choice = MorphGameAnswer.Choice.MATCH
         picker_row.picked = "slot:0"
         picker_row.save(update_fields=["choice", "picked"])
+        picker_res_ctx = morph_game.look(picker_row)
+        self.assertEqual(picker_res_ctx["extra_photos_by_slot"], {})
+        self.assertTrue(all(p["extra_photos"] == [] for p in picker_res_ctx["match_photos"]))
         res_picker_html = render_to_string(
             "beetles/includes/morph_game_result.html",
-            {**morph_game.look(picker_row), "areas": {"game_flag": True}},
+            {**picker_res_ctx, "areas": {"game_flag": True}},
             request=req,
         )
-        self.assertIn('data-testid="mg-tile-more-0"', res_picker_html)
+        self.assertNotIn('data-testid="mg-tile-more-0"', res_picker_html)
         self.assertNotIn('data-testid="mg-tile-more-1"', res_picker_html)
+        self.assertNotIn('data-mg="more-photos"', res_picker_html)
+        self.assertNotIn("data-mg-extra-photos-json", res_picker_html)
 
-        # Crop endpoint: owner gets 200 image bytes, bad params get 404, other user gets 404
+        # Crop endpoint: owner gets 200 image bytes for primary & extra, bad params get 404, other user gets 404
         self.client.force_login(self.player)
-        for ep in q_picker["photos"][0]["extra_photos"]:
-            resp = self.client.get(ep["small"])
+        for photo_idx in (0, 1, 2):
+            url = reverse("morph_game_crop", args=[picker_row.pk, 0, "small"])
+            if photo_idx:
+                url += f"?photo={photo_idx}"
+            resp = self.client.get(url)
             self.assertEqual(resp.status_code, 200)
             self.assertTrue(resp["Content-Type"].startswith("image/"))
             _close_response(resp)
@@ -773,31 +751,37 @@ const stage = makeEl("div", {{
   "data-row-id": "42",
   "data-crop-small": "/game/orientation/crop/42/small/?v=p0",
   "data-crop-large": "/game/orientation/crop/42/large/?v=p0",
+  "data-og-show-taxonomy": "1",
 }}, card);
-const extrasHolder = makeEl("div", {{ "data-og-extra-photos-json": "", hidden: true }}, stage);
+const taxHolder = makeEl("div", {{ "data-og-taxonomy-json": "", hidden: true }}, stage);
 makeEl("script", {{
-  id: "og-card-extra-photos",
-  textContent: JSON.stringify([
-    {{ photo: 1, small: "/game/orientation/crop/42/small/?photo=1&v=p1", large: "/game/orientation/crop/42/large/?photo=1&v=p1", ar: 1.2 }},
-    {{ photo: 2, small: "/game/orientation/crop/42/small/?photo=2&v=p2", large: "/game/orientation/crop/42/large/?photo=2&v=p2", ar: 1.1 }},
-  ]),
-}}, extrasHolder);
+  id: "og-card-taxonomy",
+  textContent: JSON.stringify({{
+    has_any: true,
+    validated: true,
+    source: "truth",
+    source_label: "Validated ID",
+    dots: ["truth"],
+    ranks: [
+      {{ rank: "subfamily", label: "Subfamily", name: "Scolytinae", italic: false, url: "/taxonomy/?subfamily=Scolytinae" }},
+      {{ rank: "species", label: "Species", name: "Xyleborus ferrugineus", italic: true, url: "/taxonomy/?species=sp_xf" }},
+    ],
+  }}),
+}}, taxHolder);
 const frame = makeEl("div", {{ "data-og-frame": "" }}, stage);
 makeEl("img", {{ "data-og-img": "", src: "/game/orientation/crop/42/small/?v=p0", "data-src-large": "/game/orientation/crop/42/large/?v=p0" }}, frame);
-const moreBtn = makeEl("button", {{ "data-og-more-photos": "" }}, stage);
+const expandBtn = makeEl("button", {{ "data-og-expand": "" }}, frame);
 
 const lbDlg = makeEl("dialog", {{ id: "og-lightbox" }}, shell);
-const lbCount = makeEl("span", {{ id: "og-lightbox-count", hidden: true }}, lbDlg);
-const lbFlag = makeEl("button", {{ id: "og-lb-flag", "data-og-lb-flag": "" }}, lbDlg);
-const lbLightToggle = makeEl("button", {{ id: "og-lb-light-toggle", "data-og-lb-light-toggle": "" }}, lbDlg);
-const lbLightPanel = makeEl("div", {{ id: "og-lb-light-panel", "data-og-lb-light-panel": "", hidden: true }}, lbDlg);
-const lbBright = makeEl("input", {{ "data-og-brightness": "", value: "100" }}, lbLightPanel);
 const lbFrame = makeEl("div", {{ "data-og-lb-frame": "" }}, lbDlg);
-const lbPrev = makeEl("button", {{ id: "og-lb-prev", "data-og-lb-prev": "", hidden: true }}, lbFrame);
 const lbImg = makeEl("img", {{ id: "og-lightbox-img" }}, lbFrame);
-const lbNext = makeEl("button", {{ id: "og-lb-next", "data-og-lb-next": "", hidden: true }}, lbFrame);
+const lbFlag = makeEl("button", {{ id: "og-lb-flag", "data-og-lb-flag": "" }}, lbFrame);
+const lbLightToggle = makeEl("button", {{ id: "og-lb-light-toggle", "data-og-lb-light-toggle": "" }}, lbFrame);
+const lbLightPanel = makeEl("div", {{ id: "og-lb-light-panel", "data-og-lb-light-panel": "", hidden: true }}, lbFrame);
+const lbBright = makeEl("input", {{ "data-og-brightness": "", value: "100" }}, lbLightPanel);
+const lbTax = makeEl("div", {{ id: "og-lb-taxonomy", hidden: true }}, lbDlg);
 
-[shell, card, lbDlg, lbCount, lbFlag, lbLightToggle, lbLightPanel, lbPrev, lbImg, lbNext].forEach((el) => {{ if (el.id) byId[el.id] = el; }});
+[shell, card, lbDlg, lbFlag, lbLightToggle, lbLightPanel, lbImg, lbTax].forEach((el) => {{ if (el.id) byId[el.id] = el; }});
 
 const flagCalls = [];
 const toasts = [];
@@ -836,66 +820,54 @@ vm.runInNewContext({json.dumps(og_js)}, {{
   window, document, URL, Image: FakeImage, performance: {{ now: () => 1000 }}, getComputedStyle: () => ({{ display: "flex" }}), fetch: () => Promise.resolve({{ ok: true, json: () => Promise.resolve({{}}) }}),
 }});
 
-// 1. Open via More photos chip
-moreBtn.click();
-const step0 = {{ open: lbDlg.open, count: lbCount.textContent, src: lbImg.src, prevHidden: lbPrev.hidden, nextHidden: lbNext.hidden }};
+function collectText(n) {{
+  return (n.textContent || "") + (n.children || []).map(collectText).join(" ");
+}}
 
-// 2. Click Next -> photo 2
-lbNext.click();
-const step1 = {{ count: lbCount.textContent, src: lbImg.src }};
+// 1. Open via Expand button inside photo frame -> single photo + full taxonomy shown
+expandBtn.click();
+const step0 = {{
+  open: lbDlg.open,
+  src: lbImg.src,
+  taxHidden: lbTax.hidden,
+  hasTaxClass: lbDlg.classList.contains("with-names"),
+  taxText: collectText(lbTax),
+}};
 
-// 3. Press 'd' -> photo 3
-fireKey("d");
-const step2 = {{ count: lbCount.textContent, src: lbImg.src }};
-
-// 4. Press ArrowRight -> wraps to photo 1
-fireKey("ArrowRight");
-const stepWrap = {{ count: lbCount.textContent, src: lbImg.src }};
-
-// 5. Press 'a' -> back to photo 3
-fireKey("a");
-const stepBack = {{ count: lbCount.textContent, src: lbImg.src }};
-
-// 6. Lighting toggle via 'l' and brightness slider in lightbox
+// 2. Lighting toggle via 'l' and brightness slider in lightbox
 fireKey("l");
 const lightOpened = !lbLightPanel.hidden;
 lbBright.value = "140";
 lbBright.dispatchEvent({{ type: "input", target: lbBright }});
 const filterVal = shell.style._props["--og-photo-filter"];
 
-// 7. Flag photo 3 (photo=2) from lightbox -> payload has photo: 2, stage stays mounted
-lbFlag.click();
-const flagExtraPayload = flagCalls[flagCalls.length - 1];
-
-// 8. Reopen and flag photo 1 (photo=0) -> payload omits photo (backward compatible)
-moreBtn.click();
+// 3. Flag photo from lightbox -> payload targets primary row only (no extra photo index)
 lbFlag.click();
 const flagPrimaryPayload = flagCalls[flagCalls.length - 1];
 
+// 4. Unnamed beetle fallback -> shows "Not named yet" instead of hiding taxonomy strip
+taxHolder.children = [];
+expandBtn.click();
+const unnamedState = {{ taxHidden: lbTax.hidden, taxText: collectText(lbTax) }};
+
 console.log(JSON.stringify({{
-  step0, step1, step2, stepWrap, stepBack, lightOpened, filterVal,
-  flagExtraPayload, flagPrimaryPayload, toastTitles: toasts.map((t) => t.title),
+  step0, lightOpened, filterVal, flagPrimaryPayload, unnamedState, toastTitles: toasts.map((t) => t.title),
 }}));
 """
         res = _run_node(script)
         if res is None:
             self.skipTest("node binary not available")
         self.assertTrue(res["step0"]["open"])
-        self.assertEqual(res["step0"]["count"], "Photo in question (1 / 3)")
-        self.assertFalse(res["step0"]["prevHidden"])
-        self.assertFalse(res["step0"]["nextHidden"])
         self.assertIn("/crop/42/large/?v=p0", res["step0"]["src"])
-        self.assertEqual(res["step1"]["count"], "Other view of same specimen (2 / 3)")
-        self.assertIn("photo=1", res["step1"]["src"])
-        self.assertEqual(res["step2"]["count"], "Other view of same specimen (3 / 3)")
-        self.assertIn("photo=2", res["step2"]["src"])
-        self.assertEqual(res["stepWrap"]["count"], "Photo in question (1 / 3)")
-        self.assertEqual(res["stepBack"]["count"], "Other view of same specimen (3 / 3)")
+        self.assertFalse(res["step0"]["taxHidden"])
+        self.assertTrue(res["step0"]["hasTaxClass"])
+        self.assertIn("Scolytinae", res["step0"]["taxText"])
+        self.assertIn("Xyleborus ferrugineus", res["step0"]["taxText"])
         self.assertTrue(res["lightOpened"])
         self.assertIn("brightness(140%)", res["filterVal"])
-        self.assertEqual(res["flagExtraPayload"], {"id": "42", "photo": 2})
         self.assertEqual(res["flagPrimaryPayload"], {"id": "42"})
-        self.assertIn("Other photo flagged", res["toastTitles"])
+        self.assertFalse(res["unnamedState"]["taxHidden"])
+        self.assertIn("Not named yet", res["unnamedState"]["taxText"])
 
     def test_morph_game_js_gallery_hides_pins_on_extra_photos_for_embedded_and_standalone(self):
         mg_js = (STATIC_JS / "morph_game.js").read_text(encoding="utf-8")
@@ -1185,16 +1157,12 @@ console.log(JSON.stringify({{
                 self.assertTrue(m["soloState"]["prevHidden"])
                 self.assertTrue(m["soloState"]["nextHidden"])
 
-    def test_game_play_embedded_aspect_more_photos_and_flag_contract(self):
+    def test_game_play_embedded_aspect_omits_more_photos_and_preserves_taxonomy(self):
         play_html = (TEMPLATES / "game_play.html").read_text(encoding="utf-8")
-        # Embedded Aspect wires extra_photos into image.more/image.photos, uses explicit Photo in question labels,
-        # passes photo index to orient_report_url, and preserves Classic's "Photo X of Y" label.
         self.assertIn("function buildOrientImage(q)", play_html)
-        self.assertIn('? "Photo in question (1 / " + gallery.length + ")"', play_html)
-        self.assertIn(': "Other view of same specimen (" + (galleryAt + 1) + " / " + gallery.length + ")";', play_html)
         self.assertIn('"Photo " + (galleryAt + 1) + " of " + gallery.length', play_html)
         self.assertIn("if (phase === \"answer\" && photoIdx === 0 && (!data || data.advanced !== false)) advanceMixed();", play_html)
-        self.assertIn("if (oim) openLightbox(oim.url, oim.box || null, 0, galleryOf(oim), { orientRowId: viewingPreviousOrient.rowId });", play_html)
+        self.assertIn("orientTaxonomy: (ores && ores.taxonomy) || oim.orientTaxonomy || null,", play_html)
         self.assertIn('if ($("mg-lightbox") && $("mg-lightbox").open && mixedMorphHost)', play_html)
 
         # Runtime check of extracted buildOrientImage + galleryOf + showCount logic in Node
@@ -1205,7 +1173,7 @@ console.log(JSON.stringify({{
         end_gal = play_html.index("// One whole photo", start_gal)
         gal_src = play_html[start_gal:end_gal]
         start_cnt = play_html.index("function showCount()")
-        end_cnt = play_html.index("function showLightboxNames", start_cnt)
+        end_cnt = play_html.index("function taxonomyToBeetleNames", start_cnt)
         cnt_src = play_html[start_cnt:end_cnt]
 
         script = f"""
@@ -1222,28 +1190,33 @@ const orientImg = buildOrientImage({{
   crop_small: "/game/orientation/crop/9/small/?v=a",
   crop_large: "/game/orientation/crop/9/large/?v=a",
   aspect_ratio: 1.3,
+  taxonomy: {{ has_any: true, validated: true, ranks: [{{ rank: "species", name: "Xyleborus affinis" }}] }},
   extra_photos: [
     {{ photo: 1, small: "/game/orientation/crop/9/small/?photo=1&v=b", large: "/game/orientation/crop/9/large/?photo=1&v=b", ar: 1.2 }},
-    {{ photo: 2, small: "/game/orientation/crop/9/small/?photo=2&v=c", large: "/game/orientation/crop/9/large/?photo=2&v=c", ar: 1.1 }},
   ],
 }});
 gallery = galleryOf(orientImg);
-galleryAt = 0; showCount(); const o0 = lbCount.textContent;
-galleryAt = 1; showCount(); const o1 = lbCount.textContent;
 
 MODE = "classify";
 gallery = [{{ url: "/a.jpg", aspect: "dorsal" }}, {{ url: "/b.jpg", aspect: "lateral" }}];
 galleryAt = 0; showCount(); const c0 = lbCount.textContent;
 galleryAt = 1; showCount(); const c1 = lbCount.textContent;
 
-console.log(JSON.stringify({{ more: orientImg.more, galleryLen: galleryOf(orientImg).length, o0, o1, c0, c1 }}));
+console.log(JSON.stringify({{
+  more: orientImg.more ?? null,
+  hasPhotos: Boolean(orientImg.photos),
+  galleryLen: galleryOf(orientImg).length,
+  hasTax: Boolean(orientImg.orientTaxonomy && orientImg.orientTaxonomy.has_any),
+  c0,
+  c1,
+}}));
 """
         res = _run_node(script)
         if res is None:
             self.skipTest("node binary not available")
-        self.assertEqual(res["more"], 2)
-        self.assertEqual(res["galleryLen"], 3)
-        self.assertEqual(res["o0"], "Photo in question (1 / 3)")
-        self.assertEqual(res["o1"], "Other view of same specimen (2 / 3)")
+        self.assertIsNone(res["more"])
+        self.assertFalse(res["hasPhotos"])
+        self.assertEqual(res["galleryLen"], 0)
+        self.assertTrue(res["hasTax"])
         self.assertEqual(res["c0"], "Photo 1 of 2 · dorsal")
         self.assertEqual(res["c1"], "Photo 2 of 2 · lateral")

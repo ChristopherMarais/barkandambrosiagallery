@@ -1182,6 +1182,29 @@ def game_play(request, mode):
             target = f"{target}?{params.urlencode()}"
         return redirect(target)
     game_warm.warm_later(request.user, game_warm.MIXED)   # the first batch is ready by the time the feed starts (#round5)
+    from . import game_scale
+
+    rewards_state = game_rewards.progress(request.user, info=info)
+    initial_chip = _chip(request.user, state=rewards_state)
+    initial_chip["streak_step"] = game_scale.streak_step(initial_chip.get("streak") or 0)
+    initial_chip["level_pct"] = (
+        round(min(1.0, max(0.0, initial_chip.get("level_progress") or 0.0)) * 100)
+        if initial_chip.get("next_at") is not None
+        else 100
+    )
+    initial_focus = game.player_focus(request.user)
+    focus_rank_meta = [
+        {"rank": r, "unlocked": perk in info["perks"], "level": game_levels.perk_level(perk)}
+        for r, perk in game_levels.FOCUS_PERK.items()
+    ]
+    any_focus_unlocked = any(r["unlocked"] for r in focus_rank_meta)
+    first_focus_level = min((r["level"] for r in focus_rank_meta), default=1)
+    initial_focus_active = bool(initial_focus)
+    initial_focus_label = (
+        f"Focus: {initial_focus[1]}"
+        if initial_focus_active
+        else ("Focus" if any_focus_unlocked else f"Focus · Level {first_focus_level}")
+    )
     return render(request, "beetles/game_play.html", {
         "discussions": discussions_url(),
         # short, one line each, for the little report menu in the full-image view. No "Wrong name" here: that is
@@ -1197,8 +1220,12 @@ def game_play(request, mode):
         "rungs": RUNGS,
         "orientations": orient_game_rules.ORIENTATIONS,
         "orient_report_reasons": orient_game.REPORT_REASONS,
-        "last_review": _last_review_url(request.user),
+        "last_review": _last_review_url(request.user, mode=mode),
         "idle_minutes": game.IDLE_MINUTES,
+        "initial_chip": initial_chip,
+        "initial_focus_active": initial_focus_active,
+        "initial_focus_unlocked": any_focus_unlocked,
+        "initial_focus_label": initial_focus_label,
         "orient_on": orient_game.available(),
         "orient_in_mixed": orient_game.include_in_all_modes(request.user, info=info),
         "morph_on": morph_game.available(),
@@ -1211,10 +1238,38 @@ def game_play(request, mode):
     })
 
 
-def _last_review_url(player):
-    """Where Back finds the review of the player's latest answer after a reload ("" before their first answer)."""
-    last = GameAnswer.objects.filter(player=player).order_by("-answered_at").values_list("round_id", "index").first()
-    return reverse("game_past_review", args=last) if last else ""
+def _last_review_url(player, mode=None):
+    """Where Back finds the review of the player's latest non-skipped answer after a reload ("" before their first answer).
+
+    In Mixed mode, returns "" when a newer non-skipped Aspect, Morphology, or Fact Check answer exists so reloading
+    never resurfaces an older Classic round from before another mode was played.
+    """
+    from .fact_game_models import FactGameAnswer
+    from .morph_game_models import MorphGameAnswer
+    from .orient_game_models import OrientGameAnswer
+
+    qs = GameAnswer.objects.filter(player=player, skipped=False).exclude(mode="pair", pair_answer="unsure")
+    if mode and mode != GameRound.Mode.MIXED:
+        qs = qs.filter(mode=mode)
+    last = qs.order_by("-answered_at").values_list("round_id", "index", "answered_at").first()
+    if not last:
+        return ""
+    round_id, index, last_at = last
+    if mode in (None, GameRound.Mode.MIXED) and last_at is not None:
+        other_newer = (
+            OrientGameAnswer.objects.filter(player=player, answered_at__gt=last_at)
+            .exclude(choice__in=("", "skip"))
+            .exists()
+            or MorphGameAnswer.objects.filter(player=player, answered_at__gt=last_at)
+            .exclude(choice__in=("", MorphGameAnswer.Choice.SKIP))
+            .exists()
+            or FactGameAnswer.objects.filter(player=player, answered_at__gt=last_at)
+            .exclude(choice__in=("", FactGameAnswer.Choice.SKIP))
+            .exists()
+        )
+        if other_newer:
+            return ""
+    return reverse("game_past_review", args=(round_id, index))
 
 
 def _onboarding(request):

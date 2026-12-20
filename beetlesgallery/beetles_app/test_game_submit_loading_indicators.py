@@ -773,6 +773,10 @@ vm.runInNewContext(inlineJs, sandbox);
   const duringClassicSkip = {
     skipSpinVisible: !byId.get("skip-spin").classList.contains("hidden"),
     skipAriaBusy: skipBtn.getAttribute("aria-busy"),
+    submitSpinHidden: byId.get("submit-spin").classList.contains("hidden"),
+    submitBusyClass: submitBtn.classList.contains("next-busy"),
+    submitAriaBusy: submitBtn.getAttribute("aria-busy"),
+    submitText: byId.get("submit-text").textContent,
     tabCount,
   };
   pendingFetches.shift().deferred.resolve({
@@ -888,6 +892,10 @@ vm.runInNewContext(inlineJs, sandbox);
 
         self.assertTrue(out["duringClassicSkip"]["skipSpinVisible"])
         self.assertEqual(out["duringClassicSkip"]["skipAriaBusy"], "true")
+        self.assertTrue(out["duringClassicSkip"]["submitSpinHidden"])
+        self.assertFalse(out["duringClassicSkip"]["submitBusyClass"])
+        self.assertEqual(out["duringClassicSkip"]["submitAriaBusy"], "false")
+        self.assertEqual(out["duringClassicSkip"]["submitText"], "Submit")
         self.assertGreater(out["duringClassicSkip"]["tabCount"], 0)
         self.assertEqual(out["duringSkipToOrient"]["url"], "/game/aspect/next/")
         self.assertTrue(out["duringSkipToOrient"]["skipSpinStillVisible"])

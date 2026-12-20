@@ -182,7 +182,8 @@ class SeenBeforeTests(ReviewCase):
         self.client.force_login(self.user)
         page = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
         self.assertNotIn('node("span", "rv-pill", "Seen before")', page)
-        self.assertIn('if (review.seen && review.seen[i]) c.appendChild(seenMark("photo-seen"));', page)
+        self.assertNotIn("seenMark(", page)
+        self.assertNotIn("Seen before", page)
 
 
 class NoNameYetTests(ReviewCase):

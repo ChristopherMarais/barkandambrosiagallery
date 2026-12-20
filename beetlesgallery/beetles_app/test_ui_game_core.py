@@ -158,7 +158,7 @@ class PlayHeaderTests(GameCase):
         self.assertIn('data-testid="session-achievements"', page)
         self.assertIn('data-testid="session-achievements-list"', page)
         self.assertIn("function recordSessionEvent(event)", page)
-        self.assertIn("(data.events || []).forEach((ev) => { recordSessionEvent(ev); toast(ev); });", page)
+        self.assertIn("showEvents(data.events);", page)
 
         # _chip includes level_name and play_events level-up carries structured unlocked perk names
         chip = game_views._chip(self.user)
@@ -174,7 +174,7 @@ class PlayHeaderTests(GameCase):
 
     def test_the_daily_count_reads_as_today_and_goal(self):
         page = self.page()
-        self.assertIn('chip.today + (chip.today === 1 ? " beetle" : " beetles") + " today · goal " + chip.goal', page)
+        self.assertIn('digitGroupsText(chip.today) + " today · goal " + digitGroupsText(chip.goal)', page)
 
 
 class PlaySubmitTests(GameCase):

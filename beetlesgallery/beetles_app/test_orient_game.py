@@ -269,12 +269,14 @@ class OrientGameEngineAndConsensusTests(OrientGameBaseCase):
         self.assertEqual(again.pk, row.pk)
 
         payload = orient_game.question(row)
-        self.assertEqual(set(payload.keys()), {"id", "crop_small", "crop_large", "aspect_ratio", "choices"})
+        self.assertEqual(set(payload.keys()), {"id", "crop_small", "crop_large", "aspect_ratio", "taxonomy", "choices"})
         serialized = json.dumps(payload)
         self.assertNotIn(str(roi.id), serialized)
-        self.assertNotIn("Syntheticus", serialized)
         self.assertNotIn("expected", payload)
         self.assertNotIn("kind", payload)
+        self.assertNotIn("extra_photos", payload)
+        self.assertIsNotNone(payload["taxonomy"])
+        self.assertEqual(payload["taxonomy"]["species"], "Syntheticus orientalis")
         self.assertEqual(len(payload["choices"]), 6)
         self.assertNotIn("label", [c["key"] for c in payload["choices"]])
         self.assertNotIn("not_a_beetle", [c["key"] for c in payload["choices"]])
@@ -574,7 +576,8 @@ class OrientGameViewsAndCuratorApiTests(OrientGameBaseCase):
         self.assertIn('data-testid="og-orient-menu"', html)
         self.assertNotIn('data-testid="og-tilted-toggle"', html)
         self.assertNotIn('role="switch"', html)
-        self.assertIn("Pick up to 3 angles.", html)
+        self.assertIn("Pick up to 3.", html)
+        self.assertNotIn("Pick up to 3 angles", html)
         for cardinal in ("dorsal", "lateral", "ventral", "frontal", "posterior"):
             marker = f'data-testid="og-choice-{cardinal}"'
             pos = html.index(marker)
@@ -1094,7 +1097,8 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
         self.assertTrue(r["crop_small"])
         self.assertTrue(r["crop_large"])
         self.assertTrue(r["headline"])
-        self.assertTrue(r["detail"])
+        self.assertEqual(r["detail"], "")
+        self.assertNotIn("og-result-detail", body["card"])
 
         # Skipping returns a reviewable skipped_card and result with zero expected/species leakage
         row2 = OrientGameAnswer.objects.create(
@@ -1119,9 +1123,31 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
         self.assertEqual(sr["expected_label"], "")
         self.assertEqual(sr["species_name"], "")
         self.assertEqual(sr["points"], 0.0)
-        self.assertEqual(sr["points_text"], "0 pts")
+        self.assertEqual(sr["points_text"], "")
+        self.assertNotIn("0 pts", skip_body["skipped_card"])
         self.assertNotIn("Ventral", skip_body["skipped_card"])
         self.assertNotIn("Syntheticus", skip_body["skipped_card"])
+
+    def test_first_open_vote_detail_shows_submitted_for_review_by_curators(self):
+        roi_open = self.make_roi(aspect="", validated=False, taxon=self.taxon)
+        self.client.force_login(self.player)
+
+        row = OrientGameAnswer.objects.create(
+            player=self.player, beetle=roi_open, kind=OrientGameAnswer.Kind.OPEN, expected="",
+        )
+        ans_res = self.client.post(
+            reverse("orient_game_answer"),
+            {"id": str(row.pk), "choice": "dorsal", "seconds": "2"},
+        )
+        self.assertEqual(ans_res.status_code, 200)
+        body = ans_res.json()
+        r = body["result"]
+        self.assertEqual(r["verdict"], "open")
+        self.assertEqual(r["headline"], "Submitted for review")
+        self.assertEqual(r["detail"], "Submitted for review by curators.")
+        self.assertIn("Submitted for review by curators.", body["card"])
+        self.assertNotIn("First vote on this photo", body["card"])
+        self.assertNotIn("once other players agree", body["card"])
 
     def test_flagging_reviewed_row_preserves_live_pending_question(self):
         roi1 = self.make_roi(aspect="dorsal", validated=True, taxon=self.taxon)
@@ -1184,17 +1210,17 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
             "function exitReview(",
             'back: ["Backspace", "z"]',
             'st.dataset.ogPhase = "review"',
-            'og-review-light-panel',
-            'og-review-return',
+            "og-review-light-panel",
+            "og-review-return",
             '"Back to game"',
-            'og-review-bar',
-            'og-flagged-note',
+            "og-review-body",
+            "og-flagged-note",
             "wasReviewing || !(data && data.card)",
             "entry.flagged = true",
         ):
             self.assertIn(expected, og_js)
 
-        for removed in ("og-review-prev", "og-review-next", "og-review-pos", "Return to current"):
+        for removed in ("og-review-prev", "og-review-next", "og-review-pos", "Return to current", "og-previous-dialog", "openPreviousDialog"):
             self.assertNotIn(removed, og_js)
 
         for css_rule in (
@@ -1202,11 +1228,14 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
             "#og-review[hidden]",
             ".og-empty-back[hidden]",
             ".og-back-btn",
-            ".og-review-bar",
             ".og-flagged-note",
-            ".og-previous-dialog",
+            ".og-previous-page",
+            ".og-previous-head",
+            ".og-previous-close",
+            ".og-previous-body",
         ):
             self.assertIn(css_rule, og_css)
+        self.assertNotIn(".og-previous-dialog", og_css)
 
         # Zero em-dashes, en-dashes, or spaced hyphens in Orientation templates or JS copy
         for rel in (

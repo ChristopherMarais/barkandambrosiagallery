@@ -44,7 +44,7 @@
         data-testid="mg-goal-chip"
         title="{{ streak_days|default:0 }}-day streak. {{ today_done|default:0 }} of {{ today_goal|default:20 }} today.{% if goal_met %} Today's goal done!{% endif %}">
         <i id="mg-goal-flame" class="fi fi-rr-flame scale-{{ streak_step|default:'none' }}" aria-hidden="true"></i>
-        <span id="mg-goal-text">{{ today_done|default:0 }} today &middot; goal {{ today_goal|default:20 }}</span>
+        <span id="mg-goal-text" class="mg-goal-text">{{ today_done|default:0 }} today &middot; goal {{ today_goal|default:20 }}</span>
         <i class="fi fi-rr-check mg-goal-check"{% if not goal_met %} hidden{% endif %} aria-hidden="true"></i>
       </span>
       <button type="button" id="mg-history-btn" data-testid="mg-history-btn" data-pp-trigger
@@ -84,6 +84,7 @@
       <input type="hidden" name="submode" id="mg-input-submode" value="{{ submode|default:'' }}">
       <input type="hidden" name="region" id="mg-input-region" value="{{ region|default:'' }}">
       <input type="hidden" name="group" id="mg-input-group" value="{{ group|default:'' }}">
+      <input type="hidden" name="locked_submode" id="mg-input-locked-submode" value="{{ locked_submode|default:'' }}">
     </form>
 
     {% if not locked_submode %}
@@ -108,7 +109,14 @@
     <noscript><p class="mg-none">This game needs JavaScript.</p></noscript>
     {% else %}
     <div class="mg-empty-wrap">
-      <p class="mg-none" data-testid="mg-nothing">No morphology questions are available yet. Questions appear here once validated specimen photos and morphological traits are loaded.</p>
+      <div class="mg-card mg-empty-card mg-empty-hero" data-testid="mg-nothing">
+        <div class="mg-empty-icon" aria-hidden="true"><i class="fi fi-rr-sparkles"></i></div>
+        <h2 class="mg-empty-title">Morphology is not ready yet</h2>
+        <p class="mg-empty-copy">No morphology questions are available yet. Questions appear here once validated specimen photos and morphological traits are loaded.</p>
+        <div class="mg-empty-actions">
+          <a href="{% url 'game_home' %}" class="btn-secondary mg-tap" data-game-exit data-testid="mg-empty-exit">Exit</a>
+        </div>
+      </div>
     </div>
     {% endif %}
   </div>
@@ -167,11 +175,11 @@
       <dl class="page-info-list">
         <div>
           <dt>Morphology Map</dt>
-          <dd>Tap/click the requested body part directly on the specimen photo to place a pin, or on numbered-point rounds pick 1 or 2 points closest to the body part. Tap/click a pin again to remove it, or tap/click elsewhere to move it. Points scale by part size (large, medium, fine): open pins earn +{{ morph_pts.open_large|default:"2" }} to +{{ morph_pts.open_fine|default:"4.5" }} pts upfront plus +{{ morph_pts.bonus_large|default:"2" }} to +{{ morph_pts.bonus_fine|default:"4.5" }} pts once consensus settles; verified gold pin checks earn +{{ morph_pts.check_large|default:"3.5" }} to +{{ morph_pts.check_fine|default:"7.5" }} pts (or lose the same amount on a miss).</dd>
+          <dd>Tap/click the requested body part directly on the specimen photo to place a pin, or on numbered-location rounds pick 1 or 2 locations closest to the body part. Tap/click a pin again to remove it, or tap/click elsewhere to move it. Points scale by part size (large, medium, fine): open pins earn +{{ morph_pts.open_large|default:"2" }} to +{{ morph_pts.open_fine|default:"4.5" }} pts upfront plus +{{ morph_pts.bonus_large|default:"2" }} to +{{ morph_pts.bonus_fine|default:"4.5" }} pts once consensus settles; verified gold pin checks earn +{{ morph_pts.check_large|default:"3.5" }} to +{{ morph_pts.check_fine|default:"7.5" }} pts (or lose the same amount on a miss).</dd>
         </div>
         <div>
           <dt>Morphology Picker</dt>
-          <dd>Compare a grid of specimen photos (4, 6, or 9 beetles as you progress) and select every beetle that matches the morphological description. Mark a photo Not visible if the feature is hidden from that camera angle, or choose None of the visible beetles match.</dd>
+          <dd>Compare a grid of specimen photos (4, 6, or 9 beetles as you progress) and select every beetle image that shows the morphological description, or choose None of the visible beetles match.</dd>
         </div>
         <div>
           <dt>Not visible &amp; Skip</dt>
@@ -187,8 +195,14 @@
         </div>
       </dl>
     </div>
-    <div class="page-info-foot" style="justify-content: space-between; align-items: center;">
-      <a href="{% url 'game_how' %}#morphology" class="mg-link text-sm">Full rules</a>
+    <div class="page-info-foot mg-info-foot">
+      <div class="mg-info-foot-links">
+        <a href="{% url 'game_how' %}#morphology" class="mg-link text-sm">Full rules</a>
+        <button type="button" class="mg-link-btn text-sm" data-mg-tour-open data-testid="mg-info-tour">Take walkthrough</button>
+        {% if ga_measurement_id %}
+        <button type="button" class="mg-link-btn text-sm" data-open-consent data-testid="mg-info-cookies">Cookie settings</button>
+        {% endif %}
+      </div>
       <button type="button" class="btn-secondary" data-info-dialog-close>Close</button>
     </div>
   </dialog>

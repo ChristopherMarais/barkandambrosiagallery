@@ -314,7 +314,7 @@
           markButtonFlagged(activeTrigger);
         }
         resetFieldsVisibility(true);
-        showDone("Thank you. This fact has been flagged for editor review.");
+        showDone("Thank you. This fact has been flagged for curator review.");
         document.dispatchEvent(new CustomEvent("flagfact:submitted", {
           detail: {
             url: safeUrl,

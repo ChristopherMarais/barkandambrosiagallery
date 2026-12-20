@@ -76,7 +76,7 @@ class ChoiceTests(TestCase):
 
     def test_the_game_stops_above_the_notice(self):
         html = page(self.client, "/")
-        self.assertIn("body.consent-showing #game { bottom: var(--consent-h, 0px); }", html)
+        self.assertIn("body.consent-showing #game { bottom: var(--consent-h, 0px); height: auto; }", html)
 
 
 @override_settings(GA_MEASUREMENT_ID="", STORAGES=PLAIN_STATIC, MIDDLEWARE=NO_WHITENOISE)

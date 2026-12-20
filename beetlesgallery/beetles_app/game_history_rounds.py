@@ -35,7 +35,7 @@ def _row(answer):
     elif held:
         headline, verdict = "Not counted while its name is checked", None
     elif basis != "truth":
-        headline = "In review" + (f" · {amount} so far" if earned > 0 else "")
+        headline = "Submitted for review" + (f" · {amount} so far" if earned > 0 else "")
         verdict = None
         agr = game_agreement.classic_agreement_score(row.detail if row is not None else None)
         verdict_color = game_agreement.gradient_color(agr)

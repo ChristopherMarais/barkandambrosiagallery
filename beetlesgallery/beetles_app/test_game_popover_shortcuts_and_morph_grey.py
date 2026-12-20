@@ -77,24 +77,25 @@ class ShortcutsAndMorphGreyStaticTests(SimpleTestCase):
         morph_css = _read(STATIC_CSS / "morph_game.css")
         play_html = _read(TEMPLATES / "game_play.html")
 
-        # Baseline in Similarity mode (.rung.selected) is #6b7280
-        self.assertIn(".rung.selected { background: #6b7280; border-color: #6b7280; color: #fff; }", play_html)
+        # Similarity (.rung.selected) uses the unified neutral selected card ring (#f3f4f6 bg + #4b5563 border)
+        self.assertIn(".rung.selected { background: #f3f4f6; border-color: #4b5563; box-shadow: 0 0 0 1px #4b5563; color: #111827; font-weight: 600; }", play_html)
 
         choice_selected = _extract_css_block(morph_css, ".mg-review-choice.is-selected")
-        self.assertIn("background: #6b7280;", choice_selected)
-        self.assertIn("border-color: #6b7280;", choice_selected)
-        self.assertNotIn("#374151", choice_selected)
-        self.assertNotIn("#1f2937", choice_selected)
+        self.assertIn("background: #f3f4f6;", choice_selected)
+        self.assertIn("border-color: #4b5563;", choice_selected)
+        self.assertIn("box-shadow: 0 0 0 1px #4b5563;", choice_selected)
+        self.assertIn("color: #111827;", choice_selected)
 
         choice_selected_hover = _extract_css_block(morph_css, ".mg-review-choice.is-selected:hover")
-        self.assertIn("background: #4b5563;", choice_selected_hover)
-        self.assertIn("border-color: #4b5563;", choice_selected_hover)
+        self.assertIn("background: #e5e7eb;", choice_selected_hover)
+        self.assertIn("border-color: #374151;", choice_selected_hover)
         self.assertNotIn("#1f2937", choice_selected_hover)
 
         choice_badge_selected = _extract_css_block(
             morph_css, ".mg-review-choice.is-selected .mg-review-choice-badge",
         )
-        self.assertIn("color: #374151;", choice_badge_selected)
+        self.assertIn("background: #4b5563;", choice_badge_selected)
+        self.assertIn("color: #fff;", choice_badge_selected)
 
         pin_selected = _extract_css_block(morph_css, ".mg-review-pin.is-selected")
         self.assertIn("background: #6b7280;", pin_selected)
@@ -110,8 +111,8 @@ class ShortcutsAndMorphGreyStaticTests(SimpleTestCase):
         self.assertIn("background: #6b7280;", rank_active)
         self.assertIn("border-color: #6b7280;", rank_active)
 
-        match_check = _extract_css_block(morph_css, ".mg-match-check")
-        self.assertIn("background: #6b7280;", match_check)
+        match_check = _extract_css_block(morph_css, "\n.mg-match-check")
+        self.assertIn("background: #374151;", match_check)
 
     def test_no_mutation_observer_introduced_in_modified_game_scripts(self):
         for rel in ("game_shortcuts.js", "orient_game.js", "morph_game.js"):

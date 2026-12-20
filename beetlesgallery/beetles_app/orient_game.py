@@ -243,10 +243,7 @@ def _pick_unlabeled(player, exclude_ids=None, target_difficulty=None):
 
 
 def _prepare_crops(roi, info):
-    roi_ids = [roi.id]
-    if game.has_specimen_photos(info=info):
-        roi_ids.extend(m.id for m in game.specimen_photos(roi))
-    game_crops.prepare_rois_later(roi_ids)
+    game_crops.prepare_rois_later([roi.id])
 
 
 def next_question(player, *, exclude_ids=None):
@@ -353,42 +350,31 @@ def crop_url(row_id, roi, size, photo=0):
 
 
 def _extra_photos(row, roi, *, info=None):
-    """
-    Zero-leakage list of other single-beetle photos of the same specimen for ``row``,
-    strictly gated on ``game_levels.SPECIMEN_PHOTOS``. Never exposes ROI UUIDs, species names,
-    or the extra photos' recorded aspects.
-    """
-    if row is None or roi is None:
-        return []
-    if not game.has_specimen_photos(None if info is not None else row.player, info=info):
-        return []
-    others = game.specimen_photos(roi)
-    if not others:
-        return []
-    return [
-        {
-            "photo": idx,
-            "small": crop_url(row.pk, other, "small", photo=idx),
-            "large": crop_url(row.pk, other, "large", photo=idx),
-            "ar": game_crops.aspect(other),
-        }
-        for idx, other in enumerate(others, start=1)
-    ]
+    """Aspect always evaluates a single photo in isolation; extra specimen photos are disabled."""
+    return []
 
 
 def question(row, *, info=None):
     """
     Zero-leakage question payload for the browser.
-    Never exposes expected orientation, question kind, beetle UUID, or species name before answering.
+    Never exposes expected orientation, question kind, or beetle UUID before answering.
+    Includes full beetle taxonomy so enlarging the photo can show the specimen's classification.
     """
     if row is None:
         return None
     roi = row.beetle
+    canon_aspect = rules.canonical_orientation(roi.aspect) if roi else ""
+    taxonomy = (
+        None
+        if canon_aspect in rules.NON_BEETLE_KEYS
+        else game_taxonomy.roi_taxonomy(roi, player_id=row.player_id)
+    )
     payload = {
         "id": row.pk,
         "crop_small": crop_url(row.pk, roi, "small"),
         "crop_large": crop_url(row.pk, roi, "large"),
         "aspect_ratio": game_crops.aspect(roi),
+        "taxonomy": taxonomy,
         "choices": [
             {
                 "key": key,
@@ -399,9 +385,6 @@ def question(row, *, info=None):
             for idx, (key, label, hint) in enumerate(rules.ORIENTATIONS)
         ],
     }
-    extras = _extra_photos(row, roi, info=info)
-    if extras:
-        payload["extra_photos"] = extras
     return payload
 
 
@@ -479,7 +462,6 @@ def answer(player, row_id, choice, seconds=None):
 def result(row, *, info=None):
     """Post-answer result payload shown to the player (never leaks before answering)."""
     roi = row.beetle
-    extras = _extra_photos(row, roi, info=info)
     if row.choice == rules.SKIP:
         out = {
             "id": row.pk,
@@ -496,7 +478,7 @@ def result(row, *, info=None):
             "headline": "Skipped",
             "detail": "No points lost.",
             "points": 0.0,
-            "points_text": "0 pts",
+            "points_text": "",
             "species_name": "",
             "taxonomy": None,
             "consensus_source": "",
@@ -504,8 +486,6 @@ def result(row, *, info=None):
             "crop_large": crop_url(row.pk, roi, "large"),
             "aspect_ratio": game_crops.aspect(roi),
         }
-        if extras:
-            out["extra_photos"] = extras
         return out
 
     choice_label = rules.orientation_label(row.choice)
@@ -559,11 +539,7 @@ def result(row, *, info=None):
             detail = f"Your pick matches community consensus ({bonus_text} consensus bonus included)."
         else:
             headline = f"Correct · {choice_label}"
-            detail = (
-                "Matches the recorded non-beetle label."
-                if expected_key in rules.NON_BEETLE_KEYS
-                else f"Matches the recorded {expected_label.lower()} view."
-            )
+            detail = ""
     elif verdict == "partly":
         c_views = rules.view_set(row.choice)
         t_views = rules.view_set(expected_key)
@@ -579,9 +555,9 @@ def result(row, *, info=None):
             detail = f"Recorded as {expected_label}. Partial credit awarded for overlapping aspect."
     elif verdict == "wrong":
         headline = f"Not quite · {expected_label}"
-        detail = f"You picked {choice_label}."
+        detail = ""
     else:
-        headline = f"Recorded · {choice_label}"
+        headline = "Submitted for review"
         open_base = orient_game_scores.point_values()["open_vote"]
         has_early = (row.points or 0.0) > open_base + 1e-6
         if verdict_obj and verdict_obj.answers > 1:
@@ -598,7 +574,7 @@ def result(row, *, info=None):
                     f"({pct}% agree on {verdict_obj.label}). You earn a {bonus_text} bonus if consensus matches your pick."
                 )
         else:
-            detail = f"First vote on this photo. You earn a {bonus_text} bonus once other players agree with your pick."
+            detail = "Submitted for review by curators."
 
     taxon = roi.taxon if roi else None
     taxonomy = None if expected_key in rules.NON_BEETLE_KEYS else game_taxonomy.roi_taxonomy(roi, player_id=row.player_id)
@@ -615,7 +591,7 @@ def result(row, *, info=None):
         consensus_source = ""
 
     pts = round(float(row.points or 0.0), 2)
-    pts_text = format_points_pts(pts)
+    pts_text = "" if (pts == 0 and verdict in ("open", "unclear", "skip")) else format_points_pts(pts)
 
     out = {
         "id": row.pk,
@@ -642,23 +618,20 @@ def result(row, *, info=None):
         "crop_large": crop_url(row.pk, roi, "large"),
         "aspect_ratio": game_crops.aspect(roi),
     }
-    if extras:
-        out["extra_photos"] = extras
     return out
 
 
 def report_image(player, row_id, reason, note="", photo=0):
     """
-    Create an OPEN GameReport for the ROI shown in ``row_id`` (or its ``photo``-th extra specimen photo when
-    ``photo > 0`` and ``SPECIMEN_PHOTOS`` is unlocked). Reporting the primary photo atomically determines whether
-    the row was still pending and skips it; reporting an extra photo leaves the pending question in play.
+    Create an OPEN GameReport for the ROI shown in ``row_id``.
+    Aspect evaluates a single photo only, so non-zero ``photo`` indices are rejected.
     Returns ``(report, row, was_pending)``.
     """
     clean_reason = str(reason or "").strip().lower()
     if clean_reason not in _REPORT_REASON_KEYS:
         raise Refused("Please choose a reason.")
     photo_idx = game.parse_photo_index(photo)
-    if photo_idx is None:
+    if photo_idx is None or photo_idx > 0:
         raise Refused("Unknown photo.")
     clean_note = str(note or "").strip()[:1000]
 
@@ -672,14 +645,7 @@ def report_image(player, row_id, reason, note="", photo=0):
         if row is None:
             raise Gone("Unknown aspect question.")
         target_roi = row.beetle
-        if photo_idx > 0:
-            if not game.has_specimen_photos(player):
-                raise Locked("Other specimen photos are not unlocked yet.")
-            others = game.specimen_photos(row.beetle)
-            if photo_idx > len(others):
-                raise Refused("Unknown photo.")
-            target_roi = others[photo_idx - 1]
-        was_pending = (photo_idx == 0) and (not bool(row.choice))
+        was_pending = not bool(row.choice)
         report = game_feedback.create_report(player, target_roi, clean_reason, clean_note)
         if was_pending:
             row.choice = rules.SKIP

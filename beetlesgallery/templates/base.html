@@ -753,6 +753,15 @@
         if (!e.target || typeof e.target.closest !== "function") return;
         var openBtn = e.target.closest("[data-info-dialog-open]");
         if (openBtn) {
+          if (typeof CustomEvent === "function") {
+            document.dispatchEvent(new CustomEvent("game:close-overlays"));
+          }
+          var pop = document.getElementById("progress-pop");
+          if (pop && !pop.classList.contains("hidden")) {
+            pop.classList.add("hidden");
+            var trigger = document.querySelector('[aria-controls="progress-pop"]');
+            if (trigger) trigger.setAttribute("aria-expanded", "false");
+          }
           var id = openBtn.getAttribute("data-info-dialog-open");
           var dlg = id ? document.getElementById(id) : null;
           if (dlg && typeof dlg.showModal === "function" && !dlg.open) dlg.showModal();
@@ -1016,7 +1025,7 @@
     #consent-banner .consent-actions button { width: 100%; min-height: 2.75rem; font-size: 1rem; }
     @media (min-width: 640px) { #consent-banner .consent-actions { max-width: 24rem; } }
     /* The game is a fixed screen: while the choice is open it stops above the panel, so its buttons stay usable */
-    body.consent-showing #game { bottom: var(--consent-h, 0px); }
+    body.consent-showing #game { bottom: var(--consent-h, 0px); height: auto; }
   </style>
   <div id="consent-banner" role="region" aria-labelledby="consent-title" hidden>
     <h2 id="consent-title">May we count your visits?</h2>

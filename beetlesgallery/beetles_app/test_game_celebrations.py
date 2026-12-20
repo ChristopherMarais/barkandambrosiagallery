@@ -78,7 +78,7 @@ class LaterPointsInHistoryTests(GameCase):
         sessions = self.client.get(reverse("game_history")).content.decode()
         self.assertIn('data-testid="checked-new-dot"', sessions)          # waiting on the other tab, not yet seen
         first = self.client.get(reverse("game_history") + "?tab=checked").content.decode()
-        self.assertIn("rounded-2xl checked-new\"", first)
+        self.assertIn("rounded-xl checked-new\"", first)
         self.assertIn("+7.5 pts came in later", first)
         self.assertIn("js/beetle_confetti.js", first)
         again = self.client.get(reverse("game_history") + "?tab=checked").content.decode()

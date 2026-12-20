@@ -22,8 +22,8 @@ class GameControlsTests(GameCase):
         self.assertIn('<kbd class="kbd" aria-hidden="true">X</kbd>', actions)    # Skip: X
         self.assertIn('<span>Previous</span><kbd class="kbd" aria-hidden="true">&#9003;</kbd>', actions)   # Previous: Backspace
         self.assertNotIn("Not sure</strong>", page)
-        # equal gaps, 1fr/1fr/2fr (#play-buttons: three different widths and an uneven gap before)
-        self.assertIn("grid-template-columns: 1fr 1fr 2fr", page)
+        # Skip and Previous hug their label + keycap so text and icons never clip; Submit fills remaining space
+        self.assertIn("grid-template-columns: max-content max-content minmax(0, 1fr)", page)
 
     def test_keys_for_both_hands_and_no_number_keys(self):
         page = self.page()
@@ -55,10 +55,10 @@ class GameControlsTests(GameCase):
 
     def test_layout_details(self):
         page = self.page()
-        self.assertIn('id="exit" class="inline-flex items-center justify-center"', page)
-        self.assertIn('#game[data-mode="pair"] #photos .cell:nth-child(1) .ab-tag { top: 0.375rem; right: 0.375rem; }', page)
+        self.assertIn('id="exit" class="inline-flex items-center justify-center hit-area"', page)
+        self.assertIn('#game[data-mode="pair"] #photos .cell:nth-child(1) .ab-tag { top: 0.5rem; right: 2.875rem; }', page)
         self.assertIn("ctx.roundRect", page)
 
     def test_unlocks_get_a_walkthrough(self):
         self.assertIn("function unlocked(list)", TOUR)
-        self.assertIn('key: "light"', self.page())
+        self.assertIn('key: "focus"', self.page())

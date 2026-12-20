@@ -542,7 +542,7 @@ const ids = [
   "session-achievements-count", "session-achievements-list", "session-achievements-empty",
   "level-bar", "toolbar", "focus-btn", "focus-icon", "focus-label", "error", "loading",
   "loading-line", "loading-bar", "stage", "mixed-extra", "mixed-extra-inner", "photo-area",
-  "odd", "odd-prompt", "select", "select-lineage", "select-prompt", "select-taxonomy-pop",
+  "odd", "odd-prompt", "select", "select-lineage", "select-prompt", "select-taxonomy-dialog", "select-taxonomy-list",
   "photos", "light-btn", "light-panel", "light-brightness", "light-contrast", "light-reset",
   "wait-bar", "panel", "break-nudge", "break-title", "break-text", "break-done", "break-more",
   "review", "ranks", "ladder", "orient-panel", "orient-choices", "orient-tilted-summary",

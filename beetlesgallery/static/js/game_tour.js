@@ -11,8 +11,8 @@
 
   // All 8 game modes in progression order (shown in the walkthrough overview card)
   const ALL_MODES = [
-    { name: "Aspect", desc: "Pick 1 to 3 camera angles of a beetle photo, or Not a beetle or Unclear." },
-    { name: "Morphology Map", desc: "Tap the requested body part on the photo, or pick the closest numbered point." },
+    { name: "Aspect", desc: "Pick 1 to 3 camera angles of a beetle photo, or Unclear. Use Flag if it is not a beetle." },
+    { name: "Morphology Map", desc: "Tap/click the requested body part on the photo, or pick the closest numbered location." },
     { name: "Odd One Out", desc: "Pick the beetle or beetles that do not belong to the group." },
     { name: "Similarity", desc: "Judge how closely related two beetles (A and B) are." },
     { name: "Find Them All", desc: "Select every beetle in the grid that matches the prompted group." },
@@ -44,8 +44,8 @@
     },
     {
       el: "orient-panel",
-      selectors: [".og-choices-wrap"],
-      text: "Aspect: pick 1 to 3 camera angles shown in the photo, or choose Not a beetle or Unclear.",
+      selectors: [".og-orient-menu", ".og-choices"],
+      text: "Aspect: pick 1 to 3 camera angles shown in the photo, or choose Unclear. Use Flag if it is not a beetle.",
     },
     {
       el: "ranks",
@@ -217,10 +217,16 @@
   // ---- the report tip: first few days, at most a few times on this device ----
   const TIP_KEY = "game-report-tip-shown";
   function tipCount() { try { return Number(localStorage.getItem(TIP_KEY)) || 0; } catch (e) { return 0; } }
+  function recapOpen() {
+    const recap = $("recap");
+    if (!recap) return false;
+    const tag = recap.tagName ? String(recap.tagName).toUpperCase() : "";
+    if (tag === "DIALOG") return Boolean(recap.open);
+    return Boolean(recap.open || !recap.classList.contains("hidden"));
+  }
   function openTip() {
     if (!tip) return;
-    const recap = $("recap");
-    if (recap && !recap.classList.contains("hidden")) return;
+    if (recapOpen()) return;
     tip.classList.remove("hidden");
     tip.setAttribute("data-overlay-open", "");
     try { localStorage.setItem(TIP_KEY, String(tipCount() + 1)); } catch (e) { /* private mode */ }
@@ -263,8 +269,7 @@
     started = true;
     // give the photos a moment to lay out
     setTimeout(() => {
-      const recap = $("recap");
-      if (recap && !recap.classList.contains("hidden")) return;
+      if (recapOpen()) return;
       if (tour.dataset.first === "1") openTour();
       else if (tour.dataset.reportTip === "1" && tipCount() < 3) openTip();
     }, 350);

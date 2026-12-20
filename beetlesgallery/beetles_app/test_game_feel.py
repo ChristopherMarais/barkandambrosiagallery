@@ -67,7 +67,8 @@ class NextTests(SimpleTestCase):
     """Next is visible from Submit to the next beetle; while that beetle loads it is busy, never gone."""
 
     def test_next_is_on_the_review_and_while_waiting(self):
-        self.assertIn('const waitingNext = phase === "send" || phase === "next";', PAGE)
+        self.assertIn('const waiting = phase === "send" || phase === "next";', PAGE)
+        self.assertIn('const waitingNext = waiting && !skipBusy;', PAGE)
         self.assertIn('const onReview = phase === "review" || waitingNext;', PAGE)
         self.assertIn('$("submit-text").textContent = onReview ? "Next" : "Submit";', PAGE)
 

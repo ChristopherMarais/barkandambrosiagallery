@@ -58,10 +58,10 @@ class SeenTilesTests(ReviewCase):
 
 
 class PageTests(ReviewCase):
-    def test_each_seen_tile_gets_its_mark(self):
+    def test_seen_before_icon_is_removed_from_game_photos_and_reviews(self):
         self.client.force_login(self.user)
         page = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
-        self.assertIn('if ((g.seen || []).includes(i)) cellEl.appendChild(seenMark("tile-seen"));', page)
-        self.assertIn("function seenMark(testid)", page)
-        self.assertIn("seen.dataset.testid = testid;", page)
-        self.assertIn('[data-size="25"] .rv-seen {', page)
+        self.assertNotIn("seenMark(", page)
+        self.assertNotIn("function seenMark", page)
+        self.assertNotIn(".rv-seen", page)
+        self.assertNotIn("Seen before", page)
