@@ -65,9 +65,6 @@
     </summary>
     <div class="pp-mode-body">
       <section id="mg-stats" class="mg-stats">{% include "beetles/includes/morph_game_stats.html" %}</section>
-      <div class="pp-mode-foot">
-        <a href="{% url 'game_report' %}" class="pp-mode-link">Full report</a>
-      </div>
     </div>
   </details>
   {% elif pp_mode == "fact" %}
@@ -78,14 +75,7 @@
     </summary>
     <div class="pp-mode-body">
       <section id="fg-reading" class="fg-reading">{% include "beetles/includes/fact_game_reading.html" %}</section>
-      <div class="pp-mode-foot">
-        <a href="{% url 'game_report' %}" class="pp-mode-link">Full report</a>
-      </div>
     </div>
   </details>
-  {% else %}
-  <div class="pp-mode-foot">
-    <a href="{% url 'game_report' %}" class="pp-mode-link">Full report</a>
-  </div>
   {% endif %}
 </div>
