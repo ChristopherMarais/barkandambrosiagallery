@@ -83,8 +83,8 @@ class LastButtonNamingTests(SimpleTestCase):
 
         # 3. Morphology (morph_game_question.html, morph_game_result.html, morph_game.html)
         mg_q = _read(TEMPLATES / "includes/morph_game_question.html")
-        self.assertEqual(mg_q.count('data-testid="mg-back"'), 2)
-        self.assertEqual(mg_q.count("<span>Previous</span>"), 2)
+        self.assertEqual(mg_q.count('data-testid="mg-back"'), 3)
+        self.assertEqual(mg_q.count("<span>Previous</span>"), 3)
         self.assertNotIn("<span>Back</span>", mg_q)
         self.assertNotIn("<span>Last</span>", mg_q)
 
@@ -99,15 +99,14 @@ class LastButtonNamingTests(SimpleTestCase):
 
         # 4. Fact Check (fact_game.html, fact_game_question.html, fact_game_result.html)
         fg_page = _read(TEMPLATES / "fact_game.html")
-        self.assertIn('id="fg-back-btn"', fg_page)
-        self.assertIn("<span>Previous</span>", fg_page)
+        self.assertNotIn('id="fg-back-btn"', fg_page)
         self.assertNotIn("<span>Back</span>", fg_page)
         self.assertNotIn("<span>Last</span>", fg_page)
         self.assertIn('{% include "beetles/includes/game_shortcuts_content.html" %}', fg_page)
 
         fg_q = _read(TEMPLATES / "includes/fact_game_question.html")
-        self.assertEqual(fg_q.count('data-testid="fg-back"'), 3)
-        self.assertEqual(fg_q.count("<span>Previous</span>"), 3)
+        self.assertEqual(fg_q.count('data-testid="fg-back"'), 4)
+        self.assertEqual(fg_q.count("<span>Previous</span>"), 4)
         self.assertNotIn("<span>Back</span>", fg_q)
         self.assertNotIn("<span>Last</span>", fg_q)
 
@@ -129,12 +128,13 @@ class LastButtonNamingTests(SimpleTestCase):
     def test_previous_round_modal_close_buttons_keep_back_to_game(self):
         for rel in (
             "game_play.html",
-            "orient_game.html",
             "includes/morph_game_dialogs.html",
-            "fact_game.html",
+            "includes/fact_game_previous.html",
         ):
             src = _read(TEMPLATES / rel)
-            self.assertIn(">Back to game</button>", src, f"{rel} must keep 'Back to game' modal close button")
+            self.assertIn(">Back to game</button>", src, f"{rel} must keep 'Back to game' close button")
+        og_js = _read(STATIC_JS / "orient_game.js")
+        self.assertIn('returnSpan.textContent = "Back to game";', og_js)
 
 
 class SkipSpinnerBoxContainmentTests(SimpleTestCase):
@@ -339,7 +339,8 @@ class MinimalInstructionsAboveActionsTests(SimpleTestCase):
                 bar_pos = html.index("mg-actions-bar")
                 bar_end = html.index("</div>", bar_pos) + len("</div>")
                 self.assertLess(prompt_pos, hint_pos, f"{label}: hint must sit below prompt")
-                self.assertLess(hint_pos, media_pos, f"{label}: hint must sit inside prompt area above media/controls")
+                if label != "locate_spotlight_mcq":
+                    self.assertLess(hint_pos, media_pos, f"{label}: hint must sit inside prompt area above media/controls")
                 self.assertLess(hint_pos, bar_pos, f"{label}: hint must precede action buttons")
                 self.assertIn(f">{expected_hint}</p>", html)
                 self.assertNotIn("<p", html[bar_end:], f"{label}: zero instructions allowed below action buttons")

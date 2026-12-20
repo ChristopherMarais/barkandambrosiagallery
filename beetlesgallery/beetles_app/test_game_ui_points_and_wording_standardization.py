@@ -252,22 +252,24 @@ class ImageOverlayButtonsStandardizationTests(SimpleTestCase):
 
         og_css = _read(STATIC_CSS / "orient_game.css")
         self.assertIn("container-type: size;", og_css)
-        self.assertIn("left: 0.375rem;\n  bottom: 0.375rem;", og_css)
-        self.assertIn("right: 0.375rem;\n  bottom: 0.375rem;", og_css)
+        self.assertIn("left: 0.5rem;\n  bottom: 0.5rem;", og_css)
+        self.assertIn("right: 0.5rem;\n  bottom: 0.5rem;", og_css)
 
-        # 2. Aspect Lightbox places Reset zoom (top-right), Flag (bottom-left), and Lighting (bottom-right) inside body
+        # 2. Aspect Lightbox places Reset zoom (top-right) and Flag (bottom-left) in body, and Lighting (bottom-right) in lightbox viewport
         og_page = _strip_comments(_read(TEMPLATES / "orient_game.html"))
         lb_start = og_page.index('id="og-lightbox"')
         lb_body_start = og_page.index('class="og-lightbox-body"', lb_start)
         lb_tax_pos = og_page.index('id="og-lb-taxonomy"', lb_body_start)
+        lb_end = og_page.index("</dialog>", lb_tax_pos)
         lb_head = og_page[lb_start:lb_body_start]
         lb_body = og_page[lb_body_start:lb_tax_pos]
+        lb_after_tax = og_page[lb_tax_pos:lb_end]
         self.assertNotIn('id="og-lb-flag"', lb_head)
         self.assertNotIn('id="og-lb-light-toggle"', lb_head)
         self.assertIn('data-og-lb-reset', lb_body)
         self.assertIn('id="og-lb-flag"', lb_body)
-        self.assertIn('id="og-lb-light-toggle"', lb_body)
-        self.assertIn('id="og-lb-light-panel"', lb_body)
+        self.assertIn('id="og-lb-light-toggle"', lb_after_tax)
+        self.assertIn('id="og-lb-light-panel"', lb_after_tax)
 
         # 3. Mixed Aspect shrink-wraps .cell identically to Naming, keeps .rv-whole at top-right
         play = _read(TEMPLATES / "game_play.html")
@@ -297,9 +299,9 @@ class VerdictWordingAndChromeStandardizationTests(SimpleTestCase):
             for stale in ("Right.", "Partly right", "Thank you.", "Good catch.", "Partially right."):
                 self.assertNotIn(stale, src, f"{rel} should not contain {stale!r}")
 
-        # Fact Check uses canonical leads
+        # Fact Check uses canonical period-free leads
         fg_res = _strip_comments(_read(TEMPLATES / "includes/fact_game_result.html"))
-        for lead in ("Correct.", "Not quite.", "Recorded.", "In review."):
+        for lead in ("Correct", "Not quite", "Recorded", "Submitted for review"):
             self.assertIn(lead, fg_res)
 
         # Stats includes standardize "correct" and "no points"
@@ -362,9 +364,9 @@ class LiveEngineStandardizationTests(GameCase):
             ("dorsal", "dorsal", OrientGameAnswer.Kind.CHECK, 2.0, "Correct · Dorsal", "+2 pts"),
             ("lateral", "dorsal", OrientGameAnswer.Kind.CHECK, -1.0, "Not quite · Dorsal", "\u22121 pts"),
             ("dorsal+lateral", "dorsal+lateral+posterior", OrientGameAnswer.Kind.CHECK, 1.33, "Partly correct · 2 of 3 views matched", "+1.3 pts"),
-            ("dorsal", "", OrientGameAnswer.Kind.OPEN, 1.0, "Recorded · Dorsal", "+1 pts"),
-            ("unclear", "dorsal", OrientGameAnswer.Kind.CHECK, 0.0, "Recorded · Unclear", "0 pts"),
-            ("skip", "dorsal", OrientGameAnswer.Kind.CHECK, 0.0, "Skipped", "0 pts"),
+            ("dorsal", "", OrientGameAnswer.Kind.OPEN, 1.0, "Submitted for review", "+1 pts"),
+            ("unclear", "dorsal", OrientGameAnswer.Kind.CHECK, 0.0, "Recorded · Unclear", ""),
+            ("skip", "dorsal", OrientGameAnswer.Kind.CHECK, 0.0, "Skipped", ""),
         ]
         for choice, expected, kind, pts, want_headline, want_pts in cases:
             with self.subTest(choice=choice, expected=expected, kind=kind):
@@ -403,8 +405,8 @@ class LiveEngineStandardizationTests(GameCase):
             "radius": 0.18,
         }
         cases = [
-            (MorphGameAnswer.Choice.MATCH, True, True, 3.5, "right", "Correct."),
-            (MorphGameAnswer.Choice.MATCH, True, False, -3.5, "wrong", "Not quite."),
+            (MorphGameAnswer.Choice.MATCH, True, True, 3.5, "right", "Correct"),
+            (MorphGameAnswer.Choice.MATCH, True, False, -3.5, "wrong", "Not quite"),
             (MorphGameAnswer.Choice.MATCH, False, None, 2.0, "open", "Submitted for review"),
             (MorphGameAnswer.Choice.NOT_VISIBLE, False, None, 0.5, "open", "Submitted for review"),
             (MorphGameAnswer.Choice.SKIP, False, None, 0.0, "open", "Skipped"),

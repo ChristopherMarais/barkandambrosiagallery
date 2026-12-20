@@ -828,11 +828,11 @@ class FactCheckFriendlyUnpaidCopyTests(ReadingCase):
         self.assertIn('data-testid="fg-unpaid"', html)
         self.assertIn('data-testid="fg-held"', html)
         self.assertIn(
-            "Your answer is saved. You will receive points once it is reviewed or when other players agree with your choice.",
+            "Your pick is saved. You will receive points once it is reviewed or when other players agree with your choice.",
             parsed.visible_text,
         )
         self.assertIn(
-            "Your answer is saved and will be shared with editors once confirmed by review or other players.",
+            "Your pick is saved and will be shared with curators once confirmed by review or other players.",
             parsed.visible_text,
         )
         self.assertNotIn("too many of your latest", html)

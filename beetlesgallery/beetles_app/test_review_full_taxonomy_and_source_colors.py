@@ -88,9 +88,10 @@ class TaxonomyAndSourceColorsStaticTests(SimpleTestCase):
         self.assertIn(".rv-pin-ring.is-community", rr_html)
         self.assertIn(".rv-pin-target.is-community", rr_html)
         self.assertIn(".rv-fc-opt.is-community", rr_html)
-        self.assertIn(".rv-chip-community", rr_html)
-        self.assertIn("function renderTaxonomyBlockHtml(", rr_html)
-        self.assertIn('data-testid="rv-full-taxonomy"', rr_html)
+        self.assertIn(".rv-verdict-head.is-community", rr_html)
+        self.assertIn(".rv-points.is-community", rr_html)
+        self.assertIn("function renderLightboxTaxonomy(", rr_html)
+        self.assertIn('id="lightbox-taxonomy"', rr_html)
         self.assertNotIn('rv-fact-taxonomy', rr_html)
 
     def test_game_taxonomy_css_uses_canonical_green_blue_purple_palette(self):

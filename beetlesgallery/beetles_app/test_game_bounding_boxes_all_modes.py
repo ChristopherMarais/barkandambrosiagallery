@@ -52,7 +52,7 @@ class GameBoundingBoxesStaticTests(SimpleTestCase):
         self.assertIn(".og-photo-canvas {", og_css)
         self.assertIn(".og-lightbox-canvas {", og_css)
         self.assertIn("function syncCanvasAspect(", og_js)
-        self.assertIn("makeZoomable(lightboxFrame, lightboxCanvas || lightboxImg, lightboxReset)", og_js)
+        self.assertIn("makeZoomable(lightboxFrame, lightboxCanvas || lightboxImg, lightboxReset, null)", og_js)
         self.assertIn('st.querySelector("[data-og-canvas]")', og_js)
 
         # Mixed Aspect keeps crop cut flag and displays #lightbox-box at exact [1/6, 1/6, 4/6, 4/6]
@@ -79,7 +79,7 @@ class GameBoundingBoxesStaticTests(SimpleTestCase):
     def test_history_round_review_renders_bounding_boxes_across_classic_aspect_and_morphology(self):
         rr = (TEMPLATES / "game_round_review.html").read_text(encoding="utf-8")
         self.assertIn('cropBox.className = "game-crop-box game-crop-box--compact";', rr)
-        self.assertIn('b.style.left = "16.6667%"; b.style.top = "16.6667%";', rr)
+        self.assertIn('lbBox.style.left = "16.6667%"; lbBox.style.top = "16.6667%";', rr)
         self.assertIn('ctx.strokeStyle = "rgba(17,24,39,.7)";', rr)
         self.assertIn(".rv-pin-overlay { position: absolute; inset: 0; z-index: 2;", rr)
         self.assertIn(".rv-mp-canvas {", rr)

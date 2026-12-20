@@ -22,7 +22,7 @@ class GamePageSiteChangesTests(SimpleTestCase):
     def test_nothing_to_play_still_shows_the_game_choices(self):
         start = js_function("startFeed")
         self.assertIn("if (e.data && e.data.prefs) renderPrefs(e.data.prefs);", start)
-        self.assertLess(start.index("renderPrefs(e.data.prefs)"), start.index("showError(e.message)"))
+        self.assertLess(start.index("renderPrefs(e.data.prefs)"), start.index("showError(e.message, () => startFeed(fresh))"))
 
     def test_level_and_badge_popups_share_unified_accent_and_icon_fallbacks(self):
         popups_js = (Path(settings.BASE_DIR) / "beetlesgallery" / "static" / "js" / "game_popups.js").read_text(encoding="utf-8")

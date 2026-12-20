@@ -830,7 +830,7 @@ const step0 = {{
   open: lbDlg.open,
   src: lbImg.src,
   taxHidden: lbTax.hidden,
-  hasTaxClass: lbDlg.classList.contains("has-taxonomy"),
+  hasTaxClass: lbDlg.classList.contains("with-names"),
   taxText: collectText(lbTax),
 }};
 

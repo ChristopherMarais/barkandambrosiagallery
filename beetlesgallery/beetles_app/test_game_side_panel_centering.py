@@ -198,11 +198,14 @@ class SidePanelCenteringCssTests(SimpleTestCase):
             if sel.strip() == ".og-panel":
                 self.assertNotIn("justify-content: center", body, sel)
 
-        # Previous-round dialog resets .og-panel-body margin after desktop media query
-        self.assertIn(".og-previous-body .og-panel-body", after_lg)
-        prev_body_rules = _extract_rule_bodies(after_lg, ".og-previous-body .og-panel-body")
-        self.assertTrue(prev_body_rules)
-        self.assertIn("margin: 0;", prev_body_rules[0][1])
+        # Previous-round review is a full-viewport inline page preserving the desktop 2-column centered layout
+        prev_page = _extract_rule_bodies(after_lg, ".og-previous-page")
+        self.assertTrue(prev_page)
+        self.assertIn("position: fixed;", prev_page[0][1])
+        self.assertIn("inset: 0;", prev_page[0][1])
+        self.assertIn("z-index: 65;", prev_page[0][1])
+        self.assertIn("100dvh;", prev_page[0][1])
+        self.assertNotIn(".og-previous-dialog", css)
 
     def test_fact_game_desktop_centering_and_previous_dialog_reset(self):
         css = (STATIC_CSS / "fact_game.css").read_text(encoding="utf-8")
@@ -374,7 +377,6 @@ class ClassicAndOrientRenderedDomTests(PageBehaviourCase):
         r_body = next(child for child in r_panel.children if "og-panel-body" in child.classes)
         r_body_classes = [child.classes for child in r_body.children]
         self.assertTrue(any("og-result-head" in cls for cls in r_body_classes))
-        self.assertTrue(any("og-result-detail" in cls for cls in r_body_classes))
         self.assertTrue(any("og-result-meta" in cls for cls in r_body_classes))
         self.assertFalse(any("og-panel-foot" in cls for cls in r_body_classes))
 

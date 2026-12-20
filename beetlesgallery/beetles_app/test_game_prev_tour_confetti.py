@@ -75,10 +75,10 @@ class PreviousButtonAndBackspaceStaticTests(SimpleTestCase):
             ("game_play.html", 1),
             ("includes/orient_game_question.html", 2),
             ("includes/orient_game_result.html", 1),
-            ("includes/morph_game_question.html", 2),
+            ("includes/morph_game_question.html", 3),
             ("includes/morph_game_result.html", 1),
-            ("fact_game.html", 1),
-            ("includes/fact_game_question.html", 3),
+            ("fact_game.html", 0),
+            ("includes/fact_game_question.html", 4),
             ("includes/fact_game_result.html", 1),
         ]
         for rel, expected_count in template_checks:
@@ -200,31 +200,43 @@ function runOrientCheck(orientSrc) {
     classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } },
   };
   let phase = "question";
+  let currentRow = "42";
+  let nowPerf = 5000;
+  const dorsalBtn = { dataset: { choice: "dorsal", shortcut: "1" }, disabled: false, scrollIntoView() {}, setAttribute() {}, removeAttribute() {}, classList: { toggle() {}, add() {}, remove() {}, contains(c) { return c === "og-choice-btn"; } } };
   const skipBtn = { dataset: { choice: "skip" }, setAttribute() {}, removeAttribute() {}, disabled: false, classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } } };
   const submitBtn = { disabled: true, setAttribute() {}, removeAttribute() {}, classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } } };
   const backBtn = { disabled: true, focus() {}, setAttribute() {}, removeAttribute() {}, hidden: false, classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } } };
+  const nextBtn = { focus() {}, setAttribute() {}, removeAttribute() {}, disabled: false, classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } } };
   const card = {
     hidden: false,
     get innerHTML() { return cardHtml; },
-    set innerHTML(v) { cardHtml = v; phase = v.includes("og-result") ? "result" : "question"; },
+    set innerHTML(v) {
+      cardHtml = v;
+      phase = v.includes('data-og-phase="result"') ? "result" : "question";
+      const m = v.match(/data-row-id="(\d+)"/);
+      if (m) currentRow = m[1];
+    },
     setAttribute() {}, removeAttribute() {},
     addEventListener() {},
     querySelector(sel) {
       if (sel === "[data-og-phase]" || sel === ".og-stage") {
         return {
-          dataset: { ogPhase: phase, rowId: "42" },
+          dataset: { ogPhase: phase, rowId: currentRow },
           querySelector: () => null,
           querySelectorAll: () => [],
           classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } },
         };
       }
+      if (sel === '[data-shortcut="1"]') return dorsalBtn;
       if (sel === '[data-choice="skip"]') return skipBtn;
       if (sel === "[data-testid='og-submit']") return submitBtn;
       if (sel === "[data-og-back]") return backBtn;
+      if (sel === "[data-og-next]") return nextBtn;
       return null;
     },
     querySelectorAll(sel) {
       if (sel === "[data-og-back]") return [backBtn];
+      if (sel === ".og-choice-btn") return [dorsalBtn];
       return [];
     },
   };
@@ -249,22 +261,41 @@ function runOrientCheck(orientSrc) {
   const sandbox = {
     console, Math, Number, String, Boolean, Array, Object, Date, Map, Set, Promise, JSON,
     URL,
-    performance: { now: () => 5000 },
+    performance: { now: () => nowPerf },
     setTimeout: (fn) => { return 1; },
     clearTimeout() {},
     requestAnimationFrame: () => 1,
     CustomEvent: function (type) { this.type = type; },
     matchMedia: () => ({ matches: false }),
     fetch: (url, opts) => {
+      if (url.includes("/next/")) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({
+            card: '<div class="og-stage" data-og-phase="question" data-row-id="44">Next question</div>',
+          }),
+        });
+      }
       const body = JSON.parse(opts.body || "{}");
-      if (body.choice === "skip") skipped += 1;
+      if (body.choice === "skip") {
+        skipped += 1;
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({
+            skipped: true,
+            card: '<div class="og-stage" data-og-phase="question" data-row-id="43">Next question</div>',
+            result: { id: 42, verdict: "skip", points: 0, headline: "Skipped" },
+            celebrate: null,
+            events: [],
+          }),
+        });
+      }
       return Promise.resolve({
         ok: true,
         json: () => Promise.resolve({
-          skipped: body.choice === "skip",
-          card: '<div class="og-stage" data-og-phase="question" data-row-id="43">Next question</div>',
-          skipped_card: '<div class="og-stage" data-og-phase="result" data-row-id="42">Skipped</div>',
-          result: { id: 42, verdict: "skip", points: 0, headline: "Skipped" },
+          skipped: false,
+          card: '<div class="og-stage" data-og-phase="result" data-row-id="43">Result</div>',
+          result: { id: 43, verdict: "right", points: 2, headline: "Correct" },
           celebrate: null,
           events: [],
         }),
@@ -304,10 +335,22 @@ function runOrientCheck(orientSrc) {
     return prevented;
   }
 
-  // Trigger a skip via X (not Backspace) to populate history
+  const flush = () => new Promise((r) => setImmediate(r)).then(() => new Promise((r) => setImmediate(r)));
+
+  // Trigger a skip via X (not Backspace): skips do NOT enter Previous history
   const xPrevented = fireKey("x");
-  return new Promise((resolve) => setImmediate(() => {
-    // Now history has 1 item. Backspace on text INPUT, TEXTAREA, SELECT, contentEditable, or Shift+Backspace must NOT trigger
+  return (async () => {
+    await flush();
+    const skipNotInHistory = backBtn.disabled;
+    // Answer Row 43 via 1 + Enter, then advance to Row 44 so Previous history has 1 answered round
+    fireKey("1");
+    fireKey("Enter");
+    await flush();
+    nowPerf += 2000;
+    fireKey("Enter");
+    await flush();
+
+    // Now history has 1 answered item. Backspace on text INPUT, TEXTAREA, SELECT, contentEditable, or Shift+Backspace must NOT trigger
     const inputPrevented = fireKey("Backspace", { target: { tagName: "INPUT", type: "text", isContentEditable: false } });
     const textareaPrevented = fireKey("Backspace", { target: { tagName: "TEXTAREA", isContentEditable: false } });
     const selectPrevented = fireKey("Backspace", { target: { tagName: "SELECT", isContentEditable: false } });
@@ -322,9 +365,10 @@ function runOrientCheck(orientSrc) {
     const closePrevented = fireKey("Backspace");
     const reviewClosed = reviewHost.hidden;
 
-    resolve({
+    return {
       skipped,
       xPrevented,
+      skipNotInHistory,
       inputPrevented,
       textareaPrevented,
       selectPrevented,
@@ -335,8 +379,8 @@ function runOrientCheck(orientSrc) {
       reviewOpened,
       closePrevented,
       reviewClosed,
-    });
-  }));
+    };
+  })();
 }
 
 runOrientCheck(fs.readFileSync(files.orient, "utf8")).then((res) => {
@@ -346,6 +390,7 @@ runOrientCheck(fs.readFileSync(files.orient, "utf8")).then((res) => {
         res = _run_node(self, harness, {"orient": str((STATIC_JS / "orient_game.js").resolve())})
         self.assertEqual(res["skipped"], 1)
         self.assertTrue(res["xPrevented"])
+        self.assertTrue(res["skipNotInHistory"])
         self.assertFalse(res["inputPrevented"])
         self.assertFalse(res["textareaPrevented"])
         self.assertFalse(res["selectPrevented"])

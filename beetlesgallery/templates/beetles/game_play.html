@@ -1150,16 +1150,7 @@
   </div>
 </dialog>
 
-<div id="fg-previous-dialog" class="fg-previous-page" data-testid="fg-previous-dialog" role="region" aria-labelledby="fg-previous-title" hidden>
-  <div class="fg-previous-head">
-    <button type="button" id="fg-previous-close" class="fg-previous-close hit-area" aria-label="Back to game"><i class="fi fi-rr-cross text-base" aria-hidden="true"></i></button>
-    <h2 id="fg-previous-title">Previous round</h2>
-  </div>
-  <div id="fg-previous-body" class="fg-previous-body" data-testid="fg-previous-body"></div>
-  <div class="fg-previous-foot" data-fg-previous-foot>
-    <button type="button" id="fg-previous-done" class="btn-primary fg-tap" data-testid="fg-previous-done">Back to game</button>
-  </div>
-</div>
+{% include "beetles/includes/fact_game_previous.html" %}
 
 <canvas id="confetti" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:120"></canvas>
 
