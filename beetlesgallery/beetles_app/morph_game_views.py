@@ -25,6 +25,7 @@ from django.views.decorators.http import require_GET, require_POST
 from . import (
     fact_game,
     game,
+    game_agreement,
     game_answer_review,
     game_crops,
     game_feedback,
@@ -454,7 +455,7 @@ def next_question(request):
     return JsonResponse({"card": card, "focus_label": label})
 
 
-def _morph_celebrate(row, points_val):
+def _morph_celebrate(row, points_val, *, agreement_score=None):
     """Build the classic confetti payload for one judged Morphology answer."""
     if points_val <= 0:
         return None
@@ -463,10 +464,15 @@ def _morph_celebrate(row, points_val):
         if none_match:
             if row.right is False:
                 return None
+            is_verified = bool(row.right is True)
+            if not is_verified and agreement_score is None:
+                p_agree, p_disagree = morph_scores.peer_agreement_for_row(row, for_points=False)
+                agreement_score = game_agreement.agreement_score(p_agree, p_disagree)
             return game_answer_review.celebrate_points(
                 points_val,
-                verified=bool(row.right is True),
+                verified=is_verified,
                 complete=True,
+                players=bool(not is_verified and agreement_score is not None and agreement_score > 0.5),
             )
         if row.right is False:
             return None
@@ -486,6 +492,7 @@ def _morph_celebrate(row, points_val):
     if row.right is False or row.pin_hit is False:
         return None
     is_verified_win = bool(row.right is True or row.pin_hit is True)
+    players_agreed = False
     complete = True
     if row.format == MorphGameAnswer.Format.CHECK_PHOTO and (
         row.pin_hit is True or (row.choice == MorphGameAnswer.Choice.NOT_VISIBLE and row.right is True)
@@ -509,6 +516,7 @@ def _morph_celebrate(row, points_val):
             and not row.pin_check
             and not is_pin_mode
         )
+        players_agreed = not is_verified_win
         if (
             morph_scores.is_pin_review(row)
             and row.choice == MorphGameAnswer.Choice.MATCH
@@ -545,10 +553,16 @@ def _morph_celebrate(row, points_val):
                 hit_count = sum(1 for sl in chosen_slots if sl in target_slots)
                 if 0 < hit_count < len(chosen_slots):
                     complete = False
+    if not is_verified_win and not players_agreed:
+        if agreement_score is None:
+            p_agree, p_disagree = morph_scores.peer_agreement_for_row(row, for_points=False)
+            agreement_score = game_agreement.agreement_score(p_agree, p_disagree)
+        players_agreed = bool(agreement_score is not None and agreement_score > 0.5)
     return game_answer_review.celebrate_points(
         points_val,
         verified=is_verified_win,
         complete=complete,
+        players=players_agreed,
     )
 
 
@@ -591,8 +605,10 @@ def answer(request):
     except Refused as exc:
         return JsonResponse({"error": _safe_refused_message(exc)}, status=400)
 
+    looked = None
     if row.choice in rules.JUDGED:
-        card = _result_html(request, row, info=info)
+        looked = morph_game.look(row, info=info)
+        card = render_to_string("beetles/includes/morph_game_result.html", looked, request)
     else:
         submode, region, group = _filters(request, info=info)
         if _morph_pair_locked(info) and submode != "locate":
@@ -613,7 +629,11 @@ def answer(request):
                     request.user, before, now=now, answered_at=row.answered_at, source="morph",
                 )
                 events += game_views._late_level_events(request.user, before, events, now["level"], now=now)
-            celebrate = _morph_celebrate(row, points_val)
+            celebrate = _morph_celebrate(
+                row,
+                points_val,
+                agreement_score=looked.get("agreement_score") if looked else None,
+            )
 
     payload = {"card": card, "stats": _stats_html(request), "events": events, "celebrate": celebrate}
     if points_val is not None:

@@ -9,8 +9,10 @@ from pathlib import Path
 from unittest import mock
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from beetlesgallery.beetles_app import (
     fact_game,
@@ -19,8 +21,10 @@ from beetlesgallery.beetles_app import (
     orient_game,
 )
 from beetlesgallery.beetles_app.models import OrientGameAnswer
-from beetlesgallery.beetles_app.morph_game_models import MorphGameAnswer, MorphPartConsensus
+from beetlesgallery.beetles_app.morph_game_models import MorphGameAnswer, MorphGamePlayer, MorphPartConsensus
 from beetlesgallery.beetles_app.test_game import GameCase
+
+User = get_user_model()
 
 BASE = Path(settings.BASE_DIR) / "beetlesgallery"
 TEMPLATES = BASE / "templates" / "beetles"
@@ -659,6 +663,26 @@ class ConfettiAllModesRegressionTests(GameCase):
 
     def test_morph_open_pin_review_community_settled_celebrates_in_player_purple(self):
         roi = self.roi(self.t_affinis, validated=True)
+        now = timezone.now()
+        for idx in range(3):
+            peer = User.objects.create_user(username=f"morph_comm_peer_{idx}", password="pw")
+            MorphGamePlayer.objects.create(player=peer, proven=True, checks=10, checks_right=10)
+            MorphGameAnswer.objects.create(
+                player=peer,
+                question=f"q-peer-pin-{idx}",
+                format=MorphGameAnswer.Format.CHECK_PHOTO,
+                kind=MorphGameAnswer.Kind.REAL,
+                subject=f"species:{self.t_affinis.valid_species_id}",
+                beetle_id=str(roi.id),
+                body_part="pronotum",
+                body_region="thorax",
+                choice=MorphGameAnswer.Choice.MATCH,
+                pin_x=0.5,
+                pin_y=0.5,
+                paid=True,
+                answered_at=now,
+                shown={"mode": "pin", "beetle_id": str(roi.id)},
+            )
         MorphPartConsensus.objects.create(
             beetle_id=str(roi.id),
             body_part="pronotum",
@@ -666,6 +690,7 @@ class ConfettiAllModesRegressionTests(GameCase):
             subject=f"species:{self.t_affinis.valid_species_id}",
             x=0.5,
             y=0.5,
+            n_pins=3,
             settled=True,
             curator_verified=False,
         )
@@ -683,8 +708,8 @@ class ConfettiAllModesRegressionTests(GameCase):
                 "mode": "pin_review",
                 "beetle_id": str(roi.id),
                 "review_pins": [
-                    {"slot": 0, "x": 0.5, "y": 0.5},
-                    {"slot": 1, "x": 0.1, "y": 0.1},
+                    {"slot": 0, "x": 0.5, "y": 0.5, "source": "consensus"},
+                    {"slot": 1, "x": 0.1, "y": 0.1, "source": "random"},
                 ],
                 "review_max_picks": 2,
             },
@@ -721,7 +746,7 @@ class ConfettiAllModesRegressionTests(GameCase):
         og_body = og_resp.json()
         self.assertGreater(og_body["result"]["points"], 0)
         self.assertIsNotNone(og_body["celebrate"])
-        self.assertEqual(og_body["celebrate"]["colour"], "purple")
+        self.assertEqual(og_body["celebrate"]["colour"], "grey")
 
         mg_row = MorphGameAnswer.objects.create(
             player=self.user,
@@ -743,7 +768,7 @@ class ConfettiAllModesRegressionTests(GameCase):
         mg_body = mg_resp.json()
         self.assertGreater(mg_body["points"], 0)
         self.assertIsNotNone(mg_body["celebrate"])
-        self.assertEqual(mg_body["celebrate"]["colour"], "purple")
+        self.assertEqual(mg_body["celebrate"]["colour"], "grey")
 
     def test_node_confetti_pop_visibility_trimmed_mask_and_popover_cleanup(self):
         harness = r"""

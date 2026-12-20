@@ -291,7 +291,12 @@ def answer(request):
     except Refused as e:
         return JsonResponse({"error": _safe_refused(e, "Please pick one of the answers.")}, status=400)
     # A skipped statement shows nothing about itself: straight on to the next one
-    card = _result(request, row) if row.choice in JUDGED else _question(request, info=info)
+    looked = fact_game.look(row) if row.choice in JUDGED else None
+    card = (
+        render_to_string("beetles/includes/fact_game_result.html", looked, request)
+        if looked is not None
+        else _question(request, info=info)
+    )
     events = []
     progress_payload = None
     points_val = round(float(row.points or 0.0), 2) if row.choice in JUDGED else None
@@ -338,10 +343,16 @@ def answer(request):
                 bool(row.right is True or row.proof is True)
                 and not is_reader_settled
             )
+            agr_score = looked.get("agreement_score") if looked else None
+            agrees_with_players = bool(
+                (is_reader_settled and row.right is True)
+                or (not is_verified_win and agr_score is not None and agr_score > 0.5)
+            )
             celebrate = game_answer_review.celebrate_points(
                 points_val,
                 verified=is_verified_win,
                 complete=True,
+                players=agrees_with_players,
             )
     payload = {"card": card, "reading": _reading(request), "events": events, "celebrate": celebrate}
     if points_val is not None:

@@ -87,7 +87,7 @@ class ConfettiShellAndTemplateTests(SimpleTestCase):
                 for literal in re.findall(r'"[^"\n]*"|\'[^\'\n]*\'', js):
                     self.assertNotIn(" - ", literal)
 
-    def test_celebrate_points_supports_green_blue_and_purple_palettes(self):
+    def test_celebrate_points_supports_green_grey_blue_and_purple_palettes(self):
         self.assertIsNone(game_answer_review.celebrate_points(0))
         self.assertIsNone(game_answer_review.celebrate_points(-2.5))
 
@@ -103,9 +103,17 @@ class ConfettiShellAndTemplateTests(SimpleTestCase):
         self.assertEqual(blue_ai["kind"], "ai")
         self.assertEqual(blue_ai["colour"], "blue")
 
-        purple_open = game_answer_review.celebrate_points(10, verified=False)
-        self.assertEqual(purple_open["kind"], "players")
-        self.assertEqual(purple_open["colour"], "purple")
+        both_ai_players = game_answer_review.celebrate_points(10, verified=False, ai=True, players=True)
+        self.assertEqual(both_ai_players["kind"], "ai_players")
+        self.assertEqual(both_ai_players["colour"], "blue purple")
+
+        purple_players = game_answer_review.celebrate_points(10, verified=False, players=True)
+        self.assertEqual(purple_players["kind"], "players")
+        self.assertEqual(purple_players["colour"], "purple")
+
+        grey_open = game_answer_review.celebrate_points(10, verified=False)
+        self.assertEqual(grey_open["kind"], "partial")
+        self.assertEqual(grey_open["colour"], "grey")
 
 
 class ConfettiRuntimeNodeTests(SimpleTestCase):
@@ -241,8 +249,9 @@ function runEngineTest({ reducedMotion = false, throwPopover = false, hasDialog 
   const BC = sandbox.window.beetleConfetti;
 
   const greenFired = GC.burst({ kind: "validated", size: 0.7, colour: "green" });
+  const greyFired = GC.celebrateForPoints({ points: 10, verified: false });
   const blueFired = GC.celebrateForPoints({ points: 10, verified: false, ai: true });
-  const purpleFired = GC.celebrateForPoints({ points: 10, verified: false });
+  const purpleFired = GC.celebrateForPoints({ points: 10, verified: false, players: true });
   const bluePurpleFired = GC.celebrateForPoints({ points: 10, verified: false, ai: true, players: true });
   const levelFired = GC.forEvent({ kind: "level", colour: "#f59e0b" });
   const badgeFired = GC.forEvent({ kind: "badge", colour: "#22c55e" });
@@ -266,6 +275,7 @@ function runEngineTest({ reducedMotion = false, throwPopover = false, hasDialog 
     rafQueue.shift()(now);
   }
   const hasGreen = drawFills.some((c) => ["#15803d", "#16a34a", "#22c55e"].includes(c));
+  const hasGrey = drawFills.some((c) => ["#6b7280", "#9ca3af", "#4b5563"].includes(c));
   const hasBlue = drawFills.some((c) => ["#1d4ed8", "#2563eb", "#3b82f6"].includes(c));
   const hasPurple = drawFills.some((c) => ["#7e22ce", "#9333ea", "#a855f7"].includes(c));
   const hasGold = drawFills.some((c) => ["#ca8a04", "#eab308", "#facc15"].includes(c));
@@ -283,6 +293,7 @@ function runEngineTest({ reducedMotion = false, throwPopover = false, hasDialog 
 
   return {
     greenFired,
+    greyFired,
     blueFired,
     purpleFired,
     bluePurpleFired,
@@ -299,6 +310,7 @@ function runEngineTest({ reducedMotion = false, throwPopover = false, hasDialog 
     popoverShown,
     popoverHidden,
     hasGreen,
+    hasGrey,
     hasBlue,
     hasPurple,
     hasGold,
@@ -323,7 +335,7 @@ console.log(JSON.stringify({
 
         ns = out["normalStatic"]
         for key in (
-            "greenFired", "blueFired", "purpleFired", "bluePurpleFired",
+            "greenFired", "greyFired", "blueFired", "purpleFired", "bluePurpleFired",
             "levelFired", "badgeFired", "goalFired", "milestoneFired",
         ):
             self.assertTrue(ns[key], f"Expected {key} to fire")
@@ -331,6 +343,7 @@ console.log(JSON.stringify({
         self.assertTrue(ns["runningBeforeEnd"])
         self.assertFalse(ns["runningAfterEnd"])
         self.assertTrue(ns["hasGreen"])
+        self.assertTrue(ns["hasGrey"])
         self.assertTrue(ns["hasBlue"])
         self.assertTrue(ns["hasPurple"])
         self.assertTrue(ns["hasGold"])
@@ -788,7 +801,7 @@ class AllEightModesConfettiIntegrationTests(GameCase):
         badge_titles = [ev["title"] for ev in body_hit["events"] if ev.get("kind") == "badge"]
         self.assertIn("First trait", badge_titles)
 
-        # 5b. Morphology Map: open pin -> purple confetti
+        # 5b. Morphology Map: solo open pin (no peer agreement yet) -> grey confetti
         row_map_open = MorphGameAnswer.objects.create(
             player=self.user,
             question="q-map-open",
@@ -808,7 +821,7 @@ class AllEightModesConfettiIntegrationTests(GameCase):
         self.assertEqual(res_open.status_code, 200)
         body_open = res_open.json()
         self.assertGreater(body_open["points"], 0)
-        self.assertEqual(body_open["celebrate"]["colour"], "purple")
+        self.assertEqual(body_open["celebrate"]["colour"], "grey")
 
         # 6a. Morphology Picker: partial multi-select (2 right + 1 wrong -> net +10, right=None) MUST be green partial!
         shown_multi = {
@@ -928,8 +941,8 @@ class AllEightModesConfettiIntegrationTests(GameCase):
         self.assertEqual(res_open.status_code, 200)
         body_open = res_open.json()
         self.assertGreater(body_open["points"], 0)
-        self.assertEqual(body_open["celebrate"]["kind"], "players")
-        self.assertEqual(body_open["celebrate"]["colour"], "purple")
+        self.assertEqual(body_open["celebrate"]["kind"], "partial")
+        self.assertEqual(body_open["celebrate"]["colour"], "grey")
         self.assertTrue(any(ev.get("kind") == "level" for ev in body_open["events"]))
 
         # Recall check answered correctly -> green validated

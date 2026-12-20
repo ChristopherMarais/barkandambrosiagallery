@@ -119,10 +119,15 @@ def confetti_size(points):
     return round(min(1.0, max(SMALLEST_BURST, math.log1p(points) / math.log1p(full))), 2)
 
 
-def celebrate_points(points, *, verified=True, complete=True, ai=False):
+def celebrate_points(points, *, verified=True, complete=True, ai=False, players=False):
     """
     Classic confetti payload ``{"kind", "size", "colour"}`` for any game mode answer that earned positive points,
-    using the exact same log-scaled size (``confetti_size``) and ID-type palette rules as ``_celebrate``.
+    using the exact same log-scaled size (``confetti_size``) and ID-type palette rules as ``_celebrate``:
+    - ``verified=True``: curator-validated truth (``"green"``)
+    - ``ai=True`` and ``players=True``: agrees with both AI and other players (``"blue purple"``)
+    - ``ai=True``: agrees with an AI label (``"blue"``)
+    - ``players=True``: agrees with other players or community consensus (``"purple"``)
+    - Otherwise (unsettled open vote with no truth, AI, or peer agreement yet): neutral ``"grey"``
     Returns None whenever ``points <= 0``.
     """
     pts = float(points or 0.0)
@@ -132,12 +137,18 @@ def celebrate_points(points, *, verified=True, complete=True, ai=False):
     if verified:
         kind = "validated" if complete else ("pop" if size <= POP_SIZE else "partial")
         colour = "green"
+    elif ai and players:
+        kind = "ai_players"
+        colour = "blue purple"
     elif ai:
         kind = "ai"
         colour = "blue"
-    else:
+    elif players:
         kind = "pop" if size <= POP_SIZE else "players"
         colour = "purple"
+    else:
+        kind = "pop" if size <= POP_SIZE else "partial"
+        colour = "grey"
     return {"kind": kind, "size": size, "colour": colour}
 
 

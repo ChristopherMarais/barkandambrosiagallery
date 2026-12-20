@@ -222,11 +222,21 @@ def answer(request):
         )
         events += game_views._late_level_events(request.user, before, events, after["level"], now=after)
     html, res = _result_card(request, row, info=info)
+    is_verified_aspect = row.kind == OrientGameAnswer.Kind.CHECK and res["verdict"] in ("right", "partly")
+    agr_score = res.get("agreement_score")
+    agrees_with_players = (
+        row.kind == OrientGameAnswer.Kind.OPEN
+        and (
+            res["verdict"] in ("right", "partly")
+            or (res["verdict"] == "open" and agr_score is not None and agr_score > 0.5)
+        )
+    )
     celebrate = (
         game_answer_review.celebrate_points(
             res["points"],
-            verified=row.kind == OrientGameAnswer.Kind.CHECK and res["verdict"] in ("right", "partly"),
+            verified=is_verified_aspect,
             complete=res["verdict"] == "right",
+            players=agrees_with_players,
         )
         if fresh and res["verdict"] != "wrong"
         else None

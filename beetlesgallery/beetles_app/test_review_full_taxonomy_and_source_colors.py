@@ -663,9 +663,13 @@ class FullTaxonomyAndSourceColorsIntegrationTests(TestCase):
         self.assertIn('href="/taxonomy/?subfamily=Scolytinae&amp;tribe=Ipini&amp;genus=Ips"', block_html)
         self.assertIn('href="/taxonomy/?species=sp_ips_typo"', block_html)
 
-    def test_confetti_celebration_distinguishes_curator_green_vs_community_purple(self):
+    def test_confetti_celebration_distinguishes_curator_green_community_purple_and_open_grey(self):
         green = game_answer_review.celebrate_points(10, verified=True, complete=True)
-        purple = game_answer_review.celebrate_points(10, verified=False, complete=True)
+        purple = game_answer_review.celebrate_points(10, verified=False, complete=True, players=True)
+        blue = game_answer_review.celebrate_points(10, verified=False, complete=True, ai=True)
+        grey = game_answer_review.celebrate_points(10, verified=False, complete=True)
         self.assertEqual(green["colour"], "green")
         self.assertEqual(purple["colour"], "purple")
+        self.assertEqual(blue["colour"], "blue")
+        self.assertEqual(grey["colour"], "grey")
 
