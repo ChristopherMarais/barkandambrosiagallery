@@ -432,8 +432,10 @@ class PostOnlyLogoutView(LogoutView):
 
 def landing(request):
     from django.core.cache import cache
+    from . import knowledge
+    from .taxonomy_cache import LANDING_STATS_CACHE_KEY
 
-    stats_cache_key = "landing:stats:v2"
+    stats_cache_key = LANDING_STATS_CACHE_KEY
     context = cache.get(stats_cache_key)
     if context is None:
         total_images = ImageAsset.objects.filter(is_deleted=False).count()
@@ -442,8 +444,9 @@ def landing(request):
         total_species = Beetles.objects.filter(taxon__isnull=False).values('taxon_id').distinct().count()
         total_genera = Beetles.objects.filter(taxon__isnull=False).values('taxon__genus').distinct().count()
 
-        # Count active literature records and distinct backing scientific sources consistently with the Taxonomy Browser
-        # (in_release=True covers both active release facts and active community-added facts; accepted removals excluded).
+        # Count active literature records and deduplicated backing scientific publications consistently
+        # with the Taxonomy Browser (papers and abstracts, merged by canonical DOI and normalized citation;
+        # in_release=True covers active release and community-added facts, excluding accepted removals).
         removed_fact_edits = KnowledgeEdit.objects.filter(
             fact_id=OuterRef("pk"),
             kind=KnowledgeEdit.Kind.REMOVE,
@@ -460,15 +463,16 @@ def landing(request):
                 kind=KnowledgeEdit.Kind.REMOVE,
                 status=KnowledgeEdit.Status.ACCEPTED,
             )
-            scientific_publications_count = (
+            active_source_ids = (
                 KnowledgeEvidence.objects.filter(
                     ~Exists(removed_evidence_fact_edits),
                     fact__in_release=True,
+                    source__kind__in=knowledge.PUBLICATION_SOURCE_KINDS,
                 )
                 .values("source_id")
                 .distinct()
-                .count()
             )
+            scientific_publications_count = knowledge.count_unique_publications(active_source_ids)
         else:
             scientific_publications_count = 0
 

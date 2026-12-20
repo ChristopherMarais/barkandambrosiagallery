@@ -215,8 +215,9 @@ class LandingPageTests(GalleryTestCase):
             KnowledgeFact,
             KnowledgeSource,
         )
+        from beetlesgallery.beetles_app.taxonomy_cache import LANDING_STATS_CACHE_KEY
 
-        # Populate cache at zero-state first, then verify writes invalidate landing:stats:v2 cleanly
+        # Populate cache at zero-state first, then verify writes invalidate LANDING_STATS_CACHE_KEY cleanly
         zero_resp = self.client.get(reverse("image_browser"))
         self.assertEqual(zero_resp.context["cited_records_count"], 0)
         self.assertEqual(zero_resp.context["scientific_publications_count"], 0)
@@ -225,6 +226,15 @@ class LandingPageTests(GalleryTestCase):
             source_id="synth-src-shared",
             citation="Synthetic Author (2020) Beetles of Testland.",
             year=2020,
+            doi="10.1234/TEST.2020",
+            kind="paper",
+        )
+        # Duplicate DOI under a separate source_id should collapse into src_shared
+        src_shared_dup_doi = KnowledgeSource.objects.create(
+            source_id="synth-src-shared-dup-doi",
+            citation="SYNTHETIC AUTHOR (2020) BEETLES OF TESTLAND",
+            year=2020,
+            url="https://doi.org/10.1234/test.2020",
             kind="paper",
         )
         src_second = KnowledgeSource.objects.create(
@@ -233,11 +243,31 @@ class LandingPageTests(GalleryTestCase):
             year=2021,
             kind="paper",
         )
-        src_monograph = KnowledgeSource.objects.create(
-            source_id="synth-src-monograph",
-            citation="Synthetic Monograph (2019) Scolytinae Review.",
+        # Duplicate normalized citation + year under a separate source_id should collapse into src_second
+        src_second_dup_cit = KnowledgeSource.objects.create(
+            source_id="synth-src-second-dup-cit",
+            citation="  synthetic editor (2021) beetle notes  ",
+            year=2021,
+            kind="paper",
+        )
+        src_abstract = KnowledgeSource.objects.create(
+            source_id="synth-src-abstract",
+            citation="Synthetic Abstract (2019) Scolytinae Review.",
             year=2019,
-            kind="monograph",
+            kind="abstract",
+        )
+        # Non-publication kinds (database records, websites, datasets) are excluded like the Taxonomy Browser
+        src_db_record = KnowledgeSource.objects.create(
+            source_id="synth-src-db-record",
+            citation="GBIF Occurrence Record 99999.",
+            year=2022,
+            kind="database record",
+        )
+        src_website = KnowledgeSource.objects.create(
+            source_id="synth-src-website",
+            citation="Example Entomology Website.",
+            year=2022,
+            kind="website",
         )
         src_only_inactive = KnowledgeSource.objects.create(
             source_id="synth-src-inactive",
@@ -331,12 +361,15 @@ class LandingPageTests(GalleryTestCase):
             predicate=f_pending_remove.predicate,
         )
 
-        # Backing evidence across active, inactive, and removed facts
+        # Backing evidence across active, inactive, removed, duplicate, and non-publication sources
         KnowledgeEvidence.objects.create(fact=f_release, source=src_shared, supports=True)
-        KnowledgeEvidence.objects.create(fact=f_people, source=src_shared, supports=True)
+        KnowledgeEvidence.objects.create(fact=f_people, source=src_shared_dup_doi, supports=True)
         KnowledgeEvidence.objects.create(fact=f_release, source=src_second, supports=True)
+        KnowledgeEvidence.objects.create(fact=f_pending_remove, source=src_second_dup_cit, supports=True)
         KnowledgeEvidence.objects.create(fact=f_removed, source=src_second, supports=True)
-        KnowledgeEvidence.objects.create(fact=f_people, source=src_monograph, supports=False)
+        KnowledgeEvidence.objects.create(fact=f_people, source=src_abstract, supports=False)
+        KnowledgeEvidence.objects.create(fact=f_release, source=src_db_record, supports=True)
+        KnowledgeEvidence.objects.create(fact=f_people, source=src_website, supports=True)
         KnowledgeEvidence.objects.create(fact=f_inactive, source=src_only_inactive, supports=True)
         KnowledgeEvidence.objects.create(fact=f_removed, source=src_only_removed, supports=True)
 
@@ -344,9 +377,9 @@ class LandingPageTests(GalleryTestCase):
         self.assertEqual(resp.status_code, 200)
         # 3 active facts: f_release, f_people, f_pending_remove
         self.assertEqual(resp.context["cited_records_count"], 3)
-        # 3 distinct backing sources on active facts: src_shared, src_second, src_monograph
+        # 3 deduplicated papers/abstracts on active facts: src_shared (+dup DOI), src_second (+dup citation), src_abstract
         self.assertEqual(resp.context["scientific_publications_count"], 3)
-        self.assertIsNotNone(cache.get("landing:stats:v2"))
+        self.assertIsNotNone(cache.get(LANDING_STATS_CACHE_KEY))
 
 
 class DetailHeadingTests(PageBehaviourCase):
