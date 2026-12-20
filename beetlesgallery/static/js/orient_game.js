@@ -1317,7 +1317,7 @@
         }
       } else {
         nmEl.className = "nm none";
-        nmEl.textContent = "\u2014";
+        nmEl.textContent = "Unknown";
       }
       row.appendChild(nmEl);
 
