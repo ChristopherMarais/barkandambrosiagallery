@@ -3,7 +3,6 @@ Regression tests for Stream C Morphology Shell, Lightbox, and UI Standardization
 B5a, B5b, B5d-morph, B6-morph, B9-morph, #1, #3, #4, #5, #6, #7, #8, #9, #10, #11,
 #12, #14, #15, #18, #19, and #21.
 """
-import json
 import re
 import shutil
 import subprocess
@@ -259,14 +258,15 @@ class MorphUiStandardizationViewTests(PageBehaviourCase):
         self.assertIn("data-game-exit", html_unfiltered)
 
     def test_picker_tile_flagging_keeps_grid_until_half_flagged_and_protects_scoring(self):
-        seeded = [
-            self._seed_species("PF-1", "Picus alpha", "smooth"),
-            self._seed_species("PF-2", "Picus beta", "punctate"),
-            self._seed_species("PF-3", "Picus gamma", "granulate"),
-            self._seed_species("PF-4", "Picus delta", "reticulate"),
-            self._seed_species("PF-5", "Picus epsilon", "striate"),
-            self._seed_species("PF-6", "Picus zeta", "rugose"),
-        ]
+        for sp_id, sci_name, state in (
+            ("PF-1", "Picus alpha", "smooth"),
+            ("PF-2", "Picus beta", "punctate"),
+            ("PF-3", "Picus gamma", "granulate"),
+            ("PF-4", "Picus delta", "reticulate"),
+            ("PF-5", "Picus epsilon", "striate"),
+            ("PF-6", "Picus zeta", "rugose"),
+        ):
+            self._seed_species(sp_id, sci_name, state)
         morph_game.clear_cache()
         self.client.force_login(self.player)
 

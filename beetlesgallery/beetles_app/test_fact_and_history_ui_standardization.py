@@ -3,12 +3,12 @@ Regression tests for Stream D: Fact Check Shell & History Session Review UI stan
 Covers audit items: B4, B7, B8, B9-fact, #1, #3, #5, #7, #12, #14, #15, #16, #19, #22-fact, #25, #26, #27, #28.
 """
 from datetime import timedelta
+from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
 import shutil
 import subprocess
-from unittest import mock
 
 from django.conf import settings
 from django.test import SimpleTestCase, override_settings
@@ -17,7 +17,6 @@ from django.utils import timezone
 
 from beetlesgallery.beetles_app import (
     fact_game,
-    fact_game_rules,
     game_rewards,
     game_session_review,
 )
@@ -27,7 +26,7 @@ from beetlesgallery.beetles_app.models import (
     MorphGameAnswer,
     MorphPartConsensus,
 )
-from beetlesgallery.beetles_app.test_fact_game import SCHEDL, WOOD, ReadingCase
+from beetlesgallery.beetles_app.test_fact_game import SCHEDL, ReadingCase
 from beetlesgallery.beetles_app.test_game import GameCase
 from beetlesgallery.beetles_app.testing import make_beetle, make_image
 
@@ -551,7 +550,39 @@ class HistorySessionReviewStandardizationTests(GameCase):
         )
         from beetlesgallery.beetles_app.test_auth_and_theme_rules import _find_prose_dash_lines
 
-        style_script_re = re.compile(r"<(?:style|script)\b[^>]*>.*?</(?:style|script)>", re.DOTALL | re.IGNORECASE)
+        class _HtmlSectionSplitter(HTMLParser):
+            def __init__(self):
+                super().__init__(convert_charrefs=False)
+                self._in_style = 0
+                self._in_script = 0
+                self.visible_parts = []
+                self.script_parts = []
+                self._cur_script = []
+
+            def handle_starttag(self, tag, attrs):
+                low = tag.lower()
+                if low == "style":
+                    self._in_style += 1
+                elif low == "script":
+                    self._in_script += 1
+                    self._cur_script = []
+
+            def handle_endtag(self, tag):
+                low = tag.lower()
+                if low == "style" and self._in_style > 0:
+                    self._in_style -= 1
+                elif low == "script" and self._in_script > 0:
+                    self._in_script -= 1
+                    if self._in_script == 0:
+                        self.script_parts.append("".join(self._cur_script))
+                        self._cur_script = []
+
+            def handle_data(self, data):
+                if self._in_script > 0:
+                    self._cur_script.append(data)
+                elif self._in_style == 0:
+                    self.visible_parts.append(data)
+
         js_line_comment_re = re.compile(r"(^|[ \t])//[^\n]*", re.MULTILINE)
         js_string_re = re.compile(r'"(?:\\.|[^"\\\r\n])*"|\'(?:\\.|[^\'\\\r\n])*\'')
         for path in html_files:
@@ -560,10 +591,14 @@ class HistorySessionReviewStandardizationTests(GameCase):
                 self.assertIsNone(re.search(r"<button[^>]*text-gray-400", raw))
                 self.assertIsNone(re.search(r'<i\s+class="[^"]*\bm[trblxy]?-\d', raw))
                 self.assertEqual(_find_prose_dash_lines(raw), [], f"Prose em/en-dash in {path.name}")
-                html_only = style_script_re.sub("", COMMENT_RE.sub("", raw))
-                html_only = re.sub(r">\s*\u2014\s*<", "><", html_only)
-                self.assertIsNone(PROSE_DASH_RE.search(html_only), f"Prose dash found in {path.name}")
-                for script_body in re.findall(r"<script\b[^>]*>(.*?)</script>", raw, re.DOTALL | re.IGNORECASE):
+                splitter = _HtmlSectionSplitter()
+                splitter.feed(COMMENT_RE.sub("", raw))
+                visible_text = "".join(
+                    "" if chunk.strip() == "\u2014" else chunk
+                    for chunk in splitter.visible_parts
+                )
+                self.assertIsNone(PROSE_DASH_RE.search(visible_text), f"Prose dash found in {path.name}")
+                for script_body in splitter.script_parts:
                     cleaned_sc = js_line_comment_re.sub(r"\1", COMMENT_RE.sub("", script_body))
                     for literal in js_string_re.findall(cleaned_sc):
                         if literal in ('"\u2014"', "'\u2014'"):

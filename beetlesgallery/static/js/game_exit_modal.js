@@ -597,7 +597,11 @@
           if (isOpen()) {
             if (infoOpen()) { catchBack(); closeInfo(); return; }
             if (lossesOpen()) { catchBack(); closeLosses(); return; }
-            if (homeUrl) window.location.href = homeUrl;
+            if (homeLink && typeof homeLink.click === "function") {
+              homeLink.click();
+            } else {
+              window.location.assign("/game/");
+            }
             return;
           }
           catchBack();
