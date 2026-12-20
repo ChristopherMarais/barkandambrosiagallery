@@ -312,5 +312,10 @@
 .grv-lb-tax-sure--ai { color: #93c5fd; }
 .grv-lb-tax-sure--players,
 .grv-lb-tax-sure--expert { color: #d8b4fe; }
+.grv-lb-tax-empty {
+    margin: 0;
+    font-size: 0.875rem;
+    color: #9ca3af;
+}
 
 

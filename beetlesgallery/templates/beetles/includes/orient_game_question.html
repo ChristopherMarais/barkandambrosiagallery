@@ -1,7 +1,7 @@
 {% if q %}
-<div class="og-stage" data-og-phase="question" data-row-id="{{ q.id }}" data-crop-small="{{ q.crop_small }}" data-crop-large="{{ q.crop_large }}">
-  {% if q.extra_photos %}
-  <div hidden data-og-extra-photos-json>{{ q.extra_photos|json_script:"og-card-extra-photos" }}</div>
+<div class="og-stage" data-og-phase="question" data-row-id="{{ q.id }}" data-crop-small="{{ q.crop_small }}" data-crop-large="{{ q.crop_large }}" data-og-show-taxonomy="1">
+  {% if q.taxonomy %}
+  <div hidden data-og-taxonomy-json>{{ q.taxonomy|json_script:"og-card-taxonomy" }}</div>
   {% endif %}
   <div class="og-photo-area">
     <div class="og-photo-frame" data-og-frame{% if q.aspect_ratio %} style="--og-ar: {{ q.aspect_ratio }}"{% endif %}>
@@ -13,32 +13,18 @@
         data-og-img
         decoding="async"
       >
-    </div>
-    <div class="og-photo-top-right">
-      <button type="button" class="og-zoom-reset hit-area" data-og-zoom-reset hidden aria-label="Reset zoom" title="Reset zoom">
-        <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
-      </button>
-      {% if q.extra_photos %}
-      <button
-        type="button"
-        class="og-more-chip hit-area"
-        data-og-more-photos
-        data-testid="more-photos"
-        aria-label="More photos of this specimen (+{{ q.extra_photos|length }})"
-        title="More photos of this specimen (Q)"
-      >
-        <i class="fi fi-rr-images" aria-hidden="true"></i>
-        <span class="og-more-word">More photos</span>
-        <span class="og-more-badge">+{{ q.extra_photos|length }}</span>
-      </button>
-      {% endif %}
-      <button type="button" class="og-expand-btn hit-area" data-og-expand aria-label="Inspect specimen" title="Inspect specimen (Q)">
-        <i class="fi fi-rr-expand" aria-hidden="true"></i>
+      <div class="og-photo-top-right">
+        <button type="button" class="og-zoom-reset hit-area" data-og-zoom-reset hidden aria-label="Reset zoom" title="Reset zoom">
+          <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
+        </button>
+        <button type="button" class="og-expand-btn hit-area" data-og-expand aria-label="Inspect specimen" title="Inspect specimen (Q)">
+          <i class="fi fi-rr-expand" aria-hidden="true"></i>
+        </button>
+      </div>
+      <button type="button" class="og-flag-btn hit-area" data-og-flag-open data-testid="og-flag-btn" aria-label="Flag photo" title="Flag photo (R)">
+        <i class="fi fi-rr-flag" aria-hidden="true"></i>
       </button>
     </div>
-    <button type="button" class="og-flag-btn hit-area" data-og-flag-open data-testid="og-flag-btn" aria-label="Flag photo" title="Flag photo (R)">
-      <i class="fi fi-rr-flag" aria-hidden="true"></i>
-    </button>
     <button type="button" class="og-light-btn hit-area" data-og-light-toggle aria-expanded="false" aria-controls="og-light-panel" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)">
       <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span>
     </button>
@@ -62,7 +48,7 @@
       {% if note %}<p class="og-note" role="status">{{ note }}</p>{% endif %}
       <p class="og-error" data-og-error role="alert" hidden></p>
       <p class="og-prompt">Which aspect is shown?</p>
-      <p class="og-submit-hint" data-og-submit-hint data-testid="og-submit-hint">Pick up to 3 angles.</p>
+      <p class="og-submit-hint" data-og-submit-hint data-testid="og-submit-hint">Pick up to 3.</p>
 
       <div class="og-orient-menu" data-testid="og-orient-menu">
         <div class="og-choices" role="group" aria-label="Aspect choices" data-testid="og-choices">

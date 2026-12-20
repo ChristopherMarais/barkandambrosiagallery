@@ -235,17 +235,6 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
     </div>
 
     <div class="mg-play-media mg-area-media">
-      <div class="mg-match-toolbar">
-        <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)">
-          <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
-        </button>
-        <div class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
-          <label class="mg-light-row"><span>Brightness</span><input type="range" min="50" max="250" step="5" value="100" data-mg="brightness" aria-label="Brightness"></label>
-          <label class="mg-light-row"><span>Contrast</span><input type="range" min="50" max="250" step="5" value="100" data-mg="contrast" aria-label="Contrast"></label>
-          <div class="mg-light-foot"><button type="button" class="mg-light-reset" data-mg="light-reset">Reset</button></div>
-        </div>
-      </div>
-
       <fieldset class="mg-match-grid mg-match-grid--{{ grid_n }}" data-grid-size="{{ grid_n }}">
         <legend class="mg-sr">Select every beetle matching this description</legend>
         {% for p in q.photos %}
@@ -309,6 +298,17 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
         <span>None of the visible beetles match</span>
         <kbd class="kbd" aria-hidden="true">0</kbd>
       </label>
+
+      <div class="mg-match-toolbar">
+        <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)">
+          <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
+        </button>
+        <div class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
+          <label class="mg-light-row"><span>Brightness</span><input type="range" min="50" max="250" step="5" value="100" data-mg="brightness" aria-label="Brightness"></label>
+          <label class="mg-light-row"><span>Contrast</span><input type="range" min="50" max="250" step="5" value="100" data-mg="contrast" aria-label="Contrast"></label>
+          <div class="mg-light-foot"><button type="button" class="mg-light-reset" data-mg="light-reset">Reset</button></div>
+        </div>
+      </div>
     </div>
 
     <div class="mg-play-side mg-area-side"></div>

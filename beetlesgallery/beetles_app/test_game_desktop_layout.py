@@ -68,7 +68,7 @@ class DesktopLayoutTests(SimpleTestCase):
         # so the letter, Flag and chips sit on the photo; the shape comes with the item, as Naming's (#642)
         self.assertIn('#game[data-mode="pair"] #photos .cell { flex: 0 1 auto; height: auto; aspect-ratio: var(--photo-ar, 4 / 3);', self.lg)
         self.assertIn('if (MODE === "pair" && im.ar) photoShape(cell, im.ar);', PAGE)
-        self.assertIn('if ((MODE === "classify" || MODE === "pair") && (!im.ar || Math.abs(ar - im.ar) > 0.02 * im.ar)) photoShape(cell, ar);', PAGE)
+        self.assertIn('if ((MODE === "classify" || MODE === "orient" || MODE === "pair") && (!im.ar || Math.abs(ar - im.ar) > 0.02 * im.ar)) photoShape(cell, ar);', PAGE)
 
     def test_back_the_sheets_and_the_recap_use_the_width(self):
         self.assertIn("#previous:not(.hidden) { display: grid; grid-template-columns: minmax(0, 1fr) var(--side);", self.lg)

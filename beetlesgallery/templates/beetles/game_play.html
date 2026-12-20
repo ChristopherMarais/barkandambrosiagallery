@@ -45,6 +45,11 @@
       width: min(100%, calc((min(45vh, 100cqh) - 1rem) * var(--ar, 1.3333))); aspect-ratio: var(--photo-ar, 4 / 3); }
   /* ...and centred in the room above the answer panel, the same space above and below it, not pushed to the top (r7) */
   #game[data-mode="classify"] #photo-area { justify-content: center; }
+  /* Aspect uses the exact same shrink-wrapped single-photo cell so Expand and Flag hug the image identically */
+  #game[data-mode="orient"] #photos { flex: 0 1 auto; max-height: 45vh; width: 100%; background: none; }
+  #game[data-mode="orient"] #photos .cell { flex: 0 1 auto; height: auto; max-width: 100%; max-height: none;
+      width: min(100%, calc((min(45vh, 100cqh) - 1rem) * var(--ar, 1.3333))); aspect-ratio: var(--photo-ar, 4 / 3); }
+  #game[data-mode="orient"] #photo-area { justify-content: center; }
   /* Lay the tiles (#602): the new beetle's empty tiles go down at once, one after another (--i, --lay-step), and each
      photo lands in its own tile when it is in, so one beetle gives way to the next instead of jumping (#575) */
   #photos .cell.slot:not(.landed) { background: #e5e7eb; }
@@ -610,9 +615,9 @@
     #game :is(#photos, #previous-photos)[data-size="16"] .cell > .rv-names.at-rank { font-size: 0.875rem; }
     #game :is(#photos, #previous-photos)[data-size="25"] .cell > .rv-names.at-rank { font-size: 0.8125rem; }
   }
-  :is(#photos, #previous-photos) .cell > .rv-whole { top: auto; right: auto; bottom: 0.375rem; left: 0.375rem; }
-  :is(#photos, #previous-photos)[data-size="16"] .cell > .rv-whole { bottom: 0.25rem; left: 0.25rem; }
-  :is(#photos, #previous-photos)[data-size="25"] .cell > .rv-whole { bottom: 0.125rem; left: 0.125rem; }
+  :is(#photos, #previous-photos) .cell > .rv-whole { top: 0.5rem; right: 0.5rem; bottom: auto; left: auto; }
+  :is(#photos, #previous-photos)[data-size="16"] .cell > .rv-whole { top: 0.25rem; right: 0.25rem; }
+  :is(#photos, #previous-photos)[data-size="25"] .cell > .rv-whole { top: 0.1875rem; right: 0.1875rem; }
   @media (hover: hover) { .cell > .rv-seen { transition: opacity .15s; } .cell:hover > .rv-seen { opacity: 0; } }
   .rv-badge.up { background: #16a34a; color: #fff; }
   .rv-badge.down { background: #dc2626; color: #fff; }
@@ -678,8 +683,7 @@
                border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); color: #374151; font-size: 0.75rem; font-weight: 600;
                transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease; }
   .more-chip:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
-  #game[data-mode="classify"] #photos .more-chip,
-  #game[data-mode="orient"] #photos .more-chip { right: auto; left: 0.5rem; top: 0.5rem; }
+  #game[data-mode="classify"] #photos .more-chip { right: auto; left: 0.5rem; top: 0.5rem; }
   @media (max-width: 639px) { .more-chip .more-word { display: none; } }
   .more-chip.locked { background: rgba(255,255,255,.92); color: #6b7280; border: 1px solid #d1d5db; }
   .lb-nav { position: absolute; top: 50%; transform: translateY(-50%); padding: 0.75rem; color: #fff; font-size: 1.5rem; }
@@ -942,7 +946,7 @@
       </div>
       <div id="orient-panel" class="hidden" data-testid="mixed-orient-panel">
         <p class="text-sm font-semibold text-gray-900 mb-0.5">Which aspect is shown?</p>
-        <p id="orient-tilted-summary" class="orient-tilted-summary" data-testid="mixed-orient-summary">Pick up to 3 angles.</p>
+        <p id="orient-tilted-summary" class="orient-tilted-summary" data-testid="mixed-orient-summary">Pick up to 3.</p>
         <div class="orient-menu" data-testid="mixed-orient-menu">
           <div id="orient-choices" role="group" aria-label="Aspect choices">
             {% for key, label, hint in orientations %}
@@ -1601,7 +1605,7 @@
     }
     $("lb-count").textContent = "Photo " + (galleryAt + 1) + " of " + gallery.length + (p.aspect ? " · " + p.aspect : "");
   }
-  function taxonomyToBeetleNames(tax, fallbackResult) {
+  function taxonomyToBeetleNames(tax, fallbackResult, showEmpty) {
     if (tax && tax.has_any && Array.isArray(tax.ranks)) {
       const ranks = RANKS.map((rk) => {
         const entry = tax.ranks.find((x) => x && x.rank === rk) || {};
@@ -1623,7 +1627,24 @@
       return { validated: Boolean(tax.validated), source: tax.source || "", columns: [], ranks };
     }
     const sp = fallbackResult && String(fallbackResult.species_name || "").trim();
-    if (!sp) return null;
+    if (!sp) {
+      if (!showEmpty) return null;
+      return {
+        validated: false,
+        source: "",
+        columns: [],
+        ranks: RANKS.map((rk) => ({
+          rank: rk,
+          name: "",
+          url: "",
+          source: "",
+          sure: null,
+          dots: [],
+          label: "",
+          columns: { ai: null, players: null },
+        })),
+      };
+    }
     const ranks = RANKS.map((rk) => ({
       rank: rk,
       name: rk === "species" ? sp : "",
@@ -1642,11 +1663,13 @@
     return null;
   }
   function showLightboxNames(p) {
-    if (lightboxReview && lightboxReview.orientRowId) {
-      const orientRes = resolveOrientReviewResult(lightboxReview.orientRowId);
+    if (lightboxReview && (lightboxReview.orientRowId || lightboxReview.orientShowTaxonomy)) {
+      const orientRes = lightboxReview.orientRowId ? resolveOrientReviewResult(lightboxReview.orientRowId) : null;
+      const showEmpty = lightboxReview.orientShowTaxonomy !== false && (!orientRes || orientRes.expected !== "label");
       const orientNames = taxonomyToBeetleNames(
         lightboxReview.orientTaxonomy || (orientRes && orientRes.taxonomy) || null,
-        orientRes
+        orientRes,
+        showEmpty
       );
       $("lb-names").replaceChildren(...(orientNames ? [namesLabel(orientNames, null, true)] : []));
       $("lb-names").classList.toggle("hidden", !orientNames);
@@ -1674,20 +1697,27 @@
   // Every photo of the beetle by default (#601): ``photos`` only to give them some other way; else they come from the
   // beetle on screen, or from the review the photo was opened from.
   function openLightbox(url, box, which, photos, review) {
+    lightboxImage = which || 0;
+    const activeItemImg = item && item.images && item.images[lightboxImage];
     lightboxReview = review || (
       (phase === "review" || phase === "next")
         ? (MODE === "orient" && liveOrientReview
             ? {
                 orientRowId: liveOrientReview.rowId,
-                orientTaxonomy: liveOrientReview.result ? liveOrientReview.result.taxonomy : null,
+                orientTaxonomy: (liveOrientReview.result && liveOrientReview.result.taxonomy) || (activeItemImg && activeItemImg.orientTaxonomy) || null,
+                orientShowTaxonomy: !liveOrientReview.result || liveOrientReview.result.expected !== "label",
               }
             : (MODE !== "orient" ? (previous && previous.where) || null : null))
-        : null
+        : (MODE === "orient"
+            ? {
+                orientTaxonomy: (activeItemImg && activeItemImg.orientTaxonomy) || null,
+                orientShowTaxonomy: !activeItemImg || activeItemImg.orientShowTaxonomy !== false,
+              }
+            : null)
     );
-    lightboxImage = which || 0;
-    const from = lightboxReview && !lightboxReview.orientRowId
+    const from = lightboxReview && !lightboxReview.orientRowId && !lightboxReview.orientShowTaxonomy
       ? (previous && (previous.images || [])[lightboxImage])
-      : (item && item.images && item.images[lightboxImage]);
+      : activeItemImg;
     const own = from && from.url === url ? from : null;
     gallery = photos || galleryOf(own);
     galleryAt = 0;
@@ -2387,7 +2417,7 @@
         summary.classList.add("is-tilted-summary", "is-ready");
       } else {
         summary.classList.remove("hidden", "is-tilted-summary", "is-ready");
-        summary.textContent = "Pick up to 3 angles.";
+        summary.textContent = "Pick up to 3.";
       }
     }
     updateSubmit();
@@ -2422,7 +2452,7 @@
   }
 
   function buildOrientImage(q) {
-    const img = {
+    return {
       url: q.crop_large || q.crop_small,
       small: q.crop_small,
       large: q.crop_large,
@@ -2430,22 +2460,9 @@
       box: null,
       ar: q.aspect_ratio || 1.3333,
       isOrient: true,
+      orientTaxonomy: q.taxonomy || null,
+      orientShowTaxonomy: q.expected !== "label",
     };
-    const extras = Array.isArray(q.extra_photos) ? q.extra_photos : [];
-    if (extras.length) {
-      img.more = extras.length;
-      img.photos = extras.map((ep) => ({
-        url: ep.large || ep.small || "",
-        small: ep.small || "",
-        large: ep.large || "",
-        thumb: ep.small || "",
-        box: null,
-        aspect: "",
-        photo: Number(ep.photo) || 0,
-        isOrient: true,
-      }));
-    }
-    return img;
   }
 
   async function startOrientCard() {
@@ -2717,6 +2734,7 @@
     box.dataset.size = "1";
     if (entry.image) {
       const cell = reviewCell(entry.image, 0, 1, false);
+      if (entry.image.ar) photoShape(cell, entry.image.ar);
       applyOrientTileReview(cell, r);
       box.replaceChildren(cell);
     } else {
@@ -3477,15 +3495,16 @@
           loadImage(im.large).then((big) => { if (canvas.isConnected) drawCrop(canvas, big, im.box, true); }).catch(() => {});
         }
       });
-      // Naming: the tile takes this photo's own shape, not a fixed box (#play-space), from the item when it says
+      // Naming and Aspect: the tile takes this photo's own shape, not a fixed box (#play-space), from the item when it says
       if (MODE === "classify" && im.ar) photoShape(cell, im.ar);
+      if (MODE === "orient" && im.ar) photoShape(cell, im.ar);
       if (MODE === "pair" && im.ar) photoShape(cell, im.ar);   // Similarity's tiles take it on a computer (lg)
       loads[i].then((got) => {   // the photo lands in its tile (if this beetle is still on screen), then the sharp one
         if (!got || !canvas.isConnected) return;
         drawCrop(canvas, got.img, im.box, got.cut);
         // ...or from the photo itself, where the item didn't say or said otherwise (a photo stored on its side)
         const ar = canvas.width / canvas.height;
-        if ((MODE === "classify" || MODE === "pair") && (!im.ar || Math.abs(ar - im.ar) > 0.02 * im.ar)) photoShape(cell, ar);
+        if ((MODE === "classify" || MODE === "orient" || MODE === "pair") && (!im.ar || Math.abs(ar - im.ar) > 0.02 * im.ar)) photoShape(cell, ar);
         cell.classList.add("landed");
         moved();
         if (!sharpOnZoom) sharpen();
@@ -4457,12 +4476,26 @@
   function openReviewPhoto(c) {
     if (viewingPreviousOrient && c && c.closest && c.closest("#previous-photos")) {
       const oim = viewingPreviousOrient.image;
-      if (oim) openLightbox(oim.url, oim.box || null, 0, galleryOf(oim), { orientRowId: viewingPreviousOrient.rowId });
+      const ores = viewingPreviousOrient.result || null;
+      if (oim) {
+        openLightbox(oim.url, oim.box || null, 0, null, {
+          orientRowId: viewingPreviousOrient.rowId,
+          orientTaxonomy: (ores && ores.taxonomy) || oim.orientTaxonomy || null,
+          orientShowTaxonomy: !ores || ores.expected !== "label",
+        });
+      }
       return;
     }
     if (liveOrientReview && c && c.closest && c.closest("#photos")) {
       const oim = liveOrientReview.image;
-      if (oim) openLightbox(oim.url, oim.box || null, 0, galleryOf(oim), { orientRowId: liveOrientReview.rowId });
+      const ores = liveOrientReview.result || null;
+      if (oim) {
+        openLightbox(oim.url, oim.box || null, 0, null, {
+          orientRowId: liveOrientReview.rowId,
+          orientTaxonomy: (ores && ores.taxonomy) || oim.orientTaxonomy || null,
+          orientShowTaxonomy: !ores || ores.expected !== "label",
+        });
+      }
       return;
     }
     const i = [...c.parentElement.querySelectorAll(".cell")].indexOf(c), im = previous && (previous.images || [])[i];

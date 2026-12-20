@@ -13,7 +13,7 @@ import json
 import uuid
 
 from django.db import transaction
-from django.http import FileResponse, Http404, HttpResponseForbidden, JsonResponse
+from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.template.loader import render_to_string
 from django.views.decorators.http import require_GET, require_POST
@@ -250,7 +250,7 @@ def report_image(request):
     note = data.get("note", "")
     raw_photo = data.get("photo", 0)
     photo_idx = game.parse_photo_index(raw_photo)
-    if photo_idx is None:
+    if photo_idx is None or photo_idx > 0:
         return JsonResponse({"error": "Unknown photo."}, status=400)
     try:
         if not sent.isdigit() or len(sent) > 15:
@@ -292,17 +292,9 @@ def crop(request, row_id, size):
         player=request.user,
     )
     photo_idx = game.parse_photo_index(request.GET.get("photo"))
-    if photo_idx is None:
+    if photo_idx is None or photo_idx > 0:
         raise Http404("Unknown photo.")
-    target_roi = row.beetle
-    if photo_idx > 0:
-        if not game.has_specimen_photos(request.user):
-            return HttpResponseForbidden("Other specimen photos are not unlocked yet.")
-        others = game.specimen_photos(row.beetle)
-        if photo_idx > len(others):
-            raise Http404("Unknown photo.")
-        target_roi = others[photo_idx - 1]
-    return _serve_crop(target_roi, size)
+    return _serve_crop(row.beetle, size)
 
 
 # ---------------------------------------------------------------------------

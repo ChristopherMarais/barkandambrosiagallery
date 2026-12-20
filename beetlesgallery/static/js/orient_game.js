@@ -21,9 +21,6 @@
   const lightboxFrame = lightboxDlg ? lightboxDlg.querySelector("[data-og-lb-frame]") : null;
   const lightboxImg = document.getElementById("og-lightbox-img");
   const lightboxReset = lightboxDlg ? lightboxDlg.querySelector("[data-og-lb-reset]") : null;
-  const lightboxCount = document.getElementById("og-lightbox-count");
-  const lightboxPrev = document.getElementById("og-lb-prev");
-  const lightboxNext = document.getElementById("og-lb-next");
   const lightboxLightToggle = document.getElementById("og-lb-light-toggle");
   const lightboxLightPanel = document.getElementById("og-lb-light-panel");
   const lightboxTaxonomy = document.getElementById("og-lb-taxonomy");
@@ -72,8 +69,6 @@
   let reviewStageZoom = null;
   let reviewIndex = -1;
   let savedLiveLight = null;
-  let lbGallery = [];
-  let lbIndex = 0;
   let lbRowId = "";
   let lbFromReview = false;
   const history = [];
@@ -314,20 +309,21 @@
     }
 
     frame.addEventListener("dblclick", (e) => {
-      if (e.target && e.target.closest && e.target.closest("button")) return;
+      if (e.target && e.target.closest && e.target.closest("button, a[href], input, label, [data-og-lb-light-panel]")) return;
       e.preventDefault();
       if (scale > 1.1) reset();
       else zoomAt(2.4, e.clientX, e.clientY);
     });
 
     frame.addEventListener("wheel", (e) => {
+      if (e.target && e.target.closest && e.target.closest("button, a[href], input, label, [data-og-lb-light-panel]")) return;
       e.preventDefault();
       const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
       zoomAt(scale * factor, e.clientX, e.clientY);
     }, { passive: false });
 
     frame.addEventListener("pointerdown", (e) => {
-      if (e.target && e.target.closest && e.target.closest("button, a[href]")) return;
+      if (e.target && e.target.closest && e.target.closest("button, a[href], input, label, [data-og-lb-light-panel]")) return;
       if (e.button !== 0 && e.pointerType === "mouse") return;
       lastPointerType = e.pointerType || "mouse";
       if (pointers.size === 0) {
@@ -383,7 +379,7 @@
     frame.addEventListener("pointercancel", endPointer);
     if (onTap) {
       frame.addEventListener("click", (e) => {
-        if (e.target && e.target.closest && e.target.closest("button, a[href]")) return;
+        if (e.target && e.target.closest && e.target.closest("button, a[href], input, label, [data-og-lb-light-panel]")) return;
         if (moved || scale > 1.01) return;
         onTap(e, lastPointerType);
       });
@@ -395,16 +391,33 @@
 
   const lbZoom = makeZoomable(lightboxFrame, lightboxImg, lightboxReset);
 
+  function syncFrameAspect(frame, img) {
+    if (!frame || !img || !frame.style || typeof frame.style.setProperty !== "function") return;
+    const apply = () => {
+      const nw = Number(img.naturalWidth) || 0;
+      const nh = Number(img.naturalHeight) || 0;
+      if (nw > 0 && nh > 0) {
+        const ar = nw / nh;
+        frame.style.setProperty("--og-ar", String(Math.round(ar * 10000) / 10000));
+      }
+    };
+    if (img.complete && img.naturalWidth > 0) apply();
+    else if (typeof img.addEventListener === "function") img.addEventListener("load", apply, { once: true });
+  }
+
   function bindStageZoom(root) {
     const targetRoot = root || activeRoot();
     const st = targetRoot ? targetRoot.querySelector(".og-stage") : null;
     const isResultStage = Boolean(st && (st.dataset.ogPhase === "result" || st.dataset.ogPhase === "review"));
+    const frame = st ? st.querySelector("[data-og-frame]") : null;
+    const img = st ? st.querySelector("[data-og-img]") : null;
+    syncFrameAspect(frame, img);
     const zoom = st
       ? makeZoomable(
-        st.querySelector("[data-og-frame]"),
-        st.querySelector("[data-og-img]"),
+        frame,
+        img,
         st.querySelector("[data-og-zoom-reset]"),
-        isResultStage ? () => openLightbox(0, st) : null
+        isResultStage ? () => openLightbox(st) : null
       )
       : null;
     if (targetRoot === reviewEl) reviewStageZoom = zoom;
@@ -472,12 +485,6 @@
     if (!q) return;
     if (q.crop_small) decodeImage(q.crop_small);
     if (q.crop_large) decodeImage(q.crop_large);
-    if (Array.isArray(q.extra_photos)) {
-      q.extra_photos.forEach((ep) => {
-        const safe = safeSameOriginUrl(ep && ep.small);
-        if (safe) decodeImage(safe);
-      });
-    }
   }
 
   function updateChip(chip) {
@@ -588,7 +595,7 @@
         hint.textContent = `Tilted: ${formatTiltedDisplay(selectedCardinals)}`;
       } else {
         hint.classList.remove("is-hidden", "is-tilted-summary", "is-ready");
-        hint.textContent = "Pick up to 3 angles.";
+        hint.textContent = "Pick up to 3.";
       }
     }
     showInlineError("");
@@ -744,8 +751,6 @@
       st.dataset.ogPhase = "review";
       const lightPanel = st.querySelector("#og-light-panel");
       if (lightPanel) lightPanel.id = "og-review-light-panel";
-      const extraScript = st.querySelector("#og-card-extra-photos");
-      if (extraScript) extraScript.id = "og-review-extra-photos";
       const taxScript = st.querySelector("#og-card-taxonomy");
       if (taxScript) taxScript.id = "og-review-taxonomy";
       const lightToggle = st.querySelector("[data-og-light-toggle]");
@@ -992,12 +997,8 @@
         advanceToNext(nextBtn);
         return;
       }
-      if (e.target.closest("[data-og-more-photos]")) {
-        openLightbox(0, e.target.closest(".og-stage"));
-        return;
-      }
       if (e.target.closest("[data-og-expand]")) {
-        openLightbox(0, e.target.closest(".og-stage"));
+        openLightbox(e.target.closest(".og-stage"));
         return;
       }
       if (e.target.closest("[data-og-flag-open]")) {
@@ -1041,12 +1042,8 @@
         exitReview();
         return;
       }
-      if (e.target.closest("[data-og-more-photos]")) {
-        openLightbox(0, e.target.closest(".og-stage"));
-        return;
-      }
       if (e.target.closest("[data-og-expand]")) {
-        openLightbox(0, e.target.closest(".og-stage"));
+        openLightbox(e.target.closest(".og-stage"));
         return;
       }
       if (e.target.closest("[data-og-flag-open]")) {
@@ -1073,12 +1070,12 @@
   }
   if (prevDlg) {
     prevDlg.addEventListener("click", (e) => {
-      if (e.target.closest("[data-og-more-photos]") || e.target.closest("[data-og-expand]")) {
-        openLightbox(0, e.target.closest(".og-stage"));
+      if (e.target.closest("[data-og-expand]")) {
+        openLightbox(e.target.closest(".og-stage"));
         return;
       }
       if (e.target.closest("[data-og-frame]") && !e.target.closest("button, a[href]")) {
-        openLightbox(0, e.target.closest(".og-stage"));
+        openLightbox(e.target.closest(".og-stage"));
         return;
       }
       if (e.target === prevDlg || e.target.closest("[data-og-previous-close]")) {
@@ -1089,14 +1086,6 @@
   // Lightbox modal
   if (lightboxDlg && lightboxImg) {
     lightboxDlg.addEventListener("click", (e) => {
-      if (e.target.closest("[data-og-lb-prev]")) {
-        stepLightbox(-1);
-        return;
-      }
-      if (e.target.closest("[data-og-lb-next]")) {
-        stepLightbox(1);
-        return;
-      }
       if (e.target.closest("[data-og-lb-flag]")) {
         flagActiveLightboxPhoto();
         return;
@@ -1108,6 +1097,9 @@
       if (e.target.closest("[data-og-light-reset]")) {
         resetLighting();
         return;
+      }
+      if (lightboxLightPanel && !lightboxLightPanel.hidden && !e.target.closest("[data-og-lb-light-panel]")) {
+        toggleLightboxLightingPanel(false);
       }
       if (e.target === lightboxDlg || e.target.closest("[data-og-lightbox-close]")) {
         toggleLightboxLightingPanel(false);
@@ -1155,69 +1147,6 @@
     return Math.max(1, cols);
   }
 
-  function readStageExtraPhotos(stage) {
-    if (!stage || typeof stage.querySelector !== "function") return [];
-    const holder = stage.querySelector("[data-og-extra-photos-json]");
-    const scriptEl = holder ? (holder.querySelector("script") || holder) : null;
-    if (!scriptEl || !scriptEl.textContent) return [];
-    try {
-      const parsed = JSON.parse(scriptEl.textContent);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch (_err) {
-      return [];
-    }
-  }
-
-  function buildStageGallery(stage) {
-    const primary = {
-      photo: 0,
-      small: (stage && stage.dataset && stage.dataset.cropSmall) || "",
-      large: (stage && stage.dataset && (stage.dataset.cropLarge || stage.dataset.cropSmall)) || "",
-    };
-    const extras = readStageExtraPhotos(stage)
-      .map((ep) => {
-        const safeSmall = safeSameOriginUrl(ep && ep.small);
-        const safeLarge = safeSameOriginUrl(ep && (ep.large || ep.small));
-        return {
-          photo: parseInt(ep && ep.photo, 10) || 0,
-          small: safeSmall,
-          large: safeLarge,
-        };
-      })
-      .filter((ep) => ep.photo > 0 && (ep.large || ep.small));
-    return [primary, ...extras];
-  }
-
-  function formatGalleryLabel(idx, total) {
-    if (total <= 1) return "";
-    if (idx === 0) return `Photo in question (1 / ${total})`;
-    return `Other view of same specimen (${idx + 1} / ${total})`;
-  }
-
-  function renderLightboxPhoto() {
-    const item = lbGallery[lbIndex] || lbGallery[0];
-    if (!item || !lightboxImg) return;
-    const total = lbGallery.length;
-    lightboxImg.src = item.large || item.small || "";
-    lightboxImg.alt = lbIndex === 0 ? "Beetle photo in question" : "Other view of same specimen";
-    if (lbZoom) lbZoom.reset();
-    const label = formatGalleryLabel(lbIndex, total);
-    if (lightboxCount) {
-      lightboxCount.textContent = label;
-      lightboxCount.hidden = !label;
-      lightboxCount.classList.toggle("is-primary", lbIndex === 0 && total > 1);
-    }
-    const hasMany = total > 1;
-    if (lightboxPrev) lightboxPrev.hidden = !hasMany;
-    if (lightboxNext) lightboxNext.hidden = !hasMany;
-  }
-
-  function stepLightbox(delta) {
-    if (lbGallery.length <= 1) return;
-    lbIndex = (lbIndex + delta + lbGallery.length) % lbGallery.length;
-    renderLightboxPhoto();
-  }
-
   function toggleLightboxLightingPanel(forceState) {
     if (!lightboxLightPanel || !lightboxLightToggle) return false;
     const shouldOpen = typeof forceState === "boolean" ? forceState : lightboxLightPanel.hidden;
@@ -1239,16 +1168,31 @@
     }
   }
 
-  function renderLightboxTaxonomy(tax) {
+  function renderLightboxTaxonomy(tax, showEmpty) {
     if (!lightboxTaxonomy) return;
     lightboxTaxonomy.textContent = "";
-    if (!tax || !tax.has_any || !Array.isArray(tax.ranks)) {
-      lightboxTaxonomy.hidden = true;
-      return;
-    }
-    const rows = tax.ranks.filter((rk) => rk && rk.name);
+    const rows = (tax && tax.has_any && Array.isArray(tax.ranks))
+      ? tax.ranks.filter((rk) => rk && rk.name)
+      : [];
     if (!rows.length) {
-      lightboxTaxonomy.hidden = true;
+      if (!showEmpty) {
+        lightboxTaxonomy.hidden = true;
+        if (lightboxDlg && lightboxDlg.classList) lightboxDlg.classList.remove("has-taxonomy");
+        return;
+      }
+      const head = document.createElement("div");
+      head.className = "grv-lb-tax-head";
+      const title = document.createElement("span");
+      title.className = "grv-lb-tax-title";
+      title.textContent = "Taxonomy";
+      head.appendChild(title);
+      lightboxTaxonomy.appendChild(head);
+      const empty = document.createElement("p");
+      empty.className = "grv-lb-tax-empty";
+      empty.textContent = "Not named yet";
+      lightboxTaxonomy.appendChild(empty);
+      lightboxTaxonomy.hidden = false;
+      if (lightboxDlg && lightboxDlg.classList) lightboxDlg.classList.add("has-taxonomy");
       return;
     }
     const head = document.createElement("div");
@@ -1321,53 +1265,47 @@
     });
     lightboxTaxonomy.appendChild(dl);
     lightboxTaxonomy.hidden = false;
+    if (lightboxDlg && lightboxDlg.classList) lightboxDlg.classList.add("has-taxonomy");
   }
 
-  function openLightbox(startIndex, sourceStage) {
-    const st = sourceStage || currentStage();
+  function openLightbox(sourceStageOrIndex, maybeStage) {
+    const candidate = typeof sourceStageOrIndex === "number" ? maybeStage : sourceStageOrIndex;
+    const st = candidate || currentStage();
     if (!st || !lightboxDlg || !lightboxImg) return;
-    lbGallery = buildStageGallery(st);
+    const large = (st.dataset && (st.dataset.cropLarge || st.dataset.cropSmall)) || "";
     lbRowId = (st.dataset && st.dataset.rowId) || currentRowId();
     lbFromReview = Boolean(reviewEl && typeof reviewEl.contains === "function" && reviewEl.contains(st)) || isReviewing();
-    const desired = typeof startIndex === "number" ? startIndex : 0;
-    lbIndex = Math.max(0, Math.min(lbGallery.length - 1, desired));
-    renderLightboxPhoto();
-    renderLightboxTaxonomy(readStageTaxonomy(st));
-    lbGallery.forEach((p) => {
-      if (p.large) decodeImage(p.large);
-    });
+    lightboxImg.src = large;
+    lightboxImg.alt = "Beetle photo in question";
+    if (lbZoom) lbZoom.reset();
+    const showEmpty = Boolean(st.dataset && st.dataset.ogShowTaxonomy === "1");
+    renderLightboxTaxonomy(readStageTaxonomy(st), showEmpty);
+    if (large) decodeImage(large);
     toggleLightboxLightingPanel(false);
     applyFilter();
     if (!lightboxDlg.open) lightboxDlg.showModal();
   }
 
   function flagActiveLightboxPhoto() {
-    const active = lbGallery[lbIndex] || lbGallery[0];
-    const photoIdx = active ? (Number(active.photo) || 0) : 0;
     const targetRowId = lbRowId || currentRowId();
     const fromRev = lbFromReview;
     toggleLightboxLightingPanel(false);
     if (lightboxDlg && lightboxDlg.open) lightboxDlg.close();
-    openReportDialog({ rowId: targetRowId, photo: photoIdx, wasReviewing: fromRev });
+    openReportDialog({ rowId: targetRowId, wasReviewing: fromRev });
   }
 
   function openReportDialog(opts) {
     const options = opts || {};
     const rowId = options.rowId || currentRowId();
-    const photoIdx = Number(options.photo) || 0;
     if (!rowId || !REPORT_URL || !window.FlagRoiModal) return;
     const wasReviewing = typeof options.wasReviewing === "boolean" ? options.wasReviewing : isReviewing();
-    const payload = photoIdx > 0 ? { id: rowId, photo: photoIdx } : { id: rowId };
+    const payload = { id: rowId };
     window.FlagRoiModal.open({
       url: REPORT_URL,
       payload,
       contentType: "form",
       includeWrongName: false,
       onSuccess: (data) => {
-        if (photoIdx > 0) {
-          showToast({ title: "Other photo flagged", text: "Sent to curators for review.", kind: "notice", icon: "fi-rr-flag" });
-          return;
-        }
         if (wasReviewing || !(data && data.card)) {
           const entry = history.find((item) => item.id === String(rowId));
           if (entry) entry.flagged = true;
@@ -1532,13 +1470,7 @@
     }
 
     if (lightboxDlg && lightboxDlg.open) {
-      if (isKey("left", key)) {
-        e.preventDefault();
-        stepLightbox(-1);
-      } else if (isKey("right", key)) {
-        e.preventDefault();
-        stepLightbox(1);
-      } else if (isKey("light", key)) {
+      if (isKey("light", key)) {
         e.preventDefault();
         if (!e.repeat) toggleLightboxLightingPanel();
       } else if (isKey("photo", key)) {

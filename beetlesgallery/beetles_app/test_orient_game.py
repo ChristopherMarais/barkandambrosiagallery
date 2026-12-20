@@ -269,12 +269,14 @@ class OrientGameEngineAndConsensusTests(OrientGameBaseCase):
         self.assertEqual(again.pk, row.pk)
 
         payload = orient_game.question(row)
-        self.assertEqual(set(payload.keys()), {"id", "crop_small", "crop_large", "aspect_ratio", "choices"})
+        self.assertEqual(set(payload.keys()), {"id", "crop_small", "crop_large", "aspect_ratio", "taxonomy", "choices"})
         serialized = json.dumps(payload)
         self.assertNotIn(str(roi.id), serialized)
-        self.assertNotIn("Syntheticus", serialized)
         self.assertNotIn("expected", payload)
         self.assertNotIn("kind", payload)
+        self.assertNotIn("extra_photos", payload)
+        self.assertIsNotNone(payload["taxonomy"])
+        self.assertEqual(payload["taxonomy"]["species"], "Syntheticus orientalis")
         self.assertEqual(len(payload["choices"]), 6)
         self.assertNotIn("label", [c["key"] for c in payload["choices"]])
         self.assertNotIn("not_a_beetle", [c["key"] for c in payload["choices"]])
@@ -574,7 +576,8 @@ class OrientGameViewsAndCuratorApiTests(OrientGameBaseCase):
         self.assertIn('data-testid="og-orient-menu"', html)
         self.assertNotIn('data-testid="og-tilted-toggle"', html)
         self.assertNotIn('role="switch"', html)
-        self.assertIn("Pick up to 3 angles.", html)
+        self.assertIn("Pick up to 3.", html)
+        self.assertNotIn("Pick up to 3 angles", html)
         for cardinal in ("dorsal", "lateral", "ventral", "frontal", "posterior"):
             marker = f'data-testid="og-choice-{cardinal}"'
             pos = html.index(marker)
