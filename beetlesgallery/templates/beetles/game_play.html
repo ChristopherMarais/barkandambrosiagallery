@@ -654,6 +654,11 @@
   .rv-orient-row { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
   .rv-orient-row dt { color: #6b7280; }
   .rv-orient-row dd { margin: 0; font-weight: 600; color: #111827; text-align: right; }
+  .rv-classify-picks { margin: 0.625rem 0 0; padding: 0.75rem; border: 1px solid #e5e7eb; border-radius: 0.75rem; background: #f9fafb; font-size: 0.8125rem; }
+  .rv-classify-picks-head { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #6b7280; margin-bottom: 0.4rem; }
+  .rv-classify-picks-list { display: grid; gap: 0.35rem; margin: 0; }
+  .rv-classify-picks-list dd { display: inline-flex; align-items: center; justify-content: flex-end; gap: 0.3rem; flex-wrap: wrap; }
+  .rv-classify-picks-list dd .fi { font-size: 0.875rem; line-height: 1; }
   /* After a long session: a gentle, dismissible suggestion to take a break */
   #break-nudge { margin-bottom: 0.5rem; padding: 0.625rem 0.75rem; border: 1px solid #e5e7eb; border-radius: 0.75rem; background: #f9fafb; color: #374151; font-size: 0.8125rem; }
   #break-nudge.hidden { display: none; }
@@ -2623,16 +2628,6 @@
       cellEl.appendChild(whole);
     }
   }
-  function buildClickHint(singlePhoto, testid) {
-    const p = node(
-      "p",
-      "grv-click-hint",
-      node("i", "fi fi-rr-expand"),
-      node("span", "", singlePhoto ? "Click image to inspect taxonomy." : "Click an image to inspect taxonomy.")
-    );
-    p.dataset.testid = testid || "rv-click-hint";
-    return p;
-  }
   function renderOrientReviewPanel(r, rv, useDl) {
     rv.replaceChildren();
     rv.append(node("div", "card-label rv-mode-label", "Aspect"));
@@ -2672,9 +2667,6 @@
         meta.push("Recorded aspect: Unknown");
       }
       if (meta.length) rv.append(node("p", "rv-line text-gray-500", meta.join(" · ")));
-    }
-    if (r.expected !== "label") {
-      rv.append(buildClickHint(true, "og-click-hint"));
     }
   }
 
@@ -4122,16 +4114,14 @@
       : [];
     const modeTitle = REVIEW_MODE_LABELS[r.mode] || "";
     const modeLabel = modeTitle ? [node("div", "card-label rv-mode-label", modeTitle)] : [];
-    const clickHint = !r.skipped && !r.held
-      ? [buildClickHint(r.mode === "classify" || r.mode === "orient", "rv-click-hint")]
-      : [];
+    const classifyPicks = r.classify ? [buildClassifyPicks(r.classify)].filter(Boolean) : [];
     holder.replaceChildren(
       ...modeLabel,
       ...prevSelectPrompt,
       head,
+      ...classifyPicks,
       ...(line.length ? [node("p", "rv-line", ...line)] : []),
-      ...voted,
-      ...clickHint
+      ...voted
     );
   }
 
@@ -4157,13 +4147,34 @@
   }
   const joinDots = (bits) => bits.filter(Boolean).flatMap((b, i) => (i ? [" · ", ...b] : b));
 
-  // Identification: on a validated beetle the names the player got wrong (the true ones are on the photo); on one
-  // nobody has validated whether the players and IBBI-AI agree
+  // Naming: show every taxonomic rank the player picked right inside the review panel, with italics, clickable links,
+  // and per-rank check/cross marks on validated beetles.
+  function buildClassifyPicks(c) {
+    if (!c || !Array.isArray(c.ranks)) return null;
+    const picked = c.ranks.filter((rk) => rk && rk.yours);
+    if (!picked.length) return null;
+    const box = node("div", "rv-classify-picks");
+    box.dataset.testid = "rv-classify-picks";
+    box.append(node("div", "rv-classify-picks-head", "Your pick"));
+    const dl = node("dl", "rv-classify-picks-list");
+    picked.forEach((rk) => {
+      const row = node("div", "rv-orient-row");
+      row.dataset.pickRank = rk.rank;
+      const mark = c.truth
+        ? (rk.state === "right" ? tick(true, "correct", "") : (rk.state === "wrong" || rk.state === "after") ? tick(false, "", "not correct") : null)
+        : null;
+      const dd = node("dd", "", taxonName(rk.yours, rk.rank, rk.yours_url), mark);
+      row.append(node("dt", "", RANK_TITLE[rk.rank] || rk.rank), dd);
+      dl.append(row);
+    });
+    box.append(dl);
+    return box;
+  }
+
+  // Identification: on a validated beetle the picked ranks sit in buildClassifyPicks above; on one nobody has validated
+  // show whether the players and IBBI-AI agree.
   function classifyLine(c) {
-    if (c.truth) {
-      const wrong = c.ranks.filter((r) => r.yours && (r.state === "wrong" || r.state === "after"));
-      return wrong.length ? ["You said ", ...joinDots(wrong.map((r) => [taxonName(r.yours, r.rank, r.yours_url), " ", tick(false, "", "not correct")]))] : [];
-    }
+    if (c.truth) return [];
     const players = c.ranks.map((r) => r.players);
     const bits = [sourceSays(playersDot(players.some((v) => v && v.experts)), "Players", verdictOf(players), true),
                   sourceSays(sourceDot("ai"), "IBBI-AI", verdictOf(c.ranks.map((r) => r.ai)), false)];
