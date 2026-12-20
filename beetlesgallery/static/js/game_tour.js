@@ -44,7 +44,7 @@
     },
     {
       el: "orient-panel",
-      selectors: [".og-choices-wrap"],
+      selectors: [".og-orient-menu", ".og-choices"],
       text: "Aspect: pick 1 to 3 camera angles shown in the photo, or choose Not a beetle or Unclear.",
     },
     {
@@ -217,10 +217,16 @@
   // ---- the report tip: first few days, at most a few times on this device ----
   const TIP_KEY = "game-report-tip-shown";
   function tipCount() { try { return Number(localStorage.getItem(TIP_KEY)) || 0; } catch (e) { return 0; } }
+  function recapOpen() {
+    const recap = $("recap");
+    if (!recap) return false;
+    const tag = recap.tagName ? String(recap.tagName).toUpperCase() : "";
+    if (tag === "DIALOG") return Boolean(recap.open);
+    return Boolean(recap.open || !recap.classList.contains("hidden"));
+  }
   function openTip() {
     if (!tip) return;
-    const recap = $("recap");
-    if (recap && !recap.classList.contains("hidden")) return;
+    if (recapOpen()) return;
     tip.classList.remove("hidden");
     tip.setAttribute("data-overlay-open", "");
     try { localStorage.setItem(TIP_KEY, String(tipCount() + 1)); } catch (e) { /* private mode */ }
@@ -263,8 +269,7 @@
     started = true;
     // give the photos a moment to lay out
     setTimeout(() => {
-      const recap = $("recap");
-      if (recap && !recap.classList.contains("hidden")) return;
+      if (recapOpen()) return;
       if (tour.dataset.first === "1") openTour();
       else if (tour.dataset.reportTip === "1" && tipCount() < 3) openTip();
     }, 350);

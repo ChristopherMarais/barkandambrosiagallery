@@ -598,7 +598,7 @@ const scenarios = [
     visibleSelectors: {
       ".og-photo-area": { cls: "og-photo-area" },
       "[data-og-light-toggle]": {},
-      ".og-choices-wrap": {},
+      ".og-orient-menu": {},
       '[data-testid="og-skip-btn"]': {},
       '[data-testid="og-back-btn"]': {},
       '[data-testid="og-submit"]': {},
@@ -943,3 +943,105 @@ console.log(JSON.stringify({
         self.assertTrue(res["displayBlock"])
         self.assertFalse(res["zeroFired"])
         self.assertFalse(res["negFired"])
+
+    def test_closed_recap_dialog_does_not_abort_tour_or_report_tip(self):
+        """B1 regression: a closed <dialog id='recap'> lacks .hidden, so game_tour.js must check recap.open."""
+        harness = r"""
+const fs = require("fs");
+const vm = require("vm");
+const data = JSON.parse(fs.readFileSync(0, "utf8"));
+const tourSrc = fs.readFileSync(data.tourJs, "utf8");
+
+function runRecapCase(recapOpenFlag, firstVal, tipVal) {
+  const timers = [];
+  const docListeners = {};
+  const makeCls = (initial) => {
+    const s = new Set((initial || "").split(/\s+/).filter(Boolean));
+    return {
+      add: (...xs) => xs.forEach((x) => s.add(x)),
+      remove: (...xs) => xs.forEach((x) => s.delete(x)),
+      toggle: (x, f) => { if (f === undefined) { if (s.has(x)) s.delete(x); else s.add(x); } else if (f) s.add(x); else s.delete(x); },
+      contains: (x) => s.has(x),
+    };
+  };
+  const makeEl = (id, opts = {}) => ({
+    id,
+    tagName: opts.tagName || "DIV",
+    open: Boolean(opts.open),
+    classList: makeCls(opts.cls || ""),
+    dataset: Object.assign({}, opts.dataset || {}),
+    style: {},
+    attrs: {},
+    children: [],
+    textContent: "",
+    offsetHeight: 120,
+    disabled: false,
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    removeAttribute(k) { delete this.attrs[k]; },
+    getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
+    addEventListener() {},
+    focus() {},
+    append(...xs) { this.children.push(...xs); },
+    appendChild(x) { this.children.push(x); },
+    replaceChildren(...xs) { this.children = xs; },
+    getBoundingClientRect: () => ({ left: 10, top: 10, right: 110, bottom: 50, width: 100, height: 40 }),
+  });
+
+  const byId = {
+    tour: makeEl("tour", { cls: "hidden", dataset: { first: firstVal, reportTip: tipVal } }),
+    "report-tip": makeEl("report-tip", { cls: "hidden" }),
+    "tour-spot": makeEl("tour-spot"),
+    "tour-bubble": makeEl("tour-bubble"),
+    "tour-text": makeEl("tour-text"),
+    "tour-extra": makeEl("tour-extra", { cls: "hidden" }),
+    "tour-count": makeEl("tour-count"),
+    "tour-skip": makeEl("tour-skip"),
+    "tour-back": makeEl("tour-back"),
+    "tour-next": makeEl("tour-next"),
+    "report-tip-ok": makeEl("report-tip-ok"),
+    "report-tip-show": makeEl("report-tip-show"),
+    recap: makeEl("recap", { tagName: "DIALOG", open: recapOpenFlag, cls: "" }),
+  };
+
+  const sandbox = {
+    console, Math, Number, String, Boolean, Array, Object,
+    innerWidth: 1280,
+    innerHeight: 800,
+    getComputedStyle: () => ({ visibility: "visible", opacity: "1" }),
+    setTimeout: (fn) => { timers.push(fn); return timers.length; },
+    clearTimeout() {},
+    localStorage: { getItem: () => null, setItem() {} },
+    addEventListener() {},
+    document: {
+      readyState: "complete",
+      getElementById: (id) => byId[id] || null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener: (t, fn) => { (docListeners[t] = docListeners[t] || []).push(fn); },
+      createElement: () => makeEl(""),
+      createTextNode: (txt) => ({ _text: String(txt) }),
+    },
+    window: null,
+  };
+  sandbox.window = sandbox;
+  vm.runInNewContext(tourSrc, sandbox);
+  (docListeners["game:item-shown"] || []).forEach((fn) => fn({}));
+  while (timers.length) { timers.shift()(); }
+  return {
+    tourOpened: !byId.tour.classList.contains("hidden"),
+    tipOpened: !byId["report-tip"].classList.contains("hidden"),
+  };
+}
+
+console.log(JSON.stringify({
+  closedDialogTour: runRecapCase(false, "1", "0"),
+  openDialogTour: runRecapCase(true, "1", "0"),
+  closedDialogTip: runRecapCase(false, "0", "1"),
+  openDialogTip: runRecapCase(true, "0", "1"),
+}));
+"""
+        res = _run_node(self, harness, {"tourJs": str((STATIC_JS / "game_tour.js").resolve())})
+        self.assertTrue(res["closedDialogTour"]["tourOpened"])
+        self.assertFalse(res["openDialogTour"]["tourOpened"])
+        self.assertTrue(res["closedDialogTip"]["tipOpened"])
+        self.assertFalse(res["openDialogTip"]["tipOpened"])

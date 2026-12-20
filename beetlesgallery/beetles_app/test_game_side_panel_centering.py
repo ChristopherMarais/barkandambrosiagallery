@@ -151,9 +151,10 @@ class SidePanelCenteringCssTests(SimpleTestCase):
             "#panel.reviewing > :is(#odd, #select):not(.hidden) { margin-top: auto; }",
             "#panel.reviewing > #review:not(.hidden) { margin-top: 0; padding-bottom: 0.75rem; }",
             "#panel.reviewing:not(:has(> :is(#odd, #select):not(.hidden))) > #review:not(.hidden) { margin-top: auto; }",
-            "#previous #previous-side { max-height: none; border-left: 1px solid #e5e7eb; display: flex; flex-direction: column; }",
+            "#previous #previous-side { max-height: none; border-top: 0; border-left: 1px solid #e5e7eb; display: flex; flex-direction: column; }",
+            "#previous #previous-side-scroll { display: flex; flex-direction: column; }",
             "#previous #previous-review { margin-block: auto; }",
-            "#previous #previous-done { flex: none; margin-top: 0.75rem; }",
+            "#previous #previous-foot { padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }",
         ):
             self.assertIn(rule, lg)
 
@@ -321,8 +322,12 @@ class ClassicAndOrientRenderedDomTests(PageBehaviourCase):
                 prev_side = _find_by_id(dom, "previous-side")
                 self.assertIsNotNone(prev_side)
                 prev_child_ids = {child.attrs.get("id") for child in prev_side.children}
-                self.assertIn("previous-review", prev_child_ids)
-                self.assertIn("previous-done", prev_child_ids)
+                self.assertIn("previous-side-scroll", prev_child_ids)
+                self.assertIn("previous-foot", prev_child_ids)
+                prev_scroll = _find_by_id(dom, "previous-side-scroll")
+                prev_foot = _find_by_id(dom, "previous-foot")
+                self.assertIn("previous-review", {c.attrs.get("id") for c in prev_scroll.children})
+                self.assertIn("previous-done", {c.attrs.get("id") for c in prev_foot.children})
 
     def test_orient_question_and_result_wrap_body_and_keep_footer_direct_child_of_panel(self):
         taxon = make_taxon(valid_species_id="OG-1", scientific_name="Centerus orientalis")

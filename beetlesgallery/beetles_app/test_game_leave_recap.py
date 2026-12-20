@@ -193,3 +193,12 @@ class LeavePageTests(GameCase):
         css = (Path(settings.BASE_DIR) / "beetlesgallery" / "static" / "css" / "game_exit_modal.css").read_text(encoding="utf-8")
         self.assertIn("overflow-y: auto;", css)
         self.assertIn("overscroll-behavior: contain;", css)
+
+    def test_exit_modal_supports_enter_to_stay_and_standalone_popstate_guard(self):
+        from pathlib import Path
+        from django.conf import settings
+
+        modal_js = (Path(settings.BASE_DIR) / "beetlesgallery" / "static" / "js" / "game_exit_modal.js").read_text(encoding="utf-8")
+        self.assertIn('event.key === "Enter"', modal_js)
+        self.assertIn('window.addEventListener("popstate"', modal_js)
+        self.assertIn("closeStandaloneOverlays()", modal_js)

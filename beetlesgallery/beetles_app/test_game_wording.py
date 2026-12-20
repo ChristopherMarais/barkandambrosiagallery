@@ -115,7 +115,7 @@ class PhotoRuleTests(PlayPageCase):
 
     def test_the_help_the_tip_and_the_tour_say_just_the_rule(self):
         page = self.play_page()
-        self.assertIn(f"<li>{self.RULE}</li>", page)                                           # How to play
+        self.assertIn(f'<li data-help-mode="classify pair odd select orient morph">{self.RULE}</li>', page)  # How to play
         self.assertIn(f'data-testid="report-tip-note">{self.RULE}</p>', page)                 # the report tip
         report_step = next(line for line in tour_js().splitlines() if 'el: "report-chip-0"' in line)
         self.assertIn(self.RULE, report_step)

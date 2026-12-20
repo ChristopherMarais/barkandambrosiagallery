@@ -463,3 +463,10 @@
 .pp-popover .fg-reading-flagged-pill {
   font-size: 0.6875rem;
 }
+@media (prefers-reduced-motion: reduce) {
+  .pp-bar-fill,
+  .pp-combo,
+  .pp-mode-chev {
+    transition: none;
+  }
+}

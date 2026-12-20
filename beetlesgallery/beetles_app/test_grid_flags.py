@@ -146,7 +146,7 @@ class PageTests(GridCase):
         self.assertIn("flagged: flags", page)                              # the answer carries them
         self.assertIn("repeat(var(--grid-cols, 2), minmax(0, var(--tile)))", page)  # 2x2 up to 5x5, square tiles
         self.assertNotIn("#photos.six", page)
-        self.assertIn('" beetles"', page)                                  # "Tap every Xyleborini · 9 beetles"
+        self.assertIn('id="select-prompt"', page)
 
     def test_how_it_works_says_the_grids_grow(self):
         page = self.client.get(reverse("game_how")).content.decode()

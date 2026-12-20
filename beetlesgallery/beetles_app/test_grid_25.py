@@ -155,7 +155,7 @@ class PageTests(GridCase):
 
     def test_a_tile_carries_one_faint_button_and_the_flag_is_in_the_whole_photo(self):
         page = self.page()
-        self.assertIn('#game:is([data-mode="odd"], [data-mode="select"]) #photos .zoom-chip { opacity: 0.5;', page)
+        self.assertIn('#game:is([data-mode="odd"], [data-mode="select"]) #photos .zoom-chip { opacity: 0.55;', page)
         self.assertIn("#game #photos .cell:is(.chips-on, .key-cursor) .zoom-chip", page)
         self.assertIn("function openTile(i)", page)
         self.assertIn("function showChips(i)", page)

@@ -73,7 +73,7 @@ class R7ReviewTests(SimpleTestCase):
 
     def test_the_rank_tags_and_headings_stay(self):
         self.assertIn('const RANK_ABBR = { subfamily: "SF", tribe: "T", genus: "G", species: "S" };', self.page)
-        self.assertIn('const idType = name && r.label && !cols.length ? node("span", "idl", r.label) : null;', self.page)
+        self.assertIn('const idType = name && r.label && !cols.length ? node("span", "idl" + (idSrc ? " idl--" + idSrc : ""), r.label) : null;', self.page)
 
     # B4: Back
     def test_back_builds_its_photos_like_the_review(self):

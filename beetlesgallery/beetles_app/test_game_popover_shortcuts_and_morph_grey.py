@@ -77,8 +77,8 @@ class ShortcutsAndMorphGreyStaticTests(SimpleTestCase):
         morph_css = _read(STATIC_CSS / "morph_game.css")
         play_html = _read(TEMPLATES / "game_play.html")
 
-        # Baseline in Similarity mode (.rung.selected) is #6b7280
-        self.assertIn(".rung.selected { background: #6b7280; border-color: #6b7280; color: #fff; }", play_html)
+        # Similarity (.rung.selected) uses the unified neutral selected card ring (#f3f4f6 bg + #4b5563 border)
+        self.assertIn(".rung.selected { background: #f3f4f6; border-color: #4b5563; box-shadow: 0 0 0 1px #4b5563; color: #111827; font-weight: 600; }", play_html)
 
         choice_selected = _extract_css_block(morph_css, ".mg-review-choice.is-selected")
         self.assertIn("background: #6b7280;", choice_selected)

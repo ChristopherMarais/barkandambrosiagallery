@@ -824,4 +824,12 @@ process.stdout.write(JSON.stringify({ keydownHandlers: (docListeners["keydown"] 
         self.assertGreater(out["keydownHandlers"], 0)
         self.assertIsNone(out["threw"], f"Non-Escape keydown threw in morph_game.js: {out['threw']}")
 
+    def test_fact_today_unit_morph_report_link_and_combo_milestone_toasts(self):
+        pop_tpl = _read(TEMPLATES / "includes" / "game_progress_popover.html")
+        self.assertIn('id="pp-today-unit">{% if pp_mode == \'fact\' %}answers{% else %}beetles{% endif %}</span>', pop_tpl)
+        self.assertGreaterEqual(pop_tpl.count("Full report"), 3)
+        pop_js = _read(STATIC_JS / "game_progress_popover.js")
+        self.assertIn("window.GamePopups.show(perfEv)", pop_js)
+        self.assertIn("window.GamePopups.show(milestoneEv)", pop_js)
+
 

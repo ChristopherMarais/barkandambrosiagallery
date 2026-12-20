@@ -221,7 +221,7 @@ class OddOneOutTests(ReviewCase):
         review = self.grid([self.rest[0], self.odd, self.rest[1], self.rest[2]], {"skipped": True})
         self.assertNotIn("grid", review)
         self.assertNotIn("Platypus", str(review))
-        self.assertEqual(review["headline"], "Skipped · 0 pts")
+        self.assertEqual(review["headline"], "Skipped")
 
 
 class SelectAllTests(ReviewCase):
@@ -302,5 +302,5 @@ class ConfettiTests(ReviewCase):
         AnswerPoints.objects.create(answer=answer, points=9.5, basis=AnswerPoints.Basis.CONSENSUS,
                                     detail={"agreement": {"species": 0.8}, "participation": 0.5})
         review = game_answer_review.past(rnd, 0)
-        self.assertEqual(review["headline"], "Submitted for review · +9 pts so far")
+        self.assertEqual(review["headline"], "Submitted for review · +9 pts")
         self.assertEqual(review["celebrate"], {"kind": "players", "size": game_answer_review.confetti_size(9), "colour": "purple"})

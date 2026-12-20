@@ -203,7 +203,7 @@ class PlayPageTests(GameCase):
         page = self.client.get(reverse("game_play", args=["mixed"])).content.decode()
         actions = page[page.index('<div id="actions">'):]
         actions = actions[:actions.index("</div>")]
-        for part in ('id="skip"', 'id="submit"', '<kbd class="kbd">Enter</kbd>'):
+        for part in ('id="skip"', 'id="submit"', '<kbd class="kbd" aria-hidden="true">Enter</kbd>'):
             self.assertIn(part, actions)
         self.assertNotIn('id="open-search"', page)
         self.assertIn('(hover: hover) and (pointer: fine)', page)   # shortcuts only shown on a computer

@@ -32,7 +32,7 @@
     <div class="pp-metric">
       <span class="pp-metric-k">Today</span>
       <span class="pp-metric-v" id="pp-today-val">{{ pp_chip.today|default:0|digit_groups }}/{{ pp_chip.goal|default:20|digit_groups }}{% if pp_chip and pp_chip.goal_met %} &#10003;{% endif %}</span>
-      <span class="pp-metric-u">beetles</span>
+      <span class="pp-metric-u" id="pp-today-unit">{% if pp_mode == 'fact' %}answers{% else %}beetles{% endif %}</span>
     </div>
     <div class="pp-metric">
       <span class="pp-metric-k">Streak</span>
@@ -65,6 +65,9 @@
     </summary>
     <div class="pp-mode-body">
       <section id="mg-stats" class="mg-stats">{% include "beetles/includes/morph_game_stats.html" %}</section>
+      <div class="pp-mode-foot">
+        <a href="{% url 'game_report' %}" class="pp-mode-link">Full report</a>
+      </div>
     </div>
   </details>
   {% elif pp_mode == "fact" %}
@@ -80,5 +83,9 @@
       </div>
     </div>
   </details>
+  {% else %}
+  <div class="pp-mode-foot">
+    <a href="{% url 'game_report' %}" class="pp-mode-link">Full report</a>
+  </div>
   {% endif %}
 </div>

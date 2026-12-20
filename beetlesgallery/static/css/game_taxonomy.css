@@ -201,21 +201,19 @@
 .rv-taxon-link:focus-visible {
     text-decoration-color: currentColor;
 }
-.rv-names .rv-taxon-link,
-.lb-names .rv-taxon-link,
-.grv-lb-taxonomy .rv-taxon-link {
-    pointer-events: auto;
-    text-decoration-color: rgba(255, 255, 255, 0.55);
-}
-.cell.names-off .rv-names .rv-taxon-link {
+.rv-names .rv-taxon-link {
+    color: inherit;
+    text-decoration: none;
     pointer-events: none;
 }
-@media (hover: hover) {
-    .cell:hover .rv-names .rv-taxon-link {
-        pointer-events: none;
-    }
+.lb-names .rv-taxon-link,
+.grv-lb-taxonomy .rv-taxon-link {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: rgba(255, 255, 255, 0.55);
+    text-underline-offset: 2px;
+    pointer-events: auto;
 }
-.rv-names .rv-taxon-link:hover,
 .lb-names .rv-taxon-link:hover,
 .grv-lb-taxonomy .rv-taxon-link:hover {
     text-decoration-color: #ffffff;

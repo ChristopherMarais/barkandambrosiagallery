@@ -317,9 +317,17 @@
         saveSessionStats();
         renderCombo();
         if (combo === COMBO_PERFECT) {
-          recordEvent({ kind: "combo", title: "Perfect streak!", text: COMBO_PERFECT + " in a row. Keep it going." });
+          var perfEv = { kind: "combo", title: "Perfect streak!", text: COMBO_PERFECT + " in a row. Keep it going." };
+          recordEvent(perfEv);
+          if (window.GamePopups && typeof window.GamePopups.show === "function") {
+            window.GamePopups.show(perfEv);
+          }
         } else if (combo === 10 || combo === 50 || combo === 100) {
-          recordEvent({ kind: "combo", title: combo + " in a row!", text: "No skips. Keep it going." });
+          var milestoneEv = { kind: "combo", title: combo + " in a row!", text: "No skips. Keep it going." };
+          recordEvent(milestoneEv);
+          if (window.GamePopups && typeof window.GamePopups.show === "function") {
+            window.GamePopups.show(milestoneEv);
+          }
         }
       } else {
         combo = 0;

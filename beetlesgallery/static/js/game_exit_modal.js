@@ -469,22 +469,32 @@
       });
     }
 
-    // Capture-phase Escape: close Losses info first, then Losses dialog, then Session summary modal
+    // Capture-phase Escape and Enter inside Session summary modal
     document.addEventListener("keydown", function (event) {
-      if (event.key !== "Escape") return;
-      if (infoOpen()) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        closeInfo();
+      if (event.key === "Escape") {
+        if (infoOpen()) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          closeInfo();
+          return;
+        }
+        if (lossesOpen()) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          closeLosses();
+          return;
+        }
+        if (isOpen()) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          stay();
+        }
         return;
       }
-      if (lossesOpen()) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        closeLosses();
-        return;
-      }
-      if (isOpen()) {
+      if (event.key === "Enter" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+        if (!isOpen() || lossesOpen() || infoOpen()) return;
+        var active = document.activeElement;
+        if (active && typeof active.closest === "function" && active.closest("a[href], #recap-learn")) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         stay();
@@ -508,7 +518,7 @@
       });
     });
 
-    // Unified goodbye beacon on unexpected page leave for Morphology and Fact Check (game_play manages its own round beacon)
+    // Unified goodbye beacon and browser Back guard on standalone shells (game_play manages its own round beacon/Back)
     if (!document.getElementById("game")) {
       window.addEventListener("pagehide", function () {
         if (recapOpened || window.GameSession.isSwitchingMode() || !exitUrl || !navigator.sendBeacon) return;
@@ -518,6 +528,89 @@
         fd.append("beacon", "1");
         navigator.sendBeacon(exitUrl, fd);
       });
+
+      if (window.history && typeof window.history.pushState === "function") {
+        var BACK_STATE = { beetleGame: true };
+        var backCaught = !!(window.history.state && window.history.state.beetleGame);
+        var catchBack = function () {
+          if (backCaught) return;
+          backCaught = true;
+          try {
+            window.history.pushState(BACK_STATE, "");
+          } catch (_err) {
+            /* ignore */
+          }
+        };
+        var closeStandaloneOverlays = function () {
+          var closed = false;
+          if (document.querySelector("[data-overlay-open]")) {
+            closed = true;
+          }
+          var pop = document.getElementById("progress-pop");
+          if (pop && !pop.classList.contains("hidden")) {
+            closed = true;
+          }
+          if (typeof CustomEvent === "function") {
+            document.dispatchEvent(new CustomEvent("game:close-overlays"));
+          }
+          if (pop && !pop.classList.contains("hidden")) {
+            pop.classList.add("hidden");
+            var trig = document.querySelector('[aria-controls="progress-pop"]');
+            if (trig) trig.setAttribute("aria-expanded", "false");
+            closed = true;
+          }
+          ["mg-previous-dialog", "fg-previous-dialog"].forEach(function (prevId) {
+            var prevEl = document.getElementById(prevId);
+            if (!prevEl) return;
+            if (prevEl.tagName === "DIALOG" && prevEl.open && typeof prevEl.close === "function") {
+              prevEl.close();
+              closed = true;
+            } else if (!prevEl.hidden && !prevEl.classList.contains("hidden")) {
+              var doneBtn = prevEl.querySelector("[data-mg-previous-done], [data-fg-previous-done], button[id$='-previous-done']");
+              if (doneBtn && typeof doneBtn.click === "function") doneBtn.click();
+              else prevEl.hidden = true;
+              closed = true;
+            }
+          });
+          var ogReview = document.getElementById("og-review");
+          if (ogReview && !ogReview.hidden) {
+            var ogReturn = ogReview.querySelector("[data-og-review-return]");
+            if (ogReturn && typeof ogReturn.click === "function") ogReturn.click();
+            else ogReview.hidden = true;
+            closed = true;
+          }
+          var openDlgs = document.querySelectorAll("dialog[open]");
+          for (var i = openDlgs.length - 1; i >= 0; i -= 1) {
+            var openDlg = openDlgs[i];
+            if (openDlg === dlg || openDlg === lossDlg) continue;
+            if (typeof openDlg.close === "function") openDlg.close();
+            closed = true;
+          }
+          return closed;
+        };
+        ["click", "keydown"].forEach(function (type) {
+          document.addEventListener(type, catchBack, true);
+        });
+        window.addEventListener("popstate", function (event) {
+          if (event && event.state && event.state.beetleGame) return;
+          backCaught = false;
+          if (isOpen()) {
+            if (infoOpen()) { catchBack(); closeInfo(); return; }
+            if (lossesOpen()) { catchBack(); closeLosses(); return; }
+            if (homeUrl) window.location.href = homeUrl;
+            return;
+          }
+          catchBack();
+          if (closeStandaloneOverlays()) return;
+          open({
+            onConfetti: function () {
+              if (window.GameConfetti && typeof window.GameConfetti.burst === "function") {
+                window.GameConfetti.burst();
+              }
+            },
+          });
+        });
+      }
     }
 
     window.GameExitModal = {

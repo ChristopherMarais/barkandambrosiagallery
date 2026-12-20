@@ -78,7 +78,7 @@ class SmoothZoomTests(ZoomFlagCase):
 class FlagTests(ZoomFlagCase):
     def test_the_flag_sits_bottom_left_and_says_flag(self):
         page = self.page()
-        self.assertIn(".report-chip { position: absolute; left: 0.375rem; bottom: 0.375rem;", page)
+        self.assertIn(".report-chip { position: absolute; left: 0.5rem; bottom: 0.5rem;", page)
         # icon-only, the detail page's Flag style (#play-flag); its name is still there for a screen reader
         self.assertIn('report.innerHTML = \'<i class="fi fi-rr-flag"></i><span class="sr-only">Flag</span>\';', page)
         self.assertIn('aria-label="Flag photo"', page)
@@ -110,14 +110,14 @@ class FlagTests(ZoomFlagCase):
 
     def test_nothing_else_takes_a_bottom_left_corner(self):
         page = self.page()
-        self.assertIn("#light-btn { position: absolute; right: 0.375rem; bottom: 0.375rem;", page)
-        self.assertIn("#light-panel { position: absolute; right: 0.375rem; bottom: 2.75rem;", page)
-        self.assertIn(".more-chip { position: absolute; right: 0.375rem; top: 0.375rem;", page)
+        self.assertIn("#light-btn, #prev-light-btn { position: absolute; right: 0.5rem; bottom: 0.5rem;", page)
+        self.assertIn("#light-panel { position: absolute; right: 0.5rem; bottom: 2.875rem;", page)
+        self.assertIn(".more-chip { position: absolute; right: 0.5rem; top: 0.5rem;", page)
         self.assertIn(".zoom-chip { position: absolute; right: 0.5rem; top: 0.5rem;", page)   # 8px in, inside the tile (#play-expand)
-        # Similarity: A's letter keeps its top right (its other-photos chip moves to the top left); on a phone it
-        # drops to A's bottom right, clear of the Flag
-        self.assertIn('#game[data-mode="pair"] #photos .cell:nth-child(1) .more-chip { right: auto; left: 0.375rem; }', page)
-        self.assertIn('#game[data-mode="pair"] #photos .cell:nth-child(1) .ab-tag { top: auto; bottom: 0.375rem; }', page)
+        # Similarity: A's letter sits clear of top-right Enlarge (more-photos takes top left); on a phone A's letter
+        # drops to bottom right, clear of Flag and Enlarge
+        self.assertIn('#game[data-mode="pair"] #photos .cell:nth-child(1) .more-chip { right: auto; left: 0.5rem; top: 0.5rem; }', page)
+        self.assertIn('#game[data-mode="pair"] #photos .cell:nth-child(1) .ab-tag { top: auto; bottom: 0.5rem; right: 0.5rem; }', page)
         self.assertNotIn(".report-chip { right: auto", page)
 
     def test_the_tips_point_at_the_new_corner(self):

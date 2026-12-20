@@ -163,8 +163,9 @@ class SiteProgressTests(SimpleTestCase):
         self.assertIn("scale-fill-{{ report.challenge|scale }}", page)
 
     def test_the_level_bar_runs_on_gray_200(self):
-        self.assertIn('<div class="h-1 bg-gray-200"><div id="level-bar" class="h-full bg-gray-700',
-                      template("beetles/game_play.html"))
+        html = template("beetles/game_play.html")
+        self.assertIn('id="level-track" class="h-1 bg-gray-200 shrink-0 overflow-hidden" role="progressbar"', html)
+        self.assertIn('<div id="level-bar" class="h-full bg-gray-700', html)
 
 
 class SiteIconsTests(SimpleTestCase):

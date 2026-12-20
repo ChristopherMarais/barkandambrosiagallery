@@ -47,7 +47,7 @@ class LoadingLineTimeTests(SimpleTestCase):
 
 class ExitCentredTests(SimpleTestCase):
     def test_the_exit_cross_is_centred_in_its_pill(self):
-        self.assertIn('id="exit" class="inline-flex items-center justify-center"', PAGE)
+        self.assertIn('id="exit" class="inline-flex items-center justify-center hit-area"', PAGE)
         self.assertIn("#exit { flex-shrink: 0; height: 2.5rem; min-width: 2.5rem; padding: 0 0.5rem;", PAGE)
         self.assertIn("#exit > i { display: flex; align-items: center; justify-content: center;", PAGE)
         self.assertNotIn("padding: 0 1rem 0 0.75rem", PAGE)   # the uneven padding that pushed it off the middle
@@ -74,4 +74,4 @@ class NoRepeatedIdLabelTests(SimpleTestCase):
     def test_the_headings_stay_and_the_rows_do_not_repeat_them(self):
         self.assertIn('const ID_COLUMN = { ai: "AI ID", players: "Player ID" };', PAGE)
         self.assertIn('node("span", "hdr", node("span", "spacer"), node("span", "cols", ...cols.map((k) => node("span", "c " + k, sourceDot(k), ID_COLUMN[k]))))', PAGE)
-        self.assertIn('const idType = name && r.label && !cols.length ? node("span", "idl", r.label) : null;', PAGE)
+        self.assertIn('const idType = name && r.label && !cols.length ? node("span", "idl" + (idSrc ? " idl--" + idSrc : ""), r.label) : null;', PAGE)

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static beetle_tags %}
 {% block title %}{{ mode_label }} | {{ game_name }} | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {# The game is one fixed screen: the site notice and section tabs show on the game home instead #}
@@ -61,19 +61,20 @@
   /* Brighter / more contrast for dark photos: one control for every photo on screen, back to normal for the next beetle */
   #photos canvas, #lightbox-img { filter: var(--photo-filter, none); }
   /* bottom right of the photo area, as in the whole-photo view: the bottom left of each photo is its Flag */
-  #light-btn { position: absolute; right: 0.375rem; bottom: 0.375rem; z-index: 3; display: inline-flex; align-items: center; gap: 0.3rem;
+  #light-btn, #prev-light-btn { position: absolute; right: 0.5rem; bottom: 0.5rem; z-index: 5; display: inline-flex; align-items: center; gap: 0.3rem;
                height: 2rem; padding: 0 0.65rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
                color: #374151; font-size: 0.75rem; font-weight: 600; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease; }
-  #light-btn:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
-  #light-btn.on { border-color: #4b5563; background: #f3f4f6; color: #111827; }
-  #light-btn.hidden { display: none; }
-  #light-panel { position: absolute; right: 0.375rem; bottom: 2.75rem; z-index: 4; width: min(18rem, calc(100% - 1rem)); padding: 0.75rem;
+  #light-btn:hover, #prev-light-btn:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
+  #light-btn.on, #prev-light-btn.on { border-color: #4b5563; background: #f3f4f6; color: #111827; }
+  #light-btn.hidden, #prev-light-btn.hidden { display: none; }
+  #light-panel { position: absolute; right: 0.5rem; bottom: 2.875rem; z-index: 6; width: min(17.5rem, calc(100% - 1rem)); padding: 0.75rem;
                  background: #fff; border: 1px solid #d1d5db; border-radius: 0.75rem; box-shadow: 0 8px 24px rgba(0,0,0,.15); }
   #light-panel.hidden { display: none; }
   #light-panel label { display: flex; align-items: center; gap: 0.5rem; font-size: 0.75rem; font-weight: 600; color: #4b5563; }
   #light-panel label + label { margin-top: 0.5rem; }
   #light-panel label span { flex: 0 0 4.5rem; }
   #light-panel input[type=range] { flex: 1 1 auto; accent-color: #4b5563; }
+  #light-panel .light-foot { display: flex; justify-content: flex-end; margin-top: 0.5rem; }
   /* The answer panel scrolls on its own if a short screen cannot fit it; the buttons stay stuck to the bottom */
   #panel { flex: 0 1 auto; max-height: 68%; overflow-y: auto; overscroll-behavior: contain; padding: 0.625rem 0.75rem 0; border-top: 1px solid #e5e7eb; background: #fff; }
   .rank-row { display: flex; align-items: center; height: 2.75rem; border: 1px solid #d1d5db; border-radius: 0.75rem; background: #fff; }
@@ -119,20 +120,30 @@
   .find-list mark { background: none; color: inherit; font-weight: 700; }
   .find-list .none { padding: 0.5rem 0.75rem; font-size: 0.875rem; color: #6b7280; }
 
+  /* Standardized prompt hierarchy across all Classic and Mixed modes */
+  .game-prompt { margin: 0 0 0.25rem; font-size: 1rem; font-weight: 600; color: #111827; line-height: 1.35; text-align: left; }
+  .game-subprompt { margin: 0 0 0.5rem; font-size: 0.8125rem; font-weight: 400; color: #6b7280; line-height: 1.35; text-align: left; }
+  .grid-sub-prompt { margin: 0; font-size: 0.75rem; font-weight: 400; color: #6b7280; line-height: 1.25; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .grid-sub-prompt.hidden { display: none; }
+  #game:is([data-mode="classify"], [data-mode="pair"]) #submit-hint { display: none; }
+  @media (max-width: 63.9375rem) {
+    #game:is([data-mode="odd"], [data-mode="select"]) #submit-hint { display: none; }
+  }
+
   /* The relatedness ladder: a meter that fills from "strangers" down to "same species" */
   #ladder.hidden, #ranks.hidden, #orient-panel.hidden { display: none; }   /* the panel of the other game, while this one is on screen */
-  .orient-menu { border: 1px solid #d1d5db; border-radius: 0.75rem; background: #fff; overflow: hidden; }
-  #orient-choices { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.375rem; }
-  .orient-opt { display: flex; align-items: center; gap: 0.625rem; width: 100%; min-height: 2.45rem; padding: 0.4rem 0.65rem; border: 1px solid #e5e7eb; border-radius: 0.5rem; background: #fff; color: #374151; text-align: left; font-size: 0.875rem; font-weight: 600; transition: background-color 0.12s ease, border-color 0.12s ease; }
-  .orient-opt:hover { background: #f3f4f6; border-color: #9ca3af; color: #111827; }
+  .orient-menu { border: 0; border-radius: 0; background: transparent; overflow: visible; }
+  #orient-choices { display: flex; flex-direction: column; gap: 0.375rem; padding: 0; }
+  .orient-opt { display: flex; align-items: center; gap: 0.625rem; width: 100%; min-height: 2.75rem; padding: 0.45rem 0.75rem; border: 1px solid #d1d5db; border-radius: 0.625rem; background: #fff; color: #111827; text-align: left; font-size: 0.9375rem; font-weight: 600; transition: background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease; }
+  .orient-opt:hover { background: #f9fafb; border-color: #9ca3af; color: #111827; }
   .orient-opt[data-orient="unclear"] { margin-top: 0.25rem; background: #f9fafb; }
   .orient-opt.is-key-focus { border-color: #4b5563; background: #f3f4f6; box-shadow: 0 0 0 2px rgba(75, 85, 99, 0.22); }
   .orient-check { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 1.0625rem; height: 1.0625rem; border: 1.5px solid #9ca3af; border-radius: 0.25rem; background: #fff; color: transparent; font-size: 0.625rem; line-height: 1; }
-  .orient-opt.multi-selected, .orient-opt.multi-selected:hover { border-color: #4b5563; box-shadow: inset 0 0 0 0.5px #4b5563; background: #e5e7eb; color: #111827; }
+  .orient-opt.multi-selected, .orient-opt.multi-selected:hover { border-color: #4b5563; box-shadow: 0 0 0 1px #4b5563; background: #f3f4f6; color: #111827; }
   .orient-opt.multi-selected small { color: #4b5563; }
   .orient-opt.multi-selected .orient-check { border-color: #4b5563; background: #4b5563; color: #fff; }
   .orient-opt.is-disabled, .orient-opt.is-disabled:hover { opacity: 0.4; border-color: #e5e7eb; background: #f9fafb; cursor: not-allowed; }
-  .orient-opt.selected, .orient-opt.selected:hover { background: #e5e7eb; border-color: #4b5563; box-shadow: inset 0 0 0 0.5px #4b5563; color: #111827; }
+  .orient-opt.selected, .orient-opt.selected:hover { background: #f3f4f6; border-color: #4b5563; box-shadow: 0 0 0 1px #4b5563; color: #111827; }
   .orient-opt.selected small { color: #4b5563; }
   .orient-opt-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
   .orient-opt small { display: block; font-size: 0.72rem; font-weight: 400; color: #6b7280; line-height: 1.2; }
@@ -145,34 +156,41 @@
   #mixed-extra { flex: 1 1 0; min-width: 0; min-height: 0; width: 100%; display: flex; flex-direction: column; overflow-x: hidden; }
   #mixed-extra-inner { flex: 1 1 auto; min-width: 0; min-height: 0; width: 100%; display: flex; flex-direction: column; }
   #mixed-extra.hidden { display: none; }
-  #ladder { position: relative; display: flex; flex-direction: column; gap: 0.25rem; touch-action: none; user-select: none; -webkit-user-select: none; }
-  .rung { position: relative; display: flex; align-items: center; height: 2.5rem; padding: 0 0.875rem 0 2.75rem; border: 1px solid #d1d5db; border-radius: 0.75rem; background: #fff;
-          font-size: 0.9375rem; font-weight: 500; color: #111827; text-align: left; width: 100%; }
+  #ladder { position: relative; display: flex; flex-direction: column; gap: 0.375rem; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .rung { position: relative; display: flex; align-items: center; min-height: 2.75rem; padding: 0.375rem 0.875rem 0.375rem 2.75rem; border: 1px solid #d1d5db; border-radius: 0.75rem; background: #fff;
+          font-size: 0.9375rem; font-weight: 500; color: #111827; text-align: left; width: 100%; transition: background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease; }
+  .rung:hover:not(:disabled) { background: #f9fafb; border-color: #9ca3af; }
   .rung small { margin-left: auto; padding-left: 0.5rem; font-size: 0.6875rem; font-weight: 500; color: #6b7280; }   /* gray-500, not gray-400 (#play-hints) */
   .rung::before { content: ""; position: absolute; left: 1.0625rem; top: 50%; width: 0.75rem; height: 0.75rem; margin-top: -0.375rem; border-radius: 9999px; background: #fff; border: 2px solid #9ca3af; z-index: 1; }
   .rung.filled::before { background: #6b7280; border-color: #6b7280; }
-  .rung::after { content: ""; position: absolute; left: 1.375rem; top: -0.3125rem; width: 2px; height: calc(100% + 0.3125rem); background: #e5e7eb; }
-  .rung:first-child::after { display: none; }
+  .rung::after { content: ""; position: absolute; left: 1.375rem; top: -0.4375rem; width: 2px; height: calc(100% + 0.4375rem); background: #e5e7eb; }
+  .rung:first-of-type::after { display: none; }
   .rung.filled::after { background: #6b7280; }
-  .rung.selected { background: #6b7280; border-color: #6b7280; color: #fff; }
-  .rung.selected small { color: #d1d5db; }
-  .rung.selected::before { background: #fff; border-color: #fff; }
+  .rung.selected { background: #f3f4f6; border-color: #4b5563; box-shadow: 0 0 0 1px #4b5563; color: #111827; font-weight: 600; }
+  .rung.selected:hover { background: #f3f4f6; border-color: #4b5563; }
+  .rung.selected small { color: #4b5563; }
+  .rung.selected::before { background: #4b5563; border-color: #4b5563; }
 
   /* Skip, Previous and Submit in one grid: Skip and Previous hug their label + keycap so text and icons never clip */
-  #actions { position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); gap: 0.5rem; margin-top: 0.5rem; padding: 0 0 calc(0.625rem + env(safe-area-inset-bottom)); background: #fff; }
+  #actions { position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); gap: 0.5rem; margin-top: 0.5rem; padding: 0.5rem 0 calc(0.625rem + env(safe-area-inset-bottom)); border-top: 1px solid #f3f4f6; background: #fff; }
+  #actions.is-review { grid-template-columns: 1fr 2fr; }
+  #actions.is-review #skip { display: none; }
   #actions button { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; min-width: 0; overflow: hidden; height: 3rem; padding: 0 0.65rem; border-radius: 0.75rem; font-size: 0.9375rem; white-space: nowrap; }
   #actions button .kbd { margin-left: 0; flex: none; }
   #game.has-kbd #actions button[aria-busy="true"] .kbd, #actions button[aria-busy="true"] .kbd { display: none; }
-  #skip { min-width: 4.5rem; font-weight: 500; color: #4b5563; border: 1px solid #d1d5db; background: #fff; }
-  #skip[aria-disabled="true"] { color: #d1d5db; border-color: #e5e7eb; cursor: default; }
-  #back { font-weight: 500; color: #374151; border: 1px solid #d1d5db; background: #fff; }
-  #back[aria-disabled="true"] { color: #d1d5db; border-color: #e5e7eb; cursor: default; }
+  #skip { min-width: 4.5rem; font-weight: 600; color: #374151; border: 1px solid #d1d5db; background: #fff; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
+  #skip:hover:not(:disabled):not([aria-disabled="true"]) { background: #f9fafb; border-color: #9ca3af; color: #111827; }
+  #skip[aria-disabled="true"] { color: #9ca3af; border-color: #e5e7eb; cursor: default; }
+  #back { font-weight: 600; color: #374151; border: 1px solid #d1d5db; background: #fff; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
+  #back:hover:not(:disabled):not([aria-disabled="true"]) { background: #f9fafb; border-color: #9ca3af; color: #111827; }
+  #back[aria-disabled="true"] { color: #9ca3af; border-color: #e5e7eb; cursor: default; }
   @media (max-width: 479px) {
     #actions { gap: 0.375rem; }
     #actions button { padding: 0 0.5rem; gap: 0.25rem; font-size: 0.875rem; }
     #skip { min-width: 3.75rem; }
   }
-  #submit { font-weight: 600; color: #fff; background: #6b7280; }
+  #submit { font-weight: 600; color: #fff; background: #6b7280; transition: background-color 0.15s ease, color 0.15s ease; }
+  #submit:hover:not(:disabled) { background: #4b5563; }
   /* Disabled: readable grey-on-grey, not near-invisible white-on-light-grey (#play-submit, ~1.5:1 before) */
   #submit:disabled { background: #e5e7eb; color: #6b7280; }
   /* Exit: big and plain, top left */
@@ -192,16 +210,17 @@
   #exit:hover { border-color: #6b7280; background: #f9fafb; }
   /* Rounder photos */
   #photos .cell { border-radius: 1rem; }
-  /* A and B side by side: the letters at the top corners that face each other, Flag at the bottom left of each.
-     On a phone they are stacked: A's letter at its bottom (right, clear of its Flag), B's at its top. */
+  /* A and B side by side: letters stay clear of top-right Enlarge button, Flag stays bottom left of each.
+     On a phone they are stacked: A's letter sits bottom right (clear of Flag and Enlarge), B's sits top left. */
   .ab-tag { position: absolute; z-index: 3; padding: 0.125rem 0.55rem; font-size: 0.875rem; font-weight: 700; color: #111827;
             background: rgba(255,255,255,.92); border: 1px solid #d1d5db; border-radius: 0.5rem; pointer-events: none; }
-  #game[data-mode="pair"] #photos .cell:nth-child(1) .ab-tag { top: 0.375rem; right: 0.375rem; }
-  #game[data-mode="pair"] #photos .cell:nth-child(2) .ab-tag { top: 0.375rem; left: 0.375rem; }
-  /* A's letter has its top right: its more-photos chip takes the top left */
-  #game[data-mode="pair"] #photos .cell:nth-child(1) .more-chip { right: auto; left: 0.375rem; }
+  #game[data-mode="pair"] #photos .cell:nth-child(1) .ab-tag { top: 0.5rem; right: 2.875rem; }
+  #game[data-mode="pair"] #photos .cell:nth-child(2) .ab-tag { top: 0.5rem; left: 0.5rem; }
+  /* A's and B's more-photos chips stay clear of top-right Enlarge and the A/B letter badges */
+  #game[data-mode="pair"] #photos .cell:nth-child(1) .more-chip { right: auto; left: 0.5rem; top: 0.5rem; }
+  #game[data-mode="pair"] #photos .cell:nth-child(2) .more-chip { right: auto; left: 2.875rem; top: 0.5rem; }
   @media (max-width: 639px) {
-    #game[data-mode="pair"] #photos .cell:nth-child(1) .ab-tag { top: auto; bottom: 0.375rem; }
+    #game[data-mode="pair"] #photos .cell:nth-child(1) .ab-tag { top: auto; bottom: 0.5rem; right: 0.5rem; }
   }
   /* The grid games: 2×2 up to 5×5 beetles (--grid-cols, set for each grid), growing as the player gets better.
      The tiles are square and as big as the photo area allows: its width on a phone, its height on a wide screen,
@@ -261,13 +280,15 @@
   #lb-light.on { border-color: #4b5563; background: #f3f4f6; color: #111827; }
   #odd.hidden, #select.hidden { display: none; }
   /* The question in a band above the images, not a line below the grid (#play-prompt) */
-  #odd, #select { position: absolute; left: 0; right: 0; top: 0; z-index: 2; display: flex; align-items: center;
-                  justify-content: center; height: 2.25rem; padding: 0 2.25rem; background: rgba(255,255,255,.92);
+  #odd, #select { position: absolute; left: 0; right: 0; top: 0; z-index: 2; display: flex; flex-direction: column; align-items: center;
+                  justify-content: center; gap: 0.0625rem; min-height: 2.25rem; padding: 0.25rem 0.75rem; background: rgba(255,255,255,.94);
                   border-bottom: 1px solid #e5e7eb; }
   #odd p, #select p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
   #select.has-lineage { flex-direction: column; gap: 0.0625rem; height: auto; min-height: 2.25rem; padding: 0.25rem 0.75rem; }
   #select.tax-open { z-index: 12; }
+  #game:is([data-mode="odd"], [data-mode="select"]).has-grid-sub #photos { --prompt: 3.35rem; }
   #game[data-mode="select"].has-select-lineage #photos { --prompt: 3.35rem; }
+  #game[data-mode="select"].has-select-lineage.has-grid-sub #photos { --prompt: 4.35rem; }
   .select-lineage { display: flex; align-items: center; justify-content: center; max-width: 100%; min-width: 0; }
   .select-lineage.hidden { display: none; }
   .select-lineage-btn { display: inline-flex; align-items: center; flex-wrap: nowrap; gap: 0.25rem; max-width: 100%; min-width: 0;
@@ -306,12 +327,12 @@
   .rv-select-prompt .select-lineage { justify-content: flex-start; margin-bottom: 0.15rem; }
   .rv-select-prompt .select-lineage-btn { padding-left: 0; flex-wrap: wrap; border-radius: 0.375rem; }
   .rv-select-prompt-line { font-size: 1rem; font-weight: 600; color: #111827; line-height: 1.35; }
-  .tap-mark { position: absolute; left: 0.375rem; top: 0.375rem; z-index: 3; display: none; align-items: center; justify-content: center;
+  .tap-mark { position: absolute; left: 0.5rem; top: 0.5rem; z-index: 3; display: none; align-items: center; justify-content: center;
               width: 1.5rem; height: 1.5rem; border-radius: 9999px; background: #374151; color: #fff; font-size: 0.75rem; pointer-events: none; }
-  .cell.tapped .tap-mark { display: inline-flex; }
+  .cell.tapped .tap-mark, .cell.picked .tap-mark { display: inline-flex; }
   /* A grid tile carries one faint button, the whole photo (top right): clear while the pointer is on the tile, on the
      tile last tapped (for a moment), or with the keys. Smaller in grids of 16 and 25, so the beetle stays in view. */
-  #game:is([data-mode="odd"], [data-mode="select"]) #photos .zoom-chip { opacity: 0.5; transition: opacity .2s; }
+  #game:is([data-mode="odd"], [data-mode="select"]) #photos .zoom-chip { opacity: 0.55; transition: opacity .2s; }
   @media (hover: hover) { #game:is([data-mode="odd"], [data-mode="select"]) #photos .cell:hover .zoom-chip { opacity: 1; } }
   #game #photos .cell:is(.chips-on, .key-cursor) .zoom-chip, #game #photos .zoom-chip:focus-visible { opacity: 1; }
   #photos[data-size="16"] .zoom-chip { width: 1.75rem; height: 1.75rem; top: 0.25rem; right: 0.25rem; }
@@ -324,7 +345,7 @@
   #game:is([data-mode="odd"], [data-mode="select"]) #photos .cell > :is(.report-chip, .more-chip):focus-visible { opacity: 1; pointer-events: auto; }
   /* the Flag whose reasons are open stays in view while they are */
   #game:is([data-mode="odd"], [data-mode="select"]) #photos .cell > .report-chip.menu-open { opacity: 1; pointer-events: auto; }
-  #game:is([data-mode="odd"], [data-mode="select"]) #photos .more-chip { top: auto; right: 0.375rem; bottom: 0.375rem; }
+  #game:is([data-mode="odd"], [data-mode="select"]) #photos .more-chip { top: auto; right: 0.5rem; bottom: 0.5rem; }
   #game:is([data-mode="odd"], [data-mode="select"]) #photos .more-chip .more-word { display: none; }
   #game:is([data-mode="odd"], [data-mode="select"]) #photos .report-chip { width: 2rem; height: 2rem; font-size: 0.875rem; }
   #game #photos[data-size="16"] .report-chip { width: 1.75rem; height: 1.75rem; left: 0.25rem; bottom: 0.25rem; font-size: 0.75rem; }
@@ -343,8 +364,11 @@
   /* a tile of 25 is too narrow for the word: the flag alone */
   :is(#photos, #previous-photos)[data-size="25"] .flag-badge { font-size: 0; gap: 0; padding: 0.25rem; }
   :is(#photos, #previous-photos)[data-size="25"] .flag-badge i { font-size: 0.75rem; }
-  /* while the answer shows, the Flag steps aside (it is in the whole photo); the whole-photo button stays (#569) */
-  #photos.revealing .report-chip { visibility: hidden; }
+  /* Keep Flag visible on single-photo, pair, and 4/9-tile results; hide only on cramped 16/25-tile mobile grids where Flag lives inside the lightbox */
+  @media (max-width: 639px) {
+    #photos.revealing:is([data-size="16"], [data-size="25"]) .report-chip,
+    #previous-photos:is([data-size="16"], [data-size="25"]) .report-chip { visibility: hidden; }
+  }
   /* The rank row the arrow keys (or WASD) are on */
   .rank-row.cursor { box-shadow: 0 0 0 2px #9ca3af; }
   /* The whole photo: zoom like the crops, and lighting */
@@ -366,8 +390,8 @@
   #previous.hidden { display: none; }
   /* Next while the next beetle (or the review) is on its way: still there, still tappable, a grey sheen and a spinner */
   #submit.next-busy { background: linear-gradient(90deg, #6b7280 0%, #9ca3af 50%, #6b7280 100%); background-size: 200% 100%; }
-  /* inline-block: an inline icon cannot rotate, so the spinner stood still (E13) */
-  #submit #submit-spin { display: inline-block; flex: none; font-size: 0.875rem; }
+  /* inline-block: an inline icon cannot rotate, so the spinner stood still (E13); order -1 places spinner on the left of button text */
+  #submit #submit-spin { display: inline-block; order: -1; flex: none; font-size: 0.875rem; }
   #submit #submit-spin.hidden { display: none; }
   #skip #skip-spin { display: inline-block; order: -1; flex: none; font-size: 0.875rem; }
   #skip #skip-spin.hidden { display: none; }
@@ -412,13 +436,13 @@
   #open-help { width: 2.75rem; height: 2.75rem; border: 0; background: transparent; box-shadow: none; border-radius: 9999px; color: #4b5563; transition: background-color 0.15s, color 0.15s; }
   #open-help i { display: flex; align-items: center; justify-content: center; font-size: 1.25rem; line-height: 1; }
   #open-help:hover, #open-help:focus-visible { background: #f3f4f6; color: #111827; }
-  #progress-btn { width: 2.25rem; height: 2.25rem; min-width: 2.25rem; border: 1px solid #d1d5db; border-radius: 0.5rem; background: #fff; color: #374151; transition: background-color 0.15s, border-color 0.15s, color 0.15s; }
-  #progress-btn:hover { background: #f9fafb; border-color: #9ca3af; color: #111827; }
-  #progress-btn[aria-expanded="true"] { background: #f3f4f6; border-color: #6b7280; color: #111827; }
+  #header-right { display: inline-flex; align-items: center; gap: 0.375rem; flex-shrink: 0; min-width: 0; }
+  .prev-close-btn { display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border: 0; border-radius: 9999px; background: transparent; color: #374151; cursor: pointer; transition: background-color 0.15s, color 0.15s; }
+  .prev-close-btn:hover, .prev-close-btn:focus-visible { background: #f3f4f6; color: #111827; }
   /* Flag a bad photo: always on the photo itself, bottom left, so nobody has to hunt for it. The same icon-button
      look as the detail page's Flag (#play-flag: it used to be a pale pill with small text, easy to miss on the
      photo): a solid 40px circle, gray-700 icon, no label (its name is in the aria-label and title). */
-  .report-chip { position: absolute; left: 0.375rem; bottom: 0.375rem; z-index: 3; display: inline-flex; align-items: center; justify-content: center;
+  .report-chip { position: absolute; left: 0.5rem; bottom: 0.5rem; z-index: 3; display: inline-flex; align-items: center; justify-content: center;
                  width: 2.5rem; height: 2.5rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db;
                  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); color: #374151; font-size: 1.0625rem;
                  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease; }
@@ -435,6 +459,7 @@
      red, orange, yellow, green, and deep green and glowing at 20 */
   #combo { transition: background-color .3s, color .3s, box-shadow .3s; }
   /* Today's goal reached: the streak chip lights up in the day streak's colour on the same scale (.scale-chip-*) */
+  #chip > i { flex-shrink: 0; }
   #chip.lit #chip-flame { color: inherit !important; filter: drop-shadow(0 0 3px rgba(255,255,255,.8)); }
   #chip.lit { box-shadow: 0 0 10px rgba(107,114,128,.5); }
   #chip.lit.scale-glow { box-shadow: 0 0 0 1px #166534, 0 0 12px rgba(34,197,94,.9); }
@@ -470,7 +495,7 @@
   @keyframes rv-glow { 50% { box-shadow: 0 0 9px 3px rgba(192,132,252,1); } }
   @media (prefers-reduced-motion: reduce) { .rv-dot.expert { animation: none; } }
   /* the marks on the grid tiles (#569): image number and points side by side top-left; whole-photo button keeps top-right */
-  .rv-marks { position: absolute; left: 0.375rem; top: 0.375rem; z-index: 5; display: inline-flex; align-items: center; gap: 0.25rem; pointer-events: none; max-width: calc(100% - 2.75rem); }
+  .rv-marks { position: absolute; left: 0.5rem; top: 0.5rem; z-index: 5; display: inline-flex; align-items: center; gap: 0.25rem; pointer-events: none; max-width: calc(100% - 2.75rem); }
   .rv-num, .rv-badge { display: inline-flex; align-items: center; justify-content: center; pointer-events: none; font-weight: 700; white-space: nowrap; }
   .rv-num { min-width: 1.375rem; height: 1.375rem; padding: 0 0.4rem; border-radius: 9999px; background: rgba(255,255,255,.92); border: 1px solid #d1d5db; color: #374151; font-size: 0.6875rem; }
   .rv-badge { height: 1.375rem; padding: 0 0.5rem; border-radius: 9999px; font-size: 0.75rem; }
@@ -489,7 +514,7 @@
     :is(#photos, #previous-photos):is([data-size="16"], [data-size="25"]) .rv-badge.flat { display: none; }
   }
   /* the photo's own buttons and tags stay on top of the names */
-  .cell > :is(.ab-tag, .more-chip, .zoom-chip) { z-index: 5; }
+  .cell > :is(.ab-tag, .more-chip, .zoom-chip, .report-chip) { z-index: 5; }
   /* Every beetle's names after an answer (#541), subfamily to species: true names, or the likeliest with who says so
      and how sure on every line. Big, over the whole photo (#569), in a see-through mid grey with white text, as the
      annotation page's Save button (.btn-primary). Out of the way while the pointer is on the photo or a finger holds
@@ -512,6 +537,8 @@
   /* the ID type after the name ("Validated ID", "AI ID", "Player ID"), then the two confidence columns (#615) */
   .rv-names .rka { flex: none; width: 1.375rem; font-size: 0.7em; font-weight: 700; letter-spacing: 0.02em; opacity: 0.75; }
   :is(.rv-names, .lb-names) .idl { flex: none; font-size: 0.75em; font-weight: 500; white-space: nowrap; opacity: 0.9; }
+  :is(.rv-names, .lb-names) .idl.idl--ai { color: #bfdbfe; opacity: 1; }
+  :is(.rv-names, .lb-names) .idl.idl--players, :is(.rv-names, .lb-names) .idl.idl--expert { color: #e9d5ff; opacity: 1; }
   :is(.rv-names, .lb-names) .c { flex: none; min-width: calc(3.75rem * var(--col-scale, 1)); text-align: right; font-size: 0.8em; white-space: nowrap; font-variant-numeric: tabular-nums; }
   :is(.rv-names, .lb-names) .c.players { min-width: min(calc(var(--pl-w, 7.5rem) * var(--col-scale, 1)), 100%); }
   :is(.rv-names, .lb-names) .c .rv-dot { margin-right: 0.125rem; }
@@ -532,8 +559,9 @@
   /* Similarity: the rank the two share (the answer, or probably), underlined on both photos (#600) */
   :is(.rv-names, .lb-names) .nm.shared { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
   /* the whole photo opens from its own button on a reviewed photo, bottom left; a tap on the photo turns its names off (#600) */
-  .cell > .rv-whole { top: auto; right: auto; left: 0.375rem; bottom: 0.375rem; z-index: 5; }
+  .cell > .rv-whole { top: auto; right: auto; left: 0.5rem; bottom: 0.5rem; z-index: 5; }
   @media (hover: hover) and (pointer: fine) { .cell > .rv-whole { display: none; } }
+  #previous-photos .cell > .rv-whole { display: inline-flex; }
   /* its icon dead centre on the round button (round 7): no line box under the glyph */
   .cell > .rv-whole > i { display: flex; line-height: 1; }
   /* the whole photo opened from a review: its names under it, every rank in full (#600) */
@@ -630,12 +658,28 @@
   #wait-bar span { position: absolute; top: 0; bottom: 0; left: -35%; width: 35%; background: #4b5563; animation: wait-slide 1.1s ease-in-out infinite; }
   @keyframes wait-slide { to { left: 100%; } }
   @media (prefers-reduced-motion: reduce) { #wait-bar span { animation: none; left: 0; width: 100%; opacity: 0.5; } }
-  /* Back: the same card, with its photos */
-  #previous-photos { flex: 1 1 0; min-height: 0; display: grid; gap: 0.375rem; padding: 0.5rem; background: #f3f4f6;
+  /* Back: the same card, with its photos, Lighting toggle, desktop Enlarge/Flag, and bottom-pinned footer */
+  #previous-media { container-type: size; }
+  #previous-photos { flex: 1 1 0; min-height: 0; display: grid; gap: 0.375rem; padding: 0.5rem 0.5rem 2.75rem; background: #f3f4f6;
                      grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
-  #previous-photos[data-size="25"] { gap: 0.125rem; padding: 0.25rem 0; }
+  #previous-photos[data-size="1"] { display: flex; align-items: center; justify-content: center; }
+  #previous-photos[data-size="1"] .cell { flex: 0 1 auto; height: auto; max-width: 100%; max-height: 100%;
+      width: min(100%, calc((100cqh - 3.25rem) * var(--ar, 1.3333))); aspect-ratio: var(--photo-ar, 4 / 3); }
+  #previous-photos[data-size="25"] { gap: 0.125rem; padding: 0.25rem 0 2.75rem; }
   #previous-photos .cell { position: relative; min-width: 0; min-height: 0; overflow: hidden; border-radius: 1rem; display: flex; align-items: center; justify-content: center; }
   #previous-photos canvas { display: block; width: 100%; height: 100%; object-fit: contain; transform-origin: 0 0; filter: var(--photo-filter, none); }
+  #previous-photos .cell .reset-zoom-chip { right: 2.875rem; top: 0.5rem; }
+  #previous-foot { padding-bottom: calc(0.625rem + env(safe-area-inset-bottom)); }
+  /* Clean centered modal sheets for How to play and Focus across mobile and desktop (matching standalone dialogs) */
+  #help-sheet, #focus-sheet { position: fixed; inset: 0; z-index: 85; background: rgba(17, 24, 39, 0.5); backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; padding: 0.75rem; }
+  #help-sheet.hidden, #focus-sheet.hidden { display: none; }
+  #help-card, #focus-card { width: min(36rem, 100%); max-height: min(88vh, 42rem); border-radius: 0.75rem; background: #ffffff; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); overflow: hidden; display: flex; flex-direction: column; }
+  #focus-card { width: min(28rem, 100%); }
+  .sheet-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.875rem 1.25rem; background: #f9fafb; border-bottom: 1px solid #e5e7eb; }
+  .sheet-head h2 { margin: 0; font-size: 1.0625rem; font-weight: 700; color: #111827; }
+  .sheet-close { display: inline-flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; border: 0; border-radius: 0.5rem; background: transparent; color: #6b7280; cursor: pointer; transition: background-color 0.15s, color 0.15s; }
+  .sheet-close:hover, .sheet-close:focus-visible { background: #e5e7eb; color: #111827; }
+  .sheet-foot { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; padding: 0.75rem 1.25rem; background: #f9fafb; border-top: 1px solid #e5e7eb; }
   /* each photo in a frame that zooms (scroll, pinch, double-click, drag), as on the review after the answer (round 7) */
   #previous-photos button.frame { position: relative; width: 100%; height: 100%; display: block; padding: 0; border: 0; background: none; }
   #previous-photos .frame { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -658,7 +702,7 @@
   @media (max-width: 639px) { #game[data-mode="pair"] #photos { flex-direction: column; } #game[data-mode="pair"] #photos .cell { height: auto; width: 100%; } }
   /* On a wide screen keep the answer buttons a comfortable width in the middle */
   @media (min-width: 700px) { #panel { padding-left: calc((100% - 38rem) / 2); padding-right: calc((100% - 38rem) / 2); } }
-  @media (prefers-reduced-motion: reduce) { #photos canvas { transition: none; } #chip.pop { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { #photos canvas { transition: none; } #chip.pop { animation: none; } #level-bar { transition: none; } }
   /* More photos of the same beetle (an unlock): a chip on the photo, and arrows in the photo viewer */
   /* The box on the whole photo: white with a dark edge so it shows on light and dark photos, the rest dimmed */
   /* the photo to name, when a beetle's other photos are open too */
@@ -675,11 +719,11 @@
   #lb-photo.soft #lb-soft { opacity: 1; transition: none; }
   @media (prefers-reduced-motion: reduce) { #lb-soft { transition: none; } }
   #lightbox-box { border-radius: 0.5rem; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.7), inset 0 0 0 1px rgba(0,0,0,.7), 0 0 0 9999px rgba(0,0,0,.35); }
-  .more-chip { position: absolute; right: 0.375rem; top: 0.375rem; z-index: 2; display: inline-flex; align-items: center; gap: 0.3rem; height: 2rem; padding: 0 0.65rem;
+  .more-chip { position: absolute; right: 0.5rem; top: 0.5rem; z-index: 2; display: inline-flex; align-items: center; gap: 0.3rem; height: 2rem; padding: 0 0.65rem;
                border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); color: #374151; font-size: 0.75rem; font-weight: 600;
                transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease; }
   .more-chip:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
-  #game[data-mode="classify"] #photos .more-chip { right: auto; left: 0.5rem; top: 0.5rem; }
+  #game:is([data-mode="classify"], [data-mode="orient"]) #photos .more-chip { right: auto; left: 0.5rem; top: 0.5rem; }
   @media (max-width: 639px) { .more-chip .more-word { display: none; } }
   .more-chip.locked { background: rgba(255,255,255,.92); color: #6b7280; border: 1px solid #d1d5db; }
   .lb-nav { position: absolute; top: 50%; transform: translateY(-50%); padding: 0.75rem; color: #fff; font-size: 1.5rem; }
@@ -715,6 +759,8 @@
     #game[data-mode="classify"] #photos .cell { width: min(100%, calc((100cqh - 2 * var(--pad) - var(--light)) * var(--ar, 1.3333))); }
     #game[data-mode="orient"] #photos { flex: 1 1 0; max-height: none; height: 100%; }
     #game[data-mode="orient"] #photos .cell { width: min(100%, calc((100cqh - 2 * var(--pad) - var(--light)) * var(--ar, 1.3333))); }
+    #game:is([data-mode="classify"], [data-mode="orient"]) #photos { background: #f3f4f6; }
+    .game-prompt { font-size: 1.0625rem; }
     /* Similarity: each tile has its photo's own shape (--ar, from the item) and is as big as fits in its half, so the
        letter, the Flag and the chips sit on the photo's corners; two wide photos show bigger one above the other
        (pairStack) */
@@ -733,20 +779,24 @@
        whole height on the left: no band kept for it above the first row */
     #game:is([data-mode="odd"], [data-mode="select"]) #photos { --prompt: 0px; }
     #panel > :is(#odd, #select) { position: static; height: auto; padding: 0 0 0.75rem; margin-bottom: 0.75rem; background: none;
-        border-bottom: 1px solid #e5e7eb; justify-content: flex-start; }
-    #panel > :is(#odd, #select) p { white-space: normal; font-size: 1.25rem; line-height: 1.4; }
+        border-bottom: 1px solid #e5e7eb; align-items: flex-start; justify-content: flex-start; }
+    #panel > :is(#odd, #select) p { white-space: normal; font-size: 1.0625rem; line-height: 1.35; }
+    #panel > :is(#odd, #select) .grid-sub-prompt { display: none; }
     /* Center the active prompt/options vertically above the bottom-pinned actions; auto margins clamp to 0 when
        results appear or content grows tall, sliding upward cleanly with zero top scroll clipping. */
     #panel:not(.reviewing) > :is(#odd, #select, #ranks, #ladder, #orient-panel):not(.hidden) { margin-top: auto; }
     #panel:not(.reviewing) > #submit-hint:not(.hidden) { margin-top: auto; margin-bottom: 0.5rem; font-size: 0.8125rem; line-height: 1.35; }
     #panel:not(.reviewing) > :is(#odd, #select):not(.hidden) ~ #submit-hint:not(.hidden) { margin-top: 0.35rem; margin-bottom: 0; }
     #panel:not(.reviewing) > #submit-hint:not(.hidden) ~ :is(#ranks, #ladder) { margin-top: 0; }
+    #game:is([data-mode="classify"], [data-mode="pair"]) #panel:not(.reviewing) > :is(#ranks, #ladder):not(.hidden) { margin-top: auto; }
     #panel:not(.reviewing) > :is(#odd, #select) { padding-bottom: 0; margin-bottom: 0; border-bottom-color: transparent; }
     #panel > :is(#odd, #select):not(.hidden) ~ #break-nudge:not(.hidden) { margin-top: 0.75rem; }
     #panel.reviewing > :is(#odd, #select):not(.hidden) { margin-top: auto; }
     #panel.reviewing > #review:not(.hidden) { margin-top: 0; padding-bottom: 0.75rem; }
     #panel.reviewing:not(:has(> :is(#odd, #select):not(.hidden))) > #review:not(.hidden) { margin-top: auto; }
+    #game:is([data-mode="odd"], [data-mode="select"]).has-grid-sub #photos { --prompt: 0px; }
     #game[data-mode="select"].has-select-lineage #photos { --prompt: 0px; }
+    #game[data-mode="select"].has-select-lineage.has-grid-sub #photos { --prompt: 0px; }
     #panel > #select.has-lineage { align-items: flex-start; gap: 0.2rem; padding: 0 0 0.75rem; }
     #panel:not(.reviewing) > #select.has-lineage { padding-bottom: 0; }
     #panel > #select .select-lineage { width: 100%; justify-content: flex-start; }
@@ -755,14 +805,12 @@
     /* Back: the photos on the left and the card on the right, as in play */
     #previous:not(.hidden) { display: grid; grid-template-columns: minmax(0, 1fr) var(--side); grid-template-rows: auto minmax(0, 1fr); }
     #previous > :first-child { grid-column: 1 / -1; }
-    #previous-photos { gap: 0.75rem; padding: 0.75rem; }
-    #previous #previous-side { max-height: none; border-left: 1px solid #e5e7eb; display: flex; flex-direction: column; }
+    #previous-photos { gap: 0.75rem; padding: 0.75rem 0.75rem 3rem; }
+    #previous #previous-side { max-height: none; border-top: 0; border-left: 1px solid #e5e7eb; display: flex; flex-direction: column; }
+    #previous #previous-side-scroll { display: flex; flex-direction: column; }
     #previous #previous-review { margin-block: auto; }
-    #previous #previous-done { flex: none; margin-top: 0.75rem; }
-    /* How to play: centered modal card on desktop (matching other game dialogs); Focus keeps a readable column */
-    #help-sheet { background: rgba(17, 24, 39, 0.5); backdrop-filter: blur(2px); align-items: center; justify-content: center; padding: 1.5rem; }
-    #help-card { width: min(36rem, 100%); max-height: min(85vh, 42rem); border-radius: 0.75rem; background: #ffffff; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); overflow: hidden; display: flex; flex-direction: column; }
-    #focus-sheet > div + div { width: 100%; max-width: 40rem; margin: 0 auto; }
+    #previous #previous-foot { padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
+    #help-sheet, #focus-sheet { padding: 1.5rem; }
     #mixed-extra.fg-stage, #mixed-extra.mg-stage { overflow: hidden; }
   }
 
@@ -784,6 +832,7 @@
   #focus-btn.is-active { background: #f3f4f6; border-color: #6b7280; color: #111827; }
   @media (max-width: 479px) {
     #game > header { gap: 0.25rem; }
+    #header-right { gap: 0.25rem; }
     #chip { padding: 0 0.5rem; font-size: 0.6875rem; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #toolbar { gap: 0.375rem; }
     #focus-btn { padding: 0 0.625rem; font-size: 0.8125rem; }
@@ -818,29 +867,31 @@
        room it needs, and the combo/level details that used to crowd this row now live behind one tap-to-open chip
        (#play-header), so they never squeeze the mode name down to a single letter. -->
   <header class="relative flex items-center gap-1.5 px-2 h-14 border-b border-gray-200 bg-white">
-    <button type="button" id="exit" class="inline-flex items-center justify-center" aria-label="Exit the game">
-      <i class="fi fi-rr-cross-small text-lg"></i><span class="sr-only">Exit</span><kbd class="kbd">Esc</kbd>
+    <button type="button" id="exit" class="inline-flex items-center justify-center hit-area" aria-label="Exit the game">
+      <i class="fi fi-rr-cross-small text-lg" aria-hidden="true"></i><span class="sr-only">Exit</span><kbd class="kbd" aria-hidden="true">Esc</kbd>
     </button>
     <div class="flex-1 min-w-0 text-center leading-tight">
       <h1 id="game-title" class="font-semibold text-gray-900 text-base tracking-tight truncate">{{ mode_label }}</h1>
       <div id="focus-line" class="hidden text-[11px] text-gray-500 truncate"></div>
     </div>
-    <span id="chip" class="hidden items-center justify-center gap-1 px-2.5 h-8 rounded-full bg-gray-100 text-xs font-semibold leading-none text-gray-600 tabular-nums" title="Today's beetles and your daily goal">
-      <i class="fi fi-rr-flame" id="chip-flame"></i><span id="chip-text"></span><i class="fi fi-rr-check hidden" id="chip-check" aria-hidden="true" data-testid="chip-check"></i>
-    </span>
-    <button type="button" id="progress-btn" class="hidden btn-secondary h-9 w-9 p-0 justify-center shrink-0 hit-area pp-trigger" aria-haspopup="true" aria-expanded="false" aria-controls="progress-pop" title="Session stats, unlocks &amp; badges" aria-label="Session stats, unlocks and badges" data-testid="progress-btn">
-      <i class="fi fi-rr-stats text-base leading-none" aria-hidden="true"></i>
-      <span id="progress-dot" class="pp-dot hidden" aria-hidden="true" data-testid="progress-dot"></span>
-    </button>
-    <button type="button" id="open-help" class="icon-btn" aria-label="How to play" title="How to play and shortcuts (?)" data-testid="open-help"><i class="fi fi-rr-info text-xl"></i></button>
+    <div id="header-right">
+      <span id="chip" class="inline-flex items-center justify-center gap-1 px-2.5 h-8 rounded-full text-xs font-semibold leading-none tabular-nums{% if initial_chip.goal_met %} lit scale-chip-{{ initial_chip.streak_step|default:'none' }}{% if initial_chip.streak_step == 'excellent' %} scale-glow{% endif %}{% else %} bg-gray-100 text-gray-600{% endif %}" title="{% if initial_chip.goal_met %}Daily goal met!{% if initial_chip.streak %} {{ initial_chip.streak }} day streak.{% endif %}{% else %}Today's answers and your daily goal{% endif %}">
+        <i class="fi fi-rr-flame" id="chip-flame"></i><span id="chip-text" class="min-w-0 truncate">{{ initial_chip.today|default:0|digit_groups }} today &middot; goal {{ initial_chip.goal|default:20|digit_groups }}</span><i class="fi fi-rr-check{% if not initial_chip.goal_met %} hidden{% endif %}" id="chip-check" aria-hidden="true" data-testid="chip-check"></i>
+      </span>
+      <button type="button" id="progress-btn" class="btn-secondary h-9 w-9 p-0 justify-center shrink-0 hit-area pp-trigger" aria-haspopup="true" aria-expanded="false" aria-controls="progress-pop" title="Session stats, unlocks &amp; badges" aria-label="Session stats, unlocks and badges" data-testid="progress-btn">
+        <i class="fi fi-rr-stats text-base leading-none" aria-hidden="true"></i>
+        <span id="progress-dot" class="pp-dot hidden" aria-hidden="true" data-testid="progress-dot"></span>
+      </button>
+      <button type="button" id="open-help" class="icon-btn" aria-label="How to play" title="How to play and shortcuts (?)" data-testid="open-help"><i class="fi fi-rr-info text-xl" aria-hidden="true"></i></button>
+    </div>
   </header>
   <div id="progress-pop" class="hidden pp-popover" role="group" aria-label="Session stats, unlocks and badges" data-testid="progress-pop">
     <div class="pp-level-box">
-      <span id="level-chip" class="hidden items-center justify-center gap-1 px-2.5 h-8 rounded-full bg-gray-100 text-xs font-semibold leading-none text-gray-700 tabular-nums" title="Points toward the next level" data-testid="level-chip"></span>
-      <div id="pp-bar-row" class="pp-bar-row hidden" data-testid="progress-level-bar">
-        <span id="pp-lv-from">Level 1</span>
-        <div class="pp-bar-track"><div id="pp-lv-fill" class="pp-bar-fill" style="width:0%"></div></div>
-        <span id="pp-lv-to">Level 2</span>
+      <span id="level-chip" class="{% if not initial_chip.level %}hidden {% endif %}items-center justify-center gap-1 px-2.5 h-8 rounded-full bg-gray-100 text-xs font-semibold leading-none text-gray-700 tabular-nums" title="{% if initial_chip.next_at %}Points toward Level {{ initial_chip.level|add:1 }}{% elif initial_chip.level %}Top level{% else %}Points toward the next level{% endif %}" data-testid="level-chip">{% if initial_chip.level %}<span class="pp-level-left"><i class="fi {{ initial_chip.level_icon|default:'fi-rr-egg' }}" aria-hidden="true"></i>Level {{ initial_chip.level }}{% if initial_chip.level_name %} &middot; {{ initial_chip.level_name }}{% endif %}</span><span class="pp-level-pts">{% if initial_chip.next_at %}{{ initial_chip.score|default:0|digit_groups }}/{{ initial_chip.next_at|digit_groups }} points{% else %}{{ initial_chip.score|default:0|digit_groups }} points &middot; Top level{% endif %}</span>{% endif %}</span>
+      <div id="pp-bar-row" class="pp-bar-row{% if not initial_chip.level %} hidden{% endif %}" data-testid="progress-level-bar">
+        <span id="pp-lv-from">Level {{ initial_chip.level|default:1 }}</span>
+        <div class="pp-bar-track"><div id="pp-lv-fill" class="pp-bar-fill" style="width:{{ initial_chip.level_pct|default:0 }}%"></div></div>
+        <span id="pp-lv-to">{% if initial_chip.level and not initial_chip.next_at %}Top{% else %}Level {{ initial_chip.level|default:1|add:1 }}{% endif %}</span>
       </div>
     </div>
     <div class="pp-metrics" data-testid="session-metrics">
@@ -851,13 +902,13 @@
       </div>
       <div class="pp-metric">
         <span class="pp-metric-k">Today</span>
-        <span class="pp-metric-v" id="pp-today-val">0/20</span>
-        <span class="pp-metric-u">beetles</span>
+        <span class="pp-metric-v" id="pp-today-val">{{ initial_chip.today|default:0|digit_groups }}/{{ initial_chip.goal|default:20|digit_groups }}{% if initial_chip.goal_met %} &#10003;{% endif %}</span>
+        <span class="pp-metric-u" id="pp-today-unit">beetles</span>
       </div>
       <div class="pp-metric">
         <span class="pp-metric-k">Streak</span>
-        <span class="pp-metric-v" id="pp-streak-val">0</span>
-        <span class="pp-metric-u" id="pp-streak-unit">days</span>
+        <span class="pp-metric-v" id="pp-streak-val">{{ initial_chip.streak|default:0|digit_groups }}</span>
+        <span class="pp-metric-u" id="pp-streak-unit">{% if initial_chip.streak == 1 %}day{% else %}days{% endif %}</span>
       </div>
     </div>
     <span id="combo" class="hidden items-center justify-center gap-1 px-2.5 h-8 rounded-full text-xs font-semibold leading-none tabular-nums" title="Beetles answered in a row without skipping" data-testid="combo"><i class="fi fi-rr-bolt"></i><span id="combo-text"></span><span class="pp-combo-note">&middot; no skips</span></span>
@@ -869,21 +920,24 @@
       <ul id="session-achievements-list" class="pp-ach-list hidden" data-testid="session-achievements-list"></ul>
       <p id="session-achievements-empty" class="pp-ach-empty" data-testid="session-achievements-empty">Unlocks, badges and achievements from this session appear here.</p>
     </div>
+    <div class="pp-mode-foot">
+      <a href="{% url 'game_report' %}" class="pp-mode-link">Full report</a>
+    </div>
   </div>
   <!-- progress to the next level, right under the top bar -->
   {# gray-700, not green (#play-progress): green means done or correct on this site, not "how far" #}
-  <div class="h-1 bg-gray-200"><div id="level-bar" class="h-full bg-gray-700 transition-all duration-500" style="width:0%"></div></div>
+  <div id="level-track" class="h-1 bg-gray-200 shrink-0 overflow-hidden" role="progressbar" aria-label="Progress toward next level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ initial_chip.level_pct|default:0 }}"><div id="level-bar" class="h-full bg-gray-700 transition-all duration-500" style="width:{{ initial_chip.level_pct|default:0 }}%"></div></div>
 
   <!-- Your unlocks, right where you play: multi-select game picker dropdown, and Focus. -->
-  <div id="toolbar" class="hidden items-center gap-2 px-2 py-1.5 border-b border-gray-200 bg-white">
+  <div id="toolbar" class="flex items-center gap-2 px-2 py-1.5 border-b border-gray-200 bg-white">
     {% include "beetles/includes/game_mode_picker.html" with current_mode=mode %}
     {# Focus at the mode control's 14px, with a 44px touch target (#play-modes) #}
-    <button type="button" id="focus-btn" class="inline-flex items-center justify-center gap-1.5 h-11 px-3 max-w-[45%] rounded-lg border border-gray-300 text-sm font-semibold text-gray-700">
-      <i class="fi fi-rr-bullseye" id="focus-icon"></i><span id="focus-label" class="truncate">Focus</span>
+    <button type="button" id="focus-btn" class="inline-flex items-center justify-center gap-1.5 h-11 px-3 max-w-[45%] rounded-lg border border-gray-300 text-sm font-semibold{% if initial_focus_active %} is-active text-gray-900{% elif not initial_focus_unlocked %} text-gray-400{% else %} text-gray-700{% endif %}">
+      <i class="fi {% if initial_focus_unlocked %}fi-rr-bullseye{% else %}fi-rr-lock{% endif %}" id="focus-icon" aria-hidden="true"></i><span id="focus-label" class="truncate">{{ initial_focus_label|default:"Focus" }}</span>
     </button>
   </div>
 
-  <div id="error" class="hidden mx-3 mt-2 p-2.5 rounded-lg border bg-red-50 border-red-200 text-red-700 text-sm"></div>
+  <div id="error" class="hidden mx-3 mt-2 p-2.5 rounded-lg border bg-red-50 border-red-200 text-red-700 text-sm flex items-center justify-between gap-2" role="alert"><span id="error-text"></span><button type="button" id="error-retry" class="hidden btn-secondary text-xs h-8 px-3 shrink-0">Retry</button></div>
 
   <!-- Loading: one rotating message under the spinner, not two fighting for attention (#play-loading-double) -->
   <div id="loading" class="flex-1 flex flex-col items-center justify-center text-gray-500">
@@ -899,17 +953,19 @@
       <!-- The question, in a band above the images (#play-prompt), not a line below the grid -->
       <div id="odd" class="hidden" data-testid="odd-panel">
         <p id="odd-prompt" class="text-base font-semibold text-gray-900"></p>
+        <p id="odd-subprompt" class="grid-sub-prompt hidden"></p>
       </div>
       <div id="select" class="hidden" data-testid="select-panel">
         <div id="select-lineage" class="select-lineage hidden" data-testid="select-lineage"></div>
         <p id="select-prompt" class="text-base font-semibold text-gray-900"></p>
+        <p id="select-subprompt" class="grid-sub-prompt hidden"></p>
       </div>
       <div id="photos"></div>
-      <button type="button" id="light-btn" class="hidden" aria-expanded="false" aria-controls="light-panel" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)"><i class="fi fi-rr-brightness"></i><span>Lighting</span></button>
+      <button type="button" id="light-btn" aria-expanded="false" aria-controls="light-panel" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)"><i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span></button>
       <div id="light-panel" class="hidden" role="group" aria-label="Photo brightness and contrast">
         <label><span>Brightness</span><input type="range" id="light-brightness" min="50" max="250" step="5" value="100" aria-label="Brightness"></label>
-        <label><span>Contrast</span><input type="range" id="light-contrast" min="50" max="200" step="5" value="100" aria-label="Contrast"></label>
-        <button type="button" id="light-reset" class="mt-2 text-xs font-semibold text-gray-600 underline">Reset</button>
+        <label><span>Contrast</span><input type="range" id="light-contrast" min="50" max="250" step="5" value="100" aria-label="Contrast"></label>
+        <div class="light-foot"><button type="button" id="light-reset" class="text-xs font-semibold text-gray-600 underline">Reset</button></div>
       </div>
       <div id="wait-bar" class="hidden" role="progressbar" aria-label="Loading" data-testid="wait-bar"><span></span></div>
     </div>
@@ -922,7 +978,8 @@
       <div id="review" class="hidden" role="status" aria-live="polite" data-testid="review"></div>
       <p id="submit-hint" class="hidden text-left text-xs text-gray-500 mb-2" data-testid="submit-hint"></p>
       <div class="space-y-2 hidden" id="ranks">
-        <p id="naming-instruction" class="text-xs text-gray-500 text-center" data-testid="naming-instruction">Stop at the rank you are sure of. Being sure beats guessing.</p>
+        <p class="game-prompt">Name this beetle</p>
+        <p id="naming-instruction" class="game-subprompt" data-testid="naming-instruction">Stop at the rank you are sure of. Being sure beats guessing.</p>
         {% for rank, label in ranks %}
         <div class="rank-row relative" data-row="{{ rank }}">
           <label for="pick-{{ rank }}">{{ label }}</label>
@@ -936,12 +993,14 @@
         {% endfor %}
       </div>
       <div id="ladder" class="hidden" role="radiogroup" aria-label="How closely related are these two beetles?">
+        <p class="game-prompt" id="pair-prompt">How closely related are A and B?</p>
+        <p class="game-subprompt" id="pair-subprompt">Pick how closely related.</p>
         {% for value, label, hint in rungs %}
         <button type="button" role="radio" aria-checked="false" data-choice="{{ value }}" class="rung">{{ label }}<small>{{ hint }}</small></button>
         {% endfor %}
       </div>
       <div id="orient-panel" class="hidden" data-testid="mixed-orient-panel">
-        <p class="text-sm font-semibold text-gray-900 mb-0.5">Which aspect is shown?</p>
+        <p class="game-prompt">Which aspect is shown?</p>
         <p id="orient-tilted-summary" class="orient-tilted-summary" data-testid="mixed-orient-summary">Pick up to 3.</p>
         <div class="orient-menu" data-testid="mixed-orient-menu">
           <div id="orient-choices" role="group" aria-label="Aspect choices">
@@ -966,7 +1025,7 @@
       <div id="actions">
         <button type="button" title="Skip (X)" id="skip"><span id="skip-text">Skip</span><kbd class="kbd" aria-hidden="true">X</kbd><span id="skip-spin" class="loading-spinner loading-spinner-xs loading-spinner-current hidden" aria-hidden="true"></span></button>
         <button type="button" id="back" aria-disabled="true" title="Previous round (Backspace)"><span>Previous</span><kbd class="kbd" aria-hidden="true">&#9003;</kbd></button>
-        <button type="button" id="submit" disabled><span id="submit-text">Submit</span><span id="submit-spin" class="loading-spinner loading-spinner-sm loading-spinner-current hidden" aria-hidden="true"></span><kbd class="kbd">Enter</kbd></button>
+        <button type="button" id="submit" disabled><span id="submit-text">Submit</span><span id="submit-spin" class="loading-spinner loading-spinner-sm loading-spinner-current hidden" aria-hidden="true"></span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
       </div>
     </div>
   </div>
@@ -990,13 +1049,13 @@
     </div>
   </div>
 
-  <!-- How to play (the ? at the top, in every game): the game on screen in one line, then the rules in short (#361).
+  <!-- How to play (the ? at the top, in every game): centered modal matching the other shells.
        data-help-mode: shown only in those games (setMode). -->
-  <div id="help-sheet" class="hidden absolute inset-0 z-10 bg-white flex-col" data-testid="help-sheet">
-    <div id="help-card" class="flex flex-col flex-1 min-h-0">
-      <div class="flex items-center gap-2 px-3 h-14 border-b border-gray-200 bg-gray-50">
-        <button type="button" id="close-help" class="icon-btn" aria-label="Close"><i class="fi fi-rr-cross text-lg"></i></button>
-        <h2 class="font-semibold text-gray-900">How to play</h2>
+  <div id="help-sheet" class="hidden" role="dialog" aria-modal="true" aria-labelledby="help-sheet-title" data-testid="help-sheet">
+    <div id="help-card">
+      <div class="sheet-head">
+        <h2 id="help-sheet-title">How to play</h2>
+        <button type="button" id="close-help" class="sheet-close hit-area" aria-label="Close"><i class="fi fi-rr-cross text-sm" aria-hidden="true"></i></button>
       </div>
       <div class="p-5 text-gray-700 space-y-4 overflow-y-auto flex-1 min-h-0">
         <p class="hidden" data-help-mode="orient">Tick 1 to 3 non-opposite camera angles of the beetle photo (or press keys 1 to 6), then <strong>Submit</strong>. Use <strong>Flag</strong> if a photo does not show a beetle.</p>
@@ -1007,11 +1066,12 @@
         <p class="hidden" data-help-mode="morph">Locate the requested body part on the specimen photo or choose the beetle showing the target trait, then <strong>Submit</strong>.</p>
         <p class="hidden" data-help-mode="fact">Open the source publication, pick the statement it supports, then <strong>Submit</strong>.</p>
         <ul class="list-disc pl-5 space-y-2 text-sm" data-testid="help-rules">
-          <li>Answer only as far as you're sure: a wrong guess costs more than stopping early.</li>
-          <li>Unsure? <strong>Skip</strong> <span data-help-mode="classify pair">costs very little</span><span class="hidden" data-help-mode="odd select">costs nothing</span><span class="hidden" data-help-mode="orient morph fact">costs nothing</span>. Flagging a bad photo costs nothing.</li>
-          <li>A photo must show a good part of the beetle.</li>
+          <li data-help-mode="classify pair odd select">Answer only as far as you're sure: a wrong guess costs more than stopping early.</li>
+          <li>Unsure? <strong>Skip</strong> <span data-help-mode="classify pair">costs very little</span><span class="hidden" data-help-mode="odd select">costs nothing</span><span class="hidden" data-help-mode="orient morph fact">costs nothing</span>. <span data-help-mode="classify pair odd select orient morph">Flagging a bad photo costs nothing.</span><span class="hidden" data-help-mode="fact">Flagging a broken source or bad fact costs nothing.</span></li>
+          <li data-help-mode="classify pair odd select orient morph">A photo must show a good part of the beetle.</li>
+          <li class="hidden" data-help-mode="fact">Check the linked publication before picking a statement, or choose none if the source does not support any option.</li>
           <li>No timer: keys and references are welcome.</li>
-          <li>On beetles nobody has checked yet, you earn points when strong players agree with you. Once a curator checks one, it is scored again.</li>
+          <li><span data-help-mode="classify pair odd select orient morph">On beetles nobody has checked yet, you earn points when strong players agree with you. Once a curator checks one, it is scored again.</span><span class="hidden" data-help-mode="fact">On facts nobody has checked yet, you earn points when other readers agree with you, and curators verify disputed claims.</span></li>
         </ul>
         <div class="gks-help-section" data-testid="help-shortcuts">
           <h3 class="gks-help-heading">Keyboard shortcuts</h3>
@@ -1022,34 +1082,47 @@
         <button type="button" class="block text-sm text-gray-600 underline hover:text-gray-900" data-open-consent>Cookie settings</button>
         {% endif %}
       </div>
+      <div class="sheet-foot">
+        <button type="button" id="help-tour-btn" class="btn-secondary mr-auto text-sm h-10 px-3.5" data-testid="help-tour-btn">Take walkthrough</button>
+        <button type="button" id="help-close-btn" class="btn-secondary text-sm h-10 px-4">Close</button>
+      </div>
     </div>
   </div>
 
   <!-- Back: your previous round's review, the same card as after the answer (it is saved; this is to look, not to change it) -->
   <div id="previous" class="hidden absolute inset-0 z-10 bg-white flex flex-col" data-testid="previous">
-    <div class="flex items-center gap-2 px-2 h-14 border-b border-gray-200">
-      <button type="button" id="close-previous" class="icon-btn" aria-label="Back to game"><i class="fi fi-rr-cross text-lg"></i></button>
+    <div id="previous-head" class="flex items-center gap-2 px-3 h-14 border-b border-gray-200 bg-white shrink-0">
+      <button type="button" id="close-previous" class="prev-close-btn hit-area" aria-label="Back to game"><i class="fi fi-rr-cross text-base" aria-hidden="true"></i></button>
       <h2 class="font-semibold text-gray-900">Previous round</h2>
     </div>
-    <div id="previous-photos"></div>
-    <div id="previous-side" class="p-4 space-y-3 overflow-y-auto max-h-[60%]">
-      <div id="previous-review" data-testid="previous-review"></div>
-      <button type="button" id="previous-done" class="btn-primary w-full h-12 text-base rounded-xl">Back to game</button>
+    <div id="previous-media" class="relative flex-1 min-h-0 flex flex-col bg-gray-100">
+      <div id="previous-photos"></div>
+      <button type="button" id="prev-light-btn" aria-expanded="false" aria-controls="light-panel" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)" data-testid="prev-light-btn"><i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span></button>
+    </div>
+    <div id="previous-side" class="flex flex-col min-h-0 max-h-[60%] bg-white border-t border-gray-200">
+      <div id="previous-side-scroll" class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4">
+        <div id="previous-review" data-testid="previous-review"></div>
+      </div>
+      <div id="previous-foot" class="shrink-0 px-4 pt-2.5 border-t border-gray-200 bg-white" data-testid="previous-foot">
+        <button type="button" id="previous-done" class="btn-primary w-full h-12 text-base rounded-xl">Back to game</button>
+      </div>
     </div>
   </div>
 
   <!-- Focus: only beetles of one subfamily, tribe or genus -->
-  <div id="focus-sheet" class="hidden absolute inset-0 z-10 bg-white flex-col">
-    <div class="flex items-center gap-2 px-2 h-14 border-b border-gray-200">
-      <button type="button" id="close-focus" class="icon-btn" aria-label="Close"><i class="fi fi-rr-cross text-lg"></i></button>
-      <h2 class="font-semibold text-gray-900">Focus</h2>
-    </div>
-    <div class="p-4 space-y-3">
-      <div id="focus-ranks" class="grid grid-cols-3 gap-2"></div>
-      <select id="focus-value" class="select-chevron w-full h-11 px-3 text-base border border-gray-300 rounded-xl bg-white" aria-label="Which one"></select>
-      <div class="flex gap-2">
-        <button type="button" id="focus-clear" class="btn-secondary flex-1 h-11 text-base rounded-xl">Show everything</button>
-        <button type="button" id="focus-save" class="btn-primary flex-1 h-11 text-base rounded-xl" disabled>Focus</button>
+  <div id="focus-sheet" class="hidden" role="dialog" aria-modal="true" aria-labelledby="focus-sheet-title" data-testid="focus-sheet">
+    <div id="focus-card">
+      <div class="sheet-head">
+        <h2 id="focus-sheet-title">Focus</h2>
+        <button type="button" id="close-focus" class="sheet-close hit-area" aria-label="Close"><i class="fi fi-rr-cross text-sm" aria-hidden="true"></i></button>
+      </div>
+      <div class="p-5 space-y-3 overflow-y-auto flex-1 min-h-0">
+        <div id="focus-ranks" class="grid grid-cols-3 gap-2"></div>
+        <select id="focus-value" class="select-chevron w-full h-11 px-3 text-base border border-gray-300 rounded-xl bg-white" aria-label="Which one"></select>
+      </div>
+      <div class="sheet-foot">
+        <button type="button" id="focus-clear" class="btn-secondary flex-1 h-11 text-sm rounded-xl">Show everything</button>
+        <button type="button" id="focus-save" class="btn-primary flex-1 h-11 text-sm rounded-xl" disabled>Apply focus</button>
       </div>
     </div>
   </div>
@@ -1108,7 +1181,7 @@
     <button type="button" id="report-cog" class="report-chip" aria-label="Flag photo" title="Flag photo (R)"><i class="fi fi-rr-flag"></i><span class="sr-only">Flag</span></button>
   </div>
   <div id="lb-names" class="hidden"></div>
-  <button type="button" id="lb-light" class="hidden absolute bottom-3 right-3 inline-flex items-center gap-1.5" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)" data-testid="lightbox-lighting"><i class="fi fi-rr-brightness"></i><span>Lighting</span></button>
+  <button type="button" id="lb-light" class="absolute bottom-3 right-3 inline-flex items-center gap-1.5" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)" data-testid="lightbox-lighting"><i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span></button>
   <button type="button" id="lb-prev" class="lb-nav hidden" aria-label="Previous photo of this beetle"><i class="fi fi-rr-angle-left"></i></button>
   <button type="button" id="lb-next" class="lb-nav hidden" aria-label="Next photo of this beetle"><i class="fi fi-rr-angle-right"></i></button>
   <div id="lb-count" class="hidden" data-testid="gallery-count"></div>
@@ -1200,9 +1273,23 @@
     return data;
   }
 
-  function showError(msg) {
-    $("error").textContent = msg;
-    $("error").classList.toggle("hidden", !msg);
+  let errorRetryAction = null;
+  function showError(msg, retryFn) {
+    const box = $("error");
+    const textEl = $("error-text");
+    const retryBtn = $("error-retry");
+    errorRetryAction = typeof retryFn === "function" ? retryFn : null;
+    if (textEl) textEl.textContent = msg || "";
+    else if (box) box.textContent = msg || "";
+    if (retryBtn) retryBtn.classList.toggle("hidden", !msg || !errorRetryAction);
+    if (box) box.classList.toggle("hidden", !msg);
+  }
+  if ($("error-retry")) {
+    $("error-retry").addEventListener("click", () => {
+      const fn = errorRetryAction;
+      showError("");
+      if (fn) fn();
+    });
   }
 
   function show(which) {
@@ -1391,13 +1478,14 @@
     } };
   }
 
-  // Brightness and contrast, for dark or flat photos. Applies to the crops and the whole photo alike.
+  // Brightness and contrast, for dark or flat photos. Applies to the crops, Previous round, and the whole photo alike.
   function applyLight() {
     const b = Number($("light-brightness").value), c = Number($("light-contrast").value);
     const changed = b !== 100 || c !== 100;
     document.documentElement.style.setProperty("--photo-filter", changed ? `brightness(${b}%) contrast(${c}%)` : "none");
     $("light-btn").classList.toggle("on", changed);
     if ($("lb-light")) $("lb-light").classList.toggle("on", changed);
+    if ($("prev-light-btn")) $("prev-light-btn").classList.toggle("on", changed);
   }
   function resetLight() {
     $("light-brightness").value = 100;
@@ -1407,16 +1495,21 @@
   const lightHome = $("light-panel").parentElement;
   function toggleLight(open) {
     const panel = $("light-panel");
-    // in the whole-photo view the sliders sit over the photo; otherwise under the crops
-    const host = $("lightbox").classList.contains("hidden") ? lightHome : $("lightbox");
+    // in the whole-photo view the sliders sit over the photo; in Previous over #previous-media; otherwise under the crops
+    const host = !$("lightbox").classList.contains("hidden")
+      ? $("lightbox")
+      : ($("previous") && !$("previous").classList.contains("hidden") && $("previous-media") ? $("previous-media") : lightHome);
     if (panel.parentElement !== host) host.appendChild(panel);
     const show = open === undefined ? panel.classList.contains("hidden") : open;
     panel.classList.toggle("hidden", !show);
     $("light-btn").setAttribute("aria-expanded", String(show));
+    if ($("lb-light")) $("lb-light").setAttribute("aria-expanded", String(show));
+    if ($("prev-light-btn")) $("prev-light-btn").setAttribute("aria-expanded", String(show));
     if (show) $("light-brightness").focus();
   }
   $("light-btn").addEventListener("click", () => toggleLight());
   $("lb-light").addEventListener("click", (e) => { e.stopPropagation(); toggleLight(); });
+  if ($("prev-light-btn")) $("prev-light-btn").addEventListener("click", (e) => { e.stopPropagation(); toggleLight(); });
   $("light-panel").addEventListener("click", (e) => e.stopPropagation());
   ["light-brightness", "light-contrast"].forEach((id) => $(id).addEventListener("input", applyLight));
   $("light-reset").addEventListener("click", resetLight);
@@ -1427,7 +1520,8 @@
     const target = e.target;
     const btn = $("light-btn");
     const lbBtn = $("lb-light");
-    const inside = Boolean(target && (panel.contains(target) || (btn && btn.contains(target)) || (lbBtn && lbBtn.contains(target))));
+    const prevBtn = $("prev-light-btn");
+    const inside = Boolean(target && (panel.contains(target) || (btn && btn.contains(target)) || (lbBtn && lbBtn.contains(target)) || (prevBtn && prevBtn.contains(target))));
     if (e.type === "pointerdown") {
       lightPointerInside = inside;
       if (!inside) toggleLight(false);
@@ -1521,9 +1615,9 @@
   let gallery = [];         // with the unlock: this photo first, then other photos of the same beetle
   let galleryAt = 0;
   let photoShown = 0;       // the whole photo asked for last: a slower one that arrives after it is dropped
-  // The whole photo zooms like the crops (scroll, pinch, double-click, drag); a single tap closes it
+  // The whole photo zooms on scroll, pinch, or double-click/double-tap; single-clicking the photo does not close or zoom
   const lbResetBtn = $("lb-reset-zoom");
-  const lbZoom = makeZoomable($("lb-frame"), $("lb-zoom"), () => { $("lightbox").classList.add("hidden"); toggleLight(false); });
+  const lbZoom = makeZoomable($("lb-frame"), $("lb-zoom"), () => {});
   if (lbResetBtn) {
     $("lb-frame").addEventListener("zoomchange", (e) => { lbResetBtn.hidden = !e.detail; });
     lbResetBtn.addEventListener("click", (e) => { e.stopPropagation(); lbZoom.reset(); });
@@ -1609,6 +1703,8 @@
         const dots = tax.validated ? (name ? ["truth"] : []) : (Array.isArray(entry.dots) ? entry.dots : []);
         const src = entry.source || (tax.validated ? "truth" : "");
         const url = entry.url || (rk === "species" ? tax.species_url || "" : "");
+        const baseLabel = name ? (tax.validated ? "Validated ID" : (SOURCE_DOT[src] || tax.source_label || "")) : "";
+        const fullLabel = !tax.validated && entry.sure != null && baseLabel ? baseLabel + " · " + entry.sure + "%" : baseLabel;
         return {
           rank: rk,
           name,
@@ -1616,7 +1712,7 @@
           source: src,
           sure: entry.sure ?? null,
           dots,
-          label: name ? (tax.validated ? "Validated ID" : (SOURCE_DOT[src] || tax.source_label || "")) : "",
+          label: fullLabel,
           columns: { ai: null, players: null },
         };
       });
@@ -1772,8 +1868,9 @@
     if (e.key === "ArrowRight") { e.preventDefault(); stepGallery(1); }
   });
   $("lightbox").addEventListener("click", (e) => {
-    if (e.target && e.target.closest && e.target.closest("a[href]")) return;
-    $("lightbox").classList.add("hidden");
+    if (e.target === $("lightbox") || (e.target && e.target.closest && e.target.closest('button[aria-label="Close"]'))) {
+      closeLightbox();
+    }
   });
   if ($("lb-names")) {
     $("lb-names").addEventListener("click", (e) => {
@@ -1802,7 +1899,7 @@
         includeWrongName: false,
         onSuccess: () => {
           $("lightbox").classList.add("hidden");
-          toast({ kind: "report", title: "Thanks!", text: "Sent to the curators to check." });
+          toast({ kind: "report", title: "Photo flagged", text: "Sent to curators for review." });
         },
       });
       return;
@@ -1817,7 +1914,7 @@
         includeWrongName: false,
         onSuccess: (data) => {
           $("lightbox").classList.add("hidden");
-          toast({ kind: "report", title: "Thanks!", text: "Sent to the curators to check." });
+          toast({ kind: "report", title: "Photo flagged", text: "Sent to curators for review." });
           if (phase === "answer" && photoIdx === 0 && (!data || data.advanced !== false)) advanceMixed();
         },
       });
@@ -1831,7 +1928,7 @@
         includeWrongName: true,
         onSuccess: () => {
           $("lightbox").classList.add("hidden");
-          toast({ kind: "report", title: "Thanks!", text: "Sent to the curators to check." });
+          toast({ kind: "report", title: "Photo flagged", text: "Sent to curators for review." });
         },
       });
       return;
@@ -1847,10 +1944,10 @@
         if (data.flagged && !data.end) {
           // a grid carries on without that photo, until half of them are flagged (#489)
           flagTile(target.image);
-          toast({ kind: "report", title: "Thanks!", text: "Sent to the curators. Carry on with the rest." });
+          toast({ kind: "report", title: "Photo flagged", text: "Sent to curators for review." });
           return;
         }
-        toast({ kind: "report", title: "Thanks!", text: "Sent to the curators to check." });
+        toast({ kind: "report", title: "Photo flagged", text: "Sent to curators for review." });
         send(Object.assign({ skipped: true, reported: true }, data.flagged ? { flagged: data.flagged } : {}));   // on to the next beetle, no points lost
       },
     });
@@ -1931,8 +2028,8 @@
     const el = $("chip");
     el.classList.remove("hidden");
     el.classList.add("inline-flex");
-    // "79 beetles today · goal 20", not "79/20" (reads like a fraction over 100%, #gh-today, same fix as the game home)
-    $("chip-text").textContent = chip.today + (chip.today === 1 ? " beetle" : " beetles") + " today · goal " + chip.goal;
+    // "79 today · goal 20" (unified compact daily goal copy across all 4 game shells)
+    $("chip-text").textContent = digitGroupsText(chip.today) + " today · goal " + digitGroupsText(chip.goal);
     // today's goal reached: the chip lights up (with a little pop the moment it happens)
     const lit = chip.goal > 0 && chip.today >= chip.goal;
     if (lit && !el.classList.contains("lit") && el.dataset.seen) { el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop"); }
@@ -1964,8 +2061,11 @@
         : digitGroupsText(chip.score) + " points · Top level";
       lc.replaceChildren(left, pts);
       lc.title = chip.next_at ? digitGroupsText(chip.next_at - chip.score) + " points to Level " + (chip.level + 1) : "Top level";
-      const pct = Math.round((chip.next_at ? chip.level_progress : 1) * 100) + "%";
+      const pctNum = Math.round((chip.next_at ? chip.level_progress : 1) * 100);
+      const pct = pctNum + "%";
       $("level-bar").style.width = pct;
+      const track = $("level-track") || $("level-bar").parentElement;
+      if (track && typeof track.setAttribute === "function") track.setAttribute("aria-valuenow", String(pctNum));
       if ($("pp-bar-row")) {
         $("pp-bar-row").classList.remove("hidden");
         $("pp-lv-from").textContent = "Level " + chip.level;
@@ -2100,6 +2200,7 @@
     if (!entry || !entry.id || !entry.title) return;
     if (sessionAchievements.some((x) => x.id === entry.id)) return;
     sessionAchievements.unshift(entry);
+    if (sessionAchievements.length > 40) sessionAchievements.length = 40;
     if ($("progress-pop") && $("progress-pop").classList.contains("hidden")) {
       unreadAchievements += 1;
     }
@@ -2192,11 +2293,8 @@
 
   // Unified dismissible notification popups (levels, badges, goals, streaks, locks, notices) via window.GamePopups.
   // Level and badge events keep their confetti burst in the event's accent colour (skipped with reduced motion).
-  function toast(event) {
+  function celebrateEvent(event) {
     if (!event) return;
-    if (window.GamePopups) {
-      window.GamePopups.show(event, { container: $("toasts") });
-    }
     if (event.kind === "level" || event.kind === "badge") {
       if (window.GameConfetti && window.GameConfetti.prepareCanvas) window.GameConfetti.prepareCanvas($("confetti"));
       if (!reduceMotion && window.beetleConfetti) window.beetleConfetti($("confetti"), "level", 1, event.colour);
@@ -2204,6 +2302,24 @@
     } else if (event.kind === "goal" || event.kind === "milestone") {
       confetti("validated");
     }
+  }
+  function toast(event) {
+    if (!event) return;
+    if (window.GamePopups) {
+      window.GamePopups.show(event, { container: $("toasts") });
+    }
+    celebrateEvent(event);
+  }
+  function showEvents(events) {
+    const list = (events || []).filter(Boolean);
+    if (!list.length) return;
+    list.forEach((ev) => recordSessionEvent(ev));
+    if (window.GamePopups && typeof window.GamePopups.showAll === "function") {
+      window.GamePopups.showAll(list, { container: $("toasts") });
+    } else if (window.GamePopups) {
+      list.forEach((ev) => window.GamePopups.show(ev, { container: $("toasts") }));
+    }
+    list.forEach(celebrateEvent);
   }
 
   // ---------- after a long session: suggest a break (never blocks, never nags twice in an hour) ----------
@@ -2315,7 +2431,10 @@
       updateChip(chipPatch);
     }
     if (typeof prog.level_pct === "number" && $("level-bar")) {
-      $("level-bar").style.width = Math.max(0, Math.min(100, prog.level_pct)) + "%";
+      const clamped = Math.max(0, Math.min(100, Math.round(prog.level_pct)));
+      $("level-bar").style.width = clamped + "%";
+      const track = $("level-track") || $("level-bar").parentElement;
+      if (track && typeof track.setAttribute === "function") track.setAttribute("aria-valuenow", String(clamped));
     }
   }
 
@@ -2455,7 +2574,7 @@
       large: q.crop_large,
       thumb: q.crop_small || "",
       box: cropBox,
-      ar: q.aspect_ratio || 1.3333,
+      ar: Number(q.aspect_ratio) || 1.3333,
       isOrient: true,
       orientTaxonomy: q.taxonomy || null,
       orientShowTaxonomy: q.expected !== "label",
@@ -2509,7 +2628,7 @@
     } catch (e) {
       endReview();
       setPhase("answer");
-      showError(e.message);
+      showError(e.message, () => submitOrient(choice));
       return;
     } finally {
       stopTabLoading();
@@ -2526,7 +2645,8 @@
       updateChip(data.chip);
     }
     noteAnswerForBreak();
-    bumpCombo(!skipping);
+    if (skipping) bumpCombo(false);
+    else if (choice !== "unclear") bumpCombo(true);
     if (!skipping) {
       if (data.celebrate) {
         confetti(data.celebrate.kind, data.celebrate.size, data.celebrate.colour);
@@ -2545,7 +2665,7 @@
         });
       }
     }
-    (data.events || []).forEach((ev) => { recordSessionEvent(ev); toast(ev); });
+    showEvents(data.events);
     if (skipping || !data.result) {
       await advanceMixed();
       return;
@@ -2556,9 +2676,10 @@
     liveOrientReview = { rowId: String(r.id || orientRowId || ""), result: r, image: orientImg };
     const orientCell = $("photos").querySelector(".cell");
     if (orientCell) applyOrientTileReview(orientCell, r);
-    renderOrientReviewPanel(r, $("review"), false);
+    renderOrientReviewPanel(r, $("review"), true);
     $("review").classList.remove("hidden");
     $("panel").classList.add("reviewing");
+    previousUrl = "";
     lastMixedReviewKind = "orient";
     pushMixedHistory({
       kind: "orient",
@@ -2631,7 +2752,7 @@
     else if (orientColor) dot.style.backgroundColor = orientColor;
     dot.setAttribute("aria-hidden", "true");
     head.append(dot, node("span", "", r.headline || "Recorded"));
-    if (r.points_text) head.append(pointsPill(r.points_text || "", r.points));
+    if (r.points_text && r.points_text !== "0 pts") head.append(pointsPill(r.points_text || "", r.points));
     rv.append(head);
     if (r.detail) rv.append(node("p", "rv-line", r.detail));
     if (useDl) {
@@ -2648,7 +2769,7 @@
       }
       expDd.append(r.expected_label || "Unknown");
       dl.append(node("div", "rv-orient-row", node("dt", "", expLabel), expDd));
-      if (dl.childNodes.length) rv.append(dl);
+      if ((dl.childNodes && dl.childNodes.length) || (dl.children && dl.children.length)) rv.append(dl);
     } else {
       const meta = [];
       if (r.choice_label) meta.push("Your pick: " + r.choice_label);
@@ -2725,7 +2846,9 @@
     }
     renderOrientReviewPanel(r, $("previous-review"), true);
     $("previous").classList.remove("hidden");
-    if ($("previous-side")) $("previous-side").scrollTop = 0;
+    if ($("previous-side-scroll")) $("previous-side-scroll").scrollTop = 0;
+    else if ($("previous-side")) $("previous-side").scrollTop = 0;
+    if ($("previous-done") && typeof $("previous-done").focus === "function") $("previous-done").focus({ preventScroll: true });
     return true;
   }
   function openMixedPrevious(ctx) {
@@ -2784,6 +2907,7 @@
       updateSessionCountMetric();
       saveSessionStats();
       if (payload && payload.card) {
+        previousUrl = "";
         lastMixedReviewKind = kind;
         pushMixedHistory({ kind, rowId: (info && info.rowId) || (payload.row_id || payload.id) || "", html: payload.card });
       }
@@ -2804,7 +2928,7 @@
     updateBack();
     if (mixedMorphHost && typeof mixedMorphHost.syncBackButton === "function") mixedMorphHost.syncBackButton();
     if (mixedFactHost && typeof mixedFactHost.syncBackButton === "function") mixedFactHost.syncBackButton();
-    ((payload && payload.events) || []).forEach((ev) => { recordSessionEvent(ev); toast(ev); });
+    showEvents(payload && payload.events);
   }
   const mixedMorphHost = (window.MorphGameCard && $("mixed-extra") && $("mixed-extra-inner"))
     ? window.MorphGameCard.createHost({
@@ -2948,14 +3072,14 @@
   let prefs = null;
   let feedSeq = 0;
   function renderPrefs(p) {
-    if (p && $("light-btn")) $("light-btn").classList.toggle("hidden", !p.light);   // Lighting unlocks at a level
-    if (p) $("lb-light").classList.toggle("hidden", !p.light);
+    // Lighting is available at Level 1 across Classic and embedded Aspect (matching Standalone Aspect and Morphology)
+    if ($("light-btn")) $("light-btn").classList.remove("hidden");
+    if ($("lb-light")) $("lb-light").classList.remove("hidden");
     // Something just unlocked (a new level, mid-game): point it out once
     if (prefs && p && window.gameTour && window.gameTour.unlocked) {
       const anyFocus = (q) => (q.focus_ranks || []).some((r) => r.unlocked);
       const opened = (q, key) => !!(gameInfo(q, key) || {}).unlocked;
       const tips = [];
-      if (!prefs.light && p.light) tips.push({ key: "light", el: "light-btn", text: "New: Lighting. Make a dark or flat photo brighter or sharper. Key: E (or L)." });
       if (!opened(prefs, "odd") && opened(p, "odd")) tips.push({ key: "game-odd", el: "toolbar", text: "New game: Odd One Out. All but one beetle share a name; select the one that doesn't." });
       if (!opened(prefs, "select") && opened(p, "select")) tips.push({ key: "game-select", el: "toolbar", text: "New game: Find Them All. Select every beetle of the group shown in the prompt." });
       if (!opened(prefs, "classify") && opened(p, "classify")) tips.push({ key: "game-classify", el: "toolbar", text: "New game: Naming. Name the beetle, rank by rank, as far as you're sure." });
@@ -2984,6 +3108,7 @@
     try {
       const data = await api(root.dataset.prefsUrl, body);
       if (seq !== feedSeq) return;
+      previousUrl = "";
       renderPrefs(data.prefs);
       await startFeed(true, seq);   // the new choice applies from the next beetle
     } catch (e) {
@@ -2997,6 +3122,7 @@
     consecutiveFactSkips = 0;
     heldClassicData = null;
     upcoming = null;
+    previousUrl = "";
     switching(true);
     const seq = ++feedSeq;
     renderPrefs(nextPrefs);
@@ -3195,7 +3321,7 @@
         const startedOrient = await startOrientCard();
         if (startedOrient) return;
       }
-      showError(e.message);
+      showError(e.message, () => startFeed(fresh));
     } finally {
       stopTabLoading();
     }
@@ -3505,10 +3631,10 @@
         // that small button (or the Q key), with the Flag and the beetle's other photos
         makeZoomable(frame, canvas, () => { showChips(i); MODE === "odd" ? pickTile(i) : toggleTile(i); }, true,
                      sharpOnZoom ? sharpen : null);
-        if (MODE === "select") {
+        if (MODE === "select" || MODE === "odd") {
           const mark = document.createElement("span");
           mark.className = "tap-mark";
-          mark.innerHTML = '<i class="fi fi-rr-check"></i>';
+          mark.innerHTML = '<i class="fi fi-rr-check" aria-hidden="true"></i>';
           cell.appendChild(mark);
         }
         const zoom = document.createElement("button");
@@ -3533,17 +3659,15 @@
         frame.addEventListener("zoomchange", (e) => { resetZoom.hidden = !e.detail; });
         resetZoom.addEventListener("click", (e) => { e.stopPropagation(); ctrl.reset(); });
         cell.appendChild(resetZoom);
-        if (MODE !== "pair") {
-          const zoom = document.createElement("button");
-          zoom.type = "button";
-          zoom.className = "zoom-chip";
-          zoom.dataset.testid = "whole-photo";
-          zoom.setAttribute("aria-label", "Inspect specimen");
-          zoom.title = "Inspect specimen (Q)";
-          zoom.innerHTML = '<i class="fi fi-rr-expand"></i>';
-          zoom.addEventListener("click", (e) => { e.stopPropagation(); openLightbox(im.url, im.box, i); });
-          cell.appendChild(zoom);
-        }
+        const zoom = document.createElement("button");
+        zoom.type = "button";
+        zoom.className = "zoom-chip";
+        zoom.dataset.testid = "whole-photo";
+        zoom.setAttribute("aria-label", "Inspect specimen");
+        zoom.title = "Inspect specimen (Q)";
+        zoom.innerHTML = '<i class="fi fi-rr-expand" aria-hidden="true"></i>';
+        zoom.addEventListener("click", (e) => { e.stopPropagation(); openLightbox(im.url, im.box, i); });
+        cell.appendChild(zoom);
       }
       cell.appendChild(frame);
       if (im.more) {   // on a grid tile it shows while the pointer is on the tile, or on the tile last tapped (r7)
@@ -3694,7 +3818,7 @@
       endReview();          // the checking card goes with the answer's lock
       setPhase("answer");   // unlocked again: change the answer, or try again
       if (e.status === 409) { await startFeed(); return; }   // out of step (another tab, a double tap): pick up where the server is
-      showError(e.message);
+      showError(e.message, () => send(extra));
       return;
     } finally {
       stopTabLoading();
@@ -3714,11 +3838,11 @@
     bumpCombo(!skipping);
     upcoming = data;
     if (!data.item && !data.done && data.next !== undefined) data.itemLoad = fetchItem(data);
-    if (data.review) rememberPrevious(Object.assign(data.review, { where }));
+    if (!skipping && data.review) rememberPrevious(Object.assign(data.review, { where }));
     // A skip goes straight on; anything else stops on its review. Its confetti first, so a level-up's burst (a toast) wins.
     if (!skipping && !data.review) endReview();
     if (!skipping && data.review) showReview(data.review);
-    (data.events || []).forEach((ev) => { recordSessionEvent(ev); toast(ev); });
+    showEvents(data.events);
     if (skipping || !data.review) await next();
   }
 
@@ -4080,10 +4204,11 @@
     }
     dot.setAttribute("aria-hidden", "true");
     const rawHeadline = String(r.headline || "");
-    const ptsMatch = rawHeadline.match(/^(.*?)\s*·\s*([+−]?[0-9\u202f.,]+ pts(?: so far)?)$/);
+    const ptsMatch = rawHeadline.match(/^(.*?)\s*·\s*([+−]?[0-9\u202f.,]+ pts)(?: so far)?$/);
     const headTitle = ptsMatch ? ptsMatch[1] : rawHeadline;
-    const headPts = ptsMatch ? ptsMatch[2] : "";
     const earned = r.points && r.points.earned !== undefined ? r.points.earned : null;
+    const hideZero = earned === 0 && (r.skipped || r.held || (r.points && r.points.basis !== "truth"));
+    const headPts = ptsMatch && !hideZero ? ptsMatch[2] : "";
     const head = node("p", "rv-head", dot, node("span", "", headTitle), headPts ? pointsPill(headPts, earned) : null);
     // Under the headline at most one short line of what matters (#569): the names are on the photos, the points on
     // the tiles, and the rings and dots need no legend
@@ -4253,7 +4378,7 @@
     if (by) cellEl.classList.add("by-" + by);
     const marks = ensureTileMarks(cellEl, i);   // numbered at Submit
     // a pick nobody can check yet has no tag: its grey ring says so, and the line under the result counts them
-    const badge = t.points ? [pts(t.points), t.points > 0 ? "up" : "down"] : t.state === "missed" ? ["missed", "flat"] : null;
+    const badge = t.points ? [pts(t.points), t.points > 0 ? "up" : "down"] : t.state === "missed" ? ["Missed", "flat"] : null;
     if (badge) marks.appendChild(node("span", "rv-badge " + badge[1], badge[0]));
   }
 
@@ -4381,11 +4506,11 @@
         const splitRow = (src, isTop) => {
           const view = views[src];
           const dotKind = src === "players" && view.experts ? "expert" : src;
-          const nm = node("span", "nm nm-" + src + (isTop && r.rank === shared ? " shared" : ""), taxonName(view.name, r.rank, view.url));
+          const nm = node("span", "nm nm-" + src + (isTop && r.rank === shared ? " shared" : ""), taxonName(view.name, r.rank, full ? view.url : ""));
           nm.title = r.rank + ": " + view.name + " (" + ID_COLUMN[src] + ")";
           const rowRk = isTop ? rk : node("span", full ? "rk" : "rka");
           if (!isTop) rowRk.setAttribute("aria-hidden", "true");
-          const rowId = !cols.length ? node("span", "idl", ID_COLUMN[src]) : null;
+          const rowId = !cols.length ? node("span", "idl idl--" + src, ID_COLUMN[src]) : null;
           const rowCells = cols.map((k) => columnCell(k, k === src ? view : null));
           return node("span", isTop ? "rv-split-top" : "rv-split-sub",
                       node("span", "lead", sourceDot(dotKind)), rowRk, nm, rowId,
@@ -4395,10 +4520,11 @@
         return;
       }
       const name = r.name;   // in full, the species with its whole genus (round 7)
-      const nm = name ? node("span", "nm" + (r.rank === shared ? " shared" : ""), taxonName(name, r.rank, r.url)) : node("span", "nm none", "—");
-      nm.title = r.rank + ": " + (r.name || "not known") + (r.label ? " (" + r.label + ")" : "");
+      const nm = name ? node("span", "nm" + (r.rank === shared ? " shared" : ""), taxonName(name, r.rank, full ? r.url : "")) : node("span", "nm none", "Unknown");
+      nm.title = r.rank + ": " + (r.name || "Unknown") + (r.label ? " (" + r.label + ")" : "");
       const dots = name ? (r.dots || []).map(sourceDot) : [];
-      const idType = name && r.label && !cols.length ? node("span", "idl", r.label) : null;   // no repeat under the headings
+      const idSrc = r.source === "ai" ? "ai" : (r.source === "players" || r.source === "expert") ? r.source : "";
+      const idType = name && r.label && !cols.length ? node("span", "idl" + (idSrc ? " idl--" + idSrc : ""), r.label) : null;   // no repeat under the headings
       const cells = cols.map((k) => columnCell(k, (r.columns || {})[k]));
       // the columns as one group, which moves under the name when the row is narrow (round 7)
       box.append(node("span", "", node("span", "lead", ...dots), rk, nm, idType, cells.length ? node("span", "cols", ...cells) : null));
@@ -4418,7 +4544,7 @@
       box.append(node("span", "rv-unnamed", node("span", "nm none", "Not named yet")));
       return box;
     }
-    const line = node("span", "", node("span", "nm", taxonName(r.name, rank, r.url)));
+    const line = node("span", "", node("span", "nm", taxonName(r.name, rank, "")));
     line.title = rank + ": " + r.name + (b.validated ? " (validated)" : "");
     if (!b.validated && SURE_BY[r.source]) line.prepend(sourceDot(r.source));
     if (!b.validated && r.sure != null && SURE_BY[r.source]) {
@@ -4542,10 +4668,10 @@
     if (!previous && previousUrl) {
       try {
         previous = (await api(previousUrl)).review;
+        previousUrl = "";
       } catch (e) {
-        showError(e.message);
+        showError(e.message, () => showClassicPrevious());
       }
-      previousUrl = "";
       updateBack();
     }
     if (!previous) return false;
@@ -4553,12 +4679,15 @@
     box.style.setProperty("--cols", n > 2 ? Math.ceil(Math.sqrt(n)) : n);
     box.dataset.size = String(n);
     const cells = previous.images.map((im, i) => reviewCell(im, i, n, !!previous.sharp_on_zoom));
+    if (n === 1 && previous.images[0] && previous.images[0].ar) photoShape(cells[0], previous.images[0].ar);
     box.replaceChildren(...cells);
     markTiles(cells, previous);
     nameTiles(cells, previous);
     renderReview(previous, $("previous-review"));
     $("previous").classList.remove("hidden");
-    if ($("previous-side")) $("previous-side").scrollTop = 0;
+    if ($("previous-side-scroll")) $("previous-side-scroll").scrollTop = 0;
+    else if ($("previous-side")) $("previous-side").scrollTop = 0;
+    if ($("previous-done") && typeof $("previous-done").focus === "function") $("previous-done").focus({ preventScroll: true });
     return true;
   }
   async function showPrevious() {
@@ -4593,10 +4722,26 @@
     frame.addEventListener("zoomchange", (e) => { resetZoom.hidden = !e.detail; });
     resetZoom.addEventListener("click", (e) => { e.stopPropagation(); ctrl.reset(); });
     c.appendChild(resetZoom);
+    const report = document.createElement("button");
+    report.type = "button";
+    report.className = "report-chip";
+    report.dataset.testid = "prev-report-chip";
+    report.setAttribute("aria-label", "Flag photo");
+    report.title = "Flag photo (R)";
+    report.innerHTML = '<i class="fi fi-rr-flag" aria-hidden="true"></i><span class="sr-only">Flag</span>';
+    report.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const targetRev = viewingPreviousOrient
+        ? { orientRowId: viewingPreviousOrient.rowId }
+        : (previous && previous.where) || null;
+      if (targetRev) openReportMenu(report, { image: i, photo: 0, review: targetRev }, true);
+    });
+    c.appendChild(report);
     if (n === 2) c.appendChild(node("span", "rv-marks", node("span", "rv-num", i === 0 ? "Image A" : "Image B")));
     if (loaded) loaded.then((got) => {
       if (!canvas.isConnected) return;   // Back closed, or another beetle's
       drawCrop(canvas, got.img, im.box, got.cut);
+      if (n === 1 && canvas.width && canvas.height) photoShape(c, canvas.width / canvas.height);
       if (!sharpOnZoom) sharpen();
     }).catch(() => {});
     return c;
@@ -4604,6 +4749,7 @@
   function hidePrevious() {
     const open = !$("previous").classList.contains("hidden");
     $("previous").classList.add("hidden");
+    toggleLight(false);
     viewingPreviousOrient = null;
     if (liveReview) previous = liveReview;
     return open;
@@ -4756,9 +4902,20 @@
     setOrientChoice(b.dataset.orient);
   }));
   if ($("open-help")) {
+    const closeHelp = () => { $("help-sheet").classList.add("hidden"); $("help-sheet").classList.remove("flex"); };
     $("open-help").addEventListener("click", () => { toggleProgress(false); $("help-sheet").classList.remove("hidden"); $("help-sheet").classList.add("flex"); });
-    $("close-help").addEventListener("click", () => { $("help-sheet").classList.add("hidden"); $("help-sheet").classList.remove("flex"); });
-    $("help-sheet").addEventListener("click", (e) => { if (e.target === $("help-sheet")) { $("help-sheet").classList.add("hidden"); $("help-sheet").classList.remove("flex"); } });
+    $("close-help").addEventListener("click", closeHelp);
+    if ($("help-close-btn")) $("help-close-btn").addEventListener("click", closeHelp);
+    if ($("help-tour-btn")) {
+      $("help-tour-btn").addEventListener("click", () => {
+        closeHelp();
+        if (window.gameTour && typeof window.gameTour.open === "function") window.gameTour.open();
+      });
+    }
+    $("help-sheet").addEventListener("click", (e) => { if (e.target === $("help-sheet")) closeHelp(); });
+  }
+  if ($("focus-sheet")) {
+    $("focus-sheet").addEventListener("click", (e) => { if (e.target === $("focus-sheet")) openFocus(false); });
   }
 
   // Your combo and level used to crowd the header on their own; now they sit behind one tap-to-open chip (#play-header)
@@ -4783,6 +4940,10 @@
     const btn = $("progress-btn");
     if (!pop || pop.classList.contains("hidden")) { progressPointerInside = false; return; }
     const target = e.target;
+    if (target && typeof target.closest === "function" && target.closest("dialog[open]")) {
+      if (e.type === "pointerdown") progressPointerInside = true;
+      return;
+    }
     const inside = Boolean(target && (pop.contains(target) || (btn && btn.contains(target))));
     if (e.type === "pointerdown") {
       progressPointerInside = inside;
@@ -4893,7 +5054,7 @@
         return g ? g + " " + o.value : o.value;
       });
     } catch (e) {
-      showError(e.message);
+      showError(e.message, () => renderPickers());
     }
     updateSubmit();
   }
@@ -5215,8 +5376,15 @@
   // Next is there from the moment of Submit (the review is on its way), and stays there while the next beetle loads:
   // then it is busy (a sheen and a spinner), never gone and never silent to a tap (round 5)
   function updateSubmit() {
-    const waitingNext = phase === "send" || phase === "next";
+    const waiting = phase === "send" || phase === "next";
+    const waitingSkip = waiting && skipBusy;
+    const waitingNext = waiting && !skipBusy;
     const onReview = phase === "review" || waitingNext;
+    const actionsEl = $("actions");
+    if (actionsEl) {
+      const reviewBar = phase === "review" || (phase === "next" && actionsEl.classList.contains("is-review"));
+      actionsEl.classList.toggle("is-review", reviewBar);
+    }
     $("submit-text").textContent = onReview ? "Next" : "Submit";
     const ready = MODE === "classify" ? RANKS.some((r) => pick[r]) : MODE === "odd" ? oddPicks.size >= oddWant
       : MODE === "select" ? tapped.size > 0 : MODE === "orient" ? !!orientChoice : !!pairChoice;
@@ -5225,7 +5393,6 @@
     $("submit").classList.toggle("next-busy", waitingNext);
     $("submit").setAttribute("aria-busy", waitingNext ? "true" : "false");
     $("submit-spin").classList.toggle("hidden", !waitingNext);
-    const waitingSkip = waitingNext && skipBusy;
     if ($("skip-spin")) $("skip-spin").classList.toggle("hidden", !waitingSkip);
     if ($("skip")) $("skip").setAttribute("aria-busy", waitingSkip ? "true" : "false");
     // While answering, its line stays when there is nothing to say (e.g. while busy), so the
@@ -5235,6 +5402,16 @@
     $("submit-hint").textContent = hint || "\u00a0";
     $("submit-hint").classList.toggle("hidden", hideHint);
     $("submit-hint").classList.toggle("invisible", !hideHint && !hint);
+    const showGridSub = Boolean(!onReview && !busy && hint && (MODE === "odd" || MODE === "select"));
+    if ($("odd-subprompt")) {
+      $("odd-subprompt").textContent = MODE === "odd" && showGridSub ? hint : "";
+      $("odd-subprompt").classList.toggle("hidden", !(MODE === "odd" && showGridSub));
+    }
+    if ($("select-subprompt")) {
+      $("select-subprompt").textContent = MODE === "select" && showGridSub ? hint : "";
+      $("select-subprompt").classList.toggle("hidden", !(MODE === "select" && showGridSub));
+    }
+    root.classList.toggle("has-grid-sub", showGridSub);
   }
 
   function resetAnswer() {
@@ -5380,7 +5557,11 @@
         return;
       }
       if (!$("light-panel").classList.contains("hidden")) { toggleLight(false); return; }
-      if (!$("progress-pop").classList.contains("hidden")) { toggleProgress(false); return; }
+      if (!$("progress-pop").classList.contains("hidden")) {
+        toggleProgress(false);
+        if ($("progress-btn") && typeof $("progress-btn").focus === "function") $("progress-btn").focus();
+        return;
+      }
       if (mixedMorphHost && mixedMorphHost.handleEscape()) return;
       if (mixedFactHost && mixedFactHost.handleEscape()) return;
       if (!closeOverlays()) $("exit").click();   // nothing open: Esc leaves
@@ -5401,11 +5582,12 @@
       return;
     }
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (flagModalOpen() || document.querySelector("[data-overlay-open]")) return;
     if (!$("lightbox").classList.contains("hidden")) {
       if (key === "a" || key === "d") { e.preventDefault(); stepGallery(key === "a" ? -1 : 1); }
-      else if (is("light", key) && !$("lb-light").classList.contains("hidden")) toggleLight();
+      else if (is("light", key)) toggleLight();
       else if (is("report", key)) openLightboxReport(true);
-      else if (is("photo", key)) { $("lightbox").classList.add("hidden"); toggleLight(false); }
+      else if (is("photo", key)) closeLightbox();
       return;
     }
     if (!$("previous").classList.contains("hidden")) {
@@ -5413,6 +5595,23 @@
       if (is("back", key) || is("next", key)) {
         e.preventDefault();
         if (!e.repeat) hidePrevious();
+      } else if (is("light", key)) {
+        e.preventDefault();
+        toggleLight();
+      } else if (is("photo", key) || is("report", key)) {
+        e.preventDefault();
+        const firstCell = $("previous-photos") && $("previous-photos").querySelector(".cell");
+        if (firstCell) {
+          if (is("report", key)) {
+            const chip = firstCell.querySelector(".report-chip");
+            if (chip && chip.getClientRects && chip.getClientRects().length && getComputedStyle(chip).visibility !== "hidden") {
+              chip.click();
+              return;
+            }
+          }
+          openReviewPhoto(firstCell);
+          if (is("report", key)) openLightboxReport(false);
+        }
       }
       return;
     }
@@ -5434,7 +5633,6 @@
       mixedFactHost.handleKeydown(e);
       return;
     }
-    if (flagModalOpen() || document.querySelector("[data-overlay-open]")) return;
     if ($("stage").classList.contains("hidden") || ($("focus-sheet") && $("focus-sheet").classList.contains("flex"))) return;
     if ($("help-sheet") && !$("help-sheet").classList.contains("hidden")) return;
     if (MODE === "morph" && mixedMorphHost) {
@@ -5510,7 +5708,7 @@
         if (pressed === "report") openLightboxReport(false);
       }
     }
-    else if (pressed === "light") { if (!$("light-btn").classList.contains("hidden")) toggleLight(); }
+    else if (pressed === "light") { toggleLight(); }
     else if (busy) { /* locked in after Submit: no more changes */ }
     else if (MODE === "odd" || MODE === "select") {
       // move around the grid, over flagged photos; with one odd one the first press picks the first beetle

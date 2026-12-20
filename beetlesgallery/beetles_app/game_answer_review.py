@@ -749,7 +749,8 @@ def _points(row, basis, losses):
     "skip" or "held"), and on a validated beetle what it missed.
     """
     earned = _earned(row)
-    return {"earned": earned, "text": format_points_pts(earned), "basis": basis,
+    text = "" if earned == 0 and basis in ("skip", "held", "pending", "agreement") else format_points_pts(earned)
+    return {"earned": earned, "text": text, "basis": basis,
             "lost": losses["lost"] if losses else None,
             "participation": _dp((row.detail or {}).get("participation", 0.0)) if row else 0.0}
 
@@ -836,11 +837,13 @@ def _headline(out):
     points = out["points"]
     amount = f"{_signed(points['earned'])} pts"
     if out["skipped"]:
-        return "Reported · no points" if out["reported"] else f"Skipped · {amount}"
+        if out["reported"]:
+            return "Reported · no points"
+        return f"Skipped · {amount}" if points["earned"] != 0 else "Skipped"
     if out["held"]:
         return "Not counted while its name is checked"
     if points["basis"] != "truth":
-        return "Submitted for review" + (f" · {amount} so far" if points["earned"] > 0 else "")
+        return "Submitted for review" + (f" · {amount}" if points["earned"] > 0 else "")
     if out["mode"] == "classify":
         deepest = None
         for cell in out["classify"]["ranks"]:   # correct down to the first mistake ("stopped" ranks are blank)
