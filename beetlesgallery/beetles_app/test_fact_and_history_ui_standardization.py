@@ -1,0 +1,581 @@
+"""
+Regression tests for Stream D: Fact Check Shell & History Session Review UI standardization.
+Covers audit items: B4, B7, B8, B9-fact, #1, #3, #5, #7, #12, #14, #15, #16, #19, #22-fact, #25, #26, #27, #28.
+"""
+from datetime import timedelta
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+from unittest import mock
+
+from django.conf import settings
+from django.test import SimpleTestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from beetlesgallery.beetles_app import (
+    fact_game,
+    fact_game_rules,
+    game_rewards,
+    game_session_review,
+)
+from beetlesgallery.beetles_app.fact_game_models import FactGameAnswer
+from beetlesgallery.beetles_app.models import (
+    GamePreference,
+    MorphGameAnswer,
+    MorphPartConsensus,
+)
+from beetlesgallery.beetles_app.test_fact_game import SCHEDL, WOOD, ReadingCase
+from beetlesgallery.beetles_app.test_game import GameCase
+from beetlesgallery.beetles_app.testing import make_beetle, make_image
+
+BASE = Path(settings.BASE_DIR) / "beetlesgallery"
+TEMPLATES = BASE / "templates" / "beetles"
+STATIC_CSS = BASE / "static" / "css"
+STATIC_JS = BASE / "static" / "js"
+
+PROSE_DASH_RE = re.compile(r"\u2014|\u2013|&mdash;|&ndash;| - ")
+COMMENT_RE = re.compile(
+    r"\{#.*?#\}|\{%\s*comment\s*%\}.*?\{%\s*endcomment\s*%\}|/\*.*?\*/|<!--.*?-->",
+    re.DOTALL,
+)
+
+
+class FactCheckShellStandardizationTests(SimpleTestCase):
+    """Static & asset guards for Fact Check shell items B4, B9-fact, #1, #3, #5, #7, #12, #14, #15, #16, #19, #22-fact."""
+
+    def test_duplicate_toolbar_back_removed_and_previous_dialog_extracted(self):
+        tpl = (TEMPLATES / "fact_game.html").read_text(encoding="utf-8")
+        prev_inc = TEMPLATES / "includes" / "fact_game_previous.html"
+        css = (STATIC_CSS / "fact_game.css").read_text(encoding="utf-8")
+
+        # B4: no duplicate #fg-back-btn in .fg-toolbar; dead .fg-modes and .fg-focus-line CSS removed
+        self.assertNotIn('id="fg-back-btn"', tpl)
+        self.assertNotIn(".fg-modes", css)
+        self.assertNotIn(".fg-focus-line", css)
+        self.assertNotIn(".fg-toolbar .fg-back-btn", css)
+
+        # #22-fact: #fg-previous-dialog extracted to shared include
+        self.assertTrue(prev_inc.is_file())
+        prev_src = prev_inc.read_text(encoding="utf-8")
+        self.assertIn('id="fg-previous-dialog"', prev_src)
+        self.assertIn('id="fg-previous-body"', prev_src)
+        self.assertIn('{% include "beetles/includes/fact_game_previous.html" %}', tpl)
+
+    def test_consent_height_header_chip_info_footer_focus_and_empty_state_css_and_js(self):
+        tpl = (TEMPLATES / "fact_game.html").read_text(encoding="utf-8")
+        q_tpl = (TEMPLATES / "includes" / "fact_game_question.html").read_text(encoding="utf-8")
+        r_tpl = (TEMPLATES / "includes" / "fact_game_result.html").read_text(encoding="utf-8")
+        css = (STATIC_CSS / "fact_game.css").read_text(encoding="utf-8")
+        js = (STATIC_JS / "fact_game.js").read_text(encoding="utf-8")
+
+        # B9-fact: consent banner height fix
+        self.assertIn("body.consent-showing #fact-game.fg-page { bottom: var(--consent-h, 0px); height: auto; }", css)
+
+        # #1: pop scale(1.18), reduced-motion guard, inner span ellipsis, tooltip without "beetles", mobile right gap
+        self.assertIn("transform: scale(1.18)", css)
+        self.assertIn(".fg-goal-chip.pop { animation: none; }", css)
+        self.assertIn(".fg-goal-chip > span", css)
+        self.assertIn(".fg-header-right { gap: 0.25rem; }", css)
+        self.assertNotIn("beetles today", tpl)
+        self.assertNotIn("beetles today", js)
+        self.assertIn("of {{ today_goal }} today.", tpl)
+
+        # #3: Info dialog Cookie settings + Take walkthrough; Focus dialog color, grid, placeholder
+        self.assertIn("data-fg-tour", tpl)
+        self.assertIn("Take walkthrough", tpl)
+        self.assertIn("data-open-consent", tpl)
+        self.assertIn("Cookie settings", tpl)
+        self.assertIn("window.gameTour.open()", js)
+        self.assertIn("grid-template-columns: repeat(auto-fit, minmax(8.25rem, 1fr))", css)
+        self.assertIn(".fg-rank-btn.fg-rank-active { background: #6b7280; border-color: #6b7280;", css)
+        self.assertIn('"All taxa (no taxon filter)"', js)
+
+        # #5: Unified hero empty state + "Show everything" + Exit via data-game-exit + boxed .fg-error
+        self.assertIn("Show everything", q_tpl)
+        self.assertNotIn("Clear focus", q_tpl)
+        self.assertIn("fg-empty-icon", q_tpl)
+        self.assertIn("data-game-exit", q_tpl)
+        self.assertIn("fg-empty-back", q_tpl)
+        self.assertIn("background: #fef2f2;", css)
+        self.assertIn("border: 1px solid #fecaca;", css)
+        self.assertIn("color: #991b1b;", css)
+
+        # #7 & #12: Prompt sizes & no <kbd>1..5</kbd> inside any .fg-option label
+        self.assertIn("font-size: 1rem;", css)
+        self.assertIn("font-size: 1.0625rem;", css)
+        opt_labels = re.findall(r'<label class="fg-option[^"]*"[^>]*>.*?</label>', q_tpl, re.DOTALL)
+        self.assertGreaterEqual(len(opt_labels), 6)
+        for lbl in opt_labels:
+            self.assertNotIn("<kbd", lbl)
+
+        # #14: Spinner on LEFT of Submit and Next; disabled Previous & Submit borders; sticky footer padding
+        self.assertRegex(q_tpl, r'data-testid="fg-answer"[^>]*><span[^>]*data-fg-spin[^>]*></span><span>Submit</span>')
+        self.assertRegex(r_tpl, r'data-testid="fg-next"[^>]*><span[^>]*data-fg-spin[^>]*></span><span>Next</span>')
+        self.assertIn("border-color: #e5e7eb;", css)
+        self.assertIn("cursor: default;", css)
+
+        # #15 & #19: Borderless inline verdict + detail + Your pick + curators
+        self.assertIn("border: 0;", css)
+        self.assertIn(".fg-verdict-detail", css)
+        self.assertIn('data-testid="fg-verdict-detail"', r_tpl)
+        self.assertNotIn("Your answer", r_tpl)
+        self.assertNotIn("editors", r_tpl)
+        self.assertNotIn("an editor", r_tpl)
+
+    def test_embedded_host_renders_retry_button_on_server_and_network_errors_in_node(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node executable not available")
+
+        fg_js_path = str((STATIC_JS / "fact_game.js").resolve())
+        harness = r"""
+const fs = require("fs");
+const vm = require("vm");
+
+function makeEl(tag, attrs = {}, parent = null) {
+  const listeners = {};
+  const classes = new Set((attrs.class || "").split(/\s+/).filter(Boolean));
+  const el = {
+    tagName: tag.toUpperCase(),
+    attrs: { ...attrs },
+    children: [],
+    parentNode: parent,
+    parentElement: parent,
+    type: attrs.type || "",
+    name: attrs.name || "",
+    value: attrs.value || "",
+    checked: Boolean(attrs.checked),
+    disabled: "disabled" in attrs,
+    hidden: "hidden" in attrs,
+    textContent: attrs.text || "",
+    className: attrs.class || "",
+    scrollTop: 0,
+    style: {},
+    classList: {
+      add(...cs) { cs.forEach((c) => classes.add(c)); },
+      remove(...cs) { cs.forEach((c) => classes.delete(c)); },
+      toggle(c, force) {
+        if (force === undefined) { if (classes.has(c)) classes.delete(c); else classes.add(c); return classes.has(c); }
+        if (force) classes.add(c); else classes.delete(c);
+        return classes.has(c);
+      },
+      contains(c) { return classes.has(c); },
+    },
+    getAttribute(k) { return k in el.attrs ? String(el.attrs[k]) : null; },
+    setAttribute(k, v) { el.attrs[k] = String(v); },
+    removeAttribute(k) { delete el.attrs[k]; },
+    addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+    dispatchEvent(ev) {
+      ev.target = ev.target || el;
+      let cur = el;
+      while (cur) {
+        (cur._listeners[ev.type] || []).forEach((fn) => fn(ev));
+        if (!ev.bubbles) break;
+        cur = cur.parentNode;
+      }
+      return !ev.defaultPrevented;
+    },
+    click() {
+      const ev = { type: "click", bubbles: true, target: el, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+      el.dispatchEvent(ev);
+      return ev;
+    },
+    focus() {},
+    getBoundingClientRect() { return { top: 0, bottom: 100 }; },
+    matches(sel) {
+      return sel.split(",").map((s) => s.trim()).some((part) => {
+        if (part.startsWith(".")) return classes.has(part.slice(1)) || el.className.split(/\s+/).includes(part.slice(1));
+        if (part === "form[data-fg='answer']") return el.tagName === "FORM" && el.getAttribute("data-fg") === "answer";
+        if (part === "input[name='pick']") return el.tagName === "INPUT" && el.name === "pick";
+        if (part === "input[name='pick']:checked") return el.tagName === "INPUT" && el.name === "pick" && el.checked;
+        if (part === "input[name='source_opened'][data-fg-source-opened]") return el.tagName === "INPUT" && el.name === "source_opened" && el.getAttribute("data-fg-source-opened") !== null;
+        if (part === "[data-testid='fg-answer']") return el.getAttribute("data-testid") === "fg-answer";
+        if (part === "[data-testid='fg-retry']") return el.getAttribute("data-testid") === "fg-retry";
+        if (part === "[data-testid='fg-result']") return el.getAttribute("data-testid") === "fg-result";
+        if (part === "[data-testid='fg-nothing-left']") return el.getAttribute("data-testid") === "fg-nothing-left";
+        if (part === "[data-testid='fg-back']") return el.getAttribute("data-testid") === "fg-back";
+        return false;
+      });
+    },
+    closest(sel) {
+      let cur = el;
+      while (cur) {
+        if (cur.matches && cur.matches(sel)) return cur;
+        cur = cur.parentNode;
+      }
+      return null;
+    },
+    querySelectorAll(sel) {
+      const out = [];
+      (function walk(node) {
+        node.children.forEach((child) => {
+          if (child.matches(sel)) out.push(child);
+          walk(child);
+        });
+      })(el);
+      return out;
+    },
+    querySelector(sel) { return el.querySelectorAll(sel)[0] || null; },
+    appendChild(child) {
+      child.parentNode = el;
+      child.parentElement = el;
+      el.children.push(child);
+      return child;
+    },
+    removeChild(child) {
+      el.children = el.children.filter((c) => c !== child);
+      child.parentNode = null;
+      return child;
+    },
+    _listeners: listeners,
+  };
+  Object.defineProperty(el, "textContent", {
+    get() { return this._text || ""; },
+    set(v) { this._text = String(v); this.children = []; },
+  });
+  if (attrs.text) el._text = attrs.text;
+  return el;
+}
+
+let nowMs = 10000;
+let mode = "500";
+let fetchCount = 0;
+const hostEl = makeEl("div", { id: "mixed-extra" });
+const cardEl = makeEl("div", { id: "mixed-extra-inner" }, hostEl);
+hostEl.appendChild(cardEl);
+
+const form = makeEl("form", { class: "fg-card", action: "/game/source/answer/", "data-fg": "answer" }, cardEl);
+cardEl.appendChild(form);
+const srcInp = makeEl("input", { type: "hidden", name: "source_opened", value: "1", "data-fg-source-opened": "" }, form);
+const rad = makeEl("input", { type: "radio", name: "pick", value: "opt:0", checked: true }, form);
+rad.form = form;
+const errBox = makeEl("p", { class: "fg-error", hidden: "" }, form);
+const submitBtn = makeEl("button", { type: "submit", "data-testid": "fg-answer" }, form);
+form.appendChild(srcInp);
+form.appendChild(rad);
+form.appendChild(errBox);
+form.appendChild(submitBtn);
+
+class FakeFormData {
+  constructor() { this.m = new Map([["pick", "opt:0"], ["source_opened", "1"]]); }
+  set(k, v) { this.m.set(k, String(v)); }
+  get(k) { return this.m.get(k); }
+}
+
+const sandbox = {
+  console, Math, Number, String, Boolean, Array, Object,
+  Date: { now: () => nowMs },
+  performance: { now: () => nowMs },
+  setTimeout: () => 1,
+  clearTimeout: () => {},
+  FormData: FakeFormData,
+  Event: class { constructor(t) { this.type = t; } },
+  fetch() {
+    fetchCount += 1;
+    if (mode === "500") {
+      mode = "net";
+      return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ error: "Server error" }) });
+    }
+    if (mode === "net") {
+      mode = "ok";
+      return Promise.reject(new Error("offline"));
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, card: "" }) });
+  },
+  document: {
+    createElement(tag) { return makeEl(tag); },
+    getElementById() { return null; },
+    querySelector() { return null; },
+  },
+  window: null,
+};
+sandbox.window = sandbox;
+vm.runInNewContext(fs.readFileSync(process.argv[1], "utf8"), sandbox);
+
+const host = sandbox.window.FactGameCard.createHost({ hostEl, cardEl, isActive: () => true });
+
+(async () => {
+  nowMs += 1000;
+  form.dispatchEvent({ type: "submit", bubbles: true, target: form, preventDefault() {} });
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  const retryAfter500 = errBox.querySelector("[data-testid='fg-retry']");
+  const hasRetry500 = Boolean(retryAfter500 && !errBox.hidden);
+
+  // Clicking Retry triggers network error, which ALSO shows Retry button
+  nowMs += 1000;
+  retryAfter500.click();
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  const retryAfterNet = errBox.querySelector("[data-testid='fg-retry']");
+  const hasRetryNet = Boolean(retryAfterNet && !errBox.hidden);
+
+  // Clicking Retry again succeeds
+  nowMs += 1000;
+  retryAfterNet.click();
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+
+  console.log(JSON.stringify({ hasRetry500, hasRetryNet, fetchCount }));
+})();
+"""
+        proc = subprocess.run([node, "-e", harness, fg_js_path], capture_output=True, text=True, check=True)
+        res = json.loads(proc.stdout)
+        self.assertTrue(res["hasRetry500"])
+        self.assertTrue(res["hasRetryNet"])
+        self.assertEqual(res["fetchCount"], 3)
+
+
+class FactCheckBackendFixesTests(ReadingCase):
+    """Backend tests for B8 (during_play badge filter), #15 (verdict=='other' grey dot), #16 (0 pts hidden), #3 (GA cookie btn)."""
+
+    def setUp(self):
+        super().setUp()
+        GamePreference.objects.update_or_create(player=self.anna, defaults={"kept_perks": ["fact_check"]})
+        self.client.force_login(self.anna)
+
+    def test_b8_fact_answer_filters_gained_badges_by_during_play(self):
+        # First memory recall right grants "recall1" (during_play=False) in _fact_badges()!
+        self.settle()
+        orig = self.ask(self.anna, "yes", fact_id="h2", source=SCHEDL)
+        FactGameAnswer.objects.filter(pk=orig.pk).update(answered_at=timezone.now() - timedelta(days=5))
+        rec = fact_game.next_question(self.anna, mode="recall")
+        self.assertIsNotNone(rec)
+        resp = self.client.post(reverse("fact_game_answer"), {"id": rec.pk, "pick": "yes"}).json()
+        badge_titles = [e["title"] for e in resp["events"] if e.get("kind") == "badge"]
+        # recall1 ("Good memory") has during_play=False and MUST NOT fire live during play
+        self.assertFalse(game_rewards.BADGES["recall1"][3])
+        self.assertNotIn("Good memory", badge_titles)
+        # Meanwhile, every emitted badge MUST have during_play=True
+        live_names = {name for _k, (name, _how, _ic, during_play) in game_rewards.BADGES.items() if during_play}
+        for title in badge_titles:
+            self.assertIn(title, live_names)
+
+    def test_verdict_other_uses_neutral_grey_dot_and_hides_zero_pts_pill(self):
+        # An editor settled h2 as True; Anna answers "no" on an open row -> verdict == "other" with neutral grey dot
+        self.settle()
+        row = self.hand(self.anna, fact_id="h2", source=SCHEDL, kind="real")
+        resp = self.client.post(reverse("fact_game_answer"), {"id": row.pk, "pick": "no"}).json()
+        row.refresh_from_db()
+        looked = fact_game.look(row)
+        self.assertEqual(looked["verdict"], "other")
+        self.assertEqual(looked["verdict_color"], "")
+        card = resp["card"]
+        self.assertIn("Recorded", card)
+        self.assertNotIn("background: hsl(0,", card)
+        # Paid reading earns +45 pts; when row.points == 0 on verdict == "other", the 0 pts pill is hidden
+        FactGameAnswer.objects.filter(pk=row.pk).update(points=0.0)
+        row.refresh_from_db()
+        from django.template.loader import render_to_string
+        from django.test import RequestFactory
+        req = RequestFactory().get("/game/source/")
+        req.user = self.anna
+        zero_other_html = render_to_string(
+            "beetles/includes/fact_game_result.html",
+            {**fact_game.look(row), "areas": {"game_flag": True}},
+            request=req,
+        )
+        self.assertNotIn('data-testid="fg-points"', zero_other_html)
+        self.assertNotIn("0 pts", zero_other_html)
+
+    @override_settings(GA_MEASUREMENT_ID="G-TEST12345")
+    def test_info_dialog_shows_cookie_settings_when_ga_enabled(self):
+        html = self.client.get(reverse("fact_game")).content.decode("utf-8")
+        self.assertIn('data-testid="fg-cookie-settings"', html)
+        self.assertIn("Cookie settings", html)
+        self.assertIn('data-testid="fg-tour-btn"', html)
+        self.assertIn("Take walkthrough", html)
+
+
+class HistorySessionReviewStandardizationTests(GameCase):
+    """Backend & template tests for B7, #25, #26, #27, #28."""
+
+    def setUp(self):
+        super().setUp()
+        self.img1 = make_image(image_file="tests/std_h1.jpg", image_width=800, image_height=600, is_validated=True)
+        self.roi1 = make_beetle(image=self.img1, taxon=self.t_affinis, bbox="validated", aspect="dorsal")
+        self.client.force_login(self.user)
+
+    def test_b7_morph_locate_two_pick_partial_pin_review_stays_partly_not_right(self):
+        MorphPartConsensus.objects.create(
+            beetle_id=str(self.roi1.id),
+            subject=f"species:{self.t_affinis.valid_species_id}",
+            body_part="pronotum",
+            x=0.50,
+            y=0.40,
+            settled=True,
+            curator_verified=True,
+            n_pins=3,
+        )
+        # 2-pick pin_review where slot 0 hits consensus target and slot 1 misses -> pin_hit=True, raw_verdict="partly"
+        row = MorphGameAnswer.objects.create(
+            player=self.user,
+            question="b7-partial-1",
+            format=MorphGameAnswer.Format.CHECK_PHOTO,
+            kind=MorphGameAnswer.Kind.SETTLED,
+            subject=f"species:{self.t_affinis.valid_species_id}",
+            body_part="pronotum",
+            beetle_id=str(self.roi1.id),
+            shown={
+                "mode": "pin_review",
+                "body_part_display": "pronotum",
+                "species_name": "Xyleborus affinis",
+                "chosen_slots": [0, 1],
+                "review_pins": [
+                    {"slot": 0, "label": "1", "x": 0.50, "y": 0.40},
+                    {"slot": 1, "label": "2", "x": 0.90, "y": 0.90},
+                ],
+            },
+            choice=MorphGameAnswer.Choice.MATCH,
+            picked="0,1",
+            pin_x=0.50,
+            pin_y=0.40,
+            pin_hit=True,
+            pin_check=True,
+            right=True,
+            points=2.5,
+            answered_at=timezone.now(),
+        )
+        item = game_session_review._morph_locate_item(
+            row, {}, {str(self.roi1.id): self.roi1}, self.user
+        )
+        self.assertEqual(item["verdict"], "partly")
+        self.assertTrue(item["scored"])
+        self.assertEqual(item["morph_locate"]["chosen_slots"], [0, 1])
+
+    def test_fact_item_deduplicates_skipped_and_exposes_flag_metadata(self):
+        skipped_row = FactGameAnswer.objects.create(
+            player=self.user,
+            question="fc-skip-dedup",
+            round=1,
+            source_shown=True,
+            kind=FactGameAnswer.Kind.REAL,
+            subject=f"species:{self.t_affinis.valid_species_id}",
+            section="hosts",
+            predicate="has_host",
+            source_id="src:skip-1",
+            shown={
+                "name": "Xyleborus affinis",
+                "citation": "Doe (2025)",
+                "link": "https://example.org/skip",
+                "statement": {"text": "Pinus"},
+            },
+            choice=FactGameAnswer.Choice.SKIP,
+            points=0.0,
+            answered_at=timezone.now(),
+        )
+        item = game_session_review._fact_item(skipped_row)
+        self.assertTrue(item["skipped"])
+        self.assertEqual(item["fact"]["your_answer"], "")
+        self.assertEqual(item["fact"]["verdict_text"], "")
+        self.assertFalse(item["fact"]["can_flag"])
+
+    def test_round_review_history_checked_and_losses_templates_standardization(self):
+        rr = (TEMPLATES / "game_round_review.html").read_text(encoding="utf-8")
+        his = (TEMPLATES / "game_history.html").read_text(encoding="utf-8")
+        chk = (TEMPLATES / "includes" / "game_checked_list.html").read_text(encoding="utf-8")
+        los = (TEMPLATES / "includes" / "game_losses.html").read_text(encoding="utf-8")
+
+        # #25: Legend, copy, rings, and Naming inline comparison table preserved & enhanced
+        self.assertNotIn("Your choice", rr)
+        self.assertNotIn("Your pin", rr)
+        self.assertIn("Curator gold target", rr)
+        self.assertIn('data-testid="rv-legend-community"', rr)
+        self.assertNotIn("Green: tapped and in it.", rr)
+        self.assertNotIn("(dark ring)", rr)
+        self.assertIn("rv-tile--right", rr)
+        self.assertIn("rv-tile--wrong", rr)
+        self.assertIn("rv-tile--missed", rr)
+        self.assertIn("rv-tile--avoided", rr)
+        self.assertIn("rv-tile--open-ai", rr)
+        self.assertIn("rv-tile--open-players", rr)
+        self.assertIn("classifyDbCellHtml", rr)
+        self.assertIn("function classifyBody(", rr)
+        self.assertIn("function pairBody(", rr)
+        self.assertIn("function factBody(", rr)
+        self.assertNotIn('"In review"', rr)
+
+        # #26: Upgraded dark lightbox + removed redundant inline taxonomy dumps + drawCrop pad=0.25
+        for token in (
+            'id="lightbox-close"',
+            'id="lightbox-frame"',
+            'id="lightbox-reset-zoom"',
+            'id="lightbox-flag"',
+            'id="lightbox-taxonomy"',
+            'class="grv-lb-taxonomy"',
+            'id="lightbox-light-toggle"',
+            'id="lightbox-light-panel"',
+            'id="lightbox-contrast" min="50" max="250"',
+            "zoomAt(2.5,",
+            "const pad = MORPH_CROP_PAD;",
+        ):
+            self.assertIn(token, rr)
+        self.assertNotIn("rv-orient-taxonomy", rr)
+        self.assertNotIn("rv-morph-taxonomy", rr)
+        self.assertNotIn("rv-mp-taxonomy", rr)
+        self.assertNotIn("const pad = 0.08;", rr)
+
+        # #27: Borderless verdict dot + rounded tinted points pill + flag_fact_modal wired
+        self.assertIn("rv-verdict-head", rr)
+        self.assertIn("rv-points", rr)
+        self.assertIn('include "beetles/includes/flag_fact_modal.html"', rr)
+        self.assertIn("flag_fact_modal.js", rr)
+        self.assertIn("flag_fact_modal.css", rr)
+        self.assertIn("data-fact-flag-url", rr)
+        self.assertIn('data-testid="rv-fact-flag"', rr)
+        self.assertIn("flagfact:submitted", rr)
+
+        # #28: Unified rounded-xl corners & flattened nested filter/card borders + target="_blank" kept
+        self.assertIn("rounded-xl bg-white", rr)
+        self.assertNotIn("p-3 rounded-lg bg-gray-50 border border-gray-200", rr)
+        self.assertIn("rounded-xl", chk)
+        self.assertNotIn("rounded-2xl", chk)
+        self.assertIn("rounded-xl", los)
+        self.assertNotIn("rounded-2xl", los)
+        self.assertNotIn("bg-gray-100 rounded-lg", his)
+        self.assertIn('target="_blank" rel="noopener"', his)
+
+    def test_zero_prose_dashes_or_forbidden_patterns_in_all_stream_d_owned_files(self):
+        html_files = (
+            TEMPLATES / "fact_game.html",
+            TEMPLATES / "includes" / "fact_game_question.html",
+            TEMPLATES / "includes" / "fact_game_result.html",
+            TEMPLATES / "includes" / "fact_game_previous.html",
+            TEMPLATES / "game_round_review.html",
+            TEMPLATES / "game_history.html",
+            TEMPLATES / "includes" / "game_checked_list.html",
+            TEMPLATES / "includes" / "game_losses.html",
+        )
+        from beetlesgallery.beetles_app.test_auth_and_theme_rules import _find_prose_dash_lines
+
+        style_script_re = re.compile(r"<(?:style|script)\b[^>]*>.*?</(?:style|script)>", re.DOTALL | re.IGNORECASE)
+        js_line_comment_re = re.compile(r"(^|[ \t])//[^\n]*", re.MULTILINE)
+        js_string_re = re.compile(r'"(?:\\.|[^"\\\r\n])*"|\'(?:\\.|[^\'\\\r\n])*\'')
+        for path in html_files:
+            raw = path.read_text(encoding="utf-8")
+            with self.subTest(file=path.name):
+                self.assertIsNone(re.search(r"<button[^>]*text-gray-400", raw))
+                self.assertIsNone(re.search(r'<i\s+class="[^"]*\bm[trblxy]?-\d', raw))
+                self.assertEqual(_find_prose_dash_lines(raw), [], f"Prose em/en-dash in {path.name}")
+                html_only = style_script_re.sub("", COMMENT_RE.sub("", raw))
+                html_only = re.sub(r">\s*\u2014\s*<", "><", html_only)
+                self.assertIsNone(PROSE_DASH_RE.search(html_only), f"Prose dash found in {path.name}")
+                for script_body in re.findall(r"<script\b[^>]*>(.*?)</script>", raw, re.DOTALL | re.IGNORECASE):
+                    cleaned_sc = js_line_comment_re.sub(r"\1", COMMENT_RE.sub("", script_body))
+                    for literal in js_string_re.findall(cleaned_sc):
+                        if literal in ('"\u2014"', "'\u2014'"):
+                            continue
+                        self.assertIsNone(
+                            PROSE_DASH_RE.search(re.sub(r">\s*\u2014\s*<", "><", literal)),
+                            f"Prose dash in inline script of {path.name}: {literal}",
+                        )
+
+        fg_js = (STATIC_JS / "fact_game.js").read_text(encoding="utf-8")
+        cleaned_js = js_line_comment_re.sub(r"\1", COMMENT_RE.sub("", fg_js))
+        self.assertNotIn("\u2014", cleaned_js)
+        self.assertNotIn("\u2013", cleaned_js)
+        for literal in js_string_re.findall(cleaned_js):
+            self.assertIsNone(PROSE_DASH_RE.search(literal), f"Prose dash in fact_game.js: {literal}")

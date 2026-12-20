@@ -35,7 +35,7 @@
       <h1 class="page-title">Fact Check</h1>
     </div>
     <div class="fg-header-right">
-      <span id="fg-goal-chip" class="fg-goal-chip{% if goal_met %} lit scale-chip-{{ streak_step }}{% if streak_step == 'excellent' %} scale-glow{% endif %}{% endif %}" data-testid="fg-goal-chip" data-streak="{{ streak }}" title="{{ streak }}-day streak. {{ today_done }} of {{ today_goal }} beetles today.{% if goal_met %} Today's goal done!{% endif %}">
+      <span id="fg-goal-chip" class="fg-goal-chip{% if goal_met %} lit scale-chip-{{ streak_step }}{% if streak_step == 'excellent' %} scale-glow{% endif %}{% endif %}" data-testid="fg-goal-chip" data-streak="{{ streak }}" title="{{ streak }}-day streak. {{ today_done }} of {{ today_goal }} today.{% if goal_met %} Today's goal done!{% endif %}">
         <i id="fg-goal-flame" class="fi fi-rr-flame fg-goal-flame scale-{{ streak_step }}" aria-hidden="true"></i>
         <span id="fg-goal-text">{{ today_done }} today &middot; goal {{ today_goal }}</span>
         <i id="fg-goal-check" class="fi fi-rr-check fg-goal-check"{% if not goal_met %} hidden{% endif %} aria-hidden="true"></i>
@@ -60,15 +60,10 @@
     <div id="fg-level-bar" class="fg-level-fill" data-testid="fg-level-bar" style="width:{{ level_pct }}%"></div>
   </div>
 
-  {# In-game mode picker + Back + Focus button matching game_play.html (always visible so players can switch modes) #}
+  {# In-game mode picker + Focus button matching game_play.html (always visible so players can switch modes) #}
   <div class="fg-toolbar" data-testid="fg-toolbar">
     {% include "beetles/includes/game_mode_picker.html" with current_mode="source" %}
     {% if available %}
-    <button type="button" id="fg-back-btn" data-testid="fg-back" class="fg-back-btn" disabled aria-controls="fg-previous-dialog" title="Previous round (Backspace)">
-      <i class="fi fi-rr-angle-left" aria-hidden="true"></i>
-      <span>Previous</span>
-      <kbd class="kbd" aria-hidden="true">&#9003;</kbd>
-    </button>
     <button type="button" id="fg-focus-btn" data-testid="fg-focus-btn" class="fg-focus-btn{% if focus_summary %} fg-focus-btn-active{% endif %}" aria-haspopup="dialog" aria-controls="fg-focus-dialog" title="Focus on a fact type or beetle group">
       <i class="fi fi-rr-bullseye" aria-hidden="true"></i>
       <span id="fg-focus-btn-label" class="fg-focus-btn-label">{% if focus_summary %}{{ focus_summary }}{% else %}Focus{% endif %}</span>
@@ -89,7 +84,14 @@
       <div id="fg-card" aria-live="polite"{% if initial_card %} data-fg-preloaded="1"{% endif %}>{% if initial_card %}{{ initial_card|safe }}{% else %}<div class="fg-wait flex items-center gap-3"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span><span>Finding something to read&hellip;</span></div>{% endif %}</div>
       <noscript><p class="fg-none">This game needs JavaScript.</p></noscript>
       {% else %}
-      <p class="fg-none" data-testid="fg-nothing">There is nothing to read yet. Statements appear here once the facts of a group of beetles are open.</p>
+      <div class="fg-empty" data-testid="fg-nothing">
+        <div class="fg-empty-icon"><i class="fi fi-rr-document" aria-hidden="true"></i></div>
+        <h2>Nothing to read yet</h2>
+        <p>There is nothing to read yet. Statements appear here once the facts of a group of beetles are open.</p>
+        <div class="fg-empty-actions">
+          <a href="{% url 'game_home' %}" class="btn-primary fg-tap" data-game-exit data-testid="fg-unavailable-exit">Exit</a>
+        </div>
+      </div>
       {% endif %}
     </div>
   </div>
@@ -126,7 +128,13 @@
       </dl>
     </div>
     <div class="page-info-foot fg-info-foot">
-      <a href="{% url 'game_how' %}#source" class="fg-link">Full rules &amp; scoring</a>
+      <div class="fg-info-links">
+        <a href="{% url 'game_how' %}#source" class="fg-link">Full rules &amp; scoring</a>
+        <button type="button" id="fg-tour-btn" class="fg-link fg-foot-link" data-fg-tour data-testid="fg-tour-btn">Take walkthrough</button>
+        {% if ga_measurement_id %}
+        <button type="button" class="fg-link fg-foot-link" data-open-consent data-testid="fg-cookie-settings">Cookie settings</button>
+        {% endif %}
+      </div>
       <button type="button" class="btn-secondary" data-info-dialog-close>Close</button>
     </div>
   </dialog>
@@ -177,16 +185,7 @@
   </dialog>
   {% endif %}
 
-  <div id="fg-previous-dialog" class="fg-previous-page" data-testid="fg-previous-dialog" role="region" aria-labelledby="fg-previous-title" hidden>
-    <div class="fg-previous-head">
-      <button type="button" id="fg-previous-close" class="fg-previous-close hit-area" aria-label="Back to game"><i class="fi fi-rr-cross text-base" aria-hidden="true"></i></button>
-      <h2 id="fg-previous-title">Previous round</h2>
-    </div>
-    <div id="fg-previous-body" class="fg-previous-body" data-testid="fg-previous-body"></div>
-    <div class="fg-previous-foot" data-fg-previous-foot>
-      <button type="button" id="fg-previous-done" class="btn-primary fg-tap" data-testid="fg-previous-done">Back to game</button>
-    </div>
-  </div>
+  {% include "beetles/includes/fact_game_previous.html" %}
 
   {% if areas.game_flag %}{% include "beetles/includes/flag_fact_modal.html" %}{% endif %}
   {% include "beetles/includes/game_exit_modal.html" %}

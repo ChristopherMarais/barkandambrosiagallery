@@ -135,7 +135,8 @@ class RecallTests(ReadingCase):
         self.assertTrue(rec.right)
         self.assertFalse(rec.paid)
         self.assertEqual(rec.points, 0.0)
-        self.assertIn("0 pts", resp["card"])
+        self.assertNotIn('data-testid="fg-points"', resp["card"])
+        self.assertNotIn("0 pts", resp["card"])
         self.assertIn('data-testid="fg-unpaid"', resp["card"])
 
     def test_direct_post_mode_recall_is_blocked_and_follows_server_cadence(self):

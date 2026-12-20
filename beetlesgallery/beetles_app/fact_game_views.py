@@ -324,9 +324,9 @@ def answer(request):
                 k for k in (have_ts - had_ts)
                 if game_rewards.BADGES.get(k, (None, None, None, False))[3]
             }
-            if before["next"] is not None and now["next"] is None:
-                gained_badges.add("king")
-        for key, (name, how, icon, _) in game_rewards.BADGES.items():
+        for key, (name, how, icon, during_play) in game_rewards.BADGES.items():
+            if not during_play:
+                continue
             if key in gained_badges and name not in seen_badges:
                 tier = game_rewards.badge_tier(key)
                 events.append({
