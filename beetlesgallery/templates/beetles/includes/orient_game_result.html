@@ -99,10 +99,6 @@
           <dd>{% if r.expected_label %}{% if r.consensus_source == 'players' %}<span class="gtax-dot gtax-dot--players" title="Community consensus" aria-hidden="true"></span> {% elif r.consensus_source == 'truth' %}<span class="gtax-dot gtax-dot--truth" title="Curator recorded" aria-hidden="true"></span> {% endif %}{{ r.expected_label }}{% else %}Unknown{% endif %}</dd>
         </div>
       </dl>
-
-      {% if r.expected != 'label' %}
-      <p class="grv-click-hint" data-testid="og-click-hint"><i class="fi fi-rr-expand" aria-hidden="true"></i><span>Click image to inspect taxonomy.</span></p>
-      {% endif %}
     </div>
 
     <div class="og-panel-foot og-panel-foot-result">

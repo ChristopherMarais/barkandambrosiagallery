@@ -314,11 +314,6 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
         {% endif %}
       {% endif %}
 
-      <p class="grv-click-hint" data-testid="mg-click-hint">
-        <i class="fi fi-rr-expand" aria-hidden="true"></i>
-        <span>{% if format == "match_beetle" or match_list %}Click an image to inspect taxonomy.{% else %}Click image to inspect taxonomy.{% endif %}</span>
-      </p>
-
       {% if sent %}
       <p class="mg-sent-banner" data-testid="mg-sent">Your report was sent to the curators and shows beside the fact in the Taxonomy browser.</p>
       {% elif held %}

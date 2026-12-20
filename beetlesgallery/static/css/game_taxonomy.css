@@ -189,22 +189,6 @@
     background: #9ca3af;
 }
 
-/* Brief uniform click instruction in photo-based post-round review sidebars */
-.grv-click-hint {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    margin: 0.5rem 0 0;
-    font-size: 0.75rem;
-    line-height: 1.35;
-    color: #6b7280;
-}
-.grv-click-hint i {
-    flex: none;
-    font-size: 0.8125rem;
-    color: #9ca3af;
-}
-
 /* Clickable taxon links across light surfaces, dark photo overlays, and lightboxes */
 .rv-taxon-link {
     color: inherit;
