@@ -146,22 +146,18 @@
   {% include "beetles/includes/flag_roi_modal.html" %}
 
   <dialog id="og-lightbox" class="og-dialog og-lightbox" data-testid="og-lightbox" aria-labelledby="og-lightbox-title">
-    <div class="og-dialog-head">
-      <div class="og-lightbox-head-copy">
-        <h2 id="og-lightbox-title">Inspect specimen</h2>
+    <h2 id="og-lightbox-title" class="og-sr">Inspect specimen</h2>
+    <button type="button" class="og-lb-close hit-area" data-og-lightbox-close aria-label="Close">
+      <i class="fi fi-rr-cross" aria-hidden="true"></i>
+    </button>
+    <div class="og-lightbox-body" data-og-lb-frame title="Scroll, pinch or double-click to zoom">
+      <div id="og-lightbox-canvas" class="og-lightbox-canvas" data-og-lb-canvas>
+        <img id="og-lightbox-img" class="og-lightbox-img" src="" alt="Full specimen crop" draggable="false">
+        <span class="game-crop-box" data-testid="og-lightbox-box" aria-hidden="true"></span>
       </div>
-      <button type="button" class="og-dialog-close hit-area" data-og-lightbox-close aria-label="Close">
-        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
-      </button>
-    </div>
-    <div class="og-lightbox-body" data-og-lb-frame>
       <button type="button" class="og-zoom-reset og-lb-reset hit-area" data-og-lb-reset hidden aria-label="Reset zoom" title="Reset zoom">
         <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
       </button>
-      <div id="og-lightbox-canvas" class="og-lightbox-canvas" data-og-lb-canvas>
-        <img id="og-lightbox-img" class="og-lightbox-img" src="" alt="Full specimen crop">
-        <span class="game-crop-box" data-testid="og-lightbox-box" aria-hidden="true"></span>
-      </div>
       <button
         type="button"
         id="og-lb-flag"
@@ -173,35 +169,32 @@
       >
         <i class="fi fi-rr-flag" aria-hidden="true"></i><span class="sr-only">Flag</span>
       </button>
-      <button
-        type="button"
-        id="og-lb-light-toggle"
-        class="og-light-btn og-lb-light hit-area"
-        data-og-lb-light-toggle
-        aria-expanded="false"
-        aria-controls="og-lb-light-panel"
-        aria-label="Adjust brightness and contrast"
-        title="Adjust brightness and contrast (L)"
-      >
-        <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span>
-      </button>
-      <div id="og-lb-light-panel" class="og-lb-light-panel" data-og-lb-light-panel hidden role="group" aria-label="Photo brightness and contrast">
-        <label class="og-light-row">
-          <span>Brightness</span>
-          <input type="range" data-og-brightness min="50" max="250" step="5" value="100" aria-label="Brightness">
-        </label>
-        <label class="og-light-row">
-          <span>Contrast</span>
-          <input type="range" data-og-contrast min="50" max="200" step="5" value="100" aria-label="Contrast">
-        </label>
-        <div class="og-light-foot">
-          <button type="button" class="og-light-reset" data-og-light-reset>Reset</button>
-        </div>
-      </div>
     </div>
     <div id="og-lb-taxonomy" class="grv-lb-taxonomy" data-testid="og-lb-taxonomy" hidden></div>
-    <div class="og-dialog-foot">
-      <button type="button" class="btn-secondary" data-og-lightbox-close>Close</button>
+    <button
+      type="button"
+      id="og-lb-light-toggle"
+      class="og-light-btn og-lb-light hit-area"
+      data-og-lb-light-toggle
+      aria-expanded="false"
+      aria-controls="og-lb-light-panel"
+      aria-label="Adjust brightness and contrast"
+      title="Adjust brightness and contrast (L)"
+    >
+      <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span>
+    </button>
+    <div id="og-lb-light-panel" class="og-light-panel og-lb-light-panel" data-og-lb-light-panel hidden role="group" aria-label="Photo brightness and contrast">
+      <label class="og-light-row">
+        <span>Brightness</span>
+        <input type="range" data-og-brightness min="50" max="250" step="5" value="100" aria-label="Brightness">
+      </label>
+      <label class="og-light-row">
+        <span>Contrast</span>
+        <input type="range" data-og-contrast min="50" max="200" step="5" value="100" aria-label="Contrast">
+      </label>
+      <div class="og-light-foot">
+        <button type="button" class="og-light-reset" data-og-light-reset>Reset</button>
+      </div>
     </div>
   </dialog>
 

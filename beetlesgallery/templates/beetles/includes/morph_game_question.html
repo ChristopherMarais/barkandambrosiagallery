@@ -12,18 +12,16 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
   <input type="hidden" name="pin_y" value="" data-mg="pin-y">
   {% if q.needs_pin %}<input type="hidden" name="pick" value="pin">{% elif q.is_pin_review %}<input type="hidden" name="pick" value="" data-mg="review-pick" data-max-picks="{{ q.review_max_picks|default:'1' }}">{% endif %}
   {% if q.terms %}<div hidden data-mg-terms-json>{{ q.terms|json_script:"mg-card-terms" }}</div>{% endif %}
-  {% if q.extra_photos_by_slot %}<div hidden data-mg-extra-photos-json>{{ q.extra_photos_by_slot|json_script:"mg-card-extra-photos" }}</div>{% endif %}
 
   <div class="mg-play-grid mg-play-grid--locate">
     <div class="mg-step-bar mg-area-prompt">
       {% if note %}<p class="mg-note" role="status">{{ note }}</p>{% endif %}
-      <div class="card-label">{{ q.mode_label|default:"Morphology Map" }}</div>
       {% if q.is_pin_review %}
       <p class="mg-step-prompt" data-testid="mg-pin-review-prompt">
         {% if q.review_max_picks and q.review_max_picks > 1 %}
-        Pick up to {{ q.review_max_picks }} points closest to the
+        Pick up to {{ q.review_max_picks }} locations closest to the
         {% else %}
-        Pick the point closest to the
+        Pick the location closest to the
         {% endif %}
         {% if q.terms %}
         <button type="button" class="mg-term-trigger" data-mg-terms-open data-testid="mg-term-word"
@@ -58,81 +56,68 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
         {% if q.sex %}<span>({{ q.sex }})</span>{% endif %}
       </p>
       {% endif %}
-      <p class="mg-submit-hint" data-mg="submit-hint" data-testid="mg-submit-hint">{% if q.is_pin_review %}{% if q.review_max_picks and q.review_max_picks > 1 %}Pick 1 or {{ q.review_max_picks }} points.{% else %}Pick the closest point.{% endif %}{% elif q.needs_pin %}Tap/click the body part.{% else %}Pick one option.{% endif %}</p>
+      <p class="mg-submit-hint" data-mg="submit-hint" data-testid="mg-submit-hint">{% if q.is_pin_review %}{% if q.review_max_picks and q.review_max_picks > 1 %}Pick 1 or {{ q.review_max_picks }} locations.{% else %}Pick the closest location.{% endif %}{% elif q.needs_pin %}Tap/click the body part.{% else %}Pick one option.{% endif %}</p>
     </div>
 
     <div class="mg-play-media mg-area-media">
       <div class="mg-photo-wrap" data-mg="photo-wrap" data-crop-pad="0.25" data-needs-pin="{% if q.needs_pin %}1{% else %}0{% endif %}" data-pin-review="{% if q.is_pin_review %}1{% else %}0{% endif %}">
-        <div class="mg-photo-top-right">
-          <button type="button" class="mg-reset-zoom hit-area" data-mg="reset-zoom" data-testid="mg-reset-zoom" aria-label="Reset zoom" title="Reset zoom" hidden>
-            <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
-          </button>
-          {% if q.extra_photos %}
-          <button type="button" class="mg-more-chip hit-area" data-mg="more-photos"
-            data-zoom-src="{{ large_url|default:small_url }}"
-            data-zoom-slot="0"
-            data-zoom-label="{{ part_label|capfirst }}"
-            data-testid="more-photos"
-            title="More photos of this specimen (Q)" aria-label="More photos of this specimen (+{{ q.extra_photos|length }})">
-            <i class="fi fi-rr-images" aria-hidden="true"></i>
-            <span class="mg-more-word">More photos</span>
-            <span class="mg-more-badge">+{{ q.extra_photos|length }}</span>
-          </button>
-          {% endif %}
-          <button type="button" class="mg-tool-btn mg-tool-icon-only mg-expand-btn hit-area" data-mg="zoom-open"
-            data-zoom-src="{{ large_url|default:small_url }}"
-            data-zoom-slot="0"
-            data-zoom-label="{{ part_label|capfirst }}"
-            title="Inspect specimen (Q)" aria-label="Inspect specimen">
-            <i class="fi fi-rr-expand" aria-hidden="true"></i><kbd class="kbd" aria-hidden="true">Q</kbd>
-          </button>
-        </div>
+        <div class="mg-photo-frame">
+          <div class="mg-photo-top-right">
+            <button type="button" class="mg-reset-zoom hit-area" data-mg="reset-zoom" data-testid="mg-reset-zoom" aria-label="Reset zoom" title="Reset zoom" hidden>
+              <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
+            </button>
+            <button type="button" class="mg-tool-btn mg-tool-icon-only mg-expand-btn hit-area" data-mg="zoom-open"
+              data-zoom-src="{{ large_url|default:small_url }}"
+              data-zoom-slot="0"
+              data-zoom-label="{{ part_label|capfirst }}"
+              title="Inspect specimen (Q)" aria-label="Inspect specimen">
+              <i class="fi fi-rr-expand" aria-hidden="true"></i>
+            </button>
+          </div>
 
-        <div class="mg-photo-viewport">
-          <div class="mg-photo-canvas" data-mg="photo-canvas">
-            <img class="mg-photo-img" src="{{ small_url }}" data-large="{{ large_url }}"
-              {% if q.photo.ar %}style="aspect-ratio:{{ q.photo.ar }};"{% endif %}
-              alt="Beetle specimen photo" draggable="false" data-mg="photo-img">
-            <span class="game-crop-box" data-testid="game-crop-box" aria-hidden="true"></span>
-            <div class="mg-pin-overlay" data-mg="pin-overlay">
-              {% if q.is_pin_review %}
-              {% for p in q.review_pins %}
-              <button type="button" class="mg-review-pin"
-                data-mg="review-pin"
-                data-slot="{{ p.slot }}"
-                data-roi-x="{{ p.x }}"
-                data-roi-y="{{ p.y }}"
-                data-testid="mg-review-pin-{{ p.slot }}"
-                aria-label="Point {{ p.label }}"
-                aria-pressed="false">{{ p.label }}</button>
-              {% endfor %}
-              {% elif q.needs_pin %}
-              <span id="mg-user-pin" class="mg-pin mg-pin-user" data-mg="user-pin" hidden aria-hidden="true"></span>
-              {% elif q.spotlight_pin %}
-              <span class="mg-pin mg-pin-spotlight" data-mg="spotlight-pin"
-                data-roi-x="{{ q.spotlight_pin.x }}" data-roi-y="{{ q.spotlight_pin.y }}"
-                data-roi-r="{{ q.spotlight_pin.radius|default:q.radius|default:'0.14' }}"
-                aria-hidden="true"></span>
-              {% endif %}
+          <div class="mg-photo-viewport">
+            <div class="mg-photo-canvas" data-mg="photo-canvas">
+              <img class="mg-photo-img" src="{{ small_url }}" data-large="{{ large_url }}"
+                {% if q.photo.ar %}style="aspect-ratio:{{ q.photo.ar }};"{% endif %}
+                alt="Beetle specimen photo" draggable="false" data-mg="photo-img">
+              <span class="game-crop-box" data-testid="game-crop-box" aria-hidden="true"></span>
+              <div class="mg-pin-overlay" data-mg="pin-overlay">
+                {% if q.is_pin_review %}
+                {% for p in q.review_pins %}
+                <button type="button" class="mg-review-pin"
+                  data-mg="review-pin"
+                  data-slot="{{ p.slot }}"
+                  data-roi-x="{{ p.x }}"
+                  data-roi-y="{{ p.y }}"
+                  data-testid="mg-review-pin-{{ p.slot }}"
+                  aria-label="Location {{ p.label }}"
+                  aria-pressed="false">{{ p.label }}</button>
+                {% endfor %}
+                {% elif q.needs_pin %}
+                <span id="mg-user-pin" class="mg-pin mg-pin-user" data-mg="user-pin" hidden aria-hidden="true"></span>
+                {% elif q.spotlight_pin %}
+                <span class="mg-pin mg-pin-spotlight" data-mg="spotlight-pin"
+                  data-roi-x="{{ q.spotlight_pin.x }}" data-roi-y="{{ q.spotlight_pin.y }}"
+                  data-roi-r="{{ q.spotlight_pin.radius|default:q.radius|default:'0.14' }}"
+                  aria-hidden="true"></span>
+                {% endif %}
+              </div>
             </div>
           </div>
+
+          {% if areas.game_flag %}
+          <button type="button" class="mg-photo-flag-btn hit-area" data-mg-report-open
+            data-row-id="{{ q.id }}" data-slot="0" data-answered="0"
+            data-testid="mg-report-photo-btn"
+            title="Flag photo (R)" aria-label="Flag photo">
+            <i class="fi fi-rr-flag" aria-hidden="true"></i><span class="sr-only">Flag</span>
+          </button>
+          {% endif %}
         </div>
 
-        <div class="mg-photo-tools">
-          <div class="mg-photo-tools-group">
-            {% if areas.game_flag %}
-            <button type="button" class="mg-tool-btn hit-area" data-mg-report-open
-              data-row-id="{{ q.id }}" data-slot="0" data-answered="0"
-              data-testid="mg-report-photo-btn"
-              title="Flag photo (R)" aria-label="Flag photo">
-              <i class="fi fi-rr-flag" aria-hidden="true"></i><span>Flag</span><kbd class="kbd" aria-hidden="true">R</kbd>
-            </button>
-            {% endif %}
-          </div>
-          <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)">
-            <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
-          </button>
-        </div>
+        <button type="button" class="mg-tool-btn mg-light-btn hit-area" data-mg="light-toggle" aria-expanded="false" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)">
+          <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span>
+        </button>
 
         <div class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
           <label class="mg-light-row"><span>Brightness</span><input type="range" min="50" max="250" step="5" value="100" data-mg="brightness" aria-label="Brightness"></label>
@@ -145,7 +130,7 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
     <div class="mg-play-side mg-area-side">
       {% if q.is_pin_review and q.review_pins %}
       <div class="mg-review-panel" data-mg="review-panel">
-        <div class="mg-review-choices" role="group" aria-label="Candidate points">
+        <div class="mg-review-choices" role="group" aria-label="Candidate locations">
           {% for p in q.review_pins %}
           <button type="button" class="mg-review-choice mg-tap"
             data-mg="review-choice"
@@ -153,7 +138,7 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
             data-testid="mg-review-choice-{{ p.slot }}"
             aria-pressed="false">
             <span class="mg-review-choice-badge" aria-hidden="true">{{ p.label }}</span>
-            <span class="mg-review-choice-label">Point {{ p.label }}</span>
+            <span class="mg-review-choice-label">Location {{ p.label }}</span>
             <kbd class="kbd" aria-hidden="true">{{ p.label }}</kbd>
           </button>
           {% endfor %}
@@ -210,15 +195,12 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
 <form class="mg-card" method="post" action="{% url 'morph_game_answer' %}" data-mg="answer" data-format="match_beetle" data-testid="mg-match-card">{% csrf_token %}
   <input type="hidden" name="id" value="{{ q.id }}">
   <input type="hidden" name="seconds" value="">
-  <input type="hidden" name="not_visible_slots" value="" data-mg="not-visible-slots">
   {% if q.terms %}<div hidden data-mg-terms-json>{{ q.terms|json_script:"mg-card-terms" }}</div>{% endif %}
-  {% if q.extra_photos_by_slot %}<div hidden data-mg-extra-photos-json>{{ q.extra_photos_by_slot|json_script:"mg-card-extra-photos" }}</div>{% endif %}
 
   <div class="mg-play-grid mg-play-grid--match">
     <div class="mg-area-prompt">
       {% if note %}<p class="mg-note" role="status">{{ note }}</p>{% endif %}
-      <div class="card-label">{{ q.mode_label|default:"Morphology Picker" }}</div>
-      <h2 class="mg-ask">Which of these beetles match this description?</h2>
+      <h2 class="mg-ask">Which of these beetle images show this description?</h2>
       <div class="mg-trait-chip-row">
         <div class="mg-trait-chip" data-testid="mg-trait-chip">
           {% if q.terms %}
@@ -249,40 +231,17 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
             </span>
             <span class="mg-tile-badges">
               <kbd class="kbd" aria-hidden="true">{{ forloop.counter }}</kbd>
-              <span class="mg-tile-nv-badge" data-mg-nv-badge hidden>Not visible</span>
             </span>
             <span class="mg-match-check" aria-hidden="true"><i class="fi fi-rr-check"></i></span>
-            <span class="mg-tile-tools-left">
-              <button type="button" class="mg-tile-nv hit-area" data-mg-tile-nv
-                data-slot="{{ p.slot }}" data-testid="mg-tile-nv-{{ p.slot }}"
-                aria-pressed="false"
-                title="Feature not visible in this photo"
-                aria-label="Mark candidate {{ forloop.counter }} feature not visible">
-                <i class="fi fi-rr-eye-crossed" aria-hidden="true"></i>
-              </button>
-              {% if areas.game_flag %}
-              <button type="button" class="mg-tile-flag hit-area" data-mg-report-open
-                data-row-id="{{ q.id }}" data-slot="{{ p.slot }}" data-answered="0"
-                data-testid="mg-report-tile-btn"
-                title="Flag photo (R)" aria-label="Flag candidate {{ forloop.counter }} photo">
-                <i class="fi fi-rr-flag" aria-hidden="true"></i>
-              </button>
-              {% endif %}
-            </span>
+            {% if areas.game_flag %}
+            <button type="button" class="mg-tile-flag hit-area" data-mg-report-open
+              data-row-id="{{ q.id }}" data-slot="{{ p.slot }}" data-answered="0"
+              data-testid="mg-report-tile-btn"
+              title="Flag photo (R)" aria-label="Flag candidate {{ forloop.counter }} photo">
+              <i class="fi fi-rr-flag" aria-hidden="true"></i>
+            </button>
+            {% endif %}
             <span class="mg-tile-tools-right">
-              {% if p.extra_photos %}
-              <button type="button" class="mg-tile-more hit-area" data-mg="more-photos"
-                data-zoom-src="{{ p_large|default:p_small }}"
-                data-zoom-slot="{{ p.slot }}"
-                data-zoom-label="Candidate {{ forloop.counter }}"
-                data-testid="mg-tile-more-{{ p.slot }}"
-                data-slot="{{ p.slot }}"
-                title="More photos of this specimen"
-                aria-label="More photos of candidate {{ forloop.counter }} (+{{ p.extra_photos|length }})">
-                <i class="fi fi-rr-images" aria-hidden="true"></i>
-                <span class="mg-tile-more-count">+{{ p.extra_photos|length }}</span>
-              </button>
-              {% endif %}
               <button type="button" class="mg-tile-zoom hit-area" data-mg="zoom-open"
                 data-zoom-src="{{ p_large|default:p_small }}"
                 data-zoom-slot="{{ p.slot }}"
@@ -305,7 +264,7 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
 
       <div class="mg-match-toolbar">
         <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)">
-          <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
+          <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span>
         </button>
         <div class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
           <label class="mg-light-row"><span>Brightness</span><input type="range" min="50" max="250" step="5" value="100" data-mg="brightness" aria-label="Brightness"></label>

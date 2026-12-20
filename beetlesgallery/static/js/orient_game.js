@@ -1120,6 +1120,7 @@
       }
       if (e.target === lightboxDlg || e.target.closest("[data-og-lightbox-close]")) {
         toggleLightboxLightingPanel(false);
+        renderLightboxTaxonomy(null);
         lightboxDlg.close();
       }
     });
@@ -1185,104 +1186,116 @@
     }
   }
 
+  const LB_RANKS = ["subfamily", "tribe", "genus", "species"];
+  const LB_SOURCE_LABELS = {
+    truth: "Validated ID",
+    ai: "AI ID",
+    players: "Player ID",
+    expert: "Player ID, backed by an expert",
+  };
+
   function renderLightboxTaxonomy(tax, showEmpty) {
     if (!lightboxTaxonomy) return;
     lightboxTaxonomy.textContent = "";
-    const rows = (tax && tax.has_any && Array.isArray(tax.ranks))
-      ? tax.ranks.filter((rk) => rk && rk.name)
-      : [];
-    if (!rows.length) {
+    const byRank = {};
+    if (tax && tax.has_any && Array.isArray(tax.ranks)) {
+      tax.ranks.forEach((rk) => {
+        if (rk && rk.rank) byRank[String(rk.rank)] = rk;
+      });
+    }
+    const hasAnyName = LB_RANKS.some((rkKey) => Boolean(byRank[rkKey] && String(byRank[rkKey].name || "").trim()));
+    if (!hasAnyName) {
       if (!showEmpty) {
         lightboxTaxonomy.hidden = true;
-        if (lightboxDlg && lightboxDlg.classList) lightboxDlg.classList.remove("has-taxonomy");
+        if (lightboxDlg && lightboxDlg.classList) lightboxDlg.classList.remove("with-names");
         return;
       }
-      const head = document.createElement("div");
-      head.className = "grv-lb-tax-head";
-      const title = document.createElement("span");
-      title.className = "grv-lb-tax-title";
-      title.textContent = "Taxonomy";
-      head.appendChild(title);
-      lightboxTaxonomy.appendChild(head);
-      const empty = document.createElement("p");
-      empty.className = "grv-lb-tax-empty";
-      empty.textContent = "Not named yet";
-      lightboxTaxonomy.appendChild(empty);
+      const emptyBox = document.createElement("div");
+      emptyBox.className = "lb-names";
+      emptyBox.setAttribute("data-testid", "photo-names");
+      const emptyRow = document.createElement("span");
+      emptyRow.className = "rv-unnamed";
+      const emptyNm = document.createElement("span");
+      emptyNm.className = "nm none";
+      emptyNm.textContent = "Not named yet";
+      emptyRow.appendChild(emptyNm);
+      emptyBox.appendChild(emptyRow);
+      lightboxTaxonomy.appendChild(emptyBox);
       lightboxTaxonomy.hidden = false;
-      if (lightboxDlg && lightboxDlg.classList) lightboxDlg.classList.add("has-taxonomy");
+      if (lightboxDlg && lightboxDlg.classList) lightboxDlg.classList.add("with-names");
       return;
     }
-    const head = document.createElement("div");
-    head.className = "grv-lb-tax-head";
-    const title = document.createElement("span");
-    title.className = "grv-lb-tax-title";
-    title.textContent = "Taxonomy";
-    head.appendChild(title);
-    if (tax.source_label) {
-      const src = document.createElement("span");
-      src.className = "grv-lb-tax-source";
-      (tax.dots || []).forEach((d) => {
+    const box = document.createElement("div");
+    box.className = "lb-names";
+    box.setAttribute("data-testid", "photo-names");
+    const spFallbackUrl = safeSameOriginUrl(tax.species_url || "");
+    LB_RANKS.forEach((rkKey) => {
+      const rk = byRank[rkKey] || {};
+      const name = String(rk.name || "").trim();
+      const row = document.createElement("span");
+      row.setAttribute("data-tax-rank", rkKey);
+
+      const lead = document.createElement("span");
+      lead.className = "lead";
+      const dots = name ? (tax.validated ? ["truth"] : (Array.isArray(rk.dots) ? rk.dots : [])) : [];
+      dots.forEach((d) => {
         const safeD = ["truth", "ai", "players", "expert"].includes(d) ? d : "players";
         const dot = document.createElement("span");
         dot.className = `gtax-dot gtax-dot--${safeD}`;
-        dot.setAttribute("aria-hidden", "true");
-        src.appendChild(dot);
+        dot.setAttribute("role", "img");
+        const lbl = LB_SOURCE_LABELS[safeD] || "Player ID";
+        dot.setAttribute("aria-label", lbl);
+        dot.title = lbl;
+        lead.appendChild(dot);
       });
-      const txt = document.createElement("span");
-      txt.textContent = tax.source_label + (!tax.validated && tax.sure != null ? ` \u00b7 ${tax.sure}%` : "");
-      src.appendChild(txt);
-      head.appendChild(src);
-    }
-    lightboxTaxonomy.appendChild(head);
+      row.appendChild(lead);
 
-    const dl = document.createElement("dl");
-    dl.className = "grv-lb-tax-list";
-    const spFallbackUrl = safeSameOriginUrl(tax.species_url || "");
-    rows.forEach((rk) => {
-      const row = document.createElement("div");
-      row.className = "grv-lb-tax-row";
-      row.setAttribute("data-tax-rank", rk.rank || "");
-      const dt = document.createElement("dt");
-      dt.textContent = rk.label || rk.rank || "";
-      const dd = document.createElement("dd");
-      if (!tax.validated && Array.isArray(rk.dots) && rk.dots.length) {
-        rk.dots.forEach((d) => {
-          const safeD = ["truth", "ai", "players", "expert"].includes(d) ? d : "players";
-          const dot = document.createElement("span");
-          dot.className = `gtax-dot gtax-dot--${safeD}`;
-          dot.setAttribute("aria-hidden", "true");
-          dd.appendChild(dot);
-        });
-      }
-      const href = safeSameOriginUrl(rk.url || (rk.rank === "species" ? spFallbackUrl : ""));
-      const labelNode = rk.italic ? document.createElement("em") : document.createElement("span");
-      labelNode.textContent = rk.name;
-      if (href) {
-        const a = document.createElement("a");
-        a.className = "rv-taxon-link";
-        a.href = href;
-        a.target = "_blank";
-        a.rel = "noopener";
-        a.appendChild(labelNode);
-        a.addEventListener("click", (ev) => ev.stopPropagation());
-        dd.appendChild(a);
+      const rkEl = document.createElement("span");
+      rkEl.className = "rk";
+      rkEl.textContent = rkKey;
+      row.appendChild(rkEl);
+
+      const nmEl = document.createElement("span");
+      if (name) {
+        nmEl.className = "nm";
+        const isItalic = Boolean(rk.italic || rkKey === "genus" || rkKey === "species");
+        const labelNode = document.createElement(isItalic ? "em" : "span");
+        labelNode.textContent = name;
+        const href = safeSameOriginUrl(rk.url || (rkKey === "species" ? spFallbackUrl : ""));
+        if (href) {
+          const a = document.createElement("a");
+          a.className = "rv-taxon-link";
+          a.href = href;
+          a.target = "_blank";
+          a.rel = "noopener";
+          a.appendChild(labelNode);
+          a.addEventListener("click", (ev) => ev.stopPropagation());
+          nmEl.appendChild(a);
+        } else {
+          nmEl.appendChild(labelNode);
+        }
       } else {
-        dd.appendChild(labelNode);
+        nmEl.className = "nm none";
+        nmEl.textContent = "Unknown";
       }
-      if (!tax.validated && rk.sure != null) {
-        const sure = document.createElement("span");
-        const safeSrc = ["ai", "players", "expert"].includes(rk.source) ? rk.source : "";
-        sure.className = "grv-lb-tax-sure" + (safeSrc ? ` grv-lb-tax-sure--${safeSrc}` : "");
-        sure.textContent = `${rk.sure}%`;
-        dd.appendChild(sure);
+      row.appendChild(nmEl);
+
+      if (name) {
+        const srcKind = tax.validated ? "truth" : String(rk.source || tax.source || "");
+        const idLabel = tax.validated ? "Validated ID" : (LB_SOURCE_LABELS[srcKind] || tax.source_label || "");
+        if (idLabel) {
+          const idl = document.createElement("span");
+          const safeSrc = ["ai", "players", "expert"].includes(srcKind) ? srcKind : "";
+          idl.className = "idl" + (safeSrc ? ` idl--${safeSrc}` : "");
+          idl.textContent = idLabel + (!tax.validated && rk.sure != null ? ` \u00b7 ${rk.sure}%` : "");
+          row.appendChild(idl);
+        }
       }
-      row.appendChild(dt);
-      row.appendChild(dd);
-      dl.appendChild(row);
+      box.appendChild(row);
     });
-    lightboxTaxonomy.appendChild(dl);
+    lightboxTaxonomy.appendChild(box);
     lightboxTaxonomy.hidden = false;
-    if (lightboxDlg && lightboxDlg.classList) lightboxDlg.classList.add("has-taxonomy");
+    if (lightboxDlg && lightboxDlg.classList) lightboxDlg.classList.add("with-names");
   }
 
   function openLightbox(sourceStageOrIndex, maybeStage) {

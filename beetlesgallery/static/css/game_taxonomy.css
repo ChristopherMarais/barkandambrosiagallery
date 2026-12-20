@@ -239,85 +239,94 @@
     border-radius: 0.35rem;
 }
 
-/* Shared click-on-image full taxonomy strip inside Aspect and Morphology lightboxes (mirrors #lb-names) */
+/* Shared click-on-image full taxonomy strip inside Aspect and Morphology lightboxes
+   (matches Classic #lightbox #lb-names / .lb-names in game_play.html pixel-for-pixel) */
 .grv-lb-taxonomy {
-    padding: 0.625rem 1rem;
-    background: #111827;
-    border-top: 1px solid rgba(255, 255, 255, 0.12);
-    color: #f9fafb;
+    width: min(94vw, 32rem);
+    margin: 0.5rem auto 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    color: #ffffff;
+    font-size: 0.9375rem;
+    line-height: 1.3;
     flex: none;
+    --col-scale: 0.78;
 }
 .grv-lb-taxonomy[hidden] {
     display: none;
 }
-.grv-lb-tax-head {
+.grv-lb-taxonomy .lb-names {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    width: 100%;
+    margin: 0;
+    color: #ffffff;
+    font-size: 0.9375rem;
+    line-height: 1.3;
+}
+.grv-lb-taxonomy .lb-names > span {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.25rem 0.75rem;
-    margin-bottom: 0.35rem;
+    gap: 0.5rem;
+    row-gap: 0;
+    min-width: 0;
 }
-.grv-lb-tax-title {
-    font-size: 0.6875rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: #9ca3af;
-}
-.grv-lb-tax-source {
+.grv-lb-taxonomy .lb-names .lead {
+    flex: none;
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: #d1d5db;
+    gap: 0.125rem;
+    width: 1.125rem;
 }
-.grv-lb-tax-list {
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.175rem;
+.grv-lb-taxonomy .lb-names .lead .gtax-dot {
+    width: 0.5rem;
+    height: 0.5rem;
 }
-.grv-lb-tax-row {
-    display: flex;
-    align-items: baseline;
-    gap: 0.65rem;
-    font-size: 0.875rem;
-    line-height: 1.3;
-}
-.grv-lb-tax-row dt {
+.grv-lb-taxonomy .lb-names .rk {
     flex: 0 0 5rem;
     font-size: 0.6875rem;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: #9ca3af;
+    color: #6b7280;
 }
-.grv-lb-tax-row dd {
-    margin: 0;
+.grv-lb-taxonomy .lb-names .nm {
+    flex: 1 1 0;
     min-width: 0;
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.35rem;
     font-weight: 600;
     color: #ffffff;
-    overflow-wrap: anywhere;
+    white-space: normal;
+    overflow-wrap: break-word;
 }
-.grv-lb-tax-sure {
-    font-size: 0.75rem;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    color: #d1d5db;
+.grv-lb-taxonomy .lb-names .none {
+    color: #6b7280;
+    font-weight: 400;
 }
-.grv-lb-tax-sure--ai { color: #93c5fd; }
-.grv-lb-tax-sure--players,
-.grv-lb-tax-sure--expert { color: #d8b4fe; }
-.grv-lb-tax-empty {
-    margin: 0;
-    font-size: 0.875rem;
-    color: #9ca3af;
+.grv-lb-taxonomy .lb-names .idl {
+    flex: none;
+    font-size: 0.75em;
+    font-weight: 500;
+    white-space: nowrap;
+    opacity: 0.9;
+    color: #ffffff;
+}
+.grv-lb-taxonomy .lb-names .idl--ai {
+    color: #bfdbfe;
+}
+.grv-lb-taxonomy .lb-names .idl--players,
+.grv-lb-taxonomy .lb-names .idl--expert {
+    color: #e9d5ff;
+}
+.grv-lb-taxonomy .lb-names .rv-unnamed {
+    justify-content: center;
+    text-align: center;
+}
+.grv-lb-taxonomy .lb-names .rv-unnamed .nm {
+    flex: 0 1 auto;
+    min-width: 0;
 }
 
 

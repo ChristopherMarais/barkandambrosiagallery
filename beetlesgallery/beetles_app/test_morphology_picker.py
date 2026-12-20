@@ -157,18 +157,19 @@ class MorphologyPickerUIAndTemplateTests(MorphGameBase):
 
         self.assertIn("Morphology Picker", html)
         self.assertNotIn("Morpho Pair", html)
-        self.assertIn("Which of these beetles match this description?", card_html)
+        self.assertIn("Which of these beetle images show this description?", card_html)
+        self.assertNotIn("Which of these beetles match this description?", card_html)
         self.assertNotIn("Which beetle matches this trait?", card_html)
         self.assertIn('data-testid="mg-trait-chip"', card_html)
         self.assertIn('data-testid="mg-term-word"', card_html)
         self.assertNotIn('data-testid="mg-term-info-btn"', card_html)
 
-        # Multi-select checkboxes, per-tile Not visible buttons, None match toggle, and Submit button
+        # Multi-select checkboxes, no per-tile Not visible icon/button, None match toggle, and Submit button
         self.assertIn('type="checkbox" name="pick_slots"', card_html)
         self.assertNotIn('type="radio" name="pick" value="slot:', card_html)
-        self.assertEqual(card_html.count("data-mg-tile-nv"), 4)
-        self.assertIn("fi-rr-eye-crossed", card_html)
-        self.assertIn('title="Feature not visible in this photo"', card_html)
+        self.assertNotIn("data-mg-tile-nv", card_html)
+        self.assertNotIn("fi-rr-eye-crossed", card_html)
+        self.assertNotIn('title="Feature not visible in this photo"', card_html)
         self.assertIn('data-testid="mg-none-match"', card_html)
         self.assertIn('value="none_match"', card_html)
         self.assertIn("None of the visible beetles match", card_html)
@@ -359,14 +360,14 @@ class MorphologyPickerEngineAndFlowTests(MorphGameBase):
         # MorphPartConsensus records the player's angle-visibility feedback cleanly without a DB migration
         cons1 = MorphPartConsensus.objects.get(beetle_id=t1_bid, body_part="elytral apex")
         self.assertEqual(cons1.n_not_visible, 1)
-        # Result card renders Match, green Your pick, neutral Marked not visible badges, and matching grid class
+        # Result card renders clean Find Them All style grid (Image #N labels, no verbose per-tile pill clutter)
         res1_html = res1.json()["card"]
         self.assertIn("mg-match-grid--4", res1_html)
-        self.assertIn("Match", res1_html)
-        self.assertIn("Your pick", res1_html)
-        self.assertIn("Marked not visible", res1_html)
-        self.assertIn("mg-pill--mine", res1_html)
-        self.assertIn("mg-pill--nv", res1_html)
+        self.assertIn("mg-match-grid--results", res1_html)
+        self.assertIn("mg-pill--num", res1_html)
+        self.assertNotIn("mg-pill--nv", res1_html)
+        self.assertNotIn("mg-pill--mine", res1_html)
+        self.assertNotIn('data-testid="mg-result-summary"', res1_html)
 
         # 2. Mark ALL targets not_visible + submit "none_match" -> fair positive credit (+4 pts), zero penalty!
         with mock.patch("beetlesgallery.beetles_app.morph_game.random.randint", side_effect=lambda a, b: b):

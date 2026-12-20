@@ -12,7 +12,7 @@
   // All 8 game modes in progression order (shown in the walkthrough overview card)
   const ALL_MODES = [
     { name: "Aspect", desc: "Pick 1 to 3 camera angles of a beetle photo, or Not a beetle or Unclear." },
-    { name: "Morphology Map", desc: "Tap the requested body part on the photo, or pick the closest numbered point." },
+    { name: "Morphology Map", desc: "Tap/click the requested body part on the photo, or pick the closest numbered location." },
     { name: "Odd One Out", desc: "Pick the beetle or beetles that do not belong to the group." },
     { name: "Similarity", desc: "Judge how closely related two beetles (A and B) are." },
     { name: "Find Them All", desc: "Select every beetle in the grid that matches the prompted group." },

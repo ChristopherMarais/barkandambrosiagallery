@@ -1789,8 +1789,10 @@ class MorphQualityAndPhotoFlagTests(MorphGameBase):
         self.assertIn('title="Click for morphology definition (I)"', loc_html)
         self.assertNotIn('data-testid="mg-term-info-btn"', loc_html)
         self.assertIn("data-mg-terms-open", loc_html)
-        for cap in ('<kbd class="kbd" aria-hidden="true">Enter</kbd>', '<kbd class="kbd" aria-hidden="true">N</kbd>', '<kbd class="kbd" aria-hidden="true">X</kbd>', '<kbd class="kbd" aria-hidden="true">L</kbd>', '<kbd class="kbd" aria-hidden="true">Q</kbd>', '<kbd class="kbd" aria-hidden="true">R</kbd>'):
+        for cap in ('<kbd class="kbd" aria-hidden="true">Enter</kbd>', '<kbd class="kbd" aria-hidden="true">N</kbd>', '<kbd class="kbd" aria-hidden="true">X</kbd>'):
             self.assertIn(cap, loc_html)
+        for photo_cap in ('<kbd class="kbd" aria-hidden="true">L</kbd>', '<kbd class="kbd" aria-hidden="true">Q</kbd>', '<kbd class="kbd" aria-hidden="true">R</kbd>'):
+            self.assertNotIn(photo_cap, loc_html)
         loc_terms, loc_visible = extract_terms_and_visible_html(loc_html)
         self.assertTrue(any(t["term"] == "Pronotum" for t in loc_terms))
         for entry in loc_terms:
@@ -2045,7 +2047,7 @@ class MorphSplitOrientationAndNegationTests(MorphGameBase):
         loc_html = res_loc.content.decode("utf-8")
         loc_card = res_loc.context["initial_card"]
         self.assertIn('data-testid="mg-locate-card"', loc_card)
-        self.assertIn("Morphology Map", loc_card)
+        self.assertNotIn("Morphology Map", loc_card)
         self.assertNotIn("Morpho Locate", loc_html)
         self.assertNotIn("mg-view-pill", loc_html)
         self.assertNotIn("Locate &amp; Check", loc_card)
@@ -2066,7 +2068,7 @@ class MorphSplitOrientationAndNegationTests(MorphGameBase):
         )
         self.assertEqual(res_loc_ans.status_code, 200)
         loc_res_html = res_loc_ans.json()["card"]
-        self.assertIn("Morphology Map", loc_res_html)
+        self.assertNotIn("Morphology Map", loc_res_html)
         self.assertNotIn("Morpho Locate", loc_res_html)
         self.assertNotIn("mg-view-pill", loc_res_html)
 
@@ -2079,7 +2081,7 @@ class MorphSplitOrientationAndNegationTests(MorphGameBase):
         pair_html = res_pair.content.decode("utf-8")
         pair_card = res_pair.context["initial_card"]
         self.assertIn('data-testid="mg-match-card"', pair_card)
-        self.assertIn("Morphology Picker", pair_card)
+        self.assertNotIn("Morphology Picker", pair_card)
         self.assertNotIn("mg-view-pill", pair_html)
         self.assertNotIn("Match the Beetle", pair_card)
         for digit in ("1", "2", "3", "4"):
@@ -2095,7 +2097,7 @@ class MorphSplitOrientationAndNegationTests(MorphGameBase):
         )
         self.assertEqual(res_pair_ans.status_code, 200)
         pair_res_html = res_pair_ans.json()["card"]
-        self.assertIn("Morphology Picker", pair_res_html)
+        self.assertNotIn("Morphology Picker", pair_res_html)
         self.assertNotIn("mg-view-pill", pair_res_html)
 
         # Backward-compatible /game/morphology/?submode=pair|locate|match and POST submode=pair

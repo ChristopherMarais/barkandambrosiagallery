@@ -1810,15 +1810,7 @@ def question(row, *, info=None, _extras_map=None):
 
     if row.format == Format.MATCH_BEETLE:
         slots = shown.get("slots") or []
-        if _extras_map is None:
-            slot_to_bid = {
-                idx: s.get("beetle_id")
-                for idx, s in enumerate(slots)
-                if isinstance(s, dict) and s.get("beetle_id")
-            }
-            extras_map = _extra_photos_by_slot(row, slot_to_bid, info=info)
-        else:
-            extras_map = _extras_map
+        # Morphology Picker evaluates the single shown photo per tile; never attach extra specimen photos.
         return {
             "id": row.pk,
             "format": Format.MATCH_BEETLE,
@@ -1835,7 +1827,7 @@ def question(row, *, info=None, _extras_map=None):
             "prompt_state": recorded,
             "trait_title": _trait_title(body_part_display, char_label, recorded, sex, include_state=True),
             "terms": _question_terms(body_part_display, char_label, recorded=recorded),
-            "extra_photos_by_slot": extras_map,
+            "extra_photos_by_slot": {},
             "photos": [
                 {
                     "slot": idx,
@@ -1846,7 +1838,7 @@ def question(row, *, info=None, _extras_map=None):
                     "view": s.get("aspect", ""),
                     "aspect": s.get("aspect", ""),
                     "ar": s.get("photo_ar"),
-                    "extra_photos": extras_map.get(str(idx), []),
+                    "extra_photos": [],
                 }
                 for idx, s in enumerate(slots)
             ],
@@ -1895,12 +1887,7 @@ def question(row, *, info=None, _extras_map=None):
     small_url = _crop_url(row.pk, 0, "small", shown.get("crop_v", ""))
     large_url = _crop_url(row.pk, 0, "large", shown.get("crop_v", ""))
     view_label = shown.get("aspect", "")
-    if _extras_map is None:
-        bid = row.beetle_id or shown.get("beetle_id")
-        extras_map = _extra_photos_by_slot(row, {0: bid} if bid else {}, info=info)
-    else:
-        extras_map = _extras_map
-    extras_0 = extras_map.get("0", [])
+    # Morphology Map (check_photo) operates on a single photo with pins; do not attach extra specimen photos.
     return {
         "id": row.pk,
         "format": Format.CHECK_PHOTO,
@@ -1928,8 +1915,8 @@ def question(row, *, info=None, _extras_map=None):
         "radius": radius,
         "crop_small": small_url,
         "crop_large": large_url,
-        "extra_photos": extras_0,
-        "extra_photos_by_slot": extras_map,
+        "extra_photos": [],
+        "extra_photos_by_slot": {},
         "photo": {
             "small": small_url,
             "large": large_url,
@@ -1938,7 +1925,7 @@ def question(row, *, info=None, _extras_map=None):
             "view": view_label,
             "aspect": view_label,
             "ar": shown.get("photo_ar"),
-            "extra_photos": extras_0,
+            "extra_photos": [],
         },
     }
 
@@ -2076,9 +2063,9 @@ def answer(
                 }
                 max_picks = max(1, int(shown.get("max_picks") or rules.pin_review_max_picks(len(pin_by_slot))))
                 pick_prompt = (
-                    f"Please pick 1 or {max_picks} of the numbered points on the photo."
+                    f"Please pick 1 or {max_picks} of the numbered locations on the photo."
                     if max_picks > 1
-                    else "Please pick one of the numbered points on the photo."
+                    else "Please pick one of the numbered locations on the photo."
                 )
                 raw_source = raw_pick
                 if not raw_source and pick_slots:
@@ -2098,7 +2085,7 @@ def answer(
                 if not chosen_slots:
                     raise Refused(pick_prompt)
                 if len(chosen_slots) > max_picks:
-                    raise Refused(f"Please pick at most {max_picks} points.")
+                    raise Refused(f"Please pick at most {max_picks} locations.")
                 chosen_pins = [pin_by_slot[s] for s in chosen_slots]
                 chosen_sources = [p.get("source", "random") for p in chosen_pins]
                 if len(chosen_pins) == 1:
@@ -2477,12 +2464,7 @@ def look(row, *, info=None):
     verdict_color = ""
     if row.format == Format.MATCH_BEETLE:
         slots = shown.get("slots") or []
-        slot_to_bid = {
-            idx: s.get("beetle_id")
-            for idx, s in enumerate(slots)
-            if isinstance(s, dict) and s.get("beetle_id")
-        }
-        extras_map = _extra_photos_by_slot(row, slot_to_bid, info=info)
+        extras_map = {}
         grid_size = len(slots)
         target_slots, picked_slots_list, nv_slots_list, none_match, _ = scores._match_row_meta(row)
         target_set = set(target_slots)
@@ -2682,7 +2664,7 @@ def look(row, *, info=None):
         is_pin_only = shown.get("mode") == "pin"
         is_pin_review = shown.get("mode") == "pin_review"
         bid = row.beetle_id or shown.get("beetle_id")
-        extras_map = _extra_photos_by_slot(row, {0: bid} if bid else {}, info=info)
+        extras_map = {}
         parsed_bid = _parse_uuid(bid)
         roi = Beetles.objects.select_related("taxon").filter(pk=parsed_bid).first() if parsed_bid else None
         fallback_taxon = Taxon.objects.filter(valid_species_id=sp_id).first() if (sp_id and (roi is None or roi.taxon is None)) else None
@@ -2698,7 +2680,7 @@ def look(row, *, info=None):
             "large": _crop_url(row.pk, 0, "large", shown.get("crop_v", "")),
             "view": shown.get("aspect", ""),
             "ar": shown.get("photo_ar"),
-            "extra_photos": extras_map.get("0", []),
+            "extra_photos": [],
         }
         if row.choice == Choice.NOT_VISIBLE:
             picked_label = "Not visible in this photo"
@@ -2710,7 +2692,7 @@ def look(row, *, info=None):
                 verdict_text = "Recorded. Marked not visible. Consensus shows it here."
             else:
                 verdict = "open"
-                verdict_text = "Recorded. Marked not visible."
+                verdict_text = "Submitted for review"
         elif is_pin_review and row.choice == Choice.MATCH:
             rev_slots = rules.parse_review_slot_picks(shown.get("chosen_slots"))
             if not rev_slots and shown.get("chosen_slot") is not None:
@@ -2718,22 +2700,22 @@ def look(row, *, info=None):
             if not rev_slots:
                 rev_slots = rules.parse_review_slot_picks(row.picked)
             if len(rev_slots) == 1:
-                picked_label = f"Point {rev_slots[0] + 1}"
+                picked_label = f"Location {rev_slots[0] + 1}"
             elif len(rev_slots) == 2:
-                picked_label = f"Points {rev_slots[0] + 1} and {rev_slots[1] + 1}"
+                picked_label = f"Locations {rev_slots[0] + 1} and {rev_slots[1] + 1}"
             elif len(rev_slots) > 2:
-                picked_label = "Points " + ", ".join(str(s + 1) for s in rev_slots)
+                picked_label = "Locations " + ", ".join(str(s + 1) for s in rev_slots)
             else:
                 picked_label = f"Selected {body_part_display}"
             if row.pin_hit is True:
                 verdict = "right"
-                verdict_text = "Correct. Closest point matched."
+                verdict_text = "Correct. Closest location matched."
             elif row.pin_hit is False:
                 verdict = "wrong"
-                verdict_text = "Not quite. Another point was closer."
+                verdict_text = "Not quite. Another location was closer."
             else:
                 verdict = "open"
-                verdict_text = "Recorded. Choices saved." if len(rev_slots) > 1 else "Recorded. Choice saved."
+                verdict_text = "Submitted for review"
         elif row.pin_check and row.pin_hit is False:
             picked_label = f"Pinned {body_part_display}" if is_pin_only else (row.picked or recorded_state)
             verdict = "wrong"
@@ -2746,7 +2728,7 @@ def look(row, *, info=None):
                     verdict_text = "Correct. Pin on target."
                 else:
                     verdict = "open"
-                    verdict_text = "Recorded. Pin saved."
+                    verdict_text = "Submitted for review"
             else:
                 picked_label = row.picked or recorded_state
                 verdict = "right"
@@ -2845,12 +2827,12 @@ def look(row, *, info=None):
         if row.choice == Choice.MATCH and row.pin_hit is True and len(chosen_review_slots) > 1 and settled_xy:
             hit_count = sum(1 for sl in chosen_review_slots if sl in target_slots_set)
             if hit_count >= len(chosen_review_slots):
-                verdict_text = "Correct. Both points matched."
+                verdict_text = "Correct. Both locations matched."
                 agreement_score = 1.0
                 verdict_color = game_agreement.VIBRANT_GREEN
             elif hit_count > 0:
                 verdict = "partly"
-                verdict_text = f"Partly correct. {hit_count} of your {len(chosen_review_slots)} points matched."
+                verdict_text = f"Partly correct. {hit_count} of your {len(chosen_review_slots)} locations matched."
                 miss_count = len(chosen_review_slots) - hit_count
                 agreement_score = game_agreement.grid_f1_score(hit_count, max(1, hit_count), miss_count)
                 verdict_color = game_agreement.gradient_color(agreement_score)
@@ -2985,7 +2967,7 @@ def _stat_line(row):
     else:
         verdict = "recorded"
     if is_pin_review_row and row.choice == Choice.MATCH:
-        choice_label = "Point matched" if row.pin_hit is True else ("Point missed" if row.pin_hit is False else "Point selected")
+        choice_label = "Location matched" if row.pin_hit is True else ("Location missed" if row.pin_hit is False else "Location selected")
     elif is_pin_only_row and row.choice == Choice.MATCH:
         choice_label = "Pin on target" if row.pin_hit is True else ("Pin missed" if row.pin_hit is False else "Pin recorded")
     elif row.format == Format.MATCH_BEETLE and (shown.get("none_match") or row.picked == "none_match"):

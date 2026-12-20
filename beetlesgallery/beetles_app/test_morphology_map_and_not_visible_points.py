@@ -475,8 +475,10 @@ class MorphologyMapRenderedPagesTests(MorphGameBase):
         card = res_ans.json()["card"]
 
         # Concise verdict without echoing "pronotum"; no redundant Body part/Your answer box; no Enter/Space hint
-        self.assertIn("Recorded. Pin saved.", card)
+        self.assertIn("Submitted for review", card)
+        self.assertNotIn("Recorded. Pin saved.", card)
         self.assertNotIn("Pin recorded for", card)
+        self.assertNotIn('data-testid="mg-pin-legend"', card)
         self.assertIn("+2 pts", card)
         self.assertNotIn('data-testid="mg-result-summary"', card)
         self.assertNotIn("Pinned pronotum", card)
@@ -592,8 +594,9 @@ class NotVisibleAndPartScaledScoringTests(MorphGameBase):
         self.assertEqual(pending.points_first, 0.5)
         self.assertIsNone(pending.right)
         self.assertIn("+0.5 pts", payload["card"])
-        self.assertIn("Marked not visible.", payload["card"])
-        self.assertIn("Morphology Map", payload["card"])
+        self.assertIn("Submitted for review", payload["card"])
+        self.assertNotIn("Marked not visible.", payload["card"])
+        self.assertNotIn("Morphology Map", payload["card"])
         self.assertNotIn("Morpho Locate", payload["card"])
         self.assertNotIn('data-testid="mg-result-summary"', payload["card"])
         self.assertIsNone(PROSE_DASH_RE.search(payload["card"]))

@@ -1279,29 +1279,71 @@ body.consent-showing #og-shell {
   font-size: 0.875rem;
 }
 
+/* Full-screen dark lightbox matching Classic #lightbox in game_play.html */
 .og-lightbox {
-  width: min(62rem, calc(100vw - 1.5rem));
-  max-height: calc(100vh - 2rem);
+  width: 100vw;
+  max-width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0.75rem;
+  border: 0;
+  border-radius: 0;
+  background: rgba(0, 0, 0, 0.9);
+  color: #ffffff;
+  box-shadow: none;
+  overflow: hidden;
 }
 
-.og-lightbox-head-copy {
+.og-lightbox[open] {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
-  gap: 0.45rem;
-  min-width: 0;
+  justify-content: center;
+}
+
+.og-lightbox::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.og-lb-close {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: #ffffff;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.og-lb-close:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
 }
 
 .og-lightbox-body {
   position: relative;
-  padding: 0.75rem 0.75rem 3.25rem;
-  background: #f3f4f6;
-  display: flex;
+  padding: 0;
+  background: transparent;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  flex: 1 1 auto;
+  border-radius: 0.5rem;
+  flex: 0 1 auto;
   min-height: 0;
+  max-width: 94vw;
+  max-height: 85vh;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -1311,32 +1353,28 @@ body.consent-showing #og-shell {
   position: absolute;
   top: 0.5rem;
   right: 0.5rem;
-  z-index: 5;
+  z-index: 6;
 }
 
 .og-lb-flag {
   left: 0.5rem;
   bottom: 0.5rem;
-  z-index: 5;
+  z-index: 6;
 }
 
 .og-lb-light {
-  right: 0.5rem;
-  bottom: 0.5rem;
-  z-index: 5;
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 8;
 }
 
 .og-lb-light-panel {
   position: absolute;
-  right: 0.5rem;
-  bottom: 2.875rem;
-  z-index: 6;
-  width: min(17.5rem, calc(100% - 1rem));
-  padding: 0.75rem;
-  border: 1px solid #d1d5db;
-  border-radius: 0.75rem;
-  background: #ffffff;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  right: 0.75rem;
+  bottom: 3.5rem;
+  z-index: 12;
+  color: #111827;
 }
 
 .og-lb-light-panel[hidden] {
@@ -1367,19 +1405,21 @@ body.consent-showing #og-shell {
 
 .og-lightbox-img {
   display: block;
-  max-width: 100%;
-  max-height: 66vh;
+  max-width: 94vw;
+  max-height: 85vh;
   width: auto;
   height: auto;
-  border-radius: 0.375rem;
+  object-fit: contain;
+  border-radius: 0.5rem;
   filter: var(--og-photo-filter, none);
   transform-origin: center center;
   transition: transform 0.14s ease-out;
   -webkit-user-drag: none;
 }
 
-.og-lightbox.has-taxonomy .og-lightbox-img {
-  max-height: min(54vh, calc(100vh - 18rem));
+.og-lightbox.with-names .og-lightbox-body,
+.og-lightbox.with-names .og-lightbox-img {
+  max-height: calc(85vh - 7rem);
 }
 
 /* Info dialog orientation definitions table */
