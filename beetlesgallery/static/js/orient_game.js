@@ -573,7 +573,7 @@
   function updateChip(chip) {
     if (!chip) return;
     if (chipText) chipText.textContent = `${chip.today} today · goal ${chip.goal}`;
-    if (chipShort) chipShort.textContent = `${chip.today}/${chip.goal}`;
+    if (chipShort) chipShort.textContent = `${chip.today} of ${chip.goal}`;
     const n = Number(chip.streak) || 0;
     const step = chip.streak_step || "none";
     const lit = Boolean(chip.goal_met);

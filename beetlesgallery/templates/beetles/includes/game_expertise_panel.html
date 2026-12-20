@@ -38,6 +38,7 @@
     }
     .game-expertise-panel details > summary { list-style: none; cursor: pointer; }
     .game-expertise-panel details > summary::-webkit-details-marker { display: none; }
+    .game-expertise-panel .tree-name { overflow-wrap: anywhere; }
     @media (max-width: 639px) { .game-expertise-panel #tree { padding-left: 0.5rem; } }
   </style>
 
@@ -87,7 +88,7 @@
     <details class="group/sub bg-gray-50 rounded-xl" {% if sub.tribes %}open{% endif %}>
       <summary class="flex items-start justify-between gap-2 p-2.5 sm:p-3">
         <span class="min-w-0 flex-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-          {% include "beetles/includes/expertise_marks.html" with n=sub %}<span class="tree-name break-words {% if sub.status == 'expert' %}font-bold {% endif %}text-gray-900">{{ sub.name }}</span>
+          {% include "beetles/includes/expertise_marks.html" with n=sub %}<span class="tree-name {% if sub.status == 'expert' %}font-bold {% endif %}text-gray-900">{{ sub.name }}</span>
           <span class="text-xs text-gray-500">subfamily</span>
           {% include "beetles/includes/expertise_counts.html" with n=sub %}
         </span>
@@ -98,7 +99,7 @@
         <details class="group/tribe" {% if t.genera %}open{% endif %}>
           <summary class="flex items-start justify-between gap-2 py-2.5">
             <span class="min-w-0 flex-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-              {% include "beetles/includes/expertise_marks.html" with n=t %}<span class="tree-name break-words {% if t.status == 'expert' %}font-bold {% endif %}text-gray-800">{{ t.name }}</span>
+              {% include "beetles/includes/expertise_marks.html" with n=t %}<span class="tree-name {% if t.status == 'expert' %}font-bold {% endif %}text-gray-800">{{ t.name }}</span>
               <span class="text-xs text-gray-500">tribe</span>
               {% include "beetles/includes/expertise_counts.html" with n=t %}
             </span>
@@ -107,7 +108,7 @@
           <div class="pl-3 sm:pl-6 space-y-0.5">
             {% for g in t.genera %}
             <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-1 min-w-0">
-              {% include "beetles/includes/expertise_marks.html" with n=g %}<span class="tree-name italic break-words {% if g.status == 'expert' %}font-bold {% endif %}text-gray-800">{{ g.name }}</span>
+              {% include "beetles/includes/expertise_marks.html" with n=g %}<span class="tree-name italic {% if g.status == 'expert' %}font-bold {% endif %}text-gray-800">{{ g.name }}</span>
               <span class="text-xs text-gray-500">genus</span>
               {% include "beetles/includes/expertise_counts.html" with n=g %}
             </div>

@@ -40,18 +40,22 @@
      takes the photo's own aspect ratio (--photo-ar, and --ar as a number: sent with the item, so the empty tile already
      has it), as wide as fits under 45% of the screen's height (less the padding) and the room above the panel. Its
      size is set here, never taken from the canvas, so the photo doesn't move when it lands or turns sharp. */
-  #game[data-mode="classify"] #photos { flex: 0 1 auto; max-height: 45vh; max-height: 45dvh; width: 100%; background: none; }
+  #game[data-mode="classify"] #photos { flex: 0 1 auto; max-height: 45vh; width: 100%; background: none; }
   #game[data-mode="classify"] #photos .cell { flex: 0 1 auto; height: auto; max-width: 100%; max-height: none;
-      width: min(100%, calc((min(45vh, 100cqh) - 1rem) * var(--ar, 1.3333)));
-      width: min(100%, calc((min(45dvh, 100cqh) - 1rem) * var(--ar, 1.3333))); aspect-ratio: var(--photo-ar, 4 / 3); }
+      width: min(100%, calc((min(45vh, 100cqh) - 1rem) * var(--ar, 1.3333))); aspect-ratio: var(--photo-ar, 4 / 3); }
   /* ...and centred in the room above the answer panel, the same space above and below it, not pushed to the top (r7) */
   #game[data-mode="classify"] #photo-area { justify-content: center; }
   /* Aspect uses the exact same shrink-wrapped single-photo cell so Expand and Flag hug the image identically */
-  #game[data-mode="orient"] #photos { flex: 0 1 auto; max-height: 45vh; max-height: 45dvh; width: 100%; background: none; }
+  #game[data-mode="orient"] #photos { flex: 0 1 auto; max-height: 45vh; width: 100%; background: none; }
   #game[data-mode="orient"] #photos .cell { flex: 0 1 auto; height: auto; max-width: 100%; max-height: none;
-      width: min(100%, calc((min(45vh, 100cqh) - 1rem) * var(--ar, 1.3333)));
-      width: min(100%, calc((min(45dvh, 100cqh) - 1rem) * var(--ar, 1.3333))); aspect-ratio: var(--photo-ar, 4 / 3); }
+      width: min(100%, calc((min(45vh, 100cqh) - 1rem) * var(--ar, 1.3333))); aspect-ratio: var(--photo-ar, 4 / 3); }
   #game[data-mode="orient"] #photo-area { justify-content: center; }
+  @supports (height: 100dvh) {
+    #game[data-mode="classify"] #photos,
+    #game[data-mode="orient"] #photos { max-height: 45dvh; }
+    #game[data-mode="classify"] #photos .cell,
+    #game[data-mode="orient"] #photos .cell { width: min(100%, calc((min(45dvh, 100cqh) - 1rem) * var(--ar, 1.3333))); }
+  }
   /* Lay the tiles (#602): the new beetle's empty tiles go down at once, one after another (--i, --lay-step), and each
      photo lands in its own tile when it is in, so one beetle gives way to the next instead of jumping (#575) */
   #photos .cell.slot:not(.landed) { background: #e5e7eb; }
@@ -863,14 +867,14 @@
     #panel { max-height: 55%; }
   }
   @media (max-height: 500px) and (min-width: 560px) and (max-width: 63.9375rem) {
-    #stage { flex-direction: row; }
-    #photo-area { flex: 1 1 0; min-width: 0; }
-    #panel { flex: 0 0 46%; width: 46%; max-height: none; border-top: 0; border-left: 1px solid #e5e7eb; padding-top: 0.5rem; }
+    #stage { display: grid; grid-template-columns: minmax(0, 1fr) 46%; }
+    #photo-area { min-width: 0; min-height: 0; }
+    #panel { max-height: none; min-width: 0; border-top: 0; border-left: 1px solid #e5e7eb; padding-top: 0.5rem; }
     #game[data-mode="classify"] #photos,
     #game[data-mode="orient"] #photos { flex: 1 1 0; max-height: none; height: 100%; }
     #game[data-mode="classify"] #photos .cell,
     #game[data-mode="orient"] #photos .cell { width: min(100%, calc((100cqh - 3rem) * var(--ar, 1.3333))); }
-    #game[data-mode="pair"] #photos { flex-direction: row; }
+    #game[data-mode="pair"] #photos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #game[data-mode="pair"] #photos .cell { height: 100%; width: auto; }
   }
 </style>
@@ -910,7 +914,7 @@
     </div>
     <div id="header-right">
       <span id="chip" class="inline-flex items-center justify-center gap-1 px-2.5 h-8 rounded-full text-xs font-semibold leading-none tabular-nums{% if initial_chip.goal_met %} lit scale-chip-{{ initial_chip.streak_step|default:'none' }}{% if initial_chip.streak_step == 'excellent' %} scale-glow{% endif %}{% else %} bg-gray-100 text-gray-600{% endif %}" title="{% if initial_chip.goal_met %}Daily goal met!{% if initial_chip.streak %} {{ initial_chip.streak }} day streak.{% endif %}{% else %}Today's answers and your daily goal{% endif %}">
-        <i class="fi fi-rr-flame" id="chip-flame"></i><span id="chip-text" class="min-w-0 truncate">{{ initial_chip.today|default:0|digit_groups }} today &middot; goal {{ initial_chip.goal|default:20|digit_groups }}</span><span id="chip-short" class="chip-short" aria-hidden="true">{{ initial_chip.today|default:0|digit_groups }}/{{ initial_chip.goal|default:20|digit_groups }}</span><i class="fi fi-rr-check{% if not initial_chip.goal_met %} hidden{% endif %}" id="chip-check" aria-hidden="true" data-testid="chip-check"></i>
+        <i class="fi fi-rr-flame" id="chip-flame"></i><span id="chip-text" class="min-w-0 truncate">{{ initial_chip.today|default:0|digit_groups }} today &middot; goal {{ initial_chip.goal|default:20|digit_groups }}</span><span id="chip-short" class="chip-short" aria-hidden="true">{{ initial_chip.today|default:0|digit_groups }} of {{ initial_chip.goal|default:20|digit_groups }}</span><i class="fi fi-rr-check{% if not initial_chip.goal_met %} hidden{% endif %}" id="chip-check" aria-hidden="true" data-testid="chip-check"></i>
       </span>
       <button type="button" id="progress-btn" class="btn-secondary h-9 w-9 p-0 justify-center shrink-0 hit-area pp-trigger" aria-haspopup="true" aria-expanded="false" aria-controls="progress-pop" title="Session stats, unlocks &amp; badges" aria-label="Session stats, unlocks and badges" data-testid="progress-btn">
         <i class="fi fi-rr-stats text-base leading-none" aria-hidden="true"></i>
@@ -2118,7 +2122,7 @@
     el.classList.add("inline-flex");
     // "79 today · goal 20" (unified compact daily goal copy across all 4 game shells)
     $("chip-text").textContent = digitGroupsText(chip.today) + " today · goal " + digitGroupsText(chip.goal);
-    if ($("chip-short")) $("chip-short").textContent = digitGroupsText(chip.today) + "/" + digitGroupsText(chip.goal);
+    if ($("chip-short")) $("chip-short").textContent = digitGroupsText(chip.today) + " of " + digitGroupsText(chip.goal);
     // today's goal reached: the chip lights up (with a little pop the moment it happens)
     const lit = chip.goal > 0 && chip.today >= chip.goal;
     if (lit && !el.classList.contains("lit") && el.dataset.seen) { el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop"); }

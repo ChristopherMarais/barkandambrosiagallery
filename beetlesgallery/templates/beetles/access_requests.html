@@ -42,7 +42,7 @@
           <div class="space-y-1">
             {% for area in group.areas %}
             <label class="flex items-start gap-2 py-2 text-sm text-gray-800 min-w-0" title="{{ area.description }}">
-              <input type="checkbox" name="areas" value="{{ area.key }}" class="mt-0.5 shrink-0 rounded-sm border-gray-300" {% if area.wanted %}checked{% endif %}>
+              <input type="checkbox" name="areas" value="{{ area.key }}" class="mt-0.5 rounded-sm border-gray-300" {% if area.wanted %}checked{% endif %}>
               <span class="flex flex-wrap items-center gap-1.5 min-w-0">{{ area.label }}{% if area.wanted %}<span class="inline-flex items-center rounded-full bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 whitespace-nowrap" data-testid="requested-pill">Requested</span>{% endif %}</span>
             </label>
             {% endfor %}

@@ -246,7 +246,7 @@
                     <i class="fi fi-rr-angle-left text-sm leading-none" aria-hidden="true"></i>
                   </span>
                 {% endif %}
-                <span class="px-1 text-sm text-gray-600 tabular-nums whitespace-nowrap"><span class="hidden sm:inline">ROI </span>{{ current_sibling_index|digit_groups }}<span class="hidden sm:inline"> of </span><span class="sm:hidden"> / </span>{{ total_siblings|digit_groups }}</span>
+                <span class="px-1 text-sm text-gray-600 tabular-nums whitespace-nowrap">ROI {{ current_sibling_index|digit_groups }} of {{ total_siblings|digit_groups }}</span>
                 {% if next_sibling %}
                   <a href="{% url 'beetle_detail' beetle_id=next_sibling.id %}" class="flex h-11 w-11 items-center justify-center rounded-lg text-gray-600 hover:bg-black/5 hover:text-black transition" title="Next ROI" aria-label="Next ROI" data-testid="roi-pager-next">
                     <i class="fi fi-rr-angle-right text-sm leading-none" aria-hidden="true"></i>

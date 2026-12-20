@@ -98,7 +98,7 @@
                 <a href="?{% remove_filter 'q' %}"
                    class="group inline-flex items-center gap-1 max-w-full break-words rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition cursor-pointer no-underline"
                    title="Click to remove filter">
-                    <span class="min-w-0 break-words">Text: {{ q }}</span>
+                    Text: {{ q }}
                     <span class="ml-1 text-gray-600 group-hover:text-gray-700 shrink-0">&times;</span>
                 </a>
             {% endif %}
@@ -108,7 +108,7 @@
                 <a href="?{% remove_filter pill.param pill.value %}"
                   class="group inline-flex items-center gap-1 max-w-full break-words rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition cursor-pointer no-underline"
                   title="Click to remove filter">
-                    <span class="min-w-0 break-words">{{ pill.label }}</span>
+                    {{ pill.label }}
                     <span class="ml-1 text-gray-600 group-hover:text-gray-700 shrink-0">&times;</span>
                 </a>
             {% endfor %}
@@ -117,7 +117,7 @@
                 <a href="{% if clear_size_query %}?{{ clear_size_query }}{% else %}{% url 'beetles_image_browser' %}{% endif %}"
                    class="group inline-flex items-center gap-1 max-w-full break-words rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition cursor-pointer no-underline"
                    title="Click to remove filter">
-                    <span class="min-w-0 break-words">Size: {{ size_min|default:"0" }}&ndash;{{ size_max|default:"Max" }} MB</span>
+                    Size: {{ size_min|default:"0" }}&ndash;{{ size_max|default:"Max" }} MB
                     <span class="ml-1 text-gray-600 group-hover:text-gray-700 shrink-0">&times;</span>
                 </a>
             {% endif %}
@@ -125,7 +125,7 @@
                 <a href="{% if clear_res_query %}?{{ clear_res_query }}{% else %}{% url 'beetles_image_browser' %}{% endif %}"
                    class="group inline-flex items-center gap-1 max-w-full break-words rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition cursor-pointer no-underline"
                    title="Click to remove filter">
-                    <span class="min-w-0 break-words">Resolution: {{ res_min|default:"0" }}&ndash;{{ res_max|default:"Max" }} px/mm</span>
+                    Resolution: {{ res_min|default:"0" }}&ndash;{{ res_max|default:"Max" }} px/mm
                     <span class="ml-1 text-gray-600 group-hover:text-gray-700 shrink-0">&times;</span>
                 </a>
             {% endif %}

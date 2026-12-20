@@ -38,7 +38,7 @@
       <span id="fg-goal-chip" class="fg-goal-chip{% if goal_met %} lit scale-chip-{{ streak_step }}{% if streak_step == 'excellent' %} scale-glow{% endif %}{% endif %}" data-testid="fg-goal-chip" data-streak="{{ streak }}" title="{{ streak }}-day streak. {{ today_done }} of {{ today_goal }} today.{% if goal_met %} Today's goal done!{% endif %}">
         <i id="fg-goal-flame" class="fi fi-rr-flame fg-goal-flame scale-{{ streak_step }}" aria-hidden="true"></i>
         <span id="fg-goal-text">{{ today_done }} today &middot; goal {{ today_goal }}</span>
-        <span id="fg-goal-short" class="fg-goal-short" aria-hidden="true">{{ today_done }}/{{ today_goal }}</span>
+        <span id="fg-goal-short" class="fg-goal-short" aria-hidden="true">{{ today_done }} of {{ today_goal }}</span>
         <i id="fg-goal-check" class="fi fi-rr-check fg-goal-check"{% if not goal_met %} hidden{% endif %} aria-hidden="true"></i>
       </span>
       <button type="button" id="fg-history-btn" data-testid="fg-history-btn" data-pp-trigger
@@ -212,7 +212,7 @@
   var origUpdate = pp.update;
   pp.update = function (prog) {
     if (prog && isFinite(Number(prog.today)) && isFinite(Number(prog.goal))) {
-      shortEl.textContent = String(Number(prog.today)) + "/" + String(Number(prog.goal));
+      shortEl.textContent = String(Number(prog.today)) + " of " + String(Number(prog.goal));
     }
     return origUpdate.apply(this, arguments);
   };

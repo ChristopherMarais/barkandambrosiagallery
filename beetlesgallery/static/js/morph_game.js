@@ -3041,7 +3041,7 @@
             goalText.textContent = String(today) + " today \u00b7 goal " + String(goal);
         }
         if (goalShort && isFinite(today) && isFinite(goal)) {
-            goalShort.textContent = String(today) + "/" + String(goal);
+            goalShort.textContent = String(today) + " of " + String(goal);
         }
         if (goalFlame) {
             goalFlame.className = "fi fi-rr-flame scale-" + step;

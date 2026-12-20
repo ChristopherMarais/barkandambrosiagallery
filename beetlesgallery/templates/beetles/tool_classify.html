@@ -536,7 +536,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     },
                     y: {
                         grid: { display: false },
-                        title: { display: window.innerWidth >= 640, text: 'Species', color: '#6b7280', font: { size: 11 } },
+                        title: { display: true, text: 'Species', color: '#6b7280', font: { size: 11 } },
                         ticks: {
                             autoSkip: false,
                             font: { size: 11, weight: '600' },
@@ -558,6 +558,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 animation: { duration: 300 }
             }
         });
+        if (window.innerWidth < 640) {
+            state.chart.options.scales.y.title.display = false;
+            state.chart.update('none');
+        }
     }
 
     function updateChartData(index) {
