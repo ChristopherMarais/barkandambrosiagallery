@@ -392,6 +392,63 @@
         return wasOpen;
     }
 
+    function makeRetryButton(retryFn) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn-secondary fg-tap";
+        btn.setAttribute("data-testid", "fg-retry");
+        btn.textContent = "Retry";
+        btn.addEventListener("click", function () {
+            retryFn();
+        });
+        return btn;
+    }
+
+    function renderInlineError(box, message, retryFn) {
+        if (!box) {
+            return;
+        }
+        var text = message || "Could not reach the server. Please try again.";
+        box.textContent = "";
+        if (typeof document.createElement === "function" && typeof box.appendChild === "function") {
+            var msg = document.createElement("span");
+            msg.textContent = text;
+            box.appendChild(msg);
+            if (retryFn) {
+                var wrap = document.createElement("div");
+                wrap.className = "fg-retry-wrap";
+                wrap.appendChild(makeRetryButton(retryFn));
+                box.appendChild(wrap);
+            }
+        } else {
+            box.textContent = text;
+        }
+        box.hidden = false;
+    }
+
+    function openExitRecap(fallbackUrl) {
+        if (window.GameExitModal && typeof window.GameExitModal.open === "function") {
+            window.GameExitModal.open({
+                onConfetti: function () {
+                    if (window.GameConfetti && typeof window.GameConfetti.burst === "function") {
+                        window.GameConfetti.burst();
+                    }
+                },
+            });
+            return true;
+        }
+        if (fallbackUrl) {
+            try {
+                var u = new URL(fallbackUrl, window.location.href);
+                if (u.origin === window.location.origin && (u.protocol === "http:" || u.protocol === "https:")) {
+                    window.location.assign(u.href);
+                    return true;
+                }
+            } catch (e) { /* ignore invalid URL */ }
+        }
+        return false;
+    }
+
     function createEmbeddedHost(opts) {
         opts = opts || {};
         var hostEl = opts.hostEl;
@@ -472,13 +529,18 @@
         }
 
         function syncBackButton() {
-            var backBtn = cardEl.querySelector("[data-testid='fg-back']");
-            if (!backBtn) return;
+            var backBtns = cardEl.querySelectorAll("[data-testid='fg-back']");
+            if (!backBtns.length) return;
             var ctx = getBackContext();
             var hasBack = typeof opts.canBack === "function"
                 ? Boolean(opts.canBack(ctx))
                 : Boolean(getLocalEarlierHtml(ctx));
-            backBtn.setAttribute("aria-disabled", hasBack ? "false" : "true");
+            backBtns.forEach(function (backBtn) {
+                backBtn.setAttribute("aria-disabled", hasBack ? "false" : "true");
+                if (backBtn.classList && backBtn.classList.contains("fg-empty-back")) {
+                    backBtn.hidden = !hasBack;
+                }
+            });
         }
 
         function triggerBack() {
@@ -543,13 +605,16 @@
             else setSpin(form, true);
             cardEl.setAttribute("aria-busy", "true");
             startTabLoading();
+            function retrySubmit() {
+                submitAnswerForm(form, extra, activeBtn);
+            }
             fetch(targetUrl, {
                 method: "POST",
                 body: fd,
                 credentials: "same-origin",
                 headers: { "X-CSRFToken": readCsrf(form) },
             }).then(function (resp) {
-                return resp.json().catch(function () { return {}; }).then(function (payload) { return { ok: resp.ok, payload: payload }; });
+                return resp.json().catch(function () { return {}; }).then(function (payload) { return { ok: resp.ok, status: resp.status || 0, payload: payload }; });
             }).then(function (res) {
                 if (!res.ok) {
                     if (res.payload && res.payload.requires_source) {
@@ -557,10 +622,11 @@
                         return;
                     }
                     var errEl = form.querySelector(".fg-error");
-                    if (errEl) {
-                        errEl.textContent = (res.payload && res.payload.error) || "Could not submit.";
-                        errEl.hidden = false;
-                    }
+                    renderInlineError(
+                        errEl,
+                        (res.payload && res.payload.error) || "Could not submit.",
+                        res.status >= 500 ? retrySubmit : null
+                    );
                     return;
                 }
                 var payload = res.payload || {};
@@ -586,10 +652,7 @@
                 }
             }).catch(function () {
                 var errEl = form.querySelector(".fg-error");
-                if (errEl) {
-                    errEl.textContent = "Could not reach the server. Please try again.";
-                    errEl.hidden = false;
-                }
+                renderInlineError(errEl, "Could not reach the server. Please try again.", retrySubmit);
             }).then(function () {
                 busy = false;
                 if (activeBtn) setButtonBusy(activeBtn, false);
@@ -636,6 +699,12 @@
             if (clearFocusBtn) {
                 ev.preventDefault();
                 triggerNext(clearFocusBtn);
+                return;
+            }
+            var exitTrigger = ev.target.closest ? ev.target.closest("[data-game-exit]") : null;
+            if (exitTrigger && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && !ev.altKey) {
+                ev.preventDefault();
+                openExitRecap(exitTrigger.getAttribute("href") || "");
             }
         });
 
@@ -904,7 +973,6 @@
     var prefetchController = null;
     var resetActiveFocus = null;
     var sessionHistory = [];
-    var backBtn = document.getElementById("fg-back-btn");
     var previousDialog = document.getElementById("fg-previous-dialog");
     var previousBody = document.getElementById("fg-previous-body");
     var previousClose = document.getElementById("fg-previous-close");
@@ -967,7 +1035,7 @@
                 goalCheck.hidden = !lit;
             }
             if (prog.today !== undefined && prog.goal !== undefined) {
-                goalChip.title = String(streak) + "-day streak. " + String(prog.today) + " of " + String(prog.goal) + " beetles today." + (lit ? " Today's goal done!" : "");
+                goalChip.title = String(streak) + "-day streak. " + String(prog.today) + " of " + String(prog.goal) + " today." + (lit ? " Today's goal done!" : "");
             }
         }
         if (levelBar && typeof prog.level_pct === "number") {
@@ -1119,13 +1187,12 @@
 
     function syncBackButton() {
         var hasHistory = hasEarlierReview();
-        if (backBtn) {
-            backBtn.disabled = !hasHistory;
-        }
-        var cardBackBtn = card.querySelector("[data-testid='fg-back']");
-        if (cardBackBtn) {
+        card.querySelectorAll("[data-testid='fg-back']").forEach(function (cardBackBtn) {
             cardBackBtn.setAttribute("aria-disabled", hasHistory ? "false" : "true");
-        }
+            if (cardBackBtn.classList && cardBackBtn.classList.contains("fg-empty-back")) {
+                cardBackBtn.hidden = !hasHistory;
+            }
+        });
     }
 
     function recordSessionResult(html) {
@@ -1310,33 +1377,11 @@
         });
     }
 
-    function makeRetryButton(retryFn) {
-        var btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "btn-secondary fg-tap";
-        btn.setAttribute("data-testid", "fg-retry");
-        btn.textContent = "Retry";
-        btn.addEventListener("click", function () {
-            retryFn();
-        });
-        return btn;
-    }
-
     function fail(form, message, retryFn) {
         var text = message || "Could not reach the server. Please try again.";
         var box = (form && form.querySelector ? form.querySelector(".fg-error") : null) || card.querySelector(".fg-error");
         if (box) {
-            box.textContent = "";
-            var msg = document.createElement("span");
-            msg.textContent = text;
-            box.appendChild(msg);
-            if (retryFn) {
-                var wrap = document.createElement("div");
-                wrap.className = "fg-retry-wrap";
-                wrap.appendChild(makeRetryButton(retryFn));
-                box.appendChild(wrap);
-            }
-            box.hidden = false;
+            renderInlineError(box, text, retryFn);
             return;
         }
         card.textContent = "";
@@ -1506,6 +1551,34 @@
             if (cardBack.getAttribute("aria-disabled") !== "true") {
                 openPreviousDialog();
             }
+            return;
+        }
+        var tourBtn = event.target.closest ? event.target.closest("[data-fg-tour]") : null;
+        if (tourBtn) {
+            event.preventDefault();
+            var infoDlg = document.getElementById("fg-info-dialog");
+            if (infoDlg && infoDlg.open) {
+                if (typeof infoDlg.close === "function") infoDlg.close();
+                else infoDlg.removeAttribute("open");
+            }
+            if (window.gameTour && typeof window.gameTour.open === "function") {
+                window.gameTour.open();
+            }
+            return;
+        }
+        var consentBtn = event.target.closest ? event.target.closest("#fg-info-dialog [data-open-consent]") : null;
+        if (consentBtn) {
+            var openInfoDlg = document.getElementById("fg-info-dialog");
+            if (openInfoDlg && openInfoDlg.open) {
+                if (typeof openInfoDlg.close === "function") openInfoDlg.close();
+                else openInfoDlg.removeAttribute("open");
+            }
+            return;
+        }
+        var exitTrigger = event.target.closest ? event.target.closest("[data-game-exit]") : null;
+        if (exitTrigger && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+            event.preventDefault();
+            openExitRecap(exitTrigger.getAttribute("href") || root.getAttribute("data-home-url") || "");
             return;
         }
         var pickBtn = event.target.closest ? event.target.closest("button[data-pick]") : null;
@@ -1890,7 +1963,7 @@
                 .then(function (data) {
                     var placeholder = document.createElement("option");
                     placeholder.value = "";
-                    placeholder.textContent = "All taxa (" + rank + ")";
+                    placeholder.textContent = "All taxa (no taxon filter)";
                     taxonSelect.appendChild(placeholder);
                     (data.options || []).forEach(function (o) {
                         var opt = document.createElement("option");
@@ -2049,12 +2122,7 @@
         });
     }
 
-    // Session Back review modal
-    if (backBtn) {
-        backBtn.addEventListener("click", function () {
-            openPreviousDialog();
-        });
-    }
+    // Session Back review page
     if (previousDialog && !previousDialog._fgBound) {
         previousDialog._fgBound = true;
         if (previousClose) {
@@ -2076,13 +2144,14 @@
     }
 
     // The first statement: already server-rendered on GET, or fetched if not preloaded
-    if (card.getAttribute("data-fg-preloaded") === "1" && card.querySelector(".fg-card")) {
+    if (card.getAttribute("data-fg-preloaded") === "1" && card.querySelector(".fg-card, .fg-empty-card")) {
         shownAt = Date.now();
         readyAt = performance.now() + MASH_GUARD_MS;
         var initForm = card.querySelector("form[data-fg='answer']");
         if (initForm) {
             syncOptionSelection(initForm);
         }
+        syncBackButton();
         if (typeof document.dispatchEvent === "function" && typeof CustomEvent === "function") {
             document.dispatchEvent(new CustomEvent("game:item-shown"));
         }

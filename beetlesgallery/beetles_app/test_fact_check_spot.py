@@ -361,8 +361,8 @@ class UnifiedFactCheckGameplayTests(ReadingCase):
             self.assertIn('data-testid="fg-answer"', card)
             self.assertIn('data-testid="fg-skip"', card)
             self.assertIn('<kbd class="kbd" aria-hidden="true">O</kbd>', card)
-            self.assertIn('<kbd class="kbd" aria-hidden="true">1</kbd>', card)
-            self.assertIn('<kbd class="kbd" aria-hidden="true">5</kbd>', card)
+            self.assertNotIn('<kbd class="kbd" aria-hidden="true">1</kbd>', card)
+            self.assertNotIn('<kbd class="kbd" aria-hidden="true">5</kbd>', card)
             self.assertIn('<kbd class="kbd" aria-hidden="true">Enter</kbd>', card)
             self.assertIn('<kbd class="kbd" aria-hidden="true">X</kbd>', card)
             self.assertNotIn("fg-kbd-hint", card)
@@ -401,7 +401,7 @@ class UnifiedFactCheckGameplayTests(ReadingCase):
         self.assertEqual(row.points, WORK)
         self.assertEqual(row.flag, "")
         self.assertIn('data-testid="fg-mcq-result"', resp["card"])
-        self.assertIn("Your answer", resp["card"])
+        self.assertIn("Your pick", resp["card"])
         self.assertIn("Our record", resp["card"])
         self.assertIn("None of the above are in the source", resp["card"])
         badge_titles = [e["title"] for e in resp["events"] if e["kind"] == "badge"]
@@ -487,7 +487,7 @@ class UnifiedFactCheckGameplayTests(ReadingCase):
                          ("no", "none", "Larix laricina", "sent"))
         self.assertEqual(KnowledgeVote.objects.get(fact_id="h2").reason, "other")
         self.assertEqual(KnowledgeComment.objects.get().text, "The source says: Larix laricina")
-        self.assertIn("went to the editors", resp_r["card"])
+        self.assertIn("went to the curators", resp_r["card"])
 
         # Unreliable reader -> flag is HELD, not SENT
         for _ in range(5):

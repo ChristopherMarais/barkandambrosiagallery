@@ -22,8 +22,8 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
           <fieldset class="fg-options">
             <legend class="fg-legend">Does the source state this? Answer from memory.</legend>
             <p class="fg-submit-hint" data-fg="submit-hint" data-testid="fg-submit-hint">Pick yes or no.</p>
-            <label class="fg-option"><input type="radio" name="pick" value="yes"><span>Yes, this holds</span><kbd class="kbd" aria-hidden="true">1</kbd></label>
-            <label class="fg-option"><input type="radio" name="pick" value="no"><span>No, that is not right</span><kbd class="kbd" aria-hidden="true">2</kbd></label>
+            <label class="fg-option"><input type="radio" name="pick" value="yes"><span>Yes, this holds</span></label>
+            <label class="fg-option"><input type="radio" name="pick" value="no"><span>No, that is not right</span></label>
           </fieldset>
           <p class="fg-error" role="alert" hidden></p>
         </div>
@@ -32,7 +32,7 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
         <div class="fg-actions fg-actions-bar">
           <button type="button" data-pick="skip" class="btn-secondary fg-tap" data-testid="fg-skip" title="Skip (X)"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
           <button type="button" data-fg="back" class="btn-secondary fg-tap fg-back-btn" data-testid="fg-back" aria-disabled="true" title="Previous round (Backspace)"><span>Previous</span><kbd class="kbd" aria-hidden="true">&#9003;</kbd></button>
-          <button type="submit" class="btn-primary fg-tap" data-testid="fg-answer" disabled><span>Submit</span><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
+          <button type="submit" class="btn-primary fg-tap" data-testid="fg-answer" disabled><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><span>Submit</span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
         </div>
       </div>
     </div>
@@ -63,9 +63,9 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
             <legend class="fg-legend">Which of these does the source state?</legend>
             <p class="fg-submit-hint" data-fg="submit-hint" data-testid="fg-submit-hint">Open the source, then pick one.</p>
             {% for opt in q.options %}
-            <label class="fg-option" data-testid="fg-opt-{{ opt.index }}"><input type="radio" name="pick" value="opt:{{ opt.index }}"><span><i>{{ opt.species }}</i>{% if opt.sex %} ({{ opt.sex }}){% endif %} {{ opt.relation }} {% if opt.italic %}<i>{{ opt.value }}</i>{% else %}{{ opt.value }}{% endif %}</span><kbd class="kbd" aria-hidden="true">{{ forloop.counter }}</kbd></label>
+            <label class="fg-option" data-testid="fg-opt-{{ opt.index }}"><input type="radio" name="pick" value="opt:{{ opt.index }}"><span><i>{{ opt.species }}</i>{% if opt.sex %} ({{ opt.sex }}){% endif %} {{ opt.relation }} {% if opt.italic %}<i>{{ opt.value }}</i>{% else %}{{ opt.value }}{% endif %}</span></label>
             {% endfor %}
-            <label class="fg-option fg-option-none" data-testid="fg-opt-none"><input type="radio" name="pick" value="none"><span>None of the above are in the source</span><kbd class="kbd" aria-hidden="true">{{ q.options|length|add:1 }}</kbd></label>
+            <label class="fg-option fg-option-none" data-testid="fg-opt-none"><input type="radio" name="pick" value="none"><span>None of the above are in the source</span></label>
             <div class="fg-else" data-fg="else" hidden>
               <label class="fg-sr" for="fg-text">What does it say instead?</label>
               <input type="text" id="fg-text" name="text" maxlength="300" autocomplete="off" placeholder="What does it say instead? (optional)">
@@ -79,7 +79,7 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
         <div class="fg-actions fg-actions-bar">
           <button type="button" data-pick="skip" class="btn-secondary fg-tap" data-testid="fg-skip" title="Skip (X)"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
           <button type="button" data-fg="back" class="btn-secondary fg-tap fg-back-btn" data-testid="fg-back" aria-disabled="true" title="Previous round (Backspace)"><span>Previous</span><kbd class="kbd" aria-hidden="true">&#9003;</kbd></button>
-          <button type="submit" class="btn-primary fg-tap" data-testid="fg-answer" disabled><span>Submit</span><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
+          <button type="submit" class="btn-primary fg-tap" data-testid="fg-answer" disabled><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><span>Submit</span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
         </div>
       </div>
     </div>
@@ -112,13 +112,13 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
           <fieldset class="fg-options" data-fg-source-locked="1">
             <legend class="fg-legend">What does the source say?</legend>
             <p class="fg-submit-hint" data-fg="submit-hint" data-testid="fg-submit-hint">Open the source, then pick one.</p>
-            <label class="fg-option"><input type="radio" name="pick" value="yes"><span>Yes, it says this</span><kbd class="kbd" aria-hidden="true">1</kbd></label>
-            <label class="fg-option"><input type="radio" name="pick" value="no"><span>No, it says something else</span><kbd class="kbd" aria-hidden="true">2</kbd></label>
+            <label class="fg-option"><input type="radio" name="pick" value="yes"><span>Yes, it says this</span></label>
+            <label class="fg-option"><input type="radio" name="pick" value="no"><span>No, it says something else</span></label>
             <div class="fg-else" data-fg="else" hidden>
               <label class="fg-sr" for="fg-text">What does it say instead?</label>
               <input type="text" id="fg-text" name="text" maxlength="300" autocomplete="off" placeholder="What does it say instead? (optional)">
             </div>
-            <label class="fg-option"><input type="radio" name="pick" value="absent"><span>It does not mention this</span><kbd class="kbd" aria-hidden="true">3</kbd></label>
+            <label class="fg-option"><input type="radio" name="pick" value="absent"><span>It does not mention this</span></label>
           </fieldset>
           <p class="fg-error" role="alert" hidden></p>
         </div>
@@ -127,7 +127,7 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
         <div class="fg-actions fg-actions-bar">
           <button type="button" data-pick="skip" class="btn-secondary fg-tap" data-testid="fg-skip" title="Skip (X)"><span>Skip</span><kbd class="kbd" aria-hidden="true">X</kbd></button>
           <button type="button" data-fg="back" class="btn-secondary fg-tap fg-back-btn" data-testid="fg-back" aria-disabled="true" title="Previous round (Backspace)"><span>Previous</span><kbd class="kbd" aria-hidden="true">&#9003;</kbd></button>
-          <button type="submit" class="btn-primary fg-tap" data-testid="fg-answer" disabled><span>Submit</span><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
+          <button type="submit" class="btn-primary fg-tap" data-testid="fg-answer" disabled><span class="loading-spinner loading-spinner-sm loading-spinner-current" data-fg-spin hidden aria-hidden="true"></span><span>Submit</span><kbd class="kbd" aria-hidden="true">Enter</kbd></button>
         </div>
       </div>
     </div>
@@ -135,13 +135,17 @@ player's row and the texts to show, nothing else: not whether it is a fact of ou
 </form>
 {% endif %}
 {% else %}
-<div class="fg-card fg-empty-card" data-testid="fg-nothing-left">
+<div class="fg-empty fg-empty-card" data-testid="fg-nothing-left">
   {% if note %}<p class="fg-note" role="status">{{ note }}</p>{% endif %}
+  <div class="fg-empty-icon"><i class="fi fi-rr-trophy" aria-hidden="true"></i></div>
+  <h2>{% if group or focus %}Nothing left in this focus{% else %}You&rsquo;re all caught up{% endif %}</h2>
   <p>{% if focus and group %}Nothing more to read about {{ focus|lower }} in {{ group }} right now. Change Focus above to pick another topic or group.{% elif focus %}Nothing more to read about {{ focus|lower }} right now. Change Focus above to pick another topic.{% elif group %}Nothing more to read in {{ group }} right now. Change Focus above to pick another group.{% else %}You have read everything we have for now. More comes when more groups of beetles are open.{% endif %}</p>
-  {% if group or focus %}
-  <div class="fg-actions">
-    <button type="button" class="btn-secondary fg-tap" data-fg="clear-focus" data-testid="fg-clear-focus">Clear focus</button>
+  <div class="fg-empty-actions">
+    {% if group or focus %}
+    <button type="button" class="btn-secondary fg-tap" data-fg="clear-focus" data-testid="fg-clear-focus">Show everything</button>
+    {% endif %}
+    <button type="button" class="btn-secondary fg-tap fg-back-btn fg-empty-back" data-fg="back" data-testid="fg-back" hidden aria-disabled="true" title="Previous round (Backspace)"><span>Previous</span><kbd class="kbd" aria-hidden="true">&#9003;</kbd></button>
+    <a href="{% url 'game_home' %}" class="btn-primary fg-tap" data-game-exit data-testid="fg-empty-exit">Exit</a>
   </div>
-  {% endif %}
 </div>
 {% endif %}

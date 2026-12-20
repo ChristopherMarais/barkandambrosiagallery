@@ -67,14 +67,14 @@
   <div class="hidden sm:block mb-4 p-4 bg-gray-50 rounded-xl space-y-4">
     <div>
       <div class="card-label mb-2">Game mode</div>
-      <nav class="hidden sm:flex flex-col gap-1 p-1 bg-gray-100 rounded-lg" aria-label="Game" data-testid="game-filter">
-        {% for c in game_chips %}<a href="{{ c.url }}" {% if c.active %}aria-current="true" {% endif %}class="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm transition-colors {% if c.active %}bg-white text-gray-900 font-semibold shadow-xs{% else %}text-gray-600 hover:text-gray-900{% endif %}"><span class="w-2 h-2 rounded-full shrink-0 {% if c.active %}bg-gray-700{% else %}border border-gray-400{% endif %}" aria-hidden="true"></span>{{ c.label }}</a>{% endfor %}
+      <nav class="hidden sm:flex flex-col gap-1" aria-label="Game" data-testid="game-filter">
+        {% for c in game_chips %}<a href="{{ c.url }}" {% if c.active %}aria-current="true" {% endif %}class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm transition-colors {% if c.active %}bg-white text-gray-900 font-semibold shadow-xs{% else %}text-gray-600 hover:bg-gray-100 hover:text-gray-900{% endif %}"><span class="w-2 h-2 rounded-full shrink-0 {% if c.active %}bg-gray-700{% else %}border border-gray-400{% endif %}" aria-hidden="true"></span>{{ c.label }}</a>{% endfor %}
       </nav>
     </div>
     <div class="border-t border-gray-200 pt-3">
       <div class="card-label mb-2">Time period</div>
-      <nav class="hidden sm:grid grid-cols-2 gap-1 p-1 bg-gray-100 rounded-lg w-full" aria-label="Day" data-testid="day-filter">
-        {% for c in day_chips %}<a href="{{ c.url }}" {% if c.active %}aria-current="page" {% endif %}class="tab-segment px-2 whitespace-nowrap {% if forloop.last and day_chips|length == 5 %}col-span-2 {% endif %}{% if c.active %}tab-segment-active{% else %}tab-segment-inactive{% endif %}">{{ c.label }}</a>{% endfor %}
+      <nav class="hidden sm:grid grid-cols-2 gap-1 w-full" aria-label="Day" data-testid="day-filter">
+        {% for c in day_chips %}<a href="{{ c.url }}" {% if c.active %}aria-current="page" {% endif %}class="tab-segment px-2 whitespace-nowrap {% if forloop.last and day_chips|length == 5 %}col-span-2 {% endif %}{% if c.active %}tab-segment-active{% else %}tab-segment-inactive hover:bg-gray-100{% endif %}">{{ c.label }}</a>{% endfor %}
       </nav>
     </div>
   </div>

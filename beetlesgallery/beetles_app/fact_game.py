@@ -2531,7 +2531,7 @@ def look(row):
     if verdict in ("passed", "matched", "recall_right"):
         agreement_score = 1.0
         verdict_color = game_agreement.VIBRANT_GREEN
-    elif verdict in ("failed", "recall_wrong", "wrong_opt", "missed", "other"):
+    elif verdict in ("failed", "recall_wrong", "wrong_opt", "missed"):
         agreement_score = 0.0
         verdict_color = game_agreement.VIBRANT_RED
     elif verdict == "open" and row.choice in SETTLING_CHOICES:

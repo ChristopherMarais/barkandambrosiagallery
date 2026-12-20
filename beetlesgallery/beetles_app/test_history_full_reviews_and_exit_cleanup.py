@@ -152,8 +152,8 @@ class RoundReviewCleanupAndMixedVisualTests(GameCase):
         self.assertIn('<details id="correct-group" open ', html)
         self.assertIn("if (correct) group.open = true;", html)
 
-        # Uses "In review" rather than stale "Not verified yet", zero stale "Orientation" copy
-        self.assertIn('"In review"', html)
+        # Uses "Submitted for review" rather than stale "Not verified yet" / "In review", zero stale "Orientation" copy
+        self.assertIn('"Submitted for review"', html)
         self.assertNotIn("Not verified yet", html)
         self.assertNotIn("orientation", _visible_copy(html).lower())
 
@@ -325,7 +325,7 @@ class StandaloneSittingVisualReviewTests(GameCase):
         items = _extract_json_script(html, "feedback-data")
         self.assertEqual(len(items), 4)
         self.assertEqual([it["verdict"] for it in items], ["right", "partly", "wrong", None])
-        self.assertEqual(items[3]["status_label"], "In review")
+        self.assertEqual(items[3]["status_label"], "Submitted for review")
         for row, item in zip((a1, a2, a3, a4), items):
             self.assertIn(reverse("orient_game_crop", args=[row.pk, "small"]), item["orient"]["crop_small"])
             self.assertIn(reverse("orient_game_crop", args=[row.pk, "large"]), item["orient"]["crop_large"])
@@ -404,7 +404,7 @@ class StandaloneSittingVisualReviewTests(GameCase):
         self.assertEqual(items[0]["verdict"], "right")
         self.assertIn(reverse("morph_game_crop", args=[ml_open.pk, 0, "small"]), items[1]["morph_locate"]["crop_small"])
         self.assertIsNone(items[1]["verdict"])
-        self.assertEqual(items[1]["status_label"], "In review")
+        self.assertEqual(items[1]["status_label"], "Submitted for review")
 
         # Morphology Picker item includes all 4 crop URLs and Match / Your pick / Missed / Not visible flags
         self.assertEqual(items[2]["verdict"], "partly")
@@ -481,9 +481,9 @@ class StandaloneSittingVisualReviewTests(GameCase):
         self.assertTrue(opts[0]["is_candidate"])
         self.assertTrue(opts[1]["mine"])
 
-        # Open item stays In review and strips javascript: link completely
+        # Open item stays Submitted for review and strips javascript: link completely
         self.assertIsNone(items[1]["verdict"])
-        self.assertEqual(items[1]["status_label"], "In review")
+        self.assertEqual(items[1]["status_label"], "Submitted for review")
         self.assertEqual(items[1]["fact"]["source_link"], "")
         self.assertNotIn("javascript:alert", html)
 

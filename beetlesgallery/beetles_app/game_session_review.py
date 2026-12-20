@@ -181,7 +181,7 @@ def _orient_item(ans, player_reports, viewer_user, verdicts_map, decisions_map, 
     else:
         detail = "Saved for review. Bonus points arrive once consensus settles."
         verdict = None
-        status_label = "In review"
+        status_label = "Submitted for review"
         p_agree, p_disagree = orient_game_scores.peer_agreement_for_answer(
             ans.beetle_id,
             ans.player_id,
@@ -266,6 +266,9 @@ def _morph_locate_item(ans, player_reports, beetles_by_id, viewer_user):
     if skipped:
         verdict = None
         status_label = ""
+    elif raw_verdict == "partly":
+        verdict = "partly"
+        status_label = ""
     elif ans.right is True or ans.pin_hit is True or raw_verdict in ("right", "not_visible_agreed"):
         verdict = "right"
         status_label = ""
@@ -274,9 +277,9 @@ def _morph_locate_item(ans, player_reports, beetles_by_id, viewer_user):
         status_label = ""
     else:
         verdict = None
-        status_label = "In review"
+        status_label = "Submitted for review"
 
-    scored = verdict in ("right", "wrong")
+    scored = verdict in ("right", "partly", "wrong")
     lost_val = abs(pts) if pts < 0 else 0.0
     losses = {"kind": "morph_locate", "earned": pts, "lost": round(lost_val, 1)} if (scored or abs(pts) > 1e-9) else None
 
@@ -313,6 +316,18 @@ def _morph_locate_item(ans, player_reports, beetles_by_id, viewer_user):
         for p in (looked.get("review_pins") or ())
     ]
 
+    community_pins = [
+        {
+            "x": float(p["x"]),
+            "y": float(p["y"]),
+            "n": int(p.get("n") or 1),
+        }
+        for p in (looked.get("community_pins") or ())
+        if isinstance(p, dict) and p.get("x") is not None and p.get("y") is not None
+    ]
+    community_pin_count = int(looked.get("community_pin_count") or 0)
+    chosen_slots = [int(s) for s in (looked.get("chosen_slots") or ())]
+
     return {
         "id": f"morph-locate-{ans.pk}",
         "row_id": ans.pk,
@@ -342,9 +357,12 @@ def _morph_locate_item(ans, player_reports, beetles_by_id, viewer_user):
             "verdict_text": looked.get("verdict_text") or "",
             "is_pin_only": bool(looked.get("is_pin_only")),
             "is_pin_review": bool(looked.get("is_pin_review")),
+            "chosen_slots": chosen_slots,
             "pin_hit": ans.pin_hit,
             "user_pin": user_pin_out,
             "consensus_pin": cons_out,
+            "community_pins": community_pins,
+            "community_pin_count": community_pin_count,
             "review_pins": review_pins,
             "crop_small": crop_small,
             "crop_large": crop_large,
@@ -437,7 +455,7 @@ def _morph_pair_item(ans, player_reports, beetles_by_id, viewer_user):
             status_label = ""
         else:
             verdict = None
-            status_label = "In review"
+            status_label = "Submitted for review"
     else:
         if ans.right is True:
             verdict = "right"
@@ -447,7 +465,7 @@ def _morph_pair_item(ans, player_reports, beetles_by_id, viewer_user):
             status_label = ""
         else:
             verdict = None
-            status_label = "In review"
+            status_label = "Submitted for review"
 
     scored = verdict in ("right", "partly", "wrong")
     lost_val = abs(pts) if pts < 0 else 0.0
@@ -503,7 +521,7 @@ def _fact_verdict_text(verdict, made, settled, is_mcq, is_recall):
         if made:
             return "Not quite. Those options were made up as a check." if is_mcq else "Not quite. This statement was made up as a check."
         if settled == "editor":
-            return "Not quite. This fact was validated by an editor."
+            return "Not quite. This fact was validated by a curator."
         if settled == "readers":
             return "Not quite. This fact was validated by readers."
         return "Not quite. Did not match the check."
@@ -548,6 +566,12 @@ def _fact_item(ans, fact_tax_map=None):
     verdict_text = ""
     looked_agreement_score = None
     looked_verdict_color = ""
+    looked_verdict = ""
+    can_flag = False
+    sent = ans.flag == FactGameAnswer.Flag.SENT
+    flag_fact_text = ""
+    flag_reason = ""
+    flag_note = str(ans.text or "")
 
     if (
         not skipped
@@ -571,7 +595,12 @@ def _fact_item(ans, fact_tax_map=None):
         settled = looked.get("settled") or settled
         looked_agreement_score = looked.get("agreement_score")
         looked_verdict_color = looked.get("verdict_color") or ""
-        verdict_text = _fact_verdict_text(looked.get("verdict"), made, settled, is_mcq, is_recall)
+        looked_verdict = looked.get("verdict") or ""
+        can_flag = bool(looked.get("can_flag"))
+        sent = bool(looked.get("sent"))
+        flag_fact_text = looked.get("flag_fact_text") or ""
+        flag_reason = looked.get("reason") or ""
+        verdict_text = _fact_verdict_text(looked_verdict, made, settled, is_mcq, is_recall)
         for opt in looked.get("mcq_options") or ():
             mcq_options.append({
                 "text": opt.get("text") or "",
@@ -586,9 +615,9 @@ def _fact_item(ans, fact_tax_map=None):
                 "is_none": bool(opt.get("is_none")),
             })
     elif is_skip:
-        verdict_text = "Skipped."
+        verdict_text = ""
     elif is_no_access:
-        verdict_text = "Could not open source."
+        verdict_text = ""
     else:
         if ans.proof is True or ans.right is True:
             verdict_text = "Correct."
@@ -608,12 +637,10 @@ def _fact_item(ans, fact_tax_map=None):
         status_label = ""
     else:
         verdict = None
-        status_label = "In review"
+        status_label = "Submitted for review"
 
-    if is_no_access:
-        your_answer = "Could not open source"
-    elif is_skip:
-        your_answer = "Skipped"
+    if skipped:
+        your_answer = ""
     elif is_mcq and ans.choice in (FactGameAnswer.Choice.NO, FactGameAnswer.Choice.ABSENT):
         your_answer = "None of the above are in the source"
     elif ans.picked:
@@ -651,6 +678,8 @@ def _fact_item(ans, fact_tax_map=None):
         "skipped": skipped,
         "scored": scored,
         "held": False,
+        "paid": bool(ans.paid),
+        "fact_verdict": looked_verdict,
         "verdict": verdict,
         "agreement_score": fact_agr_score,
         "verdict_color": fact_v_color,
@@ -679,6 +708,12 @@ def _fact_item(ans, fact_tax_map=None):
             "settled": settled,
             "your_answer": your_answer,
             "verdict_text": verdict_text,
+            "can_flag": can_flag,
+            "sent": sent,
+            "flag_fact_text": flag_fact_text,
+            "flag_reason": flag_reason,
+            "flag_note": flag_note,
+            "paid": bool(ans.paid),
         },
     }
 
