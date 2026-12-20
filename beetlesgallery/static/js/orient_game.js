@@ -801,6 +801,9 @@
 
     if (!isReviewing()) {
       toggleLightingPanel(false);
+      if (window.GameProgressPopover && typeof window.GameProgressPopover.close === "function") {
+        window.GameProgressPopover.close();
+      }
       savedLiveLight = { brightness, contrast };
     }
 
@@ -1578,6 +1581,11 @@
   if (typeof document.addEventListener === "function") {
     document.addEventListener("pointerdown", closeLightOnOutside, true);
     document.addEventListener("click", closeLightOnOutside, true);
+    document.addEventListener("game:close-overlays", () => {
+      toggleLightingPanel(false);
+      toggleLightboxLightingPanel(false);
+      if (lightboxDlg && lightboxDlg.open) closeLightbox();
+    });
   }
 
   function isTyping(target) {
@@ -1724,7 +1732,11 @@
 
     if (phase === "question" && action === "next") {
       const targetBtn = e.target && e.target.closest ? e.target.closest("button, a") : null;
-      if (targetBtn && !targetBtn.classList.contains("og-choice-btn") && !targetBtn.matches("[data-testid='og-submit']")) {
+      if (
+        targetBtn
+        && !targetBtn.classList.contains("og-choice-btn")
+        && !(typeof targetBtn.matches === "function" && targetBtn.matches("[data-testid='og-submit']"))
+      ) {
         return;
       }
       if (key === " ") {
@@ -1739,6 +1751,20 @@
         return;
       }
       if (!selectedChoice) return;
+    }
+
+    if (phase === "review" && action === "next") {
+      const targetBtn = e.target && e.target.closest ? e.target.closest("button, a") : null;
+      if (targetBtn && !(typeof targetBtn.matches === "function" && targetBtn.matches("[data-og-review-return]"))) {
+        return;
+      }
+    }
+
+    if (phase === "result" && action === "next") {
+      const targetBtn = e.target && e.target.closest ? e.target.closest("button, a") : null;
+      if (targetBtn && !(typeof targetBtn.matches === "function" && targetBtn.matches("[data-og-next]"))) {
+        return;
+      }
     }
 
     e.preventDefault();
@@ -1758,13 +1784,8 @@
 
     if (phase === "review") {
       if (e.repeat) return;
-      if (action === "back") {
+      if (action === "back" || action === "next") {
         exitReview();
-      } else if (action === "next") {
-        const targetBtn = e.target && e.target.closest ? e.target.closest("button, a[href]") : null;
-        if (!targetBtn || (typeof targetBtn.matches === "function" && targetBtn.matches("[data-og-review-return]"))) {
-          exitReview();
-        }
       }
       return;
     }

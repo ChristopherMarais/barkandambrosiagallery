@@ -925,11 +925,6 @@ body.consent-showing #og-shell {
   line-height: 1;
 }
 
-/* Result feedback panel */
-.og-mode-label {
-  margin-bottom: 0.35rem;
-}
-
 /* Over-image result overlay & colored verdict ring matching Naming (.rv-names + .cell::after) */
 .og-photo-frame--result {
   cursor: zoom-in;
@@ -1000,12 +995,6 @@ body.consent-showing #og-shell {
   margin-bottom: 0.5rem;
 }
 
-.og-verdict-icon {
-  flex: none;
-  font-size: 1.25rem;
-  color: #6b7280;
-}
-
 .og-verdict-dot {
   flex: none;
   display: inline-block;
@@ -1015,24 +1004,12 @@ body.consent-showing #og-shell {
   background: #9ca3af;
 }
 
-.og-verdict-right .og-verdict-icon {
-  color: #16a34a;
-}
-
 .og-verdict-right .og-verdict-dot {
   background: #22c55e;
 }
 
-.og-consensus-players .og-verdict-icon {
-  color: #9333ea;
-}
-
 .og-consensus-players .og-verdict-dot {
   background: #9333ea;
-}
-
-.og-verdict-wrong .og-verdict-icon {
-  color: #dc2626;
 }
 
 .og-verdict-wrong .og-verdict-dot {
@@ -1168,7 +1145,7 @@ body.consent-showing #og-shell {
 .og-empty-back[hidden] {
   display: none;
 }
-/* Standardized modal dialogs (Report & Lightbox) */
+/* Standardized modal dialog base (Lightbox) */
 .og-dialog {
   width: min(28rem, calc(100vw - 1.5rem));
   max-height: min(88vh, 42rem);
@@ -1190,104 +1167,6 @@ body.consent-showing #og-shell {
 .og-dialog::backdrop {
   background: rgba(17, 24, 39, 0.5);
   backdrop-filter: blur(2px);
-}
-
-.og-dialog-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.875rem 1.25rem;
-  background: #f9fafb;
-  border-bottom: 1px solid #e5e7eb;
-}
-
-.og-dialog-head h2 {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 700;
-  color: #111827;
-}
-
-.og-dialog-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  border: 0;
-  border-radius: 0.375rem;
-  background: transparent;
-  color: #6b7280;
-}
-
-.og-dialog-close:hover {
-  background: #e5e7eb;
-  color: #111827;
-}
-
-.og-dialog-body {
-  padding: 1.125rem 1.25rem;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.og-dialog-foot {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  padding: 0.75rem 1.25rem;
-  background: #f9fafb;
-  border-top: 1px solid #e5e7eb;
-}
-
-.og-report-opt {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.625rem;
-  padding: 0.625rem 0.75rem;
-  border: 1px solid #d1d5db;
-  border-radius: 0.625rem;
-  background: #ffffff;
-  cursor: pointer;
-}
-
-.og-report-opt:has(input:checked) {
-  border-color: #4b5563;
-  background: #f9fafb;
-}
-
-.og-report-opt input {
-  margin-top: 0.1875rem;
-  flex: none;
-}
-
-.og-report-opt strong {
-  display: block;
-  font-size: 0.875rem;
-  color: #111827;
-}
-
-.og-report-opt small {
-  display: block;
-  margin-top: 0.1rem;
-  font-size: 0.75rem;
-  color: #6b7280;
-}
-
-.og-report-note {
-  width: 100%;
-  padding: 0.625rem 0.75rem;
-  border: 1px solid #d1d5db;
-  border-radius: 0.5rem;
-  background: #ffffff;
-  color: #111827;
-  font-size: 0.875rem;
 }
 
 /* Full-screen dark lightbox matching Classic #lightbox in game_play.html */

@@ -336,6 +336,11 @@
         if (!prevDlg || !prevBody || !html) {
             return false;
         }
+        if (window.GameProgressPopover && typeof window.GameProgressPopover.close === "function") {
+            if (typeof window.GameProgressPopover.isOpen !== "function" || window.GameProgressPopover.isOpen()) {
+                window.GameProgressPopover.close();
+            }
+        }
         prevBody.innerHTML = html;
         prevBody.querySelectorAll("form[data-fg='next']").forEach(function (el) {
             el.remove();
@@ -941,15 +946,50 @@
     };
 
     var root = document.getElementById("fact-game");
+    if (!root) {
+        return;
+    }
+    // Computer with fine pointer + hover: show inline .kbd key caps (hidden on touch screens via CSS too)
+    var HAS_KEYBOARD = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    if (root.classList) {
+        root.classList.toggle("has-kbd", Boolean(HAS_KEYBOARD));
+    }
+    root.addEventListener("click", function (event) {
+        var tourBtn = event.target && event.target.closest ? event.target.closest("[data-fg-tour]") : null;
+        if (tourBtn) {
+            event.preventDefault();
+            var infoDlg = document.getElementById("fg-info-dialog");
+            if (infoDlg && infoDlg.open) {
+                if (typeof infoDlg.close === "function") infoDlg.close();
+                else infoDlg.removeAttribute("open");
+            }
+            if (window.gameTour && typeof window.gameTour.open === "function") {
+                window.gameTour.open();
+            }
+            return;
+        }
+        var consentBtn = event.target && event.target.closest ? event.target.closest("[data-open-consent]") : null;
+        if (consentBtn) {
+            var openInfoDlg = consentBtn.closest ? consentBtn.closest("#fg-info-dialog") : document.getElementById("fg-info-dialog");
+            if (openInfoDlg && openInfoDlg.open) {
+                if (typeof openInfoDlg.close === "function") openInfoDlg.close();
+                else openInfoDlg.removeAttribute("open");
+            }
+            return;
+        }
+        var exitTrigger = event.target && event.target.closest ? event.target.closest("[data-game-exit]") : null;
+        if (exitTrigger && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+            event.preventDefault();
+            openExitRecap(exitTrigger.getAttribute("href") || root.getAttribute("data-home-url") || "");
+            return;
+        }
+    });
     var card = document.getElementById("fg-card");
-    if (!root || !card) {
+    if (!card) {
         return;
     }
     var prevDialog = document.getElementById("fg-previous-dialog");
     var lastResultHtml = "";
-    // Computer with fine pointer + hover: show inline .kbd key caps (hidden on touch screens via CSS too)
-    var HAS_KEYBOARD = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-    root.classList.toggle("has-kbd", Boolean(HAS_KEYBOARD));
     var stateForm = document.getElementById("fg-state-form");
     var stage = document.getElementById("fg-stage");
     var reading = document.getElementById("fg-reading");
@@ -1551,34 +1591,6 @@
             if (cardBack.getAttribute("aria-disabled") !== "true") {
                 openPreviousDialog();
             }
-            return;
-        }
-        var tourBtn = event.target.closest ? event.target.closest("[data-fg-tour]") : null;
-        if (tourBtn) {
-            event.preventDefault();
-            var infoDlg = document.getElementById("fg-info-dialog");
-            if (infoDlg && infoDlg.open) {
-                if (typeof infoDlg.close === "function") infoDlg.close();
-                else infoDlg.removeAttribute("open");
-            }
-            if (window.gameTour && typeof window.gameTour.open === "function") {
-                window.gameTour.open();
-            }
-            return;
-        }
-        var consentBtn = event.target.closest ? event.target.closest("#fg-info-dialog [data-open-consent]") : null;
-        if (consentBtn) {
-            var openInfoDlg = document.getElementById("fg-info-dialog");
-            if (openInfoDlg && openInfoDlg.open) {
-                if (typeof openInfoDlg.close === "function") openInfoDlg.close();
-                else openInfoDlg.removeAttribute("open");
-            }
-            return;
-        }
-        var exitTrigger = event.target.closest ? event.target.closest("[data-game-exit]") : null;
-        if (exitTrigger && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-            event.preventDefault();
-            openExitRecap(exitTrigger.getAttribute("href") || root.getAttribute("data-home-url") || "");
             return;
         }
         var pickBtn = event.target.closest ? event.target.closest("button[data-pick]") : null;

@@ -1094,17 +1094,19 @@
 
     function recordFlaggedExtraPhoto(trigger, slot, photoIdx, scopeEl) {
         var rid = resolveTriggerRowId(trigger, scopeEl);
+        var slotKey = slot !== undefined && slot !== null && String(slot) !== "" ? String(slot) : "0";
         if (rid && photoIdx > 0) {
-            flaggedExtraPhotos[rid + ":" + String(slot !== undefined && slot !== null ? slot : "0") + ":" + String(photoIdx)] = true;
+            flaggedExtraPhotos[rid + ":" + slotKey + ":" + String(photoIdx)] = true;
         }
     }
 
     function isExtraPhotoFlagged(trigger, slot, photoIdx, scopeEl) {
         var rid = resolveTriggerRowId(trigger, scopeEl);
+        var slotKey = slot !== undefined && slot !== null && String(slot) !== "" ? String(slot) : "0";
         if (!rid || !(photoIdx > 0)) {
             return false;
         }
-        return Boolean(flaggedExtraPhotos[rid + ":" + String(slot !== undefined && slot !== null ? slot : "0") + ":" + String(photoIdx)]);
+        return Boolean(flaggedExtraPhotos[rid + ":" + slotKey + ":" + String(photoIdx)]);
     }
 
     function markFactButtonFlagged(btn) {
@@ -1443,11 +1445,18 @@
         return !target.hidden;
     }
 
+    var syncActivePhotoFilter = null;
+
     function openPreviousDialogWith(html) {
         var prevDlg = document.getElementById("mg-previous-dialog");
         var prevBody = document.getElementById("mg-previous-body");
         if (!prevDlg || !prevBody || !html) {
             return false;
+        }
+        if (window.GameProgressPopover && typeof window.GameProgressPopover.close === "function") {
+            if (typeof window.GameProgressPopover.isOpen !== "function" || window.GameProgressPopover.isOpen()) {
+                window.GameProgressPopover.close();
+            }
         }
         prevBody.innerHTML = html;
         var prevExtra = prevBody.querySelector("#mg-card-extra-photos");
@@ -1483,6 +1492,9 @@
             prevSide.hidden = true;
         }
         applyFlaggedStateIn(prevBody);
+        if (typeof syncActivePhotoFilter === "function") {
+            syncActivePhotoFilter();
+        }
         // Reveal view BEFORE pin/zoom measurement so community pin clustering sees real dimensions instead of 0x0
         if (typeof prevDlg.showModal === "function") {
             if (!prevDlg.open) {
@@ -1580,15 +1592,17 @@
         var MAX_HISTORY = 2;
 
         function applyFilter() {
+            syncActivePhotoFilter = applyFilter;
             var val = (brightness === 100 && contrast === 100)
                 ? ""
                 : ("brightness(" + brightness + "%) contrast(" + contrast + "%)");
-            [hostEl, lightbox, prevDialog].forEach(function (target) {
+            var activePrev = prevDialog || document.getElementById("mg-previous-dialog");
+            [hostEl, lightbox, activePrev].forEach(function (target) {
                 if (!target) return;
                 if (val) target.style.setProperty("--mg-photo-filter", val);
                 else target.style.removeProperty("--mg-photo-filter");
             });
-            [hostEl, lightbox, prevDialog].forEach(function (scope) {
+            [hostEl, lightbox, activePrev].forEach(function (scope) {
                 if (!scope) return;
                 scope.querySelectorAll("[data-mg='light-toggle']").forEach(function (btn) {
                     btn.classList.toggle("is-on", brightness !== 100 || contrast !== 100);
@@ -1601,6 +1615,7 @@
                 });
             });
         }
+        syncActivePhotoFilter = applyFilter;
 
         function resetFilter() {
             brightness = 100;
@@ -1620,12 +1635,21 @@
         function findReportTriggerForSlot(slot, scopeEl, allowDisabled) {
             var scope = scopeEl || cardEl;
             if (!scope) return null;
-            var wanted = slot !== null && slot !== undefined && slot !== "" ? String(slot) : "0";
+            var hasSlot = slot !== null && slot !== undefined && String(slot) !== "";
+            var wanted = hasSlot ? String(slot) : "";
             var sel = allowDisabled ? "[data-mg-report-open]" : "[data-mg-report-open]:not(:disabled)";
             var btns = scope.querySelectorAll(sel);
-            for (var i = 0; i < btns.length; i += 1) {
-                if ((btns[i].getAttribute("data-slot") || "0") === wanted) {
-                    return btns[i];
+            if (hasSlot) {
+                for (var i = 0; i < btns.length; i += 1) {
+                    if ((btns[i].getAttribute("data-slot") || "0") === wanted) {
+                        return btns[i];
+                    }
+                }
+                return null;
+            }
+            for (var j = 0; j < btns.length; j += 1) {
+                if ((btns[j].getAttribute("data-slot") || "0") === "0") {
+                    return btns[j];
                 }
             }
             return btns[0] || null;
@@ -1696,8 +1720,9 @@
                 if (!parsed || typeof parsed !== "object") {
                     return null;
                 }
-                var key = slot !== undefined && slot !== null ? String(slot) : "0";
-                var tax = parsed[key] || parsed["0"] || null;
+                var hasSlot = slot !== undefined && slot !== null && String(slot) !== "";
+                var key = hasSlot ? String(slot) : "0";
+                var tax = Object.prototype.hasOwnProperty.call(parsed, key) ? parsed[key] : null;
                 return tax && tax.has_any && Array.isArray(tax.ranks) ? tax : null;
             } catch (_err) {
                 return null;
@@ -1710,7 +1735,7 @@
 
         function openLightbox(src, title, slot, sourceWrap) {
             if (!lightbox || !lightboxImg) return;
-            activeLightboxSlot = slot !== undefined && slot !== null ? String(slot) : "0";
+            activeLightboxSlot = (slot !== undefined && slot !== null && String(slot) !== "") ? String(slot) : "";
             activeLightboxScope = (sourceWrap && sourceWrap.closest ? sourceWrap.closest(".mg-card") : null) || cardEl;
             var gallery = buildLightboxGallery(src, activeLightboxSlot, activeLightboxScope);
             if (!gallery.length) return;
@@ -1943,7 +1968,10 @@
                 return Boolean(opts.onBack(ctx));
             }
             var html = getLocalEarlierHtml(ctx);
-            return html ? openPreviousDialogWith(html) : false;
+            if (!html) return false;
+            var opened = openPreviousDialogWith(html);
+            if (opened) applyFilter();
+            return opened;
         }
 
         function mountHtml(html, mountOpts) {
@@ -2757,7 +2785,11 @@
             mountHtml: mountHtml,
             handleKeydown: handleKeydown,
             handleEscape: handleEscape,
-            openPrevious: function () { return openPreviousDialogWith(lastResultHtml); },
+            openPrevious: function () {
+                var opened = openPreviousDialogWith(lastResultHtml);
+                if (opened) applyFilter();
+                return opened;
+            },
             closePrevious: closePreviousDialog,
             isPreviousOpen: function () { return isPreviousViewOpen(prevDialog); },
             hasPrevious: function () { return Boolean(lastResultHtml); },
@@ -2984,25 +3016,38 @@
     }
 
     function applyPhotoFilter() {
-        if (brightness === 100 && contrast === 100) {
-            root.style.removeProperty("--mg-photo-filter");
-        } else {
-            root.style.setProperty("--mg-photo-filter", "brightness(" + brightness + "%) contrast(" + contrast + "%)");
+        syncActivePhotoFilter = applyPhotoFilter;
+        var val = (brightness === 100 && contrast === 100)
+            ? ""
+            : ("brightness(" + brightness + "%) contrast(" + contrast + "%)");
+        var activePrev = prevDialog || document.getElementById("mg-previous-dialog");
+        var scopes = [root];
+        if (activePrev && (!root.contains || !root.contains(activePrev))) {
+            scopes.push(activePrev);
         }
-        root.querySelectorAll("[data-mg='light-toggle']").forEach(function (btn) {
-            btn.classList.toggle("is-on", brightness !== 100 || contrast !== 100);
-        });
-        root.querySelectorAll("[data-mg='brightness']").forEach(function (el) {
-            if (String(el.value) !== String(brightness)) {
-                el.value = String(brightness);
+        scopes.forEach(function (scope) {
+            if (!scope) return;
+            if (val) {
+                scope.style.setProperty("--mg-photo-filter", val);
+            } else {
+                scope.style.removeProperty("--mg-photo-filter");
             }
-        });
-        root.querySelectorAll("[data-mg='contrast']").forEach(function (el) {
-            if (String(el.value) !== String(contrast)) {
-                el.value = String(contrast);
-            }
+            scope.querySelectorAll("[data-mg='light-toggle']").forEach(function (btn) {
+                btn.classList.toggle("is-on", brightness !== 100 || contrast !== 100);
+            });
+            scope.querySelectorAll("[data-mg='brightness']").forEach(function (el) {
+                if (String(el.value) !== String(brightness)) {
+                    el.value = String(brightness);
+                }
+            });
+            scope.querySelectorAll("[data-mg='contrast']").forEach(function (el) {
+                if (String(el.value) !== String(contrast)) {
+                    el.value = String(contrast);
+                }
+            });
         });
     }
+    syncActivePhotoFilter = applyPhotoFilter;
 
     function resetPhotoFilter() {
         brightness = 100;
@@ -3015,12 +3060,21 @@
         if (!scope) {
             return null;
         }
-        var wanted = slot !== null && slot !== undefined && slot !== "" ? String(slot) : "0";
+        var hasSlot = slot !== null && slot !== undefined && String(slot) !== "";
+        var wanted = hasSlot ? String(slot) : "";
         var sel = allowDisabled ? "[data-mg-report-open]" : "[data-mg-report-open]:not(:disabled)";
         var btns = scope.querySelectorAll(sel);
-        for (var i = 0; i < btns.length; i += 1) {
-            if ((btns[i].getAttribute("data-slot") || "0") === wanted) {
-                return btns[i];
+        if (hasSlot) {
+            for (var i = 0; i < btns.length; i += 1) {
+                if ((btns[i].getAttribute("data-slot") || "0") === wanted) {
+                    return btns[i];
+                }
+            }
+            return null;
+        }
+        for (var j = 0; j < btns.length; j += 1) {
+            if ((btns[j].getAttribute("data-slot") || "0") === "0") {
+                return btns[j];
             }
         }
         return btns[0] || null;
@@ -3114,8 +3168,9 @@
             if (!parsed || typeof parsed !== "object") {
                 return null;
             }
-            var key = slot !== undefined && slot !== null ? String(slot) : "0";
-            var tax = parsed[key] || parsed["0"] || null;
+            var hasSlot = slot !== undefined && slot !== null && String(slot) !== "";
+            var key = hasSlot ? String(slot) : "0";
+            var tax = Object.prototype.hasOwnProperty.call(parsed, key) ? parsed[key] : null;
             return tax && tax.has_any && Array.isArray(tax.ranks) ? tax : null;
         } catch (_err) {
             return null;
@@ -3130,7 +3185,7 @@
         if (!lightbox || !lightboxImg) {
             return;
         }
-        activeLightboxSlot = slot !== undefined && slot !== null ? String(slot) : "0";
+        activeLightboxSlot = (slot !== undefined && slot !== null && String(slot) !== "") ? String(slot) : "";
         activeLightboxScope = (sourceWrap && sourceWrap.closest ? sourceWrap.closest(".mg-card") : null) || card;
         var gallery = buildLightboxGallery(src, activeLightboxSlot, activeLightboxScope);
         if (!gallery.length) {
@@ -3571,7 +3626,14 @@
 
     function openStandalonePrevious() {
         var html = earlierResultHtml();
-        return html ? openPreviousDialogWith(html) : false;
+        if (!html) {
+            return false;
+        }
+        var opened = openPreviousDialogWith(html);
+        if (opened) {
+            applyPhotoFilter();
+        }
+        return opened;
     }
 
     function syncBackButton() {

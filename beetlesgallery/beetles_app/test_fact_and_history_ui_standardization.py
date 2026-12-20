@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+from unittest import mock
 
 from django.conf import settings
 from django.test import SimpleTestCase, override_settings
@@ -327,6 +328,178 @@ const host = sandbox.window.FactGameCard.createHost({ hostEl, cardEl, isActive: 
         self.assertTrue(res["hasRetryNet"])
         self.assertEqual(res["fetchCount"], 3)
 
+    def test_unavailable_page_wires_walkthrough_consent_exit_and_previous_closes_popover_in_node(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node executable not available")
+
+        fg_js_path = str((STATIC_JS / "fact_game.js").resolve())
+        harness = r"""
+const fs = require("fs");
+const vm = require("vm");
+
+function makeEl(tag, attrs = {}, parent = null) {
+  const listeners = {};
+  const classes = new Set((attrs.class || "").split(/\s+/).filter(Boolean));
+  const el = {
+    tagName: tag.toUpperCase(),
+    attrs: { ...attrs },
+    children: [],
+    parentNode: parent,
+    parentElement: parent,
+    hidden: "hidden" in attrs,
+    open: "open" in attrs,
+    scrollTop: 0,
+    style: {},
+    classList: {
+      add(...cs) { cs.forEach((c) => classes.add(c)); },
+      remove(...cs) { cs.forEach((c) => classes.delete(c)); },
+      toggle(c, force) {
+        if (force === undefined) { if (classes.has(c)) classes.delete(c); else classes.add(c); return classes.has(c); }
+        if (force) classes.add(c); else classes.delete(c);
+        return classes.has(c);
+      },
+      contains(c) { return classes.has(c); },
+    },
+    getAttribute(k) { return k in el.attrs ? String(el.attrs[k]) : null; },
+    setAttribute(k, v) { el.attrs[k] = String(v); if (k === "open") el.open = true; },
+    removeAttribute(k) { delete el.attrs[k]; if (k === "open") el.open = false; },
+    showModal() { el.open = true; el.attrs.open = ""; },
+    close() { el.open = false; delete el.attrs.open; },
+    focus() {},
+    addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+    dispatchEvent(ev) {
+      ev.target = ev.target || el;
+      ev.defaultPrevented = Boolean(ev.defaultPrevented);
+      ev.preventDefault = ev.preventDefault || function () { ev.defaultPrevented = true; };
+      let cur = el;
+      while (cur) {
+        (cur._listeners[ev.type] || []).forEach((fn) => fn(ev));
+        if (!ev.bubbles) break;
+        cur = cur.parentNode;
+      }
+      return !ev.defaultPrevented;
+    },
+    click() {
+      const ev = { type: "click", bubbles: true, target: el, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+      el.dispatchEvent(ev);
+      return ev;
+    },
+    matches(sel) {
+      return sel.split(",").map((s) => s.trim()).some((part) => {
+        if (part.startsWith("#")) return el.getAttribute("id") === part.slice(1);
+        if (part.startsWith(".")) return classes.has(part.slice(1));
+        const m = part.match(/^([a-z]+)?\[([^\]=]+)(?:=['"]?([^'"\]]+)['"]?)?\]$/i);
+        if (m) {
+          if (m[1] && el.tagName !== m[1].toUpperCase()) return false;
+          const got = el.getAttribute(m[2]);
+          return m[3] === undefined ? got !== null : got === m[3];
+        }
+        return false;
+      });
+    },
+    closest(sel) {
+      let cur = el;
+      while (cur) {
+        if (cur.matches && cur.matches(sel)) return cur;
+        cur = cur.parentNode;
+      }
+      return null;
+    },
+    querySelectorAll(sel) {
+      const out = [];
+      (function walk(node) {
+        node.children.forEach((child) => {
+          if (child.matches(sel)) out.push(child);
+          walk(child);
+        });
+      })(el);
+      return out;
+    },
+    querySelector(sel) { return el.querySelectorAll(sel)[0] || null; },
+    appendChild(child) {
+      child.parentNode = el;
+      child.parentElement = el;
+      el.children.push(child);
+      return child;
+    },
+    _listeners: listeners,
+  };
+  if (parent) parent.appendChild(el);
+  return el;
+}
+
+const docRoot = makeEl("html");
+const root = makeEl("div", { id: "fact-game", "data-home-url": "/game/" }, docRoot);
+// Intentionally omit #fg-card and #fg-stage to match available=False unavailable page
+const infoDlg = makeEl("dialog", { id: "fg-info-dialog" }, root);
+const tourBtn = makeEl("button", { type: "button", id: "fg-tour-btn", "data-fg-tour": "" }, infoDlg);
+const consentBtn = makeEl("button", { type: "button", "data-open-consent": "" }, infoDlg);
+const exitBtn = makeEl("a", { href: "/game/", "data-game-exit": "" }, root);
+const prevDlg = makeEl("div", { id: "fg-previous-dialog", hidden: "" }, root);
+const prevBody = makeEl("div", { id: "fg-previous-body" }, prevDlg);
+Object.defineProperty(prevBody, "innerHTML", { set() {}, get() { return ""; } });
+
+let tourOpened = 0;
+let consentOpened = 0;
+let exitOpened = 0;
+let popoverOpen = true;
+let popoverClosed = 0;
+consentBtn.addEventListener("click", () => { consentOpened += 1; });
+
+const sandbox = {
+  console, Math, Number, String, Boolean, Array, Object, URL,
+  Date, performance: { now: () => 1000 },
+  matchMedia: () => ({ matches: true }),
+  gameTour: { open() { tourOpened += 1; } },
+  GameExitModal: { open() { exitOpened += 1; } },
+  GameProgressPopover: {
+    isOpen() { return popoverOpen; },
+    close() { popoverOpen = false; popoverClosed += 1; },
+  },
+  document: {
+    createElement(tag) { return makeEl(tag); },
+    getElementById(id) { return docRoot.querySelector("#" + id); },
+    querySelector(sel) { return docRoot.querySelector(sel); },
+    addEventListener() {},
+  },
+  window: null,
+};
+sandbox.window = sandbox;
+vm.runInNewContext(fs.readFileSync(process.argv[1], "utf8"), sandbox);
+
+infoDlg.showModal();
+tourBtn.click();
+const tourClosedInfo = !infoDlg.open;
+
+infoDlg.showModal();
+const consentEv = consentBtn.click();
+const consentClosedInfo = !infoDlg.open && !consentEv.defaultPrevented;
+
+exitBtn.click();
+
+sandbox.window.FactGameCard.openPrevious("<div>prev</div>");
+
+console.log(JSON.stringify({
+  tourOpened,
+  tourClosedInfo,
+  consentOpened,
+  consentClosedInfo,
+  exitOpened,
+  popoverOpen,
+  popoverClosed,
+}));
+"""
+        proc = subprocess.run([node, "-e", harness, fg_js_path], capture_output=True, text=True, check=True)
+        res = json.loads(proc.stdout)
+        self.assertEqual(res["tourOpened"], 1)
+        self.assertTrue(res["tourClosedInfo"])
+        self.assertEqual(res["consentOpened"], 1)
+        self.assertTrue(res["consentClosedInfo"])
+        self.assertEqual(res["exitOpened"], 1)
+        self.assertFalse(res["popoverOpen"])
+        self.assertEqual(res["popoverClosed"], 1)
+
 
 class FactCheckBackendFixesTests(ReadingCase):
     """Backend tests for B8 (during_play badge filter), #15 (verdict=='other' grey dot), #16 (0 pts hidden), #3 (GA cookie btn)."""
@@ -380,6 +553,30 @@ class FactCheckBackendFixesTests(ReadingCase):
         self.assertNotIn('data-testid="fg-points"', zero_other_html)
         self.assertNotIn("0 pts", zero_other_html)
 
+    def test_fact_other_verdict_is_neutral_recorded_in_history_session_review(self):
+        # Settled-differently open answer (verdict == "other") stays neutral "Recorded" with scored=False in History
+        self.settle()
+        row = self.hand(self.anna, fact_id="h2", source=SCHEDL, kind="real")
+        self.client.post(reverse("fact_game_answer"), {"id": row.pk, "pick": "no"})
+        row.refresh_from_db()
+        looked = fact_game.look(row)
+        self.assertEqual(looked["verdict"], "other")
+
+        item = game_session_review._fact_item(row)
+        self.assertEqual(item["fact_verdict"], "other")
+        self.assertIsNone(item["verdict"])
+        self.assertFalse(item["scored"])
+        self.assertEqual(item["status_label"], "Recorded")
+        self.assertEqual(item["verdict_color"], "")
+
+        fb = game_session_review.sitting_session_feedback(self.anna, "source", row.pk)
+        self.assertIsNotNone(fb)
+        self.assertEqual(fb["scored"], 0)
+        self.assertEqual(fb["right"], 0)
+        self.assertEqual(fb["losses"]["answers"], 0)
+        self.assertEqual(fb["losses"]["wrong"], 0)
+        self.assertEqual(fb["losses"]["lost"], 0)
+
     @override_settings(GA_MEASUREMENT_ID="G-TEST12345")
     def test_info_dialog_shows_cookie_settings_when_ga_enabled(self):
         html = self.client.get(reverse("fact_game")).content.decode("utf-8")
@@ -387,6 +584,16 @@ class FactCheckBackendFixesTests(ReadingCase):
         self.assertIn("Cookie settings", html)
         self.assertIn('data-testid="fg-tour-btn"', html)
         self.assertIn("Take walkthrough", html)
+
+    @override_settings(GA_MEASUREMENT_ID="G-TEST12345")
+    def test_unavailable_fact_game_page_loads_fact_game_js_and_info_actions(self):
+        with mock.patch.object(fact_game, "_Index", return_value=[]):
+            html = self.client.get(reverse("fact_game")).content.decode("utf-8")
+        self.assertIn('data-testid="fg-nothing"', html)
+        self.assertNotIn('id="fg-card"', html)
+        self.assertIn("js/fact_game.js", html)
+        self.assertIn('data-testid="fg-tour-btn"', html)
+        self.assertIn('data-testid="fg-cookie-settings"', html)
 
 
 class HistorySessionReviewStandardizationTests(GameCase):
@@ -471,6 +678,363 @@ class HistorySessionReviewStandardizationTests(GameCase):
         self.assertEqual(item["fact"]["your_answer"], "")
         self.assertEqual(item["fact"]["verdict_text"], "")
         self.assertFalse(item["fact"]["can_flag"])
+
+    def test_flagged_morph_picker_target_tile_is_not_missed_and_keeps_right_verdict(self):
+        img2 = make_image(image_file="tests/std_h2.jpg", image_width=800, image_height=600, is_validated=True)
+        roi2 = make_beetle(image=img2, taxon=self.t_affinis, bbox="validated", aspect="dorsal")
+        img3 = make_image(image_file="tests/std_h3.jpg", image_width=800, image_height=600, is_validated=True)
+        roi3 = make_beetle(image=img3, taxon=self.t_ferr, bbox="validated", aspect="dorsal")
+        img4 = make_image(image_file="tests/std_h4.jpg", image_width=800, image_height=600, is_validated=True)
+        roi4 = make_beetle(image=img4, taxon=self.t_ferr, bbox="validated", aspect="dorsal")
+
+        row = MorphGameAnswer.objects.create(
+            player=self.user,
+            question="mp-flagged-target-1",
+            format=MorphGameAnswer.Format.MATCH_BEETLE,
+            kind=MorphGameAnswer.Kind.REAL,
+            subject=f"species:{self.t_affinis.valid_species_id}",
+            body_part="pronotum",
+            beetle_id=str(self.roi1.id),
+            shown={
+                "format": MorphGameAnswer.Format.MATCH_BEETLE,
+                "body_part": "pronotum",
+                "body_part_display": "pronotum",
+                "trait_title": "Pronotum: smooth",
+                "target_slots": [0, 1],
+                "flagged_slots": [0],
+                "slots": [
+                    {"slot": 0, "beetle_id": str(self.roi1.id), "species_id": self.t_affinis.valid_species_id, "species_name": "Xyleborus affinis", "state": "smooth"},
+                    {"slot": 1, "beetle_id": str(roi2.id), "species_id": self.t_affinis.valid_species_id, "species_name": "Xyleborus affinis", "state": "smooth"},
+                    {"slot": 2, "beetle_id": str(roi3.id), "species_id": self.t_ferr.valid_species_id, "species_name": "Xyleborus ferrugineus", "state": "rough"},
+                    {"slot": 3, "beetle_id": str(roi4.id), "species_id": self.t_ferr.valid_species_id, "species_name": "Xyleborus ferrugineus", "state": "rough"},
+                ],
+            },
+            choice=MorphGameAnswer.Choice.MATCH,
+            picked="1",
+            right=True,
+            points=5.0,
+            answered_at=timezone.now(),
+        )
+        beetles_map = {str(r.id): r for r in (self.roi1, roi2, roi3, roi4)}
+        item = game_session_review._morph_pair_item(row, {}, beetles_map, self.user)
+        self.assertEqual(item["verdict"], "right")
+        self.assertTrue(item["scored"])
+        tiles_by_slot = {t["slot"]: t for t in item["morph_pair"]["tiles"]}
+        self.assertTrue(tiles_by_slot[0]["is_flagged"])
+        self.assertFalse(tiles_by_slot[0]["is_missed"])
+        self.assertFalse(tiles_by_slot[1]["is_flagged"])
+        self.assertTrue(tiles_by_slot[1]["is_mine"])
+
+    def test_round_review_inline_script_flagged_tile_fact_other_and_skipped_morph_flag_in_node(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node executable not available")
+
+        raw_tpl = (TEMPLATES / "game_round_review.html").read_text(encoding="utf-8")
+
+        class _ScriptExtractor(HTMLParser):
+            def __init__(self):
+                super().__init__(convert_charrefs=False)
+                self._in_script = False
+                self._buf = []
+                self.scripts = []
+
+            def handle_starttag(self, tag, attrs):
+                if tag.lower() == "script" and not dict(attrs).get("src"):
+                    self._in_script = True
+                    self._buf = []
+
+            def handle_endtag(self, tag):
+                if tag.lower() == "script" and self._in_script:
+                    self._in_script = False
+                    self.scripts.append("".join(self._buf))
+
+            def handle_data(self, data):
+                if self._in_script:
+                    self._buf.append(data)
+
+        extractor = _ScriptExtractor()
+        extractor.feed(raw_tpl)
+        inline_js = max(extractor.scripts, key=len)
+        inline_js = inline_js.replace("{{ is_self|yesno:\"true,false\" }}", "true")
+        inline_js = inline_js.replace("{% if areas.game_flag %}true{% else %}false{% endif %}", "true")
+        inline_js = inline_js.replace("{{ show_mode_pills|yesno:\"true,false\" }}", "true")
+
+        harness = r"""
+const fs = require("fs");
+const vm = require("vm");
+
+function makeEl(tag, attrs = {}, parent = null) {
+  const listeners = {};
+  const classes = new Set((attrs.class || "").split(/\s+/).filter(Boolean));
+  const el = {
+    tagName: tag.toUpperCase(),
+    attrs: { ...attrs },
+    dataset: {},
+    children: [],
+    parentNode: parent,
+    parentElement: parent,
+    hidden: "hidden" in attrs,
+    open: "open" in attrs,
+    value: attrs.value || "",
+    textContent: attrs.text || "",
+    _innerHTML: "",
+    style: { setProperty() {}, removeProperty() {} },
+    classList: {
+      add(...cs) { cs.forEach((c) => classes.add(c)); },
+      remove(...cs) { cs.forEach((c) => classes.delete(c)); },
+      toggle(c, force) {
+        if (force === undefined) { if (classes.has(c)) classes.delete(c); else classes.add(c); return classes.has(c); }
+        if (force) classes.add(c); else classes.delete(c);
+        return classes.has(c);
+      },
+      contains(c) { return classes.has(c); },
+    },
+    get className() { return [...classes].join(" "); },
+    set className(v) { classes.clear(); String(v || "").split(/\s+/).filter(Boolean).forEach((c) => classes.add(c)); },
+    get innerHTML() { return el._innerHTML; },
+    set innerHTML(v) {
+      el._innerHTML = String(v);
+      el.children.length = 0;
+      if (el._innerHTML.includes("data-mp-grid")) {
+        makeEl("div", { "data-mp-grid": "" }, el);
+      }
+      if (el._innerHTML.includes("data-images")) {
+        makeEl("div", { "data-images": "" }, el);
+      }
+      const morphBtnRe = /data-report-morph="(\d+)"\s+data-slot="(\d+)"/g;
+      let m;
+      while ((m = morphBtnRe.exec(el._innerHTML)) !== null) {
+        const b = makeEl("button", { "data-report-morph": m[1], "data-slot": m[2] }, el);
+        b.dataset.reportMorph = m[1];
+        b.dataset.slot = m[2];
+      }
+    },
+    getAttribute(k) { return k in el.attrs ? String(el.attrs[k]) : null; },
+    setAttribute(k, v) { el.attrs[k] = String(v); },
+    removeAttribute(k) { delete el.attrs[k]; },
+    addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+    click() { (listeners.click || []).forEach((fn) => fn({ target: el, preventDefault() {}, stopPropagation() {} })); },
+    replaceChildren(...nodes) { el.children = []; nodes.forEach((n) => el.appendChild(n)); },
+    appendChild(child) { child.parentNode = el; child.parentElement = el; el.children.push(child); return child; },
+    matches(sel) {
+      return sel.split(",").map((s) => s.trim()).some((part) => {
+        if (part.startsWith("#")) return el.getAttribute("id") === part.slice(1);
+        if (part.startsWith(".")) return classes.has(part.slice(1));
+        const m = part.match(/^([a-z]+)?\[([^\]=]+)(?:=['"]?([^'"\]]+)['"]?)?\]$/i);
+        if (m) {
+          if (m[1] && el.tagName !== m[1].toUpperCase()) return false;
+          const got = el.getAttribute(m[2]);
+          return m[3] === undefined ? got !== null : got === m[3];
+        }
+        return false;
+      });
+    },
+    querySelectorAll(sel) {
+      const out = [];
+      (function walk(node) {
+        for (const ch of node.children) {
+          if (ch.matches && ch.matches(sel)) out.push(ch);
+          walk(ch);
+        }
+      })(el);
+      return out;
+    },
+    querySelector(sel) { return el.querySelectorAll(sel)[0] || null; },
+    getBoundingClientRect() { return { left: 0, top: 0, width: 200, height: 200 }; },
+  };
+  if (parent) parent.appendChild(el);
+  return el;
+}
+
+const docRoot = makeEl("html");
+const review = makeEl("div", { id: "review" }, docRoot);
+review.dataset = {
+  reportUrl: "/game/report/",
+  orientReportUrl: "/game/orient/report/",
+  morphReportUrl: "/game/morphology/report-image/",
+  factFlagUrl: "/game/source/flag/",
+  round: "",
+};
+
+const sampleItems = [
+  {
+    id: "morph-pair-101",
+    row_id: 101,
+    mode: "morph_pair",
+    mode_label: "Morphology Picker",
+    skipped: false,
+    scored: true,
+    held: false,
+    verdict: "right",
+    verdict_color: "hsl(142, 71%, 45%)",
+    status_label: "",
+    points: 5,
+    losses: { kind: "morph_pair", earned: 5, lost: 0 },
+    sides: [],
+    morph_pair: {
+      row_id: 101,
+      trait_title: "Pronotum: smooth",
+      body_part: "Pronotum",
+      picked_label: "Xyleborus affinis",
+      verdict_text: "Correct",
+      tiles: [
+        { slot: 0, species_name: "Xyleborus affinis", state_display: "smooth", crop_small: "/c0.jpg", crop_large: "/c0l.jpg", is_target: true, is_mine: false, is_flagged: true, is_missed: false, is_not_visible: false, roi_id: "r0", report: null },
+        { slot: 1, species_name: "Xyleborus affinis", state_display: "smooth", crop_small: "/c1.jpg", crop_large: "/c1l.jpg", is_target: true, is_mine: true, is_flagged: false, is_missed: false, is_not_visible: false, roi_id: "r1", report: null },
+      ],
+    },
+  },
+  {
+    id: "morph-locate-102",
+    row_id: 102,
+    mode: "morph_locate",
+    mode_label: "Morphology Map",
+    skipped: true,
+    scored: false,
+    held: false,
+    verdict: null,
+    verdict_color: "",
+    status_label: "",
+    points: 0,
+    losses: null,
+    sides: [],
+    morph_locate: {
+      row_id: 102,
+      body_part: "Pronotum",
+      crop_small: "/m0.jpg",
+      crop_large: "/m0l.jpg",
+      roi_id: "r102",
+      report: null,
+    },
+  },
+  {
+    id: "source-103",
+    row_id: 103,
+    mode: "source",
+    mode_label: "Fact Check",
+    skipped: false,
+    scored: false,
+    held: false,
+    paid: true,
+    fact_verdict: "other",
+    verdict: null,
+    verdict_color: "",
+    status_label: "Recorded",
+    points: 45,
+    losses: { kind: "source", earned: 45, lost: 0 },
+    sides: [],
+    fact: {
+      row_id: 103,
+      section_label: "Host plant",
+      species_name: "Xyleborus affinis",
+      citation: "Schedl (1962)",
+      statement_what: "Host plant",
+      statement_value: "Pinus",
+      your_answer: "No",
+      verdict_text: "Validated differently by reviewers. Costs nothing.",
+      can_flag: false,
+      sent: false,
+    },
+  },
+];
+
+makeEl("script", { id: "feedback-data", text: JSON.stringify(sampleItems) }, docRoot);
+const itemsList = makeEl("ul", { id: "items" }, docRoot);
+const correctGroup = makeEl("details", { id: "correct-group" }, docRoot);
+makeEl("span", { id: "correct-count" }, correctGroup);
+const correctList = makeEl("ul", { id: "items-correct" }, correctGroup);
+makeEl("p", { id: "review-summary" }, docRoot);
+makeEl("div", { id: "review-nav" }, docRoot);
+makeEl("nav", { id: "review-chips" }, docRoot);
+makeEl("select", { id: "review-jump" }, docRoot);
+makeEl("dialog", { id: "rv-select-taxonomy-dialog" }, docRoot);
+makeEl("dl", { id: "rv-select-taxonomy-list" }, docRoot);
+makeEl("button", { id: "rv-select-taxonomy-close" }, docRoot);
+makeEl("button", { id: "rv-select-taxonomy-close-btn" }, docRoot);
+const lb = makeEl("div", { id: "lightbox", class: "hidden" }, docRoot);
+makeEl("div", { id: "lightbox-frame" }, lb);
+makeEl("div", { id: "lightbox-canvas" }, lb);
+makeEl("img", { id: "lightbox-img" }, lb);
+makeEl("div", { id: "lightbox-box" }, lb);
+makeEl("div", { id: "lightbox-pins" }, lb);
+makeEl("div", { id: "lightbox-taxonomy" }, lb);
+makeEl("button", { id: "lightbox-close" }, lb);
+makeEl("button", { id: "lightbox-reset-zoom" }, lb);
+makeEl("button", { id: "lightbox-flag" }, lb);
+makeEl("button", { id: "lightbox-light-toggle" }, lb);
+makeEl("div", { id: "lightbox-light-panel" }, lb);
+makeEl("input", { id: "lightbox-brightness", value: "100" }, lb);
+makeEl("input", { id: "lightbox-contrast", value: "100" }, lb);
+makeEl("button", { id: "lightbox-light-reset" }, lb);
+
+const flagCalls = [];
+const sandbox = {
+  console, Math, Number, String, Boolean, Array, Object, JSON, URL, Map, Set, WeakMap,
+  Image: function () { this.src = ""; },
+  document: {
+    createElement(tag) { return makeEl(tag); },
+    getElementById(id) { return docRoot.querySelector("#" + id); },
+    querySelector(sel) { return docRoot.querySelector(sel); },
+    querySelectorAll(sel) { return docRoot.querySelectorAll(sel); },
+    addEventListener() {},
+  },
+  window: null,
+  location: { origin: "https://example.test", href: "https://example.test/game/history/" },
+  addEventListener() {},
+  onLongPress() {},
+  FlagRoiModal: {
+    open(cfg) { flagCalls.push({ payload: cfg.payload, includeWrongName: cfg.includeWrongName }); },
+  },
+};
+sandbox.window = sandbox;
+vm.runInNewContext(fs.readFileSync(0, "utf8"), sandbox);
+
+// Bug 2: Flagged Picker tile in Fully correct section has .is-flagged and "Flagged" badge, no "Missed"
+const pickerCorrectCard = correctList.children.find((li) => li.dataset.mode === "morph_pair");
+const slot0Tile = pickerCorrectCard && pickerCorrectCard.querySelectorAll(".rv-mp-tile")[0];
+const slot0IsFlagged = Boolean(slot0Tile && slot0Tile.classList.contains("is-flagged"));
+const slot0MetaHtml = slot0Tile && slot0Tile.children[slot0Tile.children.length - 1].innerHTML || "";
+const slot0HasFlaggedBadge = slot0MetaHtml.includes("rv-mp-badge--flagged") && slot0MetaHtml.includes("Flagged");
+const slot0HasMissedBadge = slot0MetaHtml.includes("Missed");
+
+// Bug 3: Fact Check verdict == "other" renders neutral grey dot + "Recorded", NOT "Not quite"
+const factCard = itemsList.children.find((li) => li.dataset.mode === "source");
+const factHtml = factCard ? factCard.innerHTML : "";
+const factHasRecorded = factHtml.includes("rv-verdict none") && factHtml.includes("Recorded");
+const factHasNotQuite = factHtml.includes("Not quite");
+
+// Bug 4: Clicking flag on skipped Morphology Map item passes includeWrongName=false;
+// clicking flag on answered Morphology Picker tile passes includeWrongName=true
+const skippedFlagBtn = itemsList.querySelector("[data-report-morph='102']");
+const answeredFlagBtn = correctList.querySelector("[data-report-morph='101']");
+if (skippedFlagBtn) skippedFlagBtn.click();
+if (answeredFlagBtn) answeredFlagBtn.click();
+
+console.log(JSON.stringify({
+  inCorrectGroup: Boolean(pickerCorrectCard),
+  slot0IsFlagged,
+  slot0HasFlaggedBadge,
+  slot0HasMissedBadge,
+  factHasRecorded,
+  factHasNotQuite,
+  flagCalls,
+}));
+"""
+        proc = subprocess.run([node, "-e", harness], input=inline_js, capture_output=True, text=True, check=True)
+        res = json.loads(proc.stdout)
+        self.assertTrue(res["inCorrectGroup"])
+        self.assertTrue(res["slot0IsFlagged"])
+        self.assertTrue(res["slot0HasFlaggedBadge"])
+        self.assertFalse(res["slot0HasMissedBadge"])
+        self.assertTrue(res["factHasRecorded"])
+        self.assertFalse(res["factHasNotQuite"])
+        self.assertEqual(
+            res["flagCalls"],
+            [
+                {"payload": {"id": 102, "slot": 0}, "includeWrongName": False},
+                {"payload": {"id": 101, "slot": 0}, "includeWrongName": True},
+            ],
+        )
 
     def test_round_review_history_checked_and_losses_templates_standardization(self):
         rr = (TEMPLATES / "game_round_review.html").read_text(encoding="utf-8")

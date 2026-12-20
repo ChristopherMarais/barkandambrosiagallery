@@ -1091,3 +1091,548 @@ Promise.resolve()
             f"Node runtime test failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}",
         )
         self.assertIn("RUNTIME_OK", proc.stdout)
+
+    def test_lightbox_slot_isolation_and_previous_lighting_sync_in_standalone_and_embedded(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node executable not available")
+
+        mg_js_path = str((STATIC_JS / "morph_game.js").resolve())
+        harness = r"""
+const fs = require("fs");
+const vm = require("vm");
+
+function createDom() {
+  const docListeners = {};
+
+  function makeEl(tag, attrs = {}, parent = null) {
+    const listeners = {};
+    const classes = new Set((attrs.class || "").split(/\s+/).filter(Boolean));
+    const props = {};
+    const el = {
+      tagName: tag.toUpperCase(),
+      attrs: { ...attrs },
+      children: [],
+      parentNode: parent,
+      parentElement: parent,
+      type: attrs.type || "",
+      name: attrs.name || "",
+      value: attrs.value || "",
+      action: attrs.action || "",
+      checked: "checked" in attrs,
+      disabled: "disabled" in attrs,
+      hidden: "hidden" in attrs,
+      open: "open" in attrs,
+      src: attrs.src || "",
+      alt: attrs.alt || "",
+      title: attrs.title || "",
+      textContent: attrs.text || "",
+      scrollTop: 0,
+      offsetWidth: 200,
+      offsetHeight: 200,
+      style: {
+        _props: props,
+        transform: "",
+        transition: "",
+        willChange: "",
+        setProperty(k, v) { props[k] = String(v); },
+        removeProperty(k) { delete props[k]; },
+        getPropertyValue(k) { return props[k] || ""; },
+      },
+      get isConnected() {
+        let cur = el;
+        while (cur.parentNode) cur = cur.parentNode;
+        return Boolean(cur._isRoot);
+      },
+      get firstChild() { return el.children[0] || null; },
+      classList: {
+        add(...cs) { cs.forEach((c) => classes.add(c)); },
+        remove(...cs) { cs.forEach((c) => classes.delete(c)); },
+        toggle(c, force) {
+          if (force === undefined) { if (classes.has(c)) classes.delete(c); else classes.add(c); return classes.has(c); }
+          if (force) classes.add(c); else classes.delete(c);
+          return classes.has(c);
+        },
+        contains(c) { return classes.has(c); },
+        [Symbol.iterator]() { return classes.values(); },
+      },
+      getAttribute(k) {
+        if (k === "open") return el.open ? "" : null;
+        return k in el.attrs ? String(el.attrs[k]) : null;
+      },
+      setAttribute(k, v) {
+        el.attrs[k] = String(v);
+        if (k === "open") el.open = true;
+      },
+      removeAttribute(k) {
+        delete el.attrs[k];
+        if (k === "open") el.open = false;
+      },
+      showModal() { el.open = true; el.attrs.open = ""; },
+      close() { el.open = false; delete el.attrs.open; },
+      focus() {},
+      scrollIntoView() {},
+      getBoundingClientRect() { return { left: 0, top: 0, width: 200, height: 200 }; },
+      contains(node) {
+        let cur = node;
+        while (cur) {
+          if (cur === el) return true;
+          cur = cur.parentNode;
+        }
+        return false;
+      },
+      appendChild(child) {
+        child.parentNode = el;
+        child.parentElement = el;
+        el.children.push(child);
+        return child;
+      },
+      removeChild(child) {
+        const idx = el.children.indexOf(child);
+        if (idx !== -1) el.children.splice(idx, 1);
+        child.parentNode = null;
+        child.parentElement = null;
+        return child;
+      },
+      remove() { if (el.parentNode) el.parentNode.removeChild(el); },
+      addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+      removeEventListener(type, fn) {
+        listeners[type] = (listeners[type] || []).filter((f) => f !== fn);
+      },
+      dispatchEvent(ev) {
+        ev.target = ev.target || el;
+        ev.defaultPrevented = Boolean(ev.defaultPrevented);
+        ev._stopped = false;
+        ev.preventDefault = ev.preventDefault || function () { ev.defaultPrevented = true; };
+        ev.stopPropagation = ev.stopPropagation || function () { ev._stopped = true; };
+        const path = [];
+        let cur = el;
+        while (cur) { path.push(cur); cur = cur.parentNode; }
+        for (const node of path) {
+          (node._listeners[ev.type] || []).slice().forEach((fn) => fn(ev));
+          if (!ev.bubbles || ev._stopped) break;
+        }
+        if (ev.bubbles && !ev._stopped) {
+          (docListeners[ev.type] || []).slice().forEach((fn) => fn(ev));
+        }
+        return !ev.defaultPrevented;
+      },
+      click(extra = {}) {
+        const ev = Object.assign({ type: "click", bubbles: true, target: el, clientX: 100, clientY: 100 }, extra);
+        el.dispatchEvent(ev);
+        return ev;
+      },
+      matches(sel) {
+        return sel.split(",").map((s) => s.trim()).some((part) => {
+          if (part.endsWith(":not(:disabled)")) {
+            if (el.disabled) return false;
+            part = part.slice(0, -":not(:disabled)".length);
+          }
+          if (part.endsWith(":not([hidden])")) {
+            if (el.hidden) return false;
+            part = part.slice(0, -":not([hidden])".length);
+          }
+          if (part === "dialog[open]") return el.tagName === "DIALOG" && el.open;
+          if (part.startsWith("#")) return el.getAttribute("id") === part.slice(1);
+          if (part.startsWith(".")) return classes.has(part.slice(1));
+          const m = part.match(/^([a-z]+)?\[([^\]=]+)(?:=['"]?([^'"\]]+)['"]?)?\]$/i);
+          if (m) {
+            if (m[1] && el.tagName !== m[1].toUpperCase()) return false;
+            const got = el.getAttribute(m[2]);
+            if (m[3] === undefined) return got !== null;
+            return got === m[3];
+          }
+          return el.tagName === part.toUpperCase();
+        });
+      },
+      closest(sel) {
+        let cur = el;
+        while (cur) {
+          if (cur.matches && cur.matches(sel)) return cur;
+          cur = cur.parentNode;
+        }
+        return null;
+      },
+      querySelectorAll(sel) {
+        const out = [];
+        function walk(node) {
+          for (const ch of node.children) {
+            if (ch.matches && ch.matches(sel)) out.push(ch);
+            walk(ch);
+          }
+        }
+        walk(el);
+        return out;
+      },
+      querySelector(sel) { return el.querySelectorAll(sel)[0] || null; },
+      _listeners: listeners,
+    };
+    if (parent) parent.appendChild(el);
+    return el;
+  }
+
+  const docRoot = makeEl("html");
+  docRoot._isRoot = true;
+  const body = makeEl("body", {}, docRoot);
+  const document = {
+    body,
+    title: "Morphology | Beetle Gallery",
+    createElement(tag) { return makeEl(tag); },
+    createTextNode(t) { return makeEl("#text", { text: t }); },
+    getElementById(id) { return docRoot.querySelector("#" + id); },
+    querySelector(sel) { return docRoot.querySelector(sel); },
+    querySelectorAll(sel) { return docRoot.querySelectorAll(sel); },
+    addEventListener(type, fn) { (docListeners[type] = docListeners[type] || []).push(fn); },
+    removeEventListener(type, fn) {
+      docListeners[type] = (docListeners[type] || []).filter((f) => f !== fn);
+    },
+    dispatchEvent(ev) {
+      (docListeners[ev.type] || []).slice().forEach((fn) => fn(ev));
+      return true;
+    },
+  };
+  return { makeEl, body, document };
+}
+
+function collectText(node) {
+  let out = node.textContent || "";
+  for (const ch of node.children || []) out += collectText(ch);
+  return out;
+}
+
+function buildPickerResultCard(makeEl, parent, opts = {}) {
+  const flaggedSlots = new Set(opts.flaggedSlots || [2]);
+  const res = makeEl("div", { class: "mg-card", "data-testid": "mg-result", "data-mg-row-id": "77" }, parent);
+  const taxHolder = makeEl("div", { "data-mg-taxonomy-json": "", hidden: "" }, res);
+  makeEl("script", {
+    id: "mg-card-taxonomy",
+    type: "application/json",
+    text: JSON.stringify({
+      "0": {
+        has_any: true,
+        validated: true,
+        source: "truth",
+        source_label: "Validated ID",
+        dots: ["truth"],
+        ranks: [{ rank: "species", name: "Ips typographus", italic: true, dots: ["truth"] }],
+      },
+      "1": { has_any: false, ranks: [] },
+    }),
+  }, taxHolder);
+
+  for (let s = 0; s < 4; s += 1) {
+    const tile = makeEl("div", { class: "mg-match-result-tile", "data-slot": String(s) }, res);
+    const frame = makeEl("div", { class: "mg-match-frame", "data-mg": "photo-wrap" }, tile);
+    const flagAttrs = {
+      type: "button",
+      class: "mg-tile-flag",
+      "data-mg-report-open": "",
+      "data-row-id": "77",
+      "data-slot": String(s),
+      "data-answered": "1",
+    };
+    if (flaggedSlots.has(s)) flagAttrs.disabled = "";
+    makeEl("button", flagAttrs, frame);
+    makeEl("button", {
+      type: "button",
+      "data-mg": "zoom-open",
+      "data-zoom-src": `/crop_${s}.jpg`,
+      "data-zoom-slot": String(s),
+      "data-zoom-label": `Specimen ${s}`,
+    }, frame);
+  }
+  const bar = makeEl("div", { class: "mg-match-toolbar" }, res);
+  makeEl("button", { type: "button", "data-mg": "light-toggle", "aria-expanded": "false" }, bar);
+  const lPanel = makeEl("div", { "data-mg": "light-panel", hidden: "" }, bar);
+  makeEl("input", { type: "range", "data-mg": "brightness", value: "100" }, lPanel);
+  makeEl("input", { type: "range", "data-mg": "contrast", value: "100" }, lPanel);
+  makeEl("div", { class: "mg-side-footer" }, res);
+  const nf = makeEl("form", { "data-mg": "next", action: "/game/morphology/next/" }, res);
+  makeEl("button", { type: "button", "data-mg": "back", "data-testid": "mg-back", "aria-disabled": "true" }, nf);
+  makeEl("button", { type: "submit", "data-testid": "mg-next" }, nf);
+  return res;
+}
+
+function buildSinglePhotoCard(makeEl, parent) {
+  const card = makeEl("div", { class: "mg-card", "data-testid": "mg-result", "data-mg-row-id": "88" }, parent);
+  const taxHolder = makeEl("div", { "data-mg-taxonomy-json": "", hidden: "" }, card);
+  makeEl("script", {
+    id: "mg-card-taxonomy",
+    type: "application/json",
+    text: JSON.stringify({
+      "0": {
+        has_any: true,
+        validated: true,
+        source: "truth",
+        source_label: "Validated ID",
+        dots: ["truth"],
+        ranks: [{ rank: "species", name: "Xyleborus affinis", italic: true, dots: ["truth"] }],
+      },
+    }),
+  }, taxHolder);
+  const wrap = makeEl("div", { class: "mg-photo-wrap", "data-mg": "photo-wrap" }, card);
+  makeEl("button", {
+    type: "button",
+    "data-mg-report-open": "",
+    "data-row-id": "88",
+    "data-slot": "0",
+    "data-answered": "1",
+  }, wrap);
+  // Single-photo trigger without data-zoom-slot exercises omitted-slot fallback
+  makeEl("button", {
+    type: "button",
+    "data-mg": "zoom-open",
+    "data-zoom-src": "/single.jpg",
+    "data-zoom-label": "Single specimen",
+  }, wrap);
+  makeEl("button", { type: "button", "data-mg": "light-toggle", "aria-expanded": "false" }, wrap);
+  const lPanel = makeEl("div", { "data-mg": "light-panel", hidden: "" }, wrap);
+  makeEl("input", { type: "range", "data-mg": "brightness", value: "100" }, lPanel);
+  makeEl("input", { type: "range", "data-mg": "contrast", value: "100" }, lPanel);
+  makeEl("button", { type: "button", "data-mg": "back", "data-testid": "mg-back", "aria-disabled": "true" }, card);
+  return card;
+}
+
+const mgCode = fs.readFileSync(process.argv[1], "utf8");
+
+async function testFlow(mode) {
+  const dom = createDom();
+  const { makeEl, body, document } = dom;
+  const container = mode === "standalone"
+    ? makeEl("div", {
+        id: "morph-game",
+        class: "mg-page",
+        "data-next": "/game/morphology/next/",
+        "data-report-image-url": "/game/morphology/report-image/",
+      }, body)
+    : makeEl("div", { id: "mixed-extra" }, body);
+
+  if (mode === "standalone") {
+    const ff = makeEl("form", { id: "mg-filter-form", action: "/game/morphology/next/" }, container);
+    makeEl("input", { name: "submode", value: "match" }, ff);
+  }
+  const cardEl = makeEl("div", {
+    id: mode === "standalone" ? "mg-card" : "mixed-extra-inner",
+    ...(mode === "standalone" ? { "data-mg-preloaded": "1" } : {}),
+  }, container);
+
+  // Shared dialogs (lightbox + previous)
+  const lightbox = makeEl("dialog", {
+    id: "mg-lightbox",
+    class: "mg-dialog mg-lightbox",
+    "data-report-image-url": "/game/morphology/report-image/",
+  }, container);
+  const lbBody = makeEl("div", { class: "mg-lightbox-body" }, lightbox);
+  const lbViewport = makeEl("div", { id: "mg-lightbox-viewport" }, lbBody);
+  const lbCanvas = makeEl("div", { id: "mg-lightbox-canvas" }, lbViewport);
+  makeEl("img", { id: "mg-lightbox-img" }, lbCanvas);
+  const lbFlag = makeEl("button", { id: "mg-lightbox-flag", hidden: "" }, lbBody);
+  const lbTax = makeEl("div", { id: "mg-lb-taxonomy", hidden: "" }, lightbox);
+  makeEl("button", { id: "mg-lightbox-close" }, lightbox);
+
+  const prevDlg = makeEl("div", { id: "mg-previous-dialog", hidden: "" }, container);
+  const prevBody = makeEl("div", { id: "mg-previous-body" }, prevDlg);
+  makeEl("div", { "data-mg-previous-foot": "" }, prevDlg);
+  makeEl("button", { id: "mg-previous-close" }, prevDlg);
+  makeEl("button", { id: "mg-previous-done" }, prevDlg);
+
+  function bindInnerHtml(el) {
+    Object.defineProperty(el, "innerHTML", {
+      set(html) {
+        el.children.length = 0;
+        if (html === "PICKER_RES_SLOT2_FLAGGED") buildPickerResultCard(makeEl, el, { flaggedSlots: [2] });
+        else if (html === "PICKER_RES_SLOT0_FLAGGED") buildPickerResultCard(makeEl, el, { flaggedSlots: [0] });
+        else if (html === "SINGLE_RES") buildSinglePhotoCard(makeEl, el);
+      },
+      get() { return ""; },
+    });
+  }
+  bindInnerHtml(cardEl);
+  bindInnerHtml(prevBody);
+
+  const reportPayloads = [];
+  let popoverOpen = false;
+  let popoverClosedCount = 0;
+  let nextCardQueue = mode === "standalone" ? ["PICKER_RES_SLOT0_FLAGGED", "SINGLE_RES"] : [];
+
+  const sandbox = {
+    window: null,
+    document,
+    console,
+    URL,
+    Event: function (type, opts) { this.type = type; this.bubbles = Boolean(opts && opts.bubbles); },
+    CustomEvent: function (type, opts) { this.type = type; this.detail = opts && opts.detail; },
+    FormData: function () { this._d = {}; this.set = (k, v) => { this._d[k] = String(v); }; this.get = (k) => this._d[k] || ""; },
+    fetch() {
+      const next = nextCardQueue.shift() || "SINGLE_RES";
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ card: next }) });
+    },
+    requestAnimationFrame: (fn) => { fn(); return 1; },
+    cancelAnimationFrame: () => {},
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    Date: { _now: 10000, now() { return this._now; } },
+  };
+  sandbox.window = sandbox;
+  sandbox.location = { href: "https://example.test/game/morphology/", origin: "https://example.test", pathname: "/game/morphology/" };
+  sandbox.innerWidth = 1024;
+  sandbox.matchMedia = () => ({ matches: true });
+  sandbox.addEventListener = () => {};
+  sandbox.removeEventListener = () => {};
+  sandbox.FlagRoiModal = {
+    isOpen() { return false; },
+    open(cfg) { reportPayloads.push(cfg.payload); },
+    close() {},
+  };
+  sandbox.GameProgressPopover = {
+    isOpen() { return popoverOpen; },
+    close() { popoverOpen = false; popoverClosedCount += 1; },
+  };
+
+  if (mode === "standalone") {
+    cardEl.innerHTML = "PICKER_RES_SLOT2_FLAGGED";
+  }
+  vm.runInNewContext(mgCode, sandbox);
+  const flush = () => new Promise((r) => setImmediate(r));
+
+  let host = null;
+  if (mode === "embedded") {
+    host = sandbox.MorphGameCard.createHost({
+      hostEl: container,
+      cardEl,
+      isActive: () => true,
+      reportImageUrl: "/game/morphology/report-image/",
+    });
+    host.mountHtml("PICKER_RES_SLOT2_FLAGGED");
+  }
+
+  // Bug 1 & Bug 5 on Picker slot 2 (flagged, no taxonomy):
+  // Flag button MUST stay hidden, clicking it MUST NOT fall back to slot 0, and taxonomy MUST NOT show slot 0's species!
+  const zooms = cardEl.querySelectorAll("[data-mg='zoom-open']");
+  zooms[2].click();
+  if (!lbFlag.hidden) throw new Error(mode + ": #mg-lightbox-flag visible on already-flagged slot 2");
+  const beforeReports = reportPayloads.length;
+  lbFlag.click();
+  if (reportPayloads.length !== beforeReports) {
+    throw new Error(mode + ": clicking #mg-lightbox-flag on flagged slot 2 reported " + JSON.stringify(reportPayloads));
+  }
+  if (!lbTax.hidden || collectText(lbTax).includes("Ips typographus")) {
+    throw new Error(mode + ": slot 2 without taxonomy fell back to slot 0 taxonomy: " + collectText(lbTax));
+  }
+
+  // Bug 5 on slot 1 (has_any: false): taxonomy stays hidden
+  zooms[1].click();
+  if (!lbTax.hidden || collectText(lbTax).includes("Ips typographus")) {
+    throw new Error(mode + ": slot 1 empty taxonomy fell back to slot 0 taxonomy");
+  }
+
+  // Slot 0 (unflagged, has taxonomy): flag targets slot 0, taxonomy shows Ips typographus
+  zooms[0].click();
+  if (lbFlag.hidden) throw new Error(mode + ": unflagged slot 0 hid #mg-lightbox-flag");
+  if (lbTax.hidden || !collectText(lbTax).includes("Ips typographus")) {
+    throw new Error(mode + ": slot 0 missing its own taxonomy");
+  }
+  lbFlag.click();
+  if (reportPayloads.length !== 1 || String(reportPayloads[0].slot) !== "0") {
+    throw new Error(mode + ": unflagged slot 0 reported wrong slot: " + JSON.stringify(reportPayloads));
+  }
+
+  // Bug 1 when slot 0 itself is flagged and slots 1..3 are enabled: MUST NOT fall back to slot 1!
+  if (mode === "embedded") {
+    host.mountHtml("PICKER_RES_SLOT0_FLAGGED");
+  } else {
+    sandbox.Date._now += 1000;
+    cardEl.querySelector("form[data-mg='next']").dispatchEvent({ type: "submit", bubbles: true, target: cardEl.querySelector("form[data-mg='next']") });
+    await flush();
+    await flush();
+  }
+  const zooms0Flagged = cardEl.querySelectorAll("[data-mg='zoom-open']");
+  zooms0Flagged[0].click();
+  if (!lbFlag.hidden) throw new Error(mode + ": #mg-lightbox-flag visible on already-flagged slot 0");
+  lbFlag.click();
+  if (reportPayloads.length !== 1) {
+    throw new Error(mode + ": clicking #mg-lightbox-flag on flagged slot 0 fell back to another slot: " + JSON.stringify(reportPayloads));
+  }
+
+  // Omitted slot fallback in single-photo mode still finds slot 0 flag + slot 0 taxonomy
+  if (mode === "embedded") {
+    host.mountHtml("SINGLE_RES");
+  } else {
+    sandbox.Date._now += 1000;
+    cardEl.querySelector("form[data-mg='next']").dispatchEvent({ type: "submit", bubbles: true, target: cardEl.querySelector("form[data-mg='next']") });
+    await flush();
+    await flush();
+  }
+  cardEl.querySelector("[data-mg='zoom-open']").click();
+  if (lbFlag.hidden) throw new Error(mode + ": single-photo omitted slot hid #mg-lightbox-flag");
+  if (lbTax.hidden || !collectText(lbTax).includes("Xyleborus affinis")) {
+    throw new Error(mode + ": single-photo omitted slot did not fall back to slot 0 taxonomy");
+  }
+  lbFlag.click();
+  if (reportPayloads.length !== 2 || String(reportPayloads[1].slot) !== "0") {
+    throw new Error(mode + ": single-photo omitted slot did not report slot 0");
+  }
+
+  // Bug 7: Active Lighting sliders + toggle sync inside Previous dialog AND GameProgressPopover closes
+  const brightEl = cardEl.querySelector("[data-mg='brightness']");
+  const contrastEl = cardEl.querySelector("[data-mg='contrast']");
+  brightEl.value = "170";
+  brightEl.dispatchEvent({ type: "input", bubbles: true, target: brightEl });
+  contrastEl.value = "130";
+  contrastEl.dispatchEvent({ type: "input", bubbles: true, target: contrastEl });
+
+  popoverOpen = true;
+  if (mode === "embedded") {
+    const opened = host.openPrevious();
+    if (!opened) throw new Error("embedded: openPrevious returned false");
+  } else {
+    cardEl.querySelector("[data-mg='back']").click();
+  }
+  if (popoverOpen || popoverClosedCount < 1) {
+    throw new Error(mode + ": opening Previous did not close GameProgressPopover");
+  }
+  const prevBright = prevBody.querySelector("[data-mg='brightness']");
+  const prevContrast = prevBody.querySelector("[data-mg='contrast']");
+  const prevLightToggle = prevBody.querySelector("[data-mg='light-toggle']");
+  if (!prevBright || prevBright.value !== "170") {
+    throw new Error(mode + ": Previous brightness slider not synced: " + (prevBright && prevBright.value));
+  }
+  if (!prevContrast || prevContrast.value !== "130") {
+    throw new Error(mode + ": Previous contrast slider not synced: " + (prevContrast && prevContrast.value));
+  }
+  if (!prevLightToggle || !prevLightToggle.classList.contains("is-on")) {
+    throw new Error(mode + ": Previous lighting toggle missing .is-on");
+  }
+
+  // Also verify direct MorphGameCard.openPrevious(html) (used by Mixed mode in game_play.html)
+  if (mode === "embedded") {
+    sandbox.MorphGameCard.closePrevious();
+    popoverOpen = true;
+    sandbox.MorphGameCard.openPrevious("PICKER_RES_SLOT2_FLAGGED");
+    if (popoverOpen || prevBody.querySelector("[data-mg='brightness']").value !== "170") {
+      throw new Error("embedded MorphGameCard.openPrevious did not sync lighting or close popover");
+    }
+  }
+}
+
+Promise.resolve()
+  .then(() => testFlow("standalone"))
+  .then(() => testFlow("embedded"))
+  .then(() => { process.stdout.write("INTEGRATION_OK\n"); })
+  .catch((err) => {
+    process.stderr.write(String(err && err.stack ? err.stack : err) + "\n");
+    process.exit(1);
+  });
+"""
+        proc = subprocess.run(
+            [node, "-e", harness, mg_js_path],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(
+            proc.returncode,
+            0,
+            f"Node integration test failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}",
+        )
+        self.assertIn("INTEGRATION_OK", proc.stdout)

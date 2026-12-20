@@ -542,51 +542,124 @@
           }
         };
         var closeStandaloneOverlays = function () {
-          var closed = false;
-          if (document.querySelector("[data-overlay-open]")) {
-            closed = true;
+          // Priority 1: single topmost open modal <dialog> (flag modals, lightboxes with their lighting popover, mode picker, info/term/focus dialogs)
+          if (window.FlagRoiModal && typeof window.FlagRoiModal.isOpen === "function" && window.FlagRoiModal.isOpen()) {
+            window.FlagRoiModal.close();
+            return true;
           }
-          var pop = document.getElementById("progress-pop");
-          if (pop && !pop.classList.contains("hidden")) {
-            closed = true;
+          if (window.FlagFactModal && typeof window.FlagFactModal.isOpen === "function" && window.FlagFactModal.isOpen()) {
+            window.FlagFactModal.close();
+            return true;
           }
-          if (typeof CustomEvent === "function") {
-            document.dispatchEvent(new CustomEvent("game:close-overlays"));
-          }
-          if (pop && !pop.classList.contains("hidden")) {
-            pop.classList.add("hidden");
-            var trig = document.querySelector('[aria-controls="progress-pop"]');
-            if (trig) trig.setAttribute("aria-expanded", "false");
-            closed = true;
-          }
-          ["mg-previous-dialog", "fg-previous-dialog"].forEach(function (prevId) {
-            var prevEl = document.getElementById(prevId);
-            if (!prevEl) return;
-            if (prevEl.tagName === "DIALOG" && prevEl.open && typeof prevEl.close === "function") {
-              prevEl.close();
-              closed = true;
-            } else if (!prevEl.hidden && !prevEl.classList.contains("hidden")) {
-              var doneBtn = prevEl.querySelector("[data-mg-previous-done], [data-fg-previous-done], button[id$='-previous-done']");
-              if (doneBtn && typeof doneBtn.click === "function") doneBtn.click();
-              else prevEl.hidden = true;
-              closed = true;
+          var ogLb = document.getElementById("og-lightbox");
+          if (ogLb && ogLb.open) {
+            var ogLbLight = document.getElementById("og-lb-light-panel");
+            if (ogLbLight && !ogLbLight.hidden) {
+              var ogLbLightBtn = document.getElementById("og-lb-light-toggle");
+              if (ogLbLightBtn && typeof ogLbLightBtn.click === "function") ogLbLightBtn.click();
+              if (!ogLbLight.hidden) {
+                ogLbLight.hidden = true;
+                if (ogLbLightBtn) ogLbLightBtn.setAttribute("aria-expanded", "false");
+              }
+              return true;
             }
-          });
-          var ogReview = document.getElementById("og-review");
-          if (ogReview && !ogReview.hidden) {
-            var ogReturn = ogReview.querySelector("[data-og-review-return]");
-            if (ogReturn && typeof ogReturn.click === "function") ogReturn.click();
-            else ogReview.hidden = true;
-            closed = true;
+            var ogLbClose = ogLb.querySelector ? ogLb.querySelector("[data-og-lightbox-close]") : null;
+            if (ogLbClose && typeof ogLbClose.click === "function") ogLbClose.click();
+            if (ogLb.open && typeof CustomEvent === "function") {
+              document.dispatchEvent(new CustomEvent("game:close-overlays"));
+            }
+            if (ogLb.open && typeof ogLb.close === "function") ogLb.close();
+            return true;
+          }
+          var mgLb = document.getElementById("mg-lightbox");
+          if (mgLb && mgLb.open) {
+            var mgLbLight = document.getElementById("mg-lightbox-light-panel");
+            if (mgLbLight && !mgLbLight.hidden) {
+              var mgLbLightBtn = document.getElementById("mg-lightbox-light-toggle");
+              if (mgLbLightBtn && typeof mgLbLightBtn.click === "function") mgLbLightBtn.click();
+              if (!mgLbLight.hidden) {
+                mgLbLight.hidden = true;
+                if (mgLbLightBtn) mgLbLightBtn.setAttribute("aria-expanded", "false");
+              }
+              return true;
+            }
+            var mgLbClose = document.getElementById("mg-lightbox-close")
+              || (mgLb.querySelector ? mgLb.querySelector("[data-mg='lightbox-close']") : null);
+            if (mgLbClose && typeof mgLbClose.click === "function") mgLbClose.click();
+            if (mgLb.open && typeof mgLb.close === "function") mgLb.close();
+            return true;
           }
           var openDlgs = document.querySelectorAll("dialog[open]");
           for (var i = openDlgs.length - 1; i >= 0; i -= 1) {
             var openDlg = openDlgs[i];
             if (openDlg === dlg || openDlg === lossDlg) continue;
+            if (openDlg.id === "mg-previous-dialog" || openDlg.id === "fg-previous-dialog") continue;
             if (typeof openDlg.close === "function") openDlg.close();
-            closed = true;
+            else openDlg.removeAttribute("open");
+            return true;
           }
-          return closed;
+
+          // Priority 2: single topmost non-dialog overlay (walkthrough/tip, progress popover, or stage/review lighting panel)
+          if (document.querySelector("[data-overlay-open]")) {
+            if (typeof CustomEvent === "function") {
+              document.dispatchEvent(new CustomEvent("game:close-overlays"));
+            }
+            return true;
+          }
+          var pop = document.getElementById("progress-pop");
+          if (pop && !pop.classList.contains("hidden")) {
+            if (window.GameProgressPopover && typeof window.GameProgressPopover.close === "function") {
+              window.GameProgressPopover.close();
+            }
+            if (!pop.classList.contains("hidden")) {
+              pop.classList.add("hidden");
+              var trig = document.querySelector('[aria-controls="progress-pop"]');
+              if (trig) trig.setAttribute("aria-expanded", "false");
+            }
+            return true;
+          }
+          var lightPanels = document.querySelectorAll("[data-og-light-panel], [data-mg='light-panel']");
+          for (var lpIdx = lightPanels.length - 1; lpIdx >= 0; lpIdx -= 1) {
+            var lp = lightPanels[lpIdx];
+            if (!lp || lp.hidden || (lp.classList && lp.classList.contains("hidden"))) continue;
+            var lightScope = lp.closest ? lp.closest(".og-stage, .mg-photo-wrap, .mg-match-toolbar") : null;
+            var lightBtn = lightScope && lightScope.querySelector
+              ? lightScope.querySelector("[data-og-light-toggle], [data-mg='light-toggle']")
+              : null;
+            if (lightBtn && typeof lightBtn.click === "function") lightBtn.click();
+            if (!lp.hidden) {
+              lp.hidden = true;
+              if (lightBtn) lightBtn.setAttribute("aria-expanded", "false");
+            }
+            return true;
+          }
+
+          // Priority 3: open full-viewport Previous round page
+          var prevIds = ["mg-previous-dialog", "fg-previous-dialog"];
+          for (var pIdx = 0; pIdx < prevIds.length; pIdx += 1) {
+            var prevEl = document.getElementById(prevIds[pIdx]);
+            if (!prevEl) continue;
+            if (prevEl.tagName === "DIALOG" && prevEl.open && typeof prevEl.close === "function") {
+              prevEl.close();
+              return true;
+            }
+            if (!prevEl.hidden && !(prevEl.classList && prevEl.classList.contains("hidden"))) {
+              var doneBtn = prevEl.querySelector
+                ? prevEl.querySelector("[data-mg-previous-done], [data-fg-previous-done], button[id$='-previous-done']")
+                : null;
+              if (doneBtn && typeof doneBtn.click === "function") doneBtn.click();
+              else prevEl.hidden = true;
+              return true;
+            }
+          }
+          var ogReview = document.getElementById("og-review");
+          if (ogReview && !ogReview.hidden) {
+            var ogReturn = ogReview.querySelector ? ogReview.querySelector("[data-og-review-return]") : null;
+            if (ogReturn && typeof ogReturn.click === "function") ogReturn.click();
+            else ogReview.hidden = true;
+            return true;
+          }
+          return false;
         };
         ["click", "keydown"].forEach(function (type) {
           document.addEventListener(type, catchBack, true);

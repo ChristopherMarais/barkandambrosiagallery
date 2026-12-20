@@ -396,6 +396,7 @@ def _morph_pair_item(ans, player_reports, beetles_by_id, viewer_user):
         report = player_reports.get(roi.id) if roi else None
         is_target = bool(p.get("is_target"))
         is_mine = bool(p.get("is_mine"))
+        is_flagged = bool(p.get("is_flagged"))
         is_nv = bool(p.get("is_not_visible"))
         cons_nv = bool(p.get("consensus_not_visible"))
         cons_pin = p.get("consensus_pin")
@@ -422,7 +423,8 @@ def _morph_pair_item(ans, player_reports, beetles_by_id, viewer_user):
             "box": _roi_box(roi),
             "is_target": is_target,
             "is_mine": is_mine,
-            "is_missed": bool(is_target and not is_mine and not is_nv and not cons_nv and not skipped),
+            "is_flagged": is_flagged,
+            "is_missed": bool(is_target and not is_mine and not is_nv and not cons_nv and not is_flagged and not skipped),
             "is_not_visible": is_nv,
             "consensus_pin": cons_dot,
             "roi_id": str(roi.id) if roi else bid,
@@ -435,7 +437,7 @@ def _morph_pair_item(ans, player_reports, beetles_by_id, viewer_user):
         verdict = None
         status_label = ""
     elif tiles:
-        targets = [t for t in tiles if t["is_target"] and not t["is_not_visible"]]
+        targets = [t for t in tiles if t["is_target"] and not t["is_not_visible"] and not t["is_flagged"]]
         right_picks = [t for t in tiles if t["is_target"] and t["is_mine"]]
         wrong_picks = [t for t in tiles if not t["is_target"] and t["is_mine"]]
         if ans.right is True and not wrong_picks and (not targets or len(right_picks) >= len(targets)):
@@ -629,6 +631,9 @@ def _fact_item(ans, fact_tax_map=None):
     if skipped:
         verdict = None
         status_label = "Could not open source" if is_no_access else ""
+    elif looked_verdict == "other":
+        verdict = None
+        status_label = "Recorded"
     elif ans.proof is True or ans.right is True:
         verdict = "right"
         status_label = ""
@@ -654,7 +659,7 @@ def _fact_item(ans, fact_tax_map=None):
 
     sp_url = _fact_species_url(ans)
     is_reader_consensus = settled == fact_game_rules.READERS
-    if skipped:
+    if skipped or looked_verdict == "other":
         fact_agr_score = None
         fact_v_color = ""
     elif looked_verdict_color:
