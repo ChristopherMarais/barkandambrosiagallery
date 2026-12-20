@@ -137,23 +137,19 @@ class MorphologyPickerReviewServerTests(MorphGameBase):
         self.assertFalse(photos_by_slot[nv_slot]["is_missed"])
         self.assertFalse(photos_by_slot[distractors[1]]["is_missed"])
 
-        # Rendered HTML includes Lighting toolbar, Missed badge, result summary, and Flag this fact button
+        # Rendered HTML matches Find Them All: Lighting toolbar, Image #N + Missed badge, no bulky summary box, and Flag this fact button
         self.assertIn('class="mg-match-toolbar"', card_html)
         self.assertIn('data-mg="light-toggle"', card_html)
         self.assertIn('data-mg="light-panel"', card_html)
         self.assertIn("mg-match-grid--results", card_html)
+        self.assertIn("mg-pill--num", card_html)
         self.assertIn("mg-pill--missed", card_html)
         self.assertEqual(card_html.count(">Missed<"), 1)
-        self.assertIn("Match", card_html)
-        self.assertIn("Your pick", card_html)
-        self.assertIn("Marked not visible", card_html)
-
-        self.assertIn('data-testid="mg-result-summary"', card_html)
-        self.assertIn("<dt>Your pick</dt>", card_html)
-        self.assertIn("<dt>Matching beetles</dt>", card_html)
-        self.assertIn('data-testid="mg-match-targets"', card_html)
-        self.assertIn('data-testid="mg-match-nv-count"', card_html)
-        self.assertIn("1 beetle", card_html)
+        self.assertNotIn('data-testid="mg-result-summary"', card_html)
+        self.assertNotIn("<dt>Your pick</dt>", card_html)
+        self.assertNotIn("<dt>Matching beetles</dt>", card_html)
+        self.assertNotIn('data-testid="mg-match-targets"', card_html)
+        self.assertNotIn('data-testid="mg-match-nv-count"', card_html)
 
         self.assertIn('data-testid="mg-flag"', card_html)
         self.assertIn("data-flag-fact-open", card_html)
@@ -221,7 +217,8 @@ class MorphologyPickerReviewServerTests(MorphGameBase):
         )
         self.assertEqual(res_multi.status_code, 200)
         html_multi = res_multi.json()["card"]
-        self.assertIn("<dt>Your picks</dt>", html_multi)
+        self.assertNotIn('data-testid="mg-result-summary"', html_multi)
+        self.assertNotIn("<dt>Your picks</dt>", html_multi)
         self.assertNotIn("mg-pill--missed", html_multi)
 
         # 2. Submitting none_match with 1 of 2 targets marked not_visible marks ONLY the other target Missed
@@ -234,7 +231,7 @@ class MorphologyPickerReviewServerTests(MorphGameBase):
         )
         self.assertEqual(res_none.status_code, 200)
         html_none = res_none.json()["card"]
-        self.assertIn("None of the visible beetles match", html_none)
+        self.assertNotIn('data-testid="mg-result-summary"', html_none)
         self.assertEqual(html_none.count("mg-pill--missed"), 1)
 
         row_none.refresh_from_db()
@@ -244,7 +241,7 @@ class MorphologyPickerReviewServerTests(MorphGameBase):
         self.assertFalse(by_slot[t0]["is_missed"])
         self.assertTrue(by_slot[t1]["is_missed"])
 
-        # 3. Single-target round uses singular "Matching beetle"
+        # 3. Single-target round keeps clean Find-Them-All style result card without bulky summary box
         with mock.patch("beetlesgallery.beetles_app.morph_game.random.randint", side_effect=lambda a, b: a):
             row_one = morph_game.next_question(self.player, submode="match", region="elytra", group="species:RV-3")
         self.assertEqual(len(row_one.shown["target_slots"]), 1)
@@ -253,7 +250,8 @@ class MorphologyPickerReviewServerTests(MorphGameBase):
             {"id": str(row_one.pk), "pick_slots": [str(row_one.shown["target_slots"][0])]},
         )
         self.assertEqual(res_one.status_code, 200)
-        self.assertIn("<dt>Matching beetle</dt>", res_one.json()["card"])
+        self.assertNotIn("<dt>Matching beetle</dt>", res_one.json()["card"])
+        self.assertIn("mg-pill--num", res_one.json()["card"])
 
         # 4. Morphology Map (CHECK_PHOTO) returns match_summary=None
         locate_row = morph_game.next_question(self.player, submode="locate", region="elytra", group="species:RV-1")

@@ -1131,10 +1131,115 @@
         btn.classList.add("is-flagged");
         btn.setAttribute("title", "Photo flagged");
         btn.setAttribute("aria-label", "Photo flagged");
-        var label = btn.querySelector ? btn.querySelector("span") : null;
+        var label = btn.querySelector ? btn.querySelector("span:not(.sr-only)") : null;
         if (label) {
             label.textContent = "Flagged";
         }
+    }
+
+    var LB_RANKS = ["subfamily", "tribe", "genus", "species"];
+    var LB_SOURCE_LABELS = {
+        truth: "Validated ID",
+        ai: "AI ID",
+        players: "Player ID",
+        expert: "Player ID, backed by an expert",
+    };
+
+    function renderDarkLightboxTaxonomy(taxEl, dialogEl, tax) {
+        if (!taxEl) {
+            return;
+        }
+        taxEl.textContent = "";
+        if (!tax || !tax.has_any || !Array.isArray(tax.ranks)) {
+            taxEl.hidden = true;
+            if (dialogEl && dialogEl.classList) dialogEl.classList.remove("with-names");
+            return;
+        }
+        var byRank = {};
+        tax.ranks.forEach(function (rk) {
+            if (rk && rk.rank) {
+                byRank[String(rk.rank)] = rk;
+            }
+        });
+        var hasAnyName = LB_RANKS.some(function (rk) {
+            return Boolean(byRank[rk] && String(byRank[rk].name || "").trim());
+        });
+        if (!hasAnyName) {
+            taxEl.hidden = true;
+            if (dialogEl && dialogEl.classList) dialogEl.classList.remove("with-names");
+            return;
+        }
+        var box = document.createElement("div");
+        box.className = "lb-names";
+        box.setAttribute("data-testid", "photo-names");
+        var spFallback = safeSameOriginUrl(tax.species_url || "");
+        LB_RANKS.forEach(function (rkKey) {
+            var rk = byRank[rkKey] || {};
+            var name = String(rk.name || "").trim();
+            var row = document.createElement("span");
+            row.setAttribute("data-tax-rank", rkKey);
+
+            var lead = document.createElement("span");
+            lead.className = "lead";
+            var dots = name ? (tax.validated ? ["truth"] : (Array.isArray(rk.dots) ? rk.dots : [])) : [];
+            dots.forEach(function (d) {
+                var safeD = ["truth", "ai", "players", "expert"].indexOf(d) !== -1 ? d : "players";
+                var dot = document.createElement("span");
+                dot.className = "gtax-dot gtax-dot--" + safeD;
+                dot.setAttribute("role", "img");
+                var lbl = LB_SOURCE_LABELS[safeD] || "Player ID";
+                dot.setAttribute("aria-label", lbl);
+                dot.title = lbl;
+                lead.appendChild(dot);
+            });
+            row.appendChild(lead);
+
+            var rkEl = document.createElement("span");
+            rkEl.className = "rk";
+            rkEl.textContent = rkKey;
+            row.appendChild(rkEl);
+
+            var nmEl = document.createElement("span");
+            if (name) {
+                nmEl.className = "nm";
+                var isItalic = Boolean(rk.italic || rkKey === "genus" || rkKey === "species");
+                var labelNode = document.createElement(isItalic ? "em" : "span");
+                labelNode.textContent = name;
+                var href = safeSameOriginUrl(rk.url || (rkKey === "species" ? spFallback : ""));
+                if (href) {
+                    var a = document.createElement("a");
+                    a.className = "rv-taxon-link";
+                    a.href = href;
+                    a.target = "_blank";
+                    a.rel = "noopener";
+                    a.appendChild(labelNode);
+                    a.addEventListener("click", function (ev) { ev.stopPropagation(); });
+                    nmEl.appendChild(a);
+                } else {
+                    nmEl.appendChild(labelNode);
+                }
+            } else {
+                nmEl.className = "nm none";
+                nmEl.textContent = "\u2014";
+            }
+            row.appendChild(nmEl);
+
+            if (name) {
+                var srcKind = tax.validated ? "truth" : String(rk.source || tax.source || "");
+                var idLabel = tax.validated ? "Validated ID" : (LB_SOURCE_LABELS[srcKind] || tax.source_label || "");
+                if (idLabel) {
+                    var idl = document.createElement("span");
+                    var safeSrc = ["ai", "players", "expert"].indexOf(srcKind) !== -1 ? srcKind : "";
+                    idl.className = "idl" + (safeSrc ? " idl--" + safeSrc : "");
+                    idl.textContent = idLabel + (!tax.validated && rk.sure !== null && rk.sure !== undefined ? " \u00b7 " + rk.sure + "%" : "");
+                    row.appendChild(idl);
+                }
+            }
+            box.appendChild(row);
+        });
+        taxEl.appendChild(box);
+        taxEl.hidden = false;
+        if (dialogEl && dialogEl.classList) dialogEl.classList.add("with-names");
     }
 
     function applyFlaggedStateIn(container) {
@@ -1452,90 +1557,7 @@
         }
 
         function renderMorphLightboxTaxonomy(tax) {
-            var taxEl = document.getElementById("mg-lb-taxonomy");
-            if (!taxEl) {
-                return;
-            }
-            taxEl.textContent = "";
-            if (!tax || !tax.has_any || !Array.isArray(tax.ranks)) {
-                taxEl.hidden = true;
-                return;
-            }
-            var rows = tax.ranks.filter(function (rk) { return Boolean(rk && rk.name); });
-            if (!rows.length) {
-                taxEl.hidden = true;
-                return;
-            }
-            var head = document.createElement("div");
-            head.className = "grv-lb-tax-head";
-            var title = document.createElement("span");
-            title.className = "grv-lb-tax-title";
-            title.textContent = "Taxonomy";
-            head.appendChild(title);
-            if (tax.source_label) {
-                var src = document.createElement("span");
-                src.className = "grv-lb-tax-source";
-                (tax.dots || []).forEach(function (d) {
-                    var safeD = ["truth", "ai", "players", "expert"].indexOf(d) !== -1 ? d : "players";
-                    var dot = document.createElement("span");
-                    dot.className = "gtax-dot gtax-dot--" + safeD;
-                    dot.setAttribute("aria-hidden", "true");
-                    src.appendChild(dot);
-                });
-                var txt = document.createElement("span");
-                txt.textContent = tax.source_label + (!tax.validated && tax.sure !== null && tax.sure !== undefined ? " \u00b7 " + tax.sure + "%" : "");
-                src.appendChild(txt);
-                head.appendChild(src);
-            }
-            taxEl.appendChild(head);
-
-            var dl = document.createElement("dl");
-            dl.className = "grv-lb-tax-list";
-            var spFallback = safeSameOriginUrl(tax.species_url || "");
-            rows.forEach(function (rk) {
-                var row = document.createElement("div");
-                row.className = "grv-lb-tax-row";
-                row.setAttribute("data-tax-rank", rk.rank || "");
-                var dt = document.createElement("dt");
-                dt.textContent = rk.label || rk.rank || "";
-                var dd = document.createElement("dd");
-                if (!tax.validated && Array.isArray(rk.dots) && rk.dots.length) {
-                    rk.dots.forEach(function (d) {
-                        var safeD = ["truth", "ai", "players", "expert"].indexOf(d) !== -1 ? d : "players";
-                        var dot = document.createElement("span");
-                        dot.className = "gtax-dot gtax-dot--" + safeD;
-                        dot.setAttribute("aria-hidden", "true");
-                        dd.appendChild(dot);
-                    });
-                }
-                var href = safeSameOriginUrl(rk.url || (rk.rank === "species" ? spFallback : ""));
-                var labelEl = document.createElement(rk.italic ? "em" : "span");
-                labelEl.textContent = rk.name;
-                if (href) {
-                    var a = document.createElement("a");
-                    a.className = "rv-taxon-link";
-                    a.href = href;
-                    a.target = "_blank";
-                    a.rel = "noopener";
-                    a.appendChild(labelEl);
-                    a.addEventListener("click", function (ev) { ev.stopPropagation(); });
-                    dd.appendChild(a);
-                } else {
-                    dd.appendChild(labelEl);
-                }
-                if (!tax.validated && rk.sure !== null && rk.sure !== undefined) {
-                    var sure = document.createElement("span");
-                    var safeSrc = ["ai", "players", "expert"].indexOf(rk.source) !== -1 ? rk.source : "";
-                    sure.className = "grv-lb-tax-sure" + (safeSrc ? " grv-lb-tax-sure--" + safeSrc : "");
-                    sure.textContent = rk.sure + "%";
-                    dd.appendChild(sure);
-                }
-                row.appendChild(dt);
-                row.appendChild(dd);
-                dl.appendChild(row);
-            });
-            taxEl.appendChild(dl);
-            taxEl.hidden = false;
+            renderDarkLightboxTaxonomy(document.getElementById("mg-lb-taxonomy"), lightbox, tax);
         }
 
         function openLightbox(src, title, slot, sourceWrap) {
@@ -2577,7 +2599,7 @@
             if (!inside) {
                 openPanels.forEach(function (panel) {
                     panel.hidden = true;
-                    var scope = panel.closest(".mg-photo-wrap, .mg-match-toolbar, .mg-lightbox-body") || panel.parentElement || document;
+                    var scope = panel.closest(".mg-photo-wrap, .mg-match-toolbar, .mg-lightbox-body, .mg-lightbox") || panel.parentElement || document;
                     var toggle = scope.querySelector("[data-mg='light-toggle']");
                     if (toggle) toggle.setAttribute("aria-expanded", "false");
                 });
@@ -2589,7 +2611,7 @@
         if (!inside && !wasInside) {
             openPanels.forEach(function (panel) {
                 panel.hidden = true;
-                var scope = panel.closest(".mg-photo-wrap, .mg-match-toolbar, .mg-lightbox-body") || panel.parentElement || document;
+                var scope = panel.closest(".mg-photo-wrap, .mg-match-toolbar, .mg-lightbox-body, .mg-lightbox") || panel.parentElement || document;
                 var toggle = scope.querySelector("[data-mg='light-toggle']");
                 if (toggle) toggle.setAttribute("aria-expanded", "false");
             });
@@ -2895,90 +2917,7 @@
     }
 
     function renderStandaloneLightboxTaxonomy(tax) {
-        var taxEl = document.getElementById("mg-lb-taxonomy");
-        if (!taxEl) {
-            return;
-        }
-        taxEl.textContent = "";
-        if (!tax || !tax.has_any || !Array.isArray(tax.ranks)) {
-            taxEl.hidden = true;
-            return;
-        }
-        var rows = tax.ranks.filter(function (rk) { return Boolean(rk && rk.name); });
-        if (!rows.length) {
-            taxEl.hidden = true;
-            return;
-        }
-        var head = document.createElement("div");
-        head.className = "grv-lb-tax-head";
-        var title = document.createElement("span");
-        title.className = "grv-lb-tax-title";
-        title.textContent = "Taxonomy";
-        head.appendChild(title);
-        if (tax.source_label) {
-            var src = document.createElement("span");
-            src.className = "grv-lb-tax-source";
-            (tax.dots || []).forEach(function (d) {
-                var safeD = ["truth", "ai", "players", "expert"].indexOf(d) !== -1 ? d : "players";
-                var dot = document.createElement("span");
-                dot.className = "gtax-dot gtax-dot--" + safeD;
-                dot.setAttribute("aria-hidden", "true");
-                src.appendChild(dot);
-            });
-            var txt = document.createElement("span");
-            txt.textContent = tax.source_label + (!tax.validated && tax.sure !== null && tax.sure !== undefined ? " \u00b7 " + tax.sure + "%" : "");
-            src.appendChild(txt);
-            head.appendChild(src);
-        }
-        taxEl.appendChild(head);
-
-        var dl = document.createElement("dl");
-        dl.className = "grv-lb-tax-list";
-        var spFallback = safeSameOriginUrl(tax.species_url || "");
-        rows.forEach(function (rk) {
-            var row = document.createElement("div");
-            row.className = "grv-lb-tax-row";
-            row.setAttribute("data-tax-rank", rk.rank || "");
-            var dt = document.createElement("dt");
-            dt.textContent = rk.label || rk.rank || "";
-            var dd = document.createElement("dd");
-            if (!tax.validated && Array.isArray(rk.dots) && rk.dots.length) {
-                rk.dots.forEach(function (d) {
-                    var safeD = ["truth", "ai", "players", "expert"].indexOf(d) !== -1 ? d : "players";
-                    var dot = document.createElement("span");
-                    dot.className = "gtax-dot gtax-dot--" + safeD;
-                    dot.setAttribute("aria-hidden", "true");
-                    dd.appendChild(dot);
-                });
-            }
-            var href = safeSameOriginUrl(rk.url || (rk.rank === "species" ? spFallback : ""));
-            var labelEl = document.createElement(rk.italic ? "em" : "span");
-            labelEl.textContent = rk.name;
-            if (href) {
-                var a = document.createElement("a");
-                a.className = "rv-taxon-link";
-                a.href = href;
-                a.target = "_blank";
-                a.rel = "noopener";
-                a.appendChild(labelEl);
-                a.addEventListener("click", function (ev) { ev.stopPropagation(); });
-                dd.appendChild(a);
-            } else {
-                dd.appendChild(labelEl);
-            }
-            if (!tax.validated && rk.sure !== null && rk.sure !== undefined) {
-                var sure = document.createElement("span");
-                var safeSrc = ["ai", "players", "expert"].indexOf(rk.source) !== -1 ? rk.source : "";
-                sure.className = "grv-lb-tax-sure" + (safeSrc ? " grv-lb-tax-sure--" + safeSrc : "");
-                sure.textContent = rk.sure + "%";
-                dd.appendChild(sure);
-            }
-            row.appendChild(dt);
-            row.appendChild(dd);
-            dl.appendChild(row);
-        });
-        taxEl.appendChild(dl);
-        taxEl.hidden = false;
+        renderDarkLightboxTaxonomy(document.getElementById("mg-lb-taxonomy"), lightbox, tax);
     }
 
     function openLightbox(src, title, slot, sourceWrap) {
@@ -3754,7 +3693,7 @@
         var lightToggle = event.target.closest ? event.target.closest("[data-mg='light-toggle']") : null;
         if (lightToggle) {
             event.preventDefault();
-            var scope = lightToggle.closest(".mg-photo-wrap, .mg-match-toolbar, .mg-lightbox-body") || card || root;
+            var scope = lightToggle.closest(".mg-photo-wrap, .mg-match-toolbar, .mg-lightbox-body, .mg-lightbox") || card || root;
             var panel = scope.querySelector("[data-mg='light-panel']");
             if (panel) {
                 panel.hidden = !panel.hidden;

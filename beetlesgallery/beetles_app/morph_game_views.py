@@ -56,7 +56,9 @@ _MAP_BODY_GROUP_LABELS = dict(rules.MAP_BODY_GROUPS)
 _SAFE_REFUSED_MESSAGES = frozenset({
     "Please pick an answer.",
     "Please tap/click on the beetle photo to mark the body part first.",
-    "Please pick one of the numbered points on the photo.",
+    "Please pick one of the numbered locations on the photo.",
+    "Please pick 1 or 2 of the numbered locations on the photo.",
+    "Please pick at most 2 locations.",
     "Invalid pin coordinates.",
     "Pin coordinates must be finite numbers.",
     "Pin coordinates are out of range.",

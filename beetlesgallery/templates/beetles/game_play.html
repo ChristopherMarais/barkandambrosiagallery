@@ -432,7 +432,6 @@
   /* The review after an answer (#488): it takes the answer's place in the panel until Next; the photos get marks */
   #review.hidden { display: none; }
   #panel.reviewing :is(#ranks, #ladder, #orient-panel, #rank-lock) { display: none; }
-  .rv-mode-label { margin-bottom: 0.3rem; }
   .rv-head { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9375rem; font-weight: 600; color: #111827; }
   .rv-points { flex: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; padding: 0.2rem 0.625rem; border-radius: 9999px; background: #f3f4f6; color: #374151; font-size: 0.8125rem; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .rv-points.is-gain { background: #dcfce7; color: #166534; }
@@ -575,15 +574,8 @@
   :is(#photos, #previous-photos)[data-size="25"] .rv-names :is(.idl, .c, .hdr) { display: none; }
   :is(#photos, #previous-photos)[data-size="25"] .rv-names .rv-dot { width: 0.3125rem; height: 0.3125rem; margin-right: 0.125rem; }
   :is(#photos, #previous-photos)[data-size="25"] .rv-names .lead { width: 0.75rem; }
-  /* a grid tile seen before (#600): bottom right, the eye alone on the small tiles of 16 and 25 */
-  .rv-seen { position: absolute; right: 0.375rem; bottom: 0.375rem; z-index: 5; display: inline-flex; align-items: center; gap: 0.25rem; height: 1.375rem;
-             padding: 0 0.45rem; border-radius: 9999px; background: rgba(255,255,255,.92); border: 1px solid #d1d5db; color: #374151;
-             font-size: 0.6875rem; font-weight: 600; white-space: nowrap; pointer-events: none; }
-  :is(#photos, #previous-photos):is([data-size="9"], [data-size="16"], [data-size="25"]) .rv-seen .word { display: none; }
-  :is(#photos, #previous-photos)[data-size="16"] .rv-seen { right: 0.25rem; bottom: 0.25rem; height: 1.125rem; padding: 0 0.25rem; font-size: 0.625rem; }
-  :is(#photos, #previous-photos)[data-size="25"] .rv-seen { right: 0.125rem; bottom: 0.125rem; height: 1rem; padding: 0 0.2rem; font-size: 0.5625rem; }
-  /* The corner marks on a photo (#615): the number top left, the points beside it, the whole-photo button bottom left,
-     "Seen before" bottom right. The names keep clear of the bottom corners, and the button never sits on the number. */
+  /* The corner marks on a photo (#615): the number top left, the points beside it, the whole-photo button bottom left.
+     The names keep clear of the bottom corners, and the button never sits on the number. */
   :is(#photos, #previous-photos) .cell.has-names > .rv-names { padding-bottom: 2.25rem; }
   :is(#photos, #previous-photos)[data-size="16"] .cell.has-names > .rv-names { padding-bottom: 1.75rem; }
   :is(#photos, #previous-photos)[data-size="25"] .cell.has-names > .rv-names { padding-bottom: 1.5rem; }
@@ -607,7 +599,6 @@
   :is(#photos, #previous-photos) .cell > .rv-whole { top: auto; right: auto; bottom: 0.375rem; left: 0.375rem; }
   :is(#photos, #previous-photos)[data-size="16"] .cell > .rv-whole { bottom: 0.25rem; left: 0.25rem; }
   :is(#photos, #previous-photos)[data-size="25"] .cell > .rv-whole { bottom: 0.125rem; left: 0.125rem; }
-  @media (hover: hover) { .cell > .rv-seen { transition: opacity .15s; } .cell:hover > .rv-seen { opacity: 0; } }
   .rv-badge.up { background: #16a34a; color: #fff; }
   .rv-badge.down { background: #dc2626; color: #fff; }
   .rv-badge.flat { background: rgba(255,255,255,.95); border: 1px solid #d1d5db; color: #374151; }
@@ -617,7 +608,7 @@
   #game.answer-locked:not([data-phase="review"]) #photos:not(.revealing):not(.laying) .cell:not(.picked):not(.tapped) canvas { opacity: 0.6; }
   /* the review tile by tile (#602): each tile's marks and names come in with a quick pop */
   @media (prefers-reduced-motion: no-preference) {
-    #photos .cell > :is(.rv-marks, .rv-num, .rv-badge, .rv-seen) { animation: rv-pop 0.16s ease-out; }
+    #photos .cell > :is(.rv-marks, .rv-num, .rv-badge) { animation: rv-pop 0.16s ease-out; }
     #photos .cell > .rv-names { animation: rv-fade 0.16s ease-out; }
     #photos .cell.rv-in::after { animation: rv-fade 0.16s ease-out; }
     @keyframes rv-pop { from { opacity: 0; transform: scale(0.6); } }
@@ -687,7 +678,7 @@
      glyph's height (line-height 1), and the pills centre their content both ways. Hidden icons stay hidden. */
   :is(#game, #lightbox, #recap, #toasts, .gp-popups) .fi:not(.hidden) { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
   :is(#game, #lightbox, #recap, #toasts, .gp-popups) .fi::before { display: block; line-height: 1; }
-  #light-btn, .more-chip, #chip, #combo, #level-chip, #focus-btn, #lb-light, .flag-badge, .rv-seen { justify-content: center; }
+  #light-btn, .more-chip, #chip, #combo, #level-chip, #focus-btn, #lb-light, .flag-badge { justify-content: center; }
   #lightbox > button[aria-label="Close"], .lb-nav { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
 
   /* A computer (lg, 64rem and up: the lg breakpoint changes structure). The phone's column, photos over the answer,
@@ -2589,19 +2580,8 @@
       cellEl.appendChild(whole);
     }
   }
-  function buildClickHint(singlePhoto, testid) {
-    const p = node(
-      "p",
-      "grv-click-hint",
-      node("i", "fi fi-rr-expand"),
-      node("span", "", singlePhoto ? "Click image to inspect taxonomy." : "Click an image to inspect taxonomy.")
-    );
-    p.dataset.testid = testid || "rv-click-hint";
-    return p;
-  }
   function renderOrientReviewPanel(r, rv, useDl) {
     rv.replaceChildren();
-    rv.append(node("div", "card-label rv-mode-label", "Aspect"));
     const head = node("div", "rv-head");
     const verdictCls = r.verdict === "right" ? "right" : r.verdict === "wrong" ? "wrong" : r.verdict === "partly" ? "partly" : "none";
     const isOrientCommunity = r.consensus_source === "players" && (r.verdict === "right" || r.verdict === "partly");
@@ -2638,9 +2618,6 @@
         meta.push("Recorded aspect: Unknown");
       }
       if (meta.length) rv.append(node("p", "rv-line text-gray-500", meta.join(" · ")));
-    }
-    if (r.expected !== "label") {
-      rv.append(buildClickHint(true, "og-click-hint"));
     }
   }
 
@@ -3889,13 +3866,6 @@
     el.append(...kids.filter((k) => k !== null && k !== undefined && k !== ""));
     return el;
   }
-  const REVIEW_MODE_LABELS = {
-    classify: "Naming",
-    pair: "Similarity",
-    odd: "Odd One Out",
-    select: "Find Them All",
-    orient: "Aspect",
-  };
   function taxonName(name, rank, url) {
     const inner = node(rank === "genus" || rank === "species" ? "em" : "span", "", name);
     const href = url ? safeTaxUrl(url) : "";
@@ -4119,24 +4089,17 @@
     const line = r.classify ? classifyLine(r.classify) : r.pair ? pairLine(r.pair) : r.grid ? parts(r.grid.note || []) : [];
     const votes = r.grid ? (r.grid.tiles || []).filter((t) => t && (t.state === "vote" || t.state === "pick")).length : 0;
     // a pick on a beetle nobody has checked earns as stronger players or the AI agree (game_scoring._grid_agreement)
-    const voted = votes ? [node("p", "rv-line", votes === 1 ? "1 pick is on a beetle in review: it earns as stronger players or the AI agree."
-                                                 : votes + " picks are on beetles in review: they earn as stronger players or the AI agree.")] : [];
+    const voted = votes ? [node("p", "rv-line", votes === 1 ? "1 pick is on a beetle in review."
+                                                 : votes + " picks are on beetles in review.")] : [];
     voted.forEach((p) => { p.dataset.testid = "vote-line"; });
     const prevSelectPrompt = holder && holder.id === "previous-review" && r && r.mode === "select" && r.grid && r.grid.target
       ? [buildReviewSelectPrompt(r.grid)]
       : [];
-    const modeTitle = REVIEW_MODE_LABELS[r.mode] || "";
-    const modeLabel = modeTitle ? [node("div", "card-label rv-mode-label", modeTitle)] : [];
-    const clickHint = !r.skipped && !r.held
-      ? [buildClickHint(r.mode === "classify" || r.mode === "orient", "rv-click-hint")]
-      : [];
     holder.replaceChildren(
-      ...modeLabel,
       ...prevSelectPrompt,
       head,
       ...(line.length ? [node("p", "rv-line", ...line)] : []),
-      ...voted,
-      ...clickHint
+      ...voted
     );
   }
 
@@ -4238,14 +4201,6 @@
     if (!p && !a) return null;
     return p && (!a || p.sure >= a.sure) ? "players" : "ai";
   }
-  // The "Seen before" mark on a photo (#600, #615): the eye, bottom right, the same on a grid tile and a single photo
-  function seenMark(testid) {
-    const seen = node("span", "rv-seen", node("i", "fi fi-rr-eye"), node("span", "word", "Seen before"));
-    seen.title = "Seen before";
-    seen.setAttribute("aria-label", "Seen before");
-    seen.dataset.testid = testid;
-    return seen;
-  }
   // Top-left tile marks container: image number pill and points pill side by side so they never overlap
   function ensureTileMarks(cellEl, i) {
     let marks = cellEl.querySelector(".rv-marks");
@@ -4276,7 +4231,6 @@
     // a pick nobody can check yet has no tag: its grey ring says so, and the line under the result counts them
     const badge = t.points ? [pts(t.points), t.points > 0 ? "up" : "down"] : t.state === "missed" ? ["missed", "flat"] : null;
     if (badge) marks.appendChild(node("span", "rv-badge " + badge[1], badge[0]));
-    if ((g.seen || []).includes(i)) cellEl.appendChild(seenMark("tile-seen"));   // this very tile was seen before (#600)
   }
 
   // ---------- the review, tile by tile (#602) ----------
@@ -4461,7 +4415,6 @@
     c.querySelectorAll(":scope > .rv-names").forEach((old) => old.remove());   // one set of names, never two
     c.classList.remove("names-off");   // names always start on view; a hover or a tap clears them (round 7)
     c.appendChild(namesLabel(b, review));
-    if (review.seen && review.seen[i]) c.appendChild(seenMark("photo-seen"));   // a photo seen before (#615)
     c.classList.add("has-names");
     if (!c.querySelector(".zoom-chip")) {   // the whole photo on its own button: a finger's tap turns the names off (#600)
       const whole = node("button", "zoom-chip rv-whole", node("i", "fi fi-rr-expand"));

@@ -1172,7 +1172,7 @@ vm.runInNewContext(payload.playJs, sandbox);
         self.assertTrue(res["r3QBackOpenedOrient"]["hasPhotoCell"])
         self.assertIn("Right on aspect!", res["r3QBackOpenedOrient"]["text"])
         self.assertIn("Recorded aspect", res["r3QBackOpenedOrient"]["text"])
-        self.assertIn("Click image to inspect taxonomy.", res["r3QBackOpenedOrient"]["text"])
+        self.assertNotIn("Click image to inspect taxonomy.", res["r3QBackOpenedOrient"]["text"])
         self.assertNotIn("Ips typographus", res["r3QBackOpenedOrient"]["text"])
         self.assertIn("Dorsal", res["r3QBackOpenedOrient"]["photoOverlayText"])
         self.assertIn("Ips typographus", res["r3QBackOpenedOrient"]["lightboxNames"])

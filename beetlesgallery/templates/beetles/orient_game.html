@@ -146,43 +146,48 @@
   {% include "beetles/includes/flag_roi_modal.html" %}
 
   <dialog id="og-lightbox" class="og-dialog og-lightbox" data-testid="og-lightbox" aria-labelledby="og-lightbox-title">
-    <div class="og-dialog-head">
-      <div class="og-lightbox-head-copy">
-        <h2 id="og-lightbox-title">Inspect specimen</h2>
-        <span id="og-lightbox-count" class="og-lightbox-count" data-testid="og-gallery-count" hidden></span>
-      </div>
-      <div class="og-lightbox-actions">
-        <button type="button" class="og-zoom-reset og-zoom-reset-inline hit-area" data-og-lb-reset hidden aria-label="Reset zoom" title="Reset zoom">
-          <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
-        </button>
-        <button
-          type="button"
-          id="og-lb-flag"
-          class="og-lb-tool-btn hit-area"
-          data-og-lb-flag
-          data-testid="og-lb-flag"
-          aria-label="Flag this photo"
-          title="Flag this photo (R)"
-        >
-          <i class="fi fi-rr-flag" aria-hidden="true"></i><span>Flag</span>
-        </button>
-        <button
-          type="button"
-          id="og-lb-light-toggle"
-          class="og-lb-tool-btn hit-area"
-          data-og-lb-light-toggle
-          aria-expanded="false"
-          aria-controls="og-lb-light-panel"
-          title="Adjust photo brightness and contrast (L)"
-        >
-          <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span>
-        </button>
-        <button type="button" class="og-dialog-close hit-area" data-og-lightbox-close aria-label="Close">
-          <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
-        </button>
-      </div>
+    <h2 id="og-lightbox-title" class="og-sr">Inspect specimen</h2>
+    <button type="button" class="og-lb-close hit-area" data-og-lightbox-close aria-label="Close">
+      <i class="fi fi-rr-cross" aria-hidden="true"></i>
+    </button>
+    <span id="og-lightbox-count" class="og-lightbox-count" data-testid="og-gallery-count" hidden></span>
+    <button type="button" id="og-lb-prev" class="og-lb-nav og-lb-prev hit-area" data-og-lb-prev data-testid="og-lb-prev" hidden aria-label="Previous photo of this specimen" title="Previous photo (A or Left Arrow)">
+      <i class="fi fi-rr-angle-left" aria-hidden="true"></i>
+    </button>
+    <button type="button" id="og-lb-next" class="og-lb-nav og-lb-next hit-area" data-og-lb-next data-testid="og-lb-next" hidden aria-label="Next photo of this specimen" title="Next photo (D or Right Arrow)">
+      <i class="fi fi-rr-angle-right" aria-hidden="true"></i>
+    </button>
+    <div class="og-lightbox-body" data-og-lb-frame title="Scroll, pinch or double-click to zoom">
+      <img id="og-lightbox-img" class="og-lightbox-img" src="" alt="Full specimen crop" draggable="false">
+      <button type="button" class="og-zoom-reset og-lb-reset hit-area" data-og-lb-reset hidden aria-label="Reset zoom" title="Reset zoom">
+        <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
+      </button>
+      <button
+        type="button"
+        id="og-lb-flag"
+        class="og-flag-btn og-lb-flag hit-area"
+        data-og-lb-flag
+        data-testid="og-lb-flag"
+        aria-label="Flag photo"
+        title="Flag photo (R)"
+      >
+        <i class="fi fi-rr-flag" aria-hidden="true"></i><span class="sr-only">Flag</span>
+      </button>
     </div>
-    <div id="og-lb-light-panel" class="og-lb-light-panel" data-og-lb-light-panel hidden role="group" aria-label="Photo brightness and contrast">
+    <div id="og-lb-taxonomy" class="grv-lb-taxonomy" data-testid="og-lb-taxonomy" hidden></div>
+    <button
+      type="button"
+      id="og-lb-light-toggle"
+      class="og-light-btn og-lb-light hit-area"
+      data-og-lb-light-toggle
+      aria-expanded="false"
+      aria-controls="og-lb-light-panel"
+      aria-label="Adjust brightness and contrast"
+      title="Adjust brightness and contrast (L)"
+    >
+      <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span>
+    </button>
+    <div id="og-lb-light-panel" class="og-light-panel og-lb-light-panel" data-og-lb-light-panel hidden role="group" aria-label="Photo brightness and contrast">
       <label class="og-light-row">
         <span>Brightness</span>
         <input type="range" data-og-brightness min="50" max="250" step="5" value="100" aria-label="Brightness">
@@ -194,19 +199,6 @@
       <div class="og-light-foot">
         <button type="button" class="og-light-reset" data-og-light-reset>Reset</button>
       </div>
-    </div>
-    <div class="og-lightbox-body" data-og-lb-frame>
-      <button type="button" id="og-lb-prev" class="og-lb-nav og-lb-prev hit-area" data-og-lb-prev data-testid="og-lb-prev" hidden aria-label="Previous photo of this specimen" title="Previous photo (A or Left Arrow)">
-        <i class="fi fi-rr-angle-left" aria-hidden="true"></i>
-      </button>
-      <img id="og-lightbox-img" class="og-lightbox-img" src="" alt="Full specimen crop">
-      <button type="button" id="og-lb-next" class="og-lb-nav og-lb-next hit-area" data-og-lb-next data-testid="og-lb-next" hidden aria-label="Next photo of this specimen" title="Next photo (D or Right Arrow)">
-        <i class="fi fi-rr-angle-right" aria-hidden="true"></i>
-      </button>
-    </div>
-    <div id="og-lb-taxonomy" class="grv-lb-taxonomy" data-testid="og-lb-taxonomy" hidden></div>
-    <div class="og-dialog-foot">
-      <button type="button" class="btn-secondary" data-og-lightbox-close>Close</button>
     </div>
   </dialog>
 

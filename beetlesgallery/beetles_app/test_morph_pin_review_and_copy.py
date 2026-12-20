@@ -576,8 +576,8 @@ class MorphPinReviewIntegrationTests(MorphGameBase):
         parsed_q = _parse_html(q_html)
         testids_q = [attrs.get("data-testid", "") for _tag, attrs in parsed_q.elements]
 
-        self.assertIn("Pick up to 2 points closest to the", parsed_q.visible_text)
-        self.assertIn("Pick 1 or 2 points", parsed_q.visible_text)
+        self.assertIn("Pick up to 2 locations closest to the", parsed_q.visible_text)
+        self.assertIn("Pick 1 or 2 locations.", parsed_q.visible_text)
         self.assertIn("mg-pin-review-prompt", testids_q)
         self.assertIn("mg-not-visible", testids_q)
         self.assertIn("mg-skip", testids_q)
@@ -630,7 +630,7 @@ class MorphPinReviewIntegrationTests(MorphGameBase):
         self.assertIn("mg-back", testids_r)
         self.assertIn("mg-next", testids_r)
         self.assertIn("mg-result-summary", testids_r)
-        self.assertIn(f"Point {chosen_slot + 1}", parsed_r.visible_text)
+        self.assertIn(f"Location {chosen_slot + 1}", parsed_r.visible_text)
         for slot in range(8):
             self.assertIn(f"mg-result-review-pin-{slot}", testids_r)
         chosen_el = next(
@@ -668,7 +668,7 @@ class MorphPinReviewIntegrationTests(MorphGameBase):
         self.assertEqual(ans_partial.shown["chosen_source"], "multi")
         partial_ctx = morph_game.look(ans_partial)
         self.assertEqual(partial_ctx["verdict"], "partly")
-        self.assertEqual(partial_ctx["verdict_text"], "Partly correct. 1 of your 2 points matched.")
+        self.assertEqual(partial_ctx["verdict_text"], "Partly correct. 1 of your 2 locations matched.")
         self.assertAlmostEqual(partial_ctx["agreement_score"], 0.6667, places=3)
         self.assertIn("hsl(142,", partial_ctx["verdict_color"])
         from beetlesgallery.beetles_app import morph_game_views as mgv
@@ -678,7 +678,7 @@ class MorphPinReviewIntegrationTests(MorphGameBase):
         self.assertNotEqual(partial_cel["kind"], "validated")
         self.assertEqual(mgv._morph_celebrate(ans_partial, 20.0)["kind"], "partial")
         s_lo, s_hi = sorted([p_hit_slot, p_miss_slot])
-        self.assertEqual(partial_ctx["picked_label"], f"Points {s_lo + 1} and {s_hi + 1}")
+        self.assertEqual(partial_ctx["picked_label"], f"Locations {s_lo + 1} and {s_hi + 1}")
         rf = RequestFactory()
         req = rf.get("/game/morphology/")
         req.user = u_partial
@@ -711,7 +711,7 @@ class MorphPinReviewIntegrationTests(MorphGameBase):
         self.assertEqual(ans_miss.points, 0.0)
         miss_ctx = morph_game.look(ans_miss)
         self.assertEqual(miss_ctx["verdict"], "wrong")
-        self.assertEqual(miss_ctx["verdict_text"], "Not quite. Another point was closer.")
+        self.assertEqual(miss_ctx["verdict_text"], "Not quite. Another location was closer.")
 
     def test_morph_result_unpaid_and_held_copy_uses_friendly_wording(self):
         data = self._seed_four_species()
@@ -752,12 +752,13 @@ class MorphPinReviewIntegrationTests(MorphGameBase):
         req.user = self.player
         html = render_to_string("beetles/includes/morph_game_result.html", morph_game.look(row), req)
         parsed = _parse_html(html)
-        self.assertIn('data-testid="mg-unpaid"', html)
+        self.assertNotIn('data-testid="mg-unpaid"', html)
         self.assertIn('data-testid="mg-held"', html)
-        self.assertIn(
+        self.assertNotIn(
             "Your answer is saved. You will receive points once it is reviewed or when other players agree with your choice.",
             parsed.visible_text,
         )
+        self.assertNotIn('data-testid="mg-points"', html)
         self.assertIn(
             "Your report is saved and will be shared with curators once confirmed by review or other players.",
             parsed.visible_text,

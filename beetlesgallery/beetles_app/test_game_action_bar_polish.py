@@ -275,7 +275,7 @@ class MinimalInstructionsAboveActionsTests(SimpleTestCase):
                     "review_pins": [{"slot": 0, "label": "1", "x": 0.4, "y": 0.4}],
                 },
                 'data-testid="mg-pin-review-prompt"',
-                "Pick the closest point.",
+                "Pick the closest location.",
             ),
             (
                 "locate_pin_review_eight_points",
@@ -294,7 +294,7 @@ class MinimalInstructionsAboveActionsTests(SimpleTestCase):
                     ],
                 },
                 'data-testid="mg-pin-review-prompt"',
-                "Pick 1 or 2 points.",
+                "Pick 1 or 2 locations.",
             ),
             (
                 "locate_spotlight_mcq",

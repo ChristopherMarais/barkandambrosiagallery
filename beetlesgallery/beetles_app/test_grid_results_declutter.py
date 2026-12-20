@@ -83,6 +83,6 @@ class VoteTagTests(SimpleTestCase):
         self.assertNotIn('["vote", "flat"]', self.html)
 
     def test_the_line_under_the_result_counts_the_votes(self):
-        # they earn by agreement now (test_ai_judge), so the line says so
-        self.assertIn('" picks are on beetles in review: they earn as stronger players or the AI agree."', self.html)
-        self.assertIn('"1 pick is on a beetle in review: it earns as stronger players or the AI agree."', self.html)
+        self.assertIn('" picks are on beetles in review."', self.html)
+        self.assertIn('"1 pick is on a beetle in review."', self.html)
+        self.assertNotIn("they earn as stronger players or the AI agree", self.html)

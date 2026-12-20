@@ -108,7 +108,7 @@ class IconCentringTests(SimpleTestCase):   # C7
         self.assertIn(":is(#game, #lightbox, #recap, #toasts, .gp-popups) .fi::before { display: block; line-height: 1; }", PAGE)
 
     def test_the_pills_centre_both_ways(self):
-        self.assertIn("#light-btn, .more-chip, #chip, #combo, #level-chip, #focus-btn, #lb-light, .flag-badge, .rv-seen { justify-content: center; }", PAGE)
+        self.assertIn("#light-btn, .more-chip, #chip, #combo, #level-chip, #focus-btn, #lb-light, .flag-badge { justify-content: center; }", PAGE)
         self.assertIn('#lightbox > button[aria-label="Close"], .lb-nav { display: inline-flex; align-items: center; justify-content: center;', PAGE)
         for pill in (".report-chip {", ".zoom-chip {", ".icon-btn {", "#lb-primary {", ".tap-mark {"):
             rule = PAGE[PAGE.index("  " + pill):]

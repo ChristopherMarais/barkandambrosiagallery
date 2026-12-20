@@ -1,54 +1,42 @@
 {# Shared Morphology interactive dialogs (Inspect lightbox, Flag photo, Morphology terms, Previous round) for solo and All modes. #}
 <dialog id="mg-lightbox" class="mg-dialog mg-lightbox" data-testid="mg-lightbox" data-report-image-url="{% url 'morph_game_report_image' %}" aria-labelledby="mg-lightbox-title">
-  <div class="mg-dialog-head">
-    <div class="mg-lightbox-head-copy">
-      <h2 id="mg-lightbox-title">Inspect specimen</h2>
-      <span id="mg-lightbox-count" class="mg-lightbox-count" data-testid="mg-gallery-count" hidden></span>
-    </div>
-    <button type="button" id="mg-lightbox-close" class="mg-dialog-close hit-area" aria-label="Close">
-      <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
-    </button>
-  </div>
+  <h2 id="mg-lightbox-title" class="mg-sr">Inspect specimen</h2>
+  <button type="button" id="mg-lightbox-close" class="mg-lb-close hit-area" aria-label="Close">
+    <i class="fi fi-rr-cross" aria-hidden="true"></i>
+  </button>
+  <span id="mg-lightbox-count" class="mg-lightbox-count" data-testid="mg-gallery-count" hidden></span>
+  <button type="button" id="mg-lightbox-prev" class="mg-lb-nav mg-lb-prev hit-area" data-mg="lb-prev" data-testid="mg-lb-prev" hidden aria-label="Previous photo of this specimen" title="Previous photo (A or Left Arrow)">
+    <i class="fi fi-rr-angle-left" aria-hidden="true"></i>
+  </button>
+  <button type="button" id="mg-lightbox-next" class="mg-lb-nav mg-lb-next hit-area" data-mg="lb-next" data-testid="mg-lb-next" hidden aria-label="Next photo of this specimen" title="Next photo (D or Right Arrow)">
+    <i class="fi fi-rr-angle-right" aria-hidden="true"></i>
+  </button>
   <div class="mg-lightbox-body" data-mg="lightbox-wrap">
-    <button type="button" id="mg-lightbox-reset" class="mg-reset-zoom hit-area" data-mg="reset-zoom" aria-label="Reset zoom" title="Reset zoom" hidden>
-      <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
-    </button>
-    <button type="button" id="mg-lightbox-prev" class="mg-lb-nav mg-lb-prev hit-area" data-mg="lb-prev" data-testid="mg-lb-prev" hidden aria-label="Previous photo of this specimen" title="Previous photo (A or Left Arrow)">
-      <i class="fi fi-rr-angle-left" aria-hidden="true"></i>
-    </button>
-    <button type="button" id="mg-lightbox-next" class="mg-lb-nav mg-lb-next hit-area" data-mg="lb-next" data-testid="mg-lb-next" hidden aria-label="Next photo of this specimen" title="Next photo (D or Right Arrow)">
-      <i class="fi fi-rr-angle-right" aria-hidden="true"></i>
-    </button>
-    <div id="mg-lightbox-viewport" class="mg-lightbox-viewport">
+    <div id="mg-lightbox-viewport" class="mg-lightbox-viewport" title="Scroll, pinch or double-click to zoom">
       <div id="mg-lightbox-canvas" class="mg-lightbox-canvas">
         <img id="mg-lightbox-img" class="mg-lightbox-img" src="" alt="Full specimen crop" draggable="false">
         <div id="mg-lightbox-overlay" class="mg-pin-overlay" data-mg="lightbox-overlay" hidden></div>
       </div>
     </div>
-    <div class="mg-photo-tools mg-lightbox-tools">
-      <div class="mg-photo-tools-group">
-        {% if areas.game_flag %}
-        <button type="button" id="mg-lightbox-flag" class="mg-tool-btn hit-area" data-testid="mg-lightbox-flag"
-          title="Flag photo (R)" aria-label="Flag photo" hidden>
-          <i class="fi fi-rr-flag" aria-hidden="true"></i><span>Flag</span><kbd class="kbd" aria-hidden="true">R</kbd>
-        </button>
-        {% endif %}
-      </div>
-      <button type="button" id="mg-lightbox-light-toggle" class="mg-tool-btn hit-area" data-mg="light-toggle"
-        aria-expanded="false" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)">
-        <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
-      </button>
-    </div>
-    <div id="mg-lightbox-light-panel" class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
-      <label class="mg-light-row"><span>Brightness</span><input type="range" min="50" max="250" step="5" value="100" data-mg="brightness" aria-label="Brightness"></label>
-      <label class="mg-light-row"><span>Contrast</span><input type="range" min="50" max="250" step="5" value="100" data-mg="contrast" aria-label="Contrast"></label>
-      <div class="mg-light-foot"><button type="button" class="mg-light-reset" data-mg="light-reset">Reset</button></div>
-    </div>
+    <button type="button" id="mg-lightbox-reset" class="mg-reset-zoom hit-area" data-mg="reset-zoom" aria-label="Reset zoom" title="Reset zoom" hidden>
+      <i class="fi fi-rr-compress-alt" aria-hidden="true"></i><span>Reset zoom</span>
+    </button>
+    {% if areas.game_flag %}
+    <button type="button" id="mg-lightbox-flag" class="mg-photo-flag-btn hit-area" data-testid="mg-lightbox-flag"
+      title="Flag photo (R)" aria-label="Flag photo" hidden>
+      <i class="fi fi-rr-flag" aria-hidden="true"></i><span class="sr-only">Flag</span>
+    </button>
+    {% endif %}
   </div>
   <div id="mg-lb-taxonomy" class="grv-lb-taxonomy" data-testid="mg-lb-taxonomy" hidden></div>
-  <div class="mg-dialog-foot">
-    <span class="mg-hint" style="margin:0 auto 0 0;">Scroll, pinch, or click to zoom; drag to pan.</span>
-    <button type="button" id="mg-lightbox-close-btn" class="btn-secondary">Close</button>
+  <button type="button" id="mg-lightbox-light-toggle" class="mg-tool-btn mg-lb-light hit-area" data-mg="light-toggle"
+    aria-expanded="false" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)">
+    <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span>
+  </button>
+  <div id="mg-lightbox-light-panel" class="mg-light-panel mg-lb-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
+    <label class="mg-light-row"><span>Brightness</span><input type="range" min="50" max="250" step="5" value="100" data-mg="brightness" aria-label="Brightness"></label>
+    <label class="mg-light-row"><span>Contrast</span><input type="range" min="50" max="250" step="5" value="100" data-mg="contrast" aria-label="Contrast"></label>
+    <div class="mg-light-foot"><button type="button" class="mg-light-reset" data-mg="light-reset">Reset</button></div>
   </div>
 </dialog>
 

@@ -493,13 +493,12 @@ class MorphMorePhotosTests(_SpecimenMediaMixin, PageBehaviourCase):
         _grant_perks(self.player, game_levels.SPECIMEN_PHOTOS, game_levels.MORPH_PAIR)
         _grant_perks(self.other_user, game_levels.SPECIMEN_PHOTOS, game_levels.MORPH_PAIR)
 
-        # 1. Morphology Map (pin, pin_review, mcq)
+        # 1. Morphology Map (pin, pin_review, mcq): multiple specimen photos disabled even when perk is unlocked
         for mode in ("pin", "pin_review", "mcq"):
             row = self._make_map_row(mode)
             q = morph_game.question(row)
-            self.assertEqual(len(q["extra_photos"]), 2, mode)
-            self.assertEqual([ep["photo"] for ep in q["extra_photos"]], [1, 2])
-            self.assertIn("0", q["extra_photos_by_slot"])
+            self.assertEqual(q["extra_photos"], [], mode)
+            self.assertEqual(q["extra_photos_by_slot"], {}, mode)
             q_dump = json.dumps(q)
             for secret in (
                 str(self.map_primary.id),
@@ -511,7 +510,7 @@ class MorphMorePhotosTests(_SpecimenMediaMixin, PageBehaviourCase):
             ):
                 self.assertNotIn(secret, q_dump)
 
-        # Render question & result templates for Map
+        # Render question & result templates for Map: zero More photos chip or extra photos JSON
         from django.template.loader import render_to_string
         from django.test import RequestFactory
 
@@ -524,44 +523,52 @@ class MorphMorePhotosTests(_SpecimenMediaMixin, PageBehaviourCase):
             {"q": morph_game.question(pin_row), "note": "", "areas": {"game_flag": True}},
             request=req,
         )
-        self.assertIn('data-mg="more-photos"', q_html)
-        self.assertIn("+2", q_html)
-        self.assertIn("data-mg-extra-photos-json", q_html)
+        self.assertNotIn('data-mg="more-photos"', q_html)
+        self.assertNotIn("data-mg-extra-photos-json", q_html)
         for secret in (str(self.map_extra_1.id), "Xyleborus", "dispar"):
             self.assertNotIn(secret, q_html)
 
-        # 2. Morphology Picker: slot 0 gets chip, slot 1 (no extra photos) does not
+        # 2. Morphology Picker: multiple specimen photos disabled on question & result cards
         picker_row = self._make_picker_row()
         q_picker = morph_game.question(picker_row)
-        self.assertEqual(len(q_picker["photos"][0]["extra_photos"]), 2)
+        self.assertEqual(q_picker["photos"][0]["extra_photos"], [])
         self.assertEqual(q_picker["photos"][1]["extra_photos"], [])
-        self.assertEqual(list(q_picker["extra_photos_by_slot"].keys()), ["0"])
+        self.assertEqual(q_picker["extra_photos_by_slot"], {})
         picker_q_html = render_to_string(
             "beetles/includes/morph_game_question.html",
             {"q": q_picker, "note": "", "areas": {"game_flag": True}},
             request=req,
         )
-        self.assertIn('data-testid="mg-tile-more-0"', picker_q_html)
+        self.assertNotIn('data-testid="mg-tile-more-0"', picker_q_html)
         self.assertNotIn('data-testid="mg-tile-more-1"', picker_q_html)
+        self.assertNotIn('data-mg="more-photos"', picker_q_html)
+        self.assertNotIn("data-mg-extra-photos-json", picker_q_html)
         for secret in (str(self.map_extra_1.id), "Xyleborus", "dispar", "Ambrosiodmus"):
             self.assertNotIn(secret, picker_q_html)
 
-        # Result card for Picker & Map also include extra_photos
         picker_row.choice = MorphGameAnswer.Choice.MATCH
         picker_row.picked = "slot:0"
         picker_row.save(update_fields=["choice", "picked"])
+        picker_res_ctx = morph_game.look(picker_row)
+        self.assertEqual(picker_res_ctx["extra_photos_by_slot"], {})
+        self.assertTrue(all(p["extra_photos"] == [] for p in picker_res_ctx["match_photos"]))
         res_picker_html = render_to_string(
             "beetles/includes/morph_game_result.html",
-            {**morph_game.look(picker_row), "areas": {"game_flag": True}},
+            {**picker_res_ctx, "areas": {"game_flag": True}},
             request=req,
         )
-        self.assertIn('data-testid="mg-tile-more-0"', res_picker_html)
+        self.assertNotIn('data-testid="mg-tile-more-0"', res_picker_html)
         self.assertNotIn('data-testid="mg-tile-more-1"', res_picker_html)
+        self.assertNotIn('data-mg="more-photos"', res_picker_html)
+        self.assertNotIn("data-mg-extra-photos-json", res_picker_html)
 
-        # Crop endpoint: owner gets 200 image bytes, bad params get 404, other user gets 404
+        # Crop endpoint: owner gets 200 image bytes for primary & extra, bad params get 404, other user gets 404
         self.client.force_login(self.player)
-        for ep in q_picker["photos"][0]["extra_photos"]:
-            resp = self.client.get(ep["small"])
+        for photo_idx in (0, 1, 2):
+            url = reverse("morph_game_crop", args=[picker_row.pk, 0, "small"])
+            if photo_idx:
+                url += f"?photo={photo_idx}"
+            resp = self.client.get(url)
             self.assertEqual(resp.status_code, 200)
             self.assertTrue(resp["Content-Type"].startswith("image/"))
             _close_response(resp)

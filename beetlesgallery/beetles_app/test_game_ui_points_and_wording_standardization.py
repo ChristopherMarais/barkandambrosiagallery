@@ -146,7 +146,7 @@ class PointsPillVisualStandardizationTests(SimpleTestCase):
 
         mg_res = _read(TEMPLATES / "includes/morph_game_result.html")
         self.assertIn(
-            "mg-points{% if points is not None and points > 0 %} is-gain{% elif points is not None and points < 0 %} is-loss{% endif %}",
+            "mg-points{% if points > 0 %} is-gain{% elif points < 0 %} is-loss{% endif %}",
             mg_res,
         )
 
@@ -357,8 +357,8 @@ class LiveEngineStandardizationTests(GameCase):
         cases = [
             (MorphGameAnswer.Choice.MATCH, True, True, 3.5, "right", "Correct."),
             (MorphGameAnswer.Choice.MATCH, True, False, -3.5, "wrong", "Not quite."),
-            (MorphGameAnswer.Choice.MATCH, False, None, 2.0, "open", "Recorded."),
-            (MorphGameAnswer.Choice.NOT_VISIBLE, False, None, 0.5, "open", "Recorded."),
+            (MorphGameAnswer.Choice.MATCH, False, None, 2.0, "open", "Submitted for review"),
+            (MorphGameAnswer.Choice.NOT_VISIBLE, False, None, 0.5, "open", "Submitted for review"),
             (MorphGameAnswer.Choice.SKIP, False, None, 0.0, "open", "Skipped"),
         ]
         for idx, (choice, pin_check, pin_hit, pts, want_verdict, want_prefix) in enumerate(cases):
