@@ -1123,6 +1123,26 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
         self.assertNotIn("Ventral", skip_body["skipped_card"])
         self.assertNotIn("Syntheticus", skip_body["skipped_card"])
 
+    def test_first_open_vote_detail_shows_submitted_for_review_by_curators(self):
+        roi_open = self.make_roi(aspect="", validated=False, taxon=self.taxon)
+        self.client.force_login(self.player)
+
+        row = OrientGameAnswer.objects.create(
+            player=self.player, beetle=roi_open, kind=OrientGameAnswer.Kind.OPEN, expected="",
+        )
+        ans_res = self.client.post(
+            reverse("orient_game_answer"),
+            {"id": str(row.pk), "choice": "dorsal", "seconds": "2"},
+        )
+        self.assertEqual(ans_res.status_code, 200)
+        body = ans_res.json()
+        r = body["result"]
+        self.assertEqual(r["verdict"], "open")
+        self.assertEqual(r["detail"], "Submitted for review by curators.")
+        self.assertIn("Submitted for review by curators.", body["card"])
+        self.assertNotIn("First vote on this photo", body["card"])
+        self.assertNotIn("once other players agree", body["card"])
+
     def test_flagging_reviewed_row_preserves_live_pending_question(self):
         roi1 = self.make_roi(aspect="dorsal", validated=True, taxon=self.taxon)
         roi2 = self.make_roi(aspect="lateral", validated=True, taxon=self.taxon)

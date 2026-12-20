@@ -598,7 +598,7 @@ def result(row, *, info=None):
                     f"({pct}% agree on {verdict_obj.label}). You earn a {bonus_text} bonus if consensus matches your pick."
                 )
         else:
-            detail = f"First vote on this photo. You earn a {bonus_text} bonus once other players agree with your pick."
+            detail = "Submitted for review by curators."
 
     taxon = roi.taxon if roi else None
     taxonomy = None if expected_key in rules.NON_BEETLE_KEYS else game_taxonomy.roi_taxonomy(roi, player_id=row.player_id)
