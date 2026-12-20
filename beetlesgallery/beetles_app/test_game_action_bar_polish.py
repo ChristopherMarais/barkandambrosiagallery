@@ -214,7 +214,7 @@ class MinimalInstructionsAboveActionsTests(SimpleTestCase):
         orient_menu_pos = play.index('data-testid="mixed-orient-menu"')
         self.assertLess(orient_prompt_pos, orient_hint_pos)
         self.assertLess(orient_hint_pos, orient_menu_pos)
-        self.assertIn(">Pick up to 3 angles.</p>", play)
+        self.assertIn(">Pick up to 3.</p>", play)
 
         self.assertIn('return "Pick a subfamily first.";', play)
         self.assertIn('return "Pick how closely related.";', play)
@@ -243,7 +243,7 @@ class MinimalInstructionsAboveActionsTests(SimpleTestCase):
         self.assertLess(prompt_pos, hint_pos)
         self.assertLess(hint_pos, menu_pos)
         self.assertLess(hint_pos, bar_pos)
-        self.assertIn(">Pick up to 3 angles.</p>", html)
+        self.assertIn(">Pick up to 3.</p>", html)
         self.assertNotIn("<p", html[bar_end:])
 
     def test_morphology_map_and_picker_rendered_questions_have_minimal_hint_strictly_above_actions(self):

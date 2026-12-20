@@ -73,16 +73,6 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
 
     <div class="mg-play-media mg-area-media">
       {% if format == "match_beetle" or match_list %}
-      <div class="mg-match-toolbar">
-        <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)">
-          <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
-        </button>
-        <div class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
-          <label class="mg-light-row"><span>Brightness</span><input type="range" min="50" max="250" step="5" value="100" data-mg="brightness" aria-label="Brightness"></label>
-          <label class="mg-light-row"><span>Contrast</span><input type="range" min="50" max="250" step="5" value="100" data-mg="contrast" aria-label="Contrast"></label>
-          <div class="mg-light-foot"><button type="button" class="mg-light-reset" data-mg="light-reset">Reset</button></div>
-        </div>
-      </div>
       {% with res_grid_n=match_list|length %}
       <div class="mg-match-grid mg-match-grid--{{ res_grid_n }} mg-match-grid--results" data-grid-size="{{ res_grid_n }}" data-testid="mg-match-results">
         {% for p in match_list %}
@@ -148,6 +138,16 @@ Result card after answering a Morphology question (Morphology Map or Morphology 
         {% endfor %}
       </div>
       {% endwith %}
+      <div class="mg-match-toolbar">
+        <button type="button" class="mg-tool-btn hit-area" data-mg="light-toggle" aria-expanded="false" aria-label="Adjust brightness and contrast" title="Adjust brightness and contrast (L)">
+          <i class="fi fi-rr-brightness" aria-hidden="true"></i><span>Lighting</span><kbd class="kbd" aria-hidden="true">L</kbd>
+        </button>
+        <div class="mg-light-panel" data-mg="light-panel" role="group" aria-label="Photo brightness and contrast" hidden>
+          <label class="mg-light-row"><span>Brightness</span><input type="range" min="50" max="250" step="5" value="100" data-mg="brightness" aria-label="Brightness"></label>
+          <label class="mg-light-row"><span>Contrast</span><input type="range" min="50" max="250" step="5" value="100" data-mg="contrast" aria-label="Contrast"></label>
+          <div class="mg-light-foot"><button type="button" class="mg-light-reset" data-mg="light-reset">Reset</button></div>
+        </div>
+      </div>
       {% elif small_url or large_url %}
       <div
         class="mg-photo-wrap mg-photo-wrap--result{% if consensus_is_community and verdict == 'right' %} is-ring-community{% elif consensus_is_community and verdict == 'not_visible_agreed' %} is-ring-community{% elif verdict == 'right' or verdict == 'not_visible_agreed' %} is-ring-right{% elif verdict == 'wrong' or verdict == 'pin_missed' %} is-ring-wrong{% elif verdict == 'partly' %} is-ring-partly{% else %} is-ring-open{% endif %}"

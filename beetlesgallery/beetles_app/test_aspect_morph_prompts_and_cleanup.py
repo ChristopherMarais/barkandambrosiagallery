@@ -167,7 +167,8 @@ class AspectRemoveNotABeetleAndPromptTests(OrientGameBaseCase):
         self.assertLess(p_pos, h_pos)
         self.assertLess(h_pos, m_pos)
         self.assertLess(m_pos, s_pos)
-        self.assertIn(">Pick up to 3 angles.</p>", standalone)
+        self.assertIn(">Pick up to 3.</p>", standalone)
+        self.assertNotIn("Pick up to 3 angles", standalone)
 
         mixed = self.client.get(reverse("game_play", args=["mixed"])).content.decode("utf-8")
         self.assertNotIn('data-orient="label"', mixed)
@@ -181,7 +182,8 @@ class AspectRemoveNotABeetleAndPromptTests(OrientGameBaseCase):
         self.assertLess(op_pos, oh_pos)
         self.assertLess(oh_pos, om_pos)
         self.assertLess(om_pos, os_pos)
-        self.assertIn(">Pick up to 3 angles.</p>", mixed)
+        self.assertIn(">Pick up to 3.</p>", mixed)
+        self.assertNotIn("Pick up to 3 angles", mixed)
 
 
 class MorphologyWordingAndNoRedundantInfoBtnTests(MorphGameBase):

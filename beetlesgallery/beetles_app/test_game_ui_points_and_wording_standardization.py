@@ -235,6 +235,54 @@ class ImageOverlayButtonsStandardizationTests(SimpleTestCase):
         self.assertIn(":is(.mg-match-tile, .mg-match-result-tile)", mg_css)
         self.assertIn("opacity: 0.55;", mg_css)
 
+    def test_standardized_corner_placement_across_all_photo_modes_and_lightboxes(self):
+        # 1. Standalone Aspect: Expand (top-right) and Flag (bottom-left) sit INSIDE the shrink-wrapped photo frame,
+        #    Lighting stays at stage bottom-right, and More photos is removed.
+        for rel in ("includes/orient_game_question.html", "includes/orient_game_result.html"):
+            src = _strip_comments(_read(TEMPLATES / rel))
+            frame_start = src.index('data-og-frame')
+            light_pos = src.index('data-og-light-toggle')
+            frame_close = src.rindex("</div>", frame_start, light_pos)
+            frame_html = src[frame_start:frame_close]
+            self.assertIn('class="og-photo-top-right"', frame_html, f"{rel} Expand must sit inside .og-photo-frame")
+            self.assertIn('data-og-expand', frame_html, f"{rel} Expand must sit inside .og-photo-frame")
+            self.assertIn('data-og-flag-open', frame_html, f"{rel} Flag must sit inside .og-photo-frame")
+            self.assertNotIn("data-og-more-photos", src, f"{rel} must not include More photos button")
+            self.assertNotIn('data-testid="more-photos"', src, f"{rel} must not include More photos button")
+
+        og_css = _read(STATIC_CSS / "orient_game.css")
+        self.assertIn("container-type: size;", og_css)
+        self.assertIn("left: 0.375rem;\n  bottom: 0.375rem;", og_css)
+        self.assertIn("right: 0.375rem;\n  bottom: 0.375rem;", og_css)
+
+        # 2. Aspect Lightbox places Reset zoom (top-right), Flag (bottom-left), and Lighting (bottom-right) inside body
+        og_page = _strip_comments(_read(TEMPLATES / "orient_game.html"))
+        lb_start = og_page.index('id="og-lightbox"')
+        lb_body_start = og_page.index('class="og-lightbox-body"', lb_start)
+        lb_tax_pos = og_page.index('id="og-lb-taxonomy"', lb_body_start)
+        lb_head = og_page[lb_start:lb_body_start]
+        lb_body = og_page[lb_body_start:lb_tax_pos]
+        self.assertNotIn('id="og-lb-flag"', lb_head)
+        self.assertNotIn('id="og-lb-light-toggle"', lb_head)
+        self.assertIn('data-og-lb-reset', lb_body)
+        self.assertIn('id="og-lb-flag"', lb_body)
+        self.assertIn('id="og-lb-light-toggle"', lb_body)
+        self.assertIn('id="og-lb-light-panel"', lb_body)
+
+        # 3. Mixed Aspect shrink-wraps .cell identically to Naming, keeps .rv-whole at top-right
+        play = _read(TEMPLATES / "game_play.html")
+        self.assertIn('#game[data-mode="orient"] #photos .cell { flex: 0 1 auto;', play)
+        self.assertIn('if ((MODE === "classify" || MODE === "orient") && im.ar) photoShape(cell, im.ar);', play)
+        self.assertIn(':is(#photos, #previous-photos) .cell > .rv-whole { top: 0.5rem; right: 0.5rem; bottom: auto; left: auto; }', play)
+
+        # 4. Morphology Picker places Lighting toolbar below the grid (bottom-right) with upward-opening panel
+        mg_q = _strip_comments(_read(TEMPLATES / "includes/morph_game_question.html"))
+        self.assertLess(mg_q.index('class="mg-match-grid'), mg_q.index('class="mg-match-toolbar"'))
+        mg_r = _strip_comments(_read(TEMPLATES / "includes/morph_game_result.html"))
+        self.assertLess(mg_r.index('data-testid="mg-match-results"'), mg_r.index('class="mg-match-toolbar"'))
+        mg_css = _read(STATIC_CSS / "morph_game.css")
+        self.assertIn(".mg-match-toolbar .mg-light-panel { bottom: calc(100% + 0.375rem); top: auto; right: 0; }", mg_css)
+
 
 class VerdictWordingAndChromeStandardizationTests(SimpleTestCase):
     """Consistent verdict vocabulary, stats labels, header chrome, and zero prose dashes."""

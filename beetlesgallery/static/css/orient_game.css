@@ -244,31 +244,33 @@ body.consent-showing #og-shell {
   flex-direction: column;
 }
 
-/* Left / top specimen photo stage */
+/* Left / top specimen photo stage (container-sized so .og-photo-frame hugs the image just like Naming) */
 .og-photo-area {
-  --og-light-pad: 3.375rem;
+  --og-pad: 0.5rem;
+  --og-light: 2.25rem;
   position: relative;
+  container-type: size;
   flex: 1 1 0;
   min-height: 12rem;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0.625rem 0.625rem var(--og-light-pad);
+  padding: var(--og-pad) var(--og-pad) calc(var(--og-pad) + var(--og-light));
   background: #f3f4f6;
   overflow: hidden;
 }
 
 .og-photo-frame {
   position: relative;
+  flex: 0 1 auto;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 100%;
-  height: 100%;
+  width: min(100%, calc((100cqh - 2 * var(--og-pad) - var(--og-light)) * var(--og-ar, 1.3333)));
   max-width: 100%;
   max-height: 100%;
-  aspect-ratio: var(--og-ar, auto);
-  border-radius: 0.875rem;
+  aspect-ratio: var(--og-ar, 4 / 3);
+  border-radius: 1rem;
   overflow: hidden;
   touch-action: none;
   user-select: none;
@@ -289,24 +291,23 @@ body.consent-showing #og-shell {
 
 .og-photo-img {
   display: block;
-  max-width: 100%;
-  max-height: 100%;
-  width: auto;
-  height: auto;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
-  border-radius: 0.75rem;
+  border-radius: inherit;
   filter: var(--og-photo-filter, none);
   transform-origin: center center;
   transition: transform 0.14s ease-out;
   -webkit-user-drag: none;
 }
 
-/* Photo corner controls: Flag (bottom-left), Reset zoom + Expand (top-right), Lighting (bottom-right) */
+/* Standardized photo corner controls matching Naming (game_play.html):
+   Reset zoom + Expand (top-right of photo), Flag (bottom-left of photo), Lighting (bottom-right of stage) */
 .og-photo-top-right {
   position: absolute;
   right: 0.5rem;
   top: 0.5rem;
-  z-index: 4;
+  z-index: 5;
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
@@ -319,9 +320,9 @@ body.consent-showing #og-shell {
 
 .og-flag-btn {
   position: absolute;
-  left: 0.5rem;
-  bottom: 0.5rem;
-  z-index: 4;
+  left: 0.375rem;
+  bottom: 0.375rem;
+  z-index: 5;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -332,7 +333,7 @@ body.consent-showing #og-shell {
   background: rgba(255, 255, 255, 0.94);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
   color: #374151;
-  font-size: 1rem;
+  font-size: 1.0625rem;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
@@ -340,42 +341,6 @@ body.consent-showing #og-shell {
   background: #ffffff;
   border-color: #6b7280;
   color: #111827;
-}
-
-.og-more-chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  height: 2.125rem;
-  padding: 0 0.65rem;
-  border-radius: 9999px;
-  border: 1px solid #d1d5db;
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
-  color: #374151;
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.og-more-chip:hover {
-  border-color: #6b7280;
-  color: #111827;
-}
-
-.og-more-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0.1rem 0.4rem;
-  border-radius: 9999px;
-  background: #f3f4f6;
-  color: #111827;
-  font-size: 0.7rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
 }
 
 .og-expand-btn {
@@ -428,8 +393,8 @@ body.consent-showing #og-shell {
 
 .og-light-btn {
   position: absolute;
-  right: 0.5rem;
-  bottom: 0.5rem;
+  right: 0.375rem;
+  bottom: 0.375rem;
   z-index: 4;
   display: inline-flex;
   align-items: center;
@@ -460,15 +425,16 @@ body.consent-showing #og-shell {
 }
 
 @media (hover: hover) {
-  .og-photo-area:hover :is(.og-flag-btn, .og-expand-btn, .og-zoom-reset, .og-light-btn):not(:hover):not(:focus-visible):not(.is-on) {
+  .og-photo-frame:hover :is(.og-flag-btn, .og-expand-btn, .og-zoom-reset):not(:hover):not(:focus-visible),
+  .og-photo-area:has(.og-photo-frame:hover) > .og-light-btn:not(:hover):not(:focus-visible):not(.is-on) {
     opacity: 0.25;
   }
 }
 
 .og-light-panel {
   position: absolute;
-  right: 0.5rem;
-  bottom: 2.875rem;
+  right: 0.375rem;
+  bottom: 2.75rem;
   z-index: 6;
   width: min(17.5rem, calc(100% - 1rem));
   padding: 0.75rem;
@@ -1305,122 +1271,55 @@ body.consent-showing #og-shell {
   min-width: 0;
 }
 
-.og-lightbox-count {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.18rem 0.6rem;
-  border-radius: 9999px;
-  border: 1px solid #d1d5db;
-  background: #ffffff;
-  color: #374151;
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-}
-
-.og-lightbox-count.is-primary {
-  border-color: #4b5563;
-  background: #111827;
-  color: #ffffff;
-}
-
-.og-lightbox-count[hidden] {
-  display: none;
-}
-
-.og-lightbox-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  flex: none;
-}
-
-.og-lb-tool-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.3rem;
-  height: 2rem;
-  padding: 0 0.65rem;
-  border-radius: 9999px;
-  border: 1px solid #d1d5db;
-  background: #ffffff;
-  color: #374151;
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.og-lb-tool-btn:hover,
-.og-lb-tool-btn.is-on {
-  border-color: #4b5563;
-  color: #111827;
-}
-
-.og-lb-light-panel {
-  flex: none;
-  padding: 0.65rem 1.25rem;
-  border-bottom: 1px solid #e5e7eb;
-  background: #ffffff;
-}
-
-.og-lb-light-panel[hidden] {
-  display: none;
-}
-
-.og-zoom-reset-inline {
-  position: static;
-  box-shadow: none;
-}
-
 .og-lightbox-body {
   position: relative;
-  padding: 0.75rem;
+  padding: 0.75rem 0.75rem 3.25rem;
   background: #f3f4f6;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
   flex: 1 1 auto;
-  min-height: 18rem;
+  min-height: 0;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
 }
 
-.og-lb-nav {
+.og-lb-reset {
   position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
+  top: 0.5rem;
+  right: 0.5rem;
   z-index: 5;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: 9999px;
+}
+
+.og-lb-flag {
+  left: 0.5rem;
+  bottom: 0.5rem;
+  z-index: 5;
+}
+
+.og-lb-light {
+  right: 0.5rem;
+  bottom: 0.5rem;
+  z-index: 5;
+}
+
+.og-lb-light-panel {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 2.875rem;
+  z-index: 6;
+  width: min(17.5rem, calc(100% - 1rem));
+  padding: 0.75rem;
   border: 1px solid #d1d5db;
-  background: rgba(255, 255, 255, 0.94);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
-  color: #111827;
-  font-size: 1rem;
-}
-
-.og-lb-nav:hover {
-  border-color: #4b5563;
+  border-radius: 0.75rem;
   background: #ffffff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
 }
 
-.og-lb-nav[hidden] {
+.og-lb-light-panel[hidden] {
   display: none;
-}
-
-.og-lb-prev {
-  left: 0.75rem;
-}
-
-.og-lb-next {
-  right: 0.75rem;
 }
 
 .og-lightbox-body.is-zoomed {
@@ -1438,7 +1337,7 @@ body.consent-showing #og-shell {
 .og-lightbox-img {
   display: block;
   max-width: 100%;
-  max-height: 76vh;
+  max-height: 66vh;
   width: auto;
   height: auto;
   border-radius: 0.375rem;
@@ -1446,6 +1345,10 @@ body.consent-showing #og-shell {
   transform-origin: center center;
   transition: transform 0.14s ease-out;
   -webkit-user-drag: none;
+}
+
+.og-lightbox.has-taxonomy .og-lightbox-img {
+  max-height: min(54vh, calc(100vh - 18rem));
 }
 
 /* Info dialog orientation definitions table */
@@ -1474,14 +1377,6 @@ body.consent-showing #og-shell {
 }
 
 @media (max-width: 479px) {
-  .og-more-chip .og-more-word,
-  .og-lb-tool-btn span {
-    display: none;
-  }
-  .og-lb-tool-btn {
-    width: 2rem;
-    padding: 0;
-  }
   .og-header {
     gap: 0.25rem;
   }
@@ -1511,10 +1406,11 @@ body.consent-showing #og-shell {
     flex-direction: row;
   }
   .og-photo-area {
+    --og-pad: 0.75rem;
     flex: 1 1 0;
     min-width: 0;
     min-height: 0;
-    padding: 1rem 1rem var(--og-light-pad);
+    padding: var(--og-pad) var(--og-pad) calc(var(--og-pad) + var(--og-light));
   }
   .og-panel {
     flex: 0 0 clamp(26rem, 36vw, 33rem);
@@ -1558,9 +1454,15 @@ body.consent-showing #og-shell {
 }
 
 .og-previous-body .og-photo-area {
+  container-type: normal;
   flex: none;
   min-height: 14rem;
   max-height: 22rem;
+}
+
+.og-previous-body .og-photo-frame {
+  width: auto;
+  max-height: 18rem;
 }
 
 .og-previous-body .og-panel {
