@@ -285,7 +285,7 @@ def report_image(request):
     if was_pending:
         info = game_levels.for_player(request.user)
         next_row = orient_game.next_question(request.user)
-        html, q = _question_card(request, next_row, note="Photo flagged for curators. Here is the next one.", info=info)
+        html, q = _question_card(request, next_row, info=info)
         out["card"] = html
         out["q"] = q
         out["chip"] = _chip(request.user)

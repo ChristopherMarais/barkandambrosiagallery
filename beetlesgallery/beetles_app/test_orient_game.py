@@ -1097,7 +1097,8 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
         self.assertTrue(r["crop_small"])
         self.assertTrue(r["crop_large"])
         self.assertTrue(r["headline"])
-        self.assertTrue(r["detail"])
+        self.assertEqual(r["detail"], "")
+        self.assertNotIn("og-result-detail", body["card"])
 
         # Skipping returns a reviewable skipped_card and result with zero expected/species leakage
         row2 = OrientGameAnswer.objects.create(
@@ -1122,7 +1123,8 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
         self.assertEqual(sr["expected_label"], "")
         self.assertEqual(sr["species_name"], "")
         self.assertEqual(sr["points"], 0.0)
-        self.assertEqual(sr["points_text"], "0 pts")
+        self.assertEqual(sr["points_text"], "")
+        self.assertNotIn("0 pts", skip_body["skipped_card"])
         self.assertNotIn("Ventral", skip_body["skipped_card"])
         self.assertNotIn("Syntheticus", skip_body["skipped_card"])
 
@@ -1141,6 +1143,7 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
         body = ans_res.json()
         r = body["result"]
         self.assertEqual(r["verdict"], "open")
+        self.assertEqual(r["headline"], "Submitted for review")
         self.assertEqual(r["detail"], "Submitted for review by curators.")
         self.assertIn("Submitted for review by curators.", body["card"])
         self.assertNotIn("First vote on this photo", body["card"])
@@ -1207,17 +1210,17 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
             "function exitReview(",
             'back: ["Backspace", "z"]',
             'st.dataset.ogPhase = "review"',
-            'og-review-light-panel',
-            'og-review-return',
+            "og-review-light-panel",
+            "og-review-return",
             '"Back to game"',
-            'og-review-bar',
-            'og-flagged-note',
+            "og-review-body",
+            "og-flagged-note",
             "wasReviewing || !(data && data.card)",
             "entry.flagged = true",
         ):
             self.assertIn(expected, og_js)
 
-        for removed in ("og-review-prev", "og-review-next", "og-review-pos", "Return to current"):
+        for removed in ("og-review-prev", "og-review-next", "og-review-pos", "Return to current", "og-previous-dialog", "openPreviousDialog"):
             self.assertNotIn(removed, og_js)
 
         for css_rule in (
@@ -1225,11 +1228,14 @@ class OrientBackAndReviewTests(OrientGameBaseCase):
             "#og-review[hidden]",
             ".og-empty-back[hidden]",
             ".og-back-btn",
-            ".og-review-bar",
             ".og-flagged-note",
-            ".og-previous-dialog",
+            ".og-previous-page",
+            ".og-previous-head",
+            ".og-previous-close",
+            ".og-previous-body",
         ):
             self.assertIn(css_rule, og_css)
+        self.assertNotIn(".og-previous-dialog", og_css)
 
         # Zero em-dashes, en-dashes, or spaced hyphens in Orientation templates or JS copy
         for rel in (

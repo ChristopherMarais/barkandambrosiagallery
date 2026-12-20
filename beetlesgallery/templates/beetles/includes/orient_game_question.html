@@ -38,7 +38,7 @@
       </label>
       <label class="og-light-row">
         <span>Contrast</span>
-        <input type="range" data-og-contrast min="50" max="200" step="5" value="100" aria-label="Contrast">
+        <input type="range" data-og-contrast min="50" max="250" step="5" value="100" aria-label="Contrast">
       </label>
       <div class="og-light-foot">
         <button type="button" class="og-light-reset" data-og-light-reset>Reset</button>
@@ -117,7 +117,7 @@
     <button type="button" class="btn-secondary og-back-btn og-empty-back" data-og-back data-testid="og-back-btn" hidden disabled aria-disabled="true" title="Previous round (Backspace)">
       <span>Previous</span><kbd class="kbd" aria-hidden="true">&#9003;</kbd>
     </button>
-    <a href="{% url 'game_home' %}" class="btn-primary">Exit</a>
+    <a href="{% url 'game_home' %}" class="btn-primary" data-game-exit data-testid="og-empty-exit">Exit</a>
   </div>
 </div>
 {% endif %}

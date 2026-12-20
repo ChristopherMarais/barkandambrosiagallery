@@ -9,12 +9,11 @@
 
   const card = document.getElementById("og-card");
   const reviewEl = document.getElementById("og-review");
+  const reviewBody = document.getElementById("og-review-body") || reviewEl;
   const chipEl = document.getElementById("og-chip");
   const chipFlame = document.getElementById("og-chip-flame");
   const chipText = document.getElementById("og-chip-text");
   const chipCheck = document.getElementById("og-chip-check");
-  const streakEl = document.getElementById("og-streak");
-  const streakNum = document.getElementById("og-streak-n");
   const levelBar = document.getElementById("og-level-bar");
   const toastsEl = document.getElementById("og-toasts");
   const lightboxDlg = document.getElementById("og-lightbox");
@@ -26,8 +25,6 @@
   const lightboxLightPanel = document.getElementById("og-lb-light-panel");
   const lightboxTaxonomy = document.getElementById("og-lb-taxonomy");
   const infoDlg = document.getElementById("og-info-dialog");
-  const prevDlg = document.getElementById("og-previous-dialog");
-  const prevBody = document.getElementById("og-previous-body");
 
   const NEXT_URL = shell.dataset.nextUrl;
   const ANSWER_URL = shell.dataset.answerUrl;
@@ -49,7 +46,6 @@
   let choiceCursor = -1;
   let selectedChoice = "";
   let selectedCardinals = [];
-  let lastResultHtml = "";
 
   const CARDINAL_ORDER = ["dorsal", "lateral", "ventral", "frontal", "posterior"];
   const CARDINAL_SET = new Set(CARDINAL_ORDER);
@@ -238,7 +234,14 @@
     applyFilter();
   }
 
-  // Clamped pan, cursor-centered wheel zoom, double-click/tap toggle, and two-finger pinch
+  const ZOOM_STEP = 2.5;
+  const ZOOM_MAX = 5;
+  const TAP_MS = 300;
+  const DRAG_SLOP = 4;
+  const TAP_SLOP = 10;
+  const ZOOM_EASE = !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+  // Clamped pan, smooth exponential wheel zoom, double-click/double-tap 2.5x toggle, and two-finger pinch
   function makeZoomable(frame, img, resetBtn, onTap) {
     if (!frame || !img) return null;
     let scale = 1;
@@ -250,6 +253,13 @@
     let downPt = null;
     let moved = false;
     let lastPointerType = "mouse";
+    let lastTap = 0;
+    let lastDoubleZoomAt = 0;
+    let tapTimer = null;
+
+    function isInteractiveTarget(target) {
+      return Boolean(target && target.closest && target.closest("button, a[href], input, label, [data-og-lb-light-panel]"));
+    }
 
     function clampPan() {
       if (scale <= 1.01) {
@@ -258,13 +268,16 @@
         return;
       }
       const fr = frame.getBoundingClientRect();
-      const maxX = Math.max(0, (fr.width * (scale - 1)) / 2 + 24);
-      const maxY = Math.max(0, (fr.height * (scale - 1)) / 2 + 24);
+      const maxX = Math.max(0, (fr.width * (scale - 1)) / 2);
+      const maxY = Math.max(0, (fr.height * (scale - 1)) / 2);
       x = Math.max(-maxX, Math.min(maxX, x));
       y = Math.max(-maxY, Math.min(maxY, y));
     }
 
-    function render() {
+    function render(animate) {
+      if (img.style) {
+        img.style.transition = animate && ZOOM_EASE ? "transform 0.18s ease-out" : "none";
+      }
       if (scale <= 1.01) {
         scale = 1;
         x = 0;
@@ -275,18 +288,18 @@
         return;
       }
       clampPan();
-      img.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+      img.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
       frame.classList.add("is-zoomed");
       if (resetBtn) resetBtn.hidden = false;
     }
 
-    function zoomAt(nextScale, clientX, clientY) {
-      const clamped = Math.max(1, Math.min(5, nextScale));
+    function zoomAt(nextScale, clientX, clientY, animate) {
+      const clamped = Math.max(1, Math.min(ZOOM_MAX, nextScale));
       if (clamped <= 1.01) {
         scale = 1;
         x = 0;
         y = 0;
-        render();
+        render(animate);
         return;
       }
       const fr = frame.getBoundingClientRect();
@@ -296,35 +309,53 @@
       x = cx - (cx - x) * ratio;
       y = cy - (cy - y) * ratio;
       scale = clamped;
-      render();
+      render(animate);
     }
 
     function reset() {
+      if (tapTimer) {
+        clearTimeout(tapTimer);
+        tapTimer = null;
+      }
+      lastTap = 0;
       scale = 1;
       x = 0;
       y = 0;
       drag = null;
       pinch = null;
+      moved = false;
       pointers.clear();
-      render();
+      render(false);
     }
 
-    frame.addEventListener("dblclick", (e) => {
-      if (e.target && e.target.closest && e.target.closest("button, a[href], input, label, [data-og-lb-light-panel]")) return;
+    frame.addEventListener("dragstart", (e) => {
       e.preventDefault();
-      if (scale > 1.1) reset();
-      else zoomAt(2.4, e.clientX, e.clientY);
+    });
+
+    frame.addEventListener("dblclick", (e) => {
+      if (isInteractiveTarget(e.target)) return;
+      e.preventDefault();
+      if (Date.now() - lastDoubleZoomAt < 100) return;
+      if (tapTimer) {
+        clearTimeout(tapTimer);
+        tapTimer = null;
+      }
+      lastTap = 0;
+      lastDoubleZoomAt = Date.now();
+      if (scale > 1.01) zoomAt(1, e.clientX, e.clientY, true);
+      else zoomAt(ZOOM_STEP, e.clientX, e.clientY, true);
     });
 
     frame.addEventListener("wheel", (e) => {
-      if (e.target && e.target.closest && e.target.closest("button, a[href], input, label, [data-og-lb-light-panel]")) return;
+      if (isInteractiveTarget(e.target)) return;
       e.preventDefault();
-      const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
-      zoomAt(scale * factor, e.clientX, e.clientY);
+      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      const factor = Math.min(1.25, Math.max(0.8, Math.exp(-dy * 0.002)));
+      zoomAt(scale * factor, e.clientX, e.clientY, false);
     }, { passive: false });
 
     frame.addEventListener("pointerdown", (e) => {
-      if (e.target && e.target.closest && e.target.closest("button, a[href], input, label, [data-og-lb-light-panel]")) return;
+      if (isInteractiveTarget(e.target)) return;
       if (e.button !== 0 && e.pointerType === "mouse") return;
       lastPointerType = e.pointerType || "mouse";
       if (pointers.size === 0) {
@@ -346,7 +377,7 @@
         moved = true;
         frame.classList.add("is-dragging");
       } else if (pointers.size === 1 && scale > 1.01) {
-        drag = { id: e.pointerId, ox: e.clientX - x, oy: e.clientY - y };
+        drag = { id: e.pointerId, ox: e.clientX - x, oy: e.clientY - y, sx: e.clientX, sy: e.clientY };
         frame.classList.add("is-dragging");
       }
     });
@@ -354,78 +385,105 @@
     frame.addEventListener("pointermove", (e) => {
       if (!pointers.has(e.pointerId)) return;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (downPt && !moved && Math.hypot(e.clientX - downPt.x, e.clientY - downPt.y) > 6) {
-        moved = true;
-      }
-      if (pinch && pointers.size === 2) {
+      if (pinch && pointers.size >= 2) {
         const pts = Array.from(pointers.values());
         const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
         const midX = (pts[0].x + pts[1].x) / 2;
         const midY = (pts[0].y + pts[1].y) / 2;
-        zoomAt(pinch.scale * (dist / pinch.dist), midX, midY);
+        zoomAt(pinch.scale * (dist / pinch.dist), midX, midY, false);
       } else if (drag && drag.id === e.pointerId) {
+        if (!moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > DRAG_SLOP) {
+          moved = true;
+        }
         x = e.clientX - drag.ox;
         y = e.clientY - drag.oy;
-        render();
+        render(false);
+      } else if (downPt && !moved && Math.hypot(e.clientX - downPt.x, e.clientY - downPt.y) > TAP_SLOP) {
+        moved = true;
       }
     });
 
     function endPointer(e) {
-      pointers.delete(e.pointerId);
-      if (pointers.size < 2) pinch = null;
+      if (!pointers.delete(e.pointerId)) return;
+      if (pinch && pointers.size === 1) {
+        pinch = null;
+        if (scale > 1.01) {
+          const [remId, remPt] = Array.from(pointers.entries())[0];
+          drag = { id: remId, ox: remPt.x - x, oy: remPt.y - y, sx: remPt.x, sy: remPt.y };
+        }
+      } else if (pointers.size < 2) {
+        pinch = null;
+      }
       if (drag && drag.id === e.pointerId) drag = null;
-      if (!drag && !pinch) frame.classList.remove("is-dragging");
+      if (!drag && !pinch) {
+        frame.classList.remove("is-dragging");
+        if (moved) {
+          setTimeout(() => { moved = false; }, 0);
+        }
+      }
     }
     frame.addEventListener("pointerup", endPointer);
     frame.addEventListener("pointercancel", endPointer);
-    if (onTap) {
-      frame.addEventListener("click", (e) => {
-        if (e.target && e.target.closest && e.target.closest("button, a[href], input, label, [data-og-lb-light-panel]")) return;
-        if (moved || scale > 1.01) return;
-        onTap(e, lastPointerType);
-      });
-    }
+    frame.addEventListener("lostpointercapture", endPointer);
+
+    frame.addEventListener("click", (e) => {
+      if (isInteractiveTarget(e.target)) return;
+      if (moved) return;
+      const now = Date.now();
+      if (now - lastTap < TAP_MS) {
+        if (tapTimer) {
+          clearTimeout(tapTimer);
+          tapTimer = null;
+        }
+        lastTap = 0;
+        lastDoubleZoomAt = now;
+        if (scale > 1.01) zoomAt(1, e.clientX, e.clientY, true);
+        else zoomAt(ZOOM_STEP, e.clientX, e.clientY, true);
+        return;
+      }
+      lastTap = now;
+      if (onTap && scale <= 1.01) {
+        tapTimer = setTimeout(() => {
+          tapTimer = null;
+          if (scale <= 1.01 && !moved) onTap(e, lastPointerType);
+        }, TAP_MS);
+      }
+    });
     if (resetBtn) resetBtn.addEventListener("click", reset);
 
-    return { reset };
+    return {
+      reset,
+      zoomed: () => scale > 1.01,
+      scale: () => scale,
+    };
   }
 
   function syncCanvasAspect(canvas, img, frame) {
-    if (!canvas || !img || !img.naturalWidth || !img.naturalHeight) return;
-    const ar = img.naturalWidth / img.naturalHeight;
+    if (!img) return;
+    const nw = Number(img.naturalWidth) || 0;
+    const nh = Number(img.naturalHeight) || 0;
+    if (nw <= 0 || nh <= 0) return;
+    const ar = Math.round((nw / nh) * 10000) / 10000;
     if (!Number.isFinite(ar) || ar <= 0) return;
-    canvas.style.aspectRatio = String(ar);
-    if (frame) frame.style.setProperty("--og-ar", String(ar));
+    if (canvas && canvas.style) canvas.style.aspectRatio = String(ar);
+    if (frame && frame.style && typeof frame.style.setProperty === "function") {
+      frame.style.setProperty("--og-ar", String(ar));
+    }
   }
 
-  const lbZoom = makeZoomable(lightboxFrame, lightboxCanvas || lightboxImg, lightboxReset);
-
-  function syncFrameAspect(frame, img) {
-    if (!frame || !img || !frame.style || typeof frame.style.setProperty !== "function") return;
-    const apply = () => {
-      const nw = Number(img.naturalWidth) || 0;
-      const nh = Number(img.naturalHeight) || 0;
-      if (nw > 0 && nh > 0) {
-        const ar = nw / nh;
-        frame.style.setProperty("--og-ar", String(Math.round(ar * 10000) / 10000));
-      }
-    };
-    if (img.complete && img.naturalWidth > 0) apply();
-    else if (typeof img.addEventListener === "function") img.addEventListener("load", apply, { once: true });
-  }
+  const lbZoom = makeZoomable(lightboxFrame, lightboxCanvas || lightboxImg, lightboxReset, null);
 
   function bindStageZoom(root) {
     const targetRoot = root || activeRoot();
     const st = targetRoot ? targetRoot.querySelector(".og-stage") : null;
-    const isResultStage = Boolean(st && (st.dataset.ogPhase === "result" || st.dataset.ogPhase === "review"));
     const frame = st ? st.querySelector("[data-og-frame]") : null;
     const canvas = st ? st.querySelector("[data-og-canvas]") : null;
     const img = st ? st.querySelector("[data-og-img]") : null;
-    syncFrameAspect(frame, img);
-    if (canvas && img) {
+    if (img) {
       if (img.complete && img.naturalWidth && img.naturalHeight) {
         syncCanvasAspect(canvas, img, frame);
-      } else if (typeof img.addEventListener === "function") {
+      }
+      if (typeof img.addEventListener === "function") {
         img.addEventListener("load", () => syncCanvasAspect(canvas, img, frame));
       }
     }
@@ -434,7 +492,7 @@
         frame,
         canvas || img,
         st.querySelector("[data-og-zoom-reset]"),
-        isResultStage ? () => openLightbox(st) : null
+        () => openLightbox(st)
       )
       : null;
     if (targetRoot === reviewEl) reviewStageZoom = zoom;
@@ -514,9 +572,15 @@
       chipFlame.className = `fi fi-rr-flame scale-${step}`;
     }
     if (chipEl) {
+      const wasLit = chipEl.classList.contains("is-lit");
       Array.from(chipEl.classList).forEach((cls) => {
         if (cls.startsWith("scale-")) chipEl.classList.remove(cls);
       });
+      if (lit && !wasLit) {
+        chipEl.classList.remove("pop");
+        void chipEl.offsetWidth;
+        chipEl.classList.add("pop");
+      }
       chipEl.classList.toggle("is-lit", lit);
       if (lit) {
         chipEl.classList.add(`scale-chip-${step}`);
@@ -525,11 +589,6 @@
       chipEl.title = `${n}-day streak. ${chip.today} of ${chip.goal} today.${lit ? " Today's goal done!" : ""}`;
     }
     if (chipCheck) chipCheck.hidden = !lit;
-    if (streakEl && streakNum) {
-      streakNum.textContent = String(n);
-      streakEl.hidden = true;
-      streakEl.className = "og-streak" + (chip.streak_step ? ` scale-${chip.streak_step}` : "");
-    }
     if (levelBar && typeof chip.level_progress === "number") {
       const pct = Math.max(0, Math.min(100, Math.round(chip.level_progress * 100)));
       levelBar.style.width = `${pct}%`;
@@ -559,11 +618,35 @@
     }
   }
 
-  function showInlineError(msg) {
+  function showInlineError(msg, retryFn) {
     const err = card ? card.querySelector("[data-og-error]") : null;
     if (!err) return;
-    err.textContent = msg;
-    err.hidden = !msg;
+    err.textContent = "";
+    if (!msg) {
+      err.hidden = true;
+      return;
+    }
+    if (typeof retryFn === "function" && typeof document.createElement === "function") {
+      const textSpan = document.createElement("span");
+      textSpan.textContent = msg;
+      const retryBtn = document.createElement("button");
+      retryBtn.type = "button";
+      retryBtn.className = "btn-secondary og-retry-btn";
+      retryBtn.setAttribute("data-testid", "og-retry");
+      retryBtn.textContent = "Retry";
+      retryBtn.addEventListener("click", () => {
+        showInlineError("");
+        retryFn();
+      });
+      if (typeof err.append === "function") err.append(textSpan, retryBtn);
+      else if (typeof err.appendChild === "function") {
+        err.appendChild(textSpan);
+        err.appendChild(retryBtn);
+      }
+    } else {
+      err.textContent = msg;
+    }
+    err.hidden = false;
   }
 
   function isCardinalDisabled(key) {
@@ -654,27 +737,6 @@
     if (btnIdx >= 0) btns[btnIdx].scrollIntoView({ block: "nearest" });
   }
 
-  function openPreviousDialog() {
-    if (!prevDlg || !prevBody || !lastResultHtml) return;
-    prevBody.innerHTML = lastResultHtml;
-    prevBody.querySelectorAll(".og-panel-foot, [data-og-next], [data-og-light-panel], [data-og-light-toggle]").forEach((el) => el.remove());
-    prevBody.querySelectorAll("[data-og-img]").forEach((img) => {
-      const large = img.dataset.srcLarge;
-      if (large) img.src = large;
-    });
-    if (typeof prevDlg.showModal === "function") {
-      if (!prevDlg.open) prevDlg.showModal();
-    } else {
-      prevDlg.setAttribute("open", "");
-    }
-  }
-
-  function closePreviousDialog() {
-    if (!prevDlg) return;
-    if (typeof prevDlg.close === "function" && prevDlg.open) prevDlg.close();
-    else prevDlg.removeAttribute("open");
-  }
-
   function mountCard(html, opts) {
     if (!card) return;
     const resetLight = !opts || opts.resetLight !== false;
@@ -710,24 +772,6 @@
     return note;
   }
 
-  function buildReviewBar() {
-    const bar = document.createElement("div");
-    bar.className = "og-review-bar";
-    bar.dataset.testid = "og-review-bar";
-
-    const badge = document.createElement("span");
-    badge.className = "og-review-badge";
-    const icon = document.createElement("i");
-    icon.className = "fi fi-rr-time-past";
-    icon.setAttribute("aria-hidden", "true");
-    const text = document.createElement("span");
-    text.textContent = "Previous round";
-    badge.append(icon, text);
-
-    bar.append(badge);
-    return bar;
-  }
-
   function buildReviewFoot() {
     const foot = document.createElement("div");
     foot.className = "og-panel-foot og-panel-foot-review";
@@ -747,7 +791,7 @@
   }
 
   function renderReviewEntry(idx) {
-    if (!reviewEl || !card) return;
+    if (!reviewEl || !reviewBody || !card) return;
     const total = reviewableLength();
     if (total <= 0) return;
 
@@ -761,9 +805,9 @@
     }
 
     reviewIndex = clamped;
-    reviewEl.innerHTML = entry.card;
+    reviewBody.innerHTML = entry.card;
 
-    const st = reviewEl.querySelector(".og-stage");
+    const st = reviewBody.querySelector(".og-stage");
     if (st) {
       st.dataset.ogPhase = "review";
       const lightPanel = st.querySelector("#og-light-panel");
@@ -776,10 +820,10 @@
 
       const panel = st.querySelector(".og-panel");
       if (panel) {
-        const bar = buildReviewBar();
-        panel.prepend(bar);
         if (entry.flagged) {
-          bar.after(buildReviewFlagNote());
+          const panelBody = panel.querySelector(".og-panel-body");
+          if (panelBody) panelBody.prepend(buildReviewFlagNote());
+          else panel.prepend(buildReviewFlagNote());
         }
         const oldFoot = panel.querySelector(".og-panel-foot");
         const newFoot = buildReviewFoot();
@@ -788,14 +832,13 @@
       }
     }
 
-    card.hidden = true;
     reviewEl.hidden = false;
     bindStageZoom(reviewEl);
     resetLighting();
     upgradeLargeCrop();
 
-    const returnBtn = reviewEl.querySelector("[data-og-review-return]");
-    if (returnBtn) {
+    const returnBtn = reviewEl.querySelector("[data-testid='og-review-return']") || reviewEl.querySelector("[data-og-review-return]");
+    if (returnBtn && typeof returnBtn.focus === "function") {
       returnBtn.focus();
     }
   }
@@ -811,11 +854,12 @@
     if (!isReviewing()) return false;
     reviewIndex = -1;
     reviewStageZoom = null;
+    if (reviewBody) {
+      reviewBody.innerHTML = "";
+    }
     if (reviewEl) {
-      reviewEl.innerHTML = "";
       reviewEl.hidden = true;
     }
-    if (card) card.hidden = false;
     if (savedLiveLight) {
       brightness = savedLiveLight.brightness;
       contrast = savedLiveLight.contrast;
@@ -898,11 +942,15 @@
     try {
       const res = await postJson(ANSWER_URL, { id: rowId, choice, seconds });
       if (!res.ok) {
-        showInlineError((res.data && res.data.error) || "Could not record your answer. Please try again.");
+        showInlineError(
+          (res.data && res.data.error) || "Could not record your answer. Please try again.",
+          res.status >= 500 ? () => submitChoice(choice, btn) : null
+        );
         return;
       }
+      const isUnclear = choice === "unclear" || Boolean(res.data.result && res.data.result.verdict === "unclear");
       if (window.GameProgressPopover && typeof window.GameProgressPopover.recordAnswer === "function") {
-        window.GameProgressPopover.recordAnswer(!res.data.skipped);
+        window.GameProgressPopover.recordAnswer(!res.data.skipped && !isUnclear);
       }
       if (res.data.chip) updateChip(res.data.chip);
       if (window.GameConfetti) {
@@ -925,23 +973,18 @@
       if (Array.isArray(res.data.events)) {
         showEvents(res.data.events);
       }
-      if (res.data.skipped && res.data.skipped_card && res.data.result) {
-        recordHistory({ card: res.data.skipped_card, result: res.data.result });
-      } else if (!res.data.skipped && res.data.card && res.data.result) {
+      if (!res.data.skipped && res.data.card && res.data.result) {
         recordHistory({ card: res.data.card, result: res.data.result });
       }
       if (res.data.card) {
         const keepLight = !res.data.skipped;
-        if (!res.data.skipped) {
-          lastResultHtml = res.data.card;
-        }
         mountCard(res.data.card, { resetLight: !keepLight });
         if (livePhase() === "result") {
           prefetchNext();
         }
       }
     } catch (_err) {
-      showInlineError("Network error while saving your answer. Please try again.");
+      showInlineError("Network error while saving your answer. Please try again.", () => submitChoice(choice, btn));
     } finally {
       busy = false;
       setLoadingState(false);
@@ -967,6 +1010,7 @@
     card.setAttribute("aria-busy", "true");
     setLoadingState(true);
     setButtonSpinner(btn, true);
+    showInlineError("");
     try {
       const pending = prefetchPromise;
       const gen = prefetchGen;
@@ -979,9 +1023,23 @@
       const res = await postJson(NEXT_URL, {});
       if (res.ok && res.data && res.data.card) {
         mountCard(res.data.card, { resetLight: true });
+      } else {
+        showInlineError(
+          (res.data && res.data.error) || "Could not load the next photo. Please try again.",
+          () => {
+            readyAt = 0;
+            advanceToNext(btn);
+          }
+        );
       }
     } catch (_err) {
-      showInlineError("Network error while loading the next photo. Please try again.");
+      showInlineError(
+        "Network error while loading the next photo. Please try again.",
+        () => {
+          readyAt = 0;
+          advanceToNext(btn);
+        }
+      );
     } finally {
       busy = false;
       setLoadingState(false);
@@ -991,13 +1049,45 @@
     }
   }
 
+  // Route empty-state Exit buttons through the unified Session summary recap modal
+  if (typeof shell.addEventListener === "function") {
+    shell.addEventListener("click", (e) => {
+      const exitLink = e.target && e.target.closest ? e.target.closest("[data-game-exit]") : null;
+      if (!exitLink) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      if (window.GameExitModal && typeof window.GameExitModal.open === "function") {
+        e.preventDefault();
+        window.GameExitModal.open({
+          onConfetti: () => window.GameConfetti && window.GameConfetti.burst(),
+        });
+      }
+    });
+  }
+
+  // Info dialog footer controls: walkthrough launch and consent modal handoff
+  if (infoDlg && typeof infoDlg.addEventListener === "function") {
+    infoDlg.addEventListener("click", (e) => {
+      if (e.target && e.target.closest && e.target.closest("[data-og-walkthrough]")) {
+        if (typeof infoDlg.close === "function" && infoDlg.open) infoDlg.close();
+        else infoDlg.removeAttribute("open");
+        if (window.gameTour && typeof window.gameTour.open === "function") {
+          window.gameTour.open();
+        }
+        return;
+      }
+      if (e.target && e.target.closest && e.target.closest("[data-open-consent]")) {
+        if (typeof infoDlg.close === "function" && infoDlg.open) infoDlg.close();
+        else infoDlg.removeAttribute("open");
+      }
+    });
+  }
+
   // Click & form submit delegation inside the live stage card
   if (card) {
     card.addEventListener("click", (e) => {
       const backBtn = e.target.closest("[data-og-back]");
       if (backBtn) {
         if (canStepBack()) openReview();
-        else if (backBtn.getAttribute("aria-disabled") !== "true") openPreviousDialog();
         return;
       }
       const choiceBtn = e.target.closest("[data-choice]");
@@ -1085,24 +1175,31 @@
       }
     });
   }
-  if (prevDlg) {
-    prevDlg.addEventListener("click", (e) => {
-      if (e.target.closest("[data-og-expand]")) {
-        openLightbox(e.target.closest(".og-stage"));
-        return;
-      }
-      if (e.target.closest("[data-og-frame]") && !e.target.closest("button, a[href]")) {
-        openLightbox(e.target.closest(".og-stage"));
-        return;
-      }
-      if (e.target === prevDlg || e.target.closest("[data-og-previous-close]")) {
-        closePreviousDialog();
-      }
-    });
+  function closeLightbox() {
+    if (!lightboxDlg) return;
+    toggleLightboxLightingPanel(false);
+    renderLightboxTaxonomy(null);
+    if (lbZoom) lbZoom.reset();
+    if (typeof lightboxDlg.close === "function" && lightboxDlg.open) lightboxDlg.close();
+    else lightboxDlg.removeAttribute("open");
   }
+
   // Lightbox modal
+  let lbPointerDownOnBackdrop = null;
+  let lbLightPointerInside = false;
+  let lbLightDismissedOnDown = false;
+  let lbSkipBackdropClose = false;
   if (lightboxDlg && lightboxImg) {
+    lightboxDlg.addEventListener("pointerdown", (e) => {
+      lbPointerDownOnBackdrop = e.target === lightboxDlg;
+    });
     lightboxDlg.addEventListener("click", (e) => {
+      const dismissedLight = lbLightDismissedOnDown;
+      const skipBackdrop = lbSkipBackdropClose;
+      const startedOnBackdrop = lbPointerDownOnBackdrop;
+      lbLightDismissedOnDown = false;
+      lbSkipBackdropClose = false;
+      lbPointerDownOnBackdrop = null;
       if (e.target.closest("[data-og-lb-flag]")) {
         flagActiveLightboxPhoto();
         return;
@@ -1115,13 +1212,13 @@
         resetLighting();
         return;
       }
-      if (lightboxLightPanel && !lightboxLightPanel.hidden && !e.target.closest("[data-og-lb-light-panel]")) {
-        toggleLightboxLightingPanel(false);
+      if (e.target.closest("[data-og-lightbox-close]")) {
+        closeLightbox();
+        return;
       }
-      if (e.target === lightboxDlg || e.target.closest("[data-og-lightbox-close]")) {
-        toggleLightboxLightingPanel(false);
-        renderLightboxTaxonomy(null);
-        lightboxDlg.close();
+      if (dismissedLight || skipBackdrop) return;
+      if (e.target === lightboxDlg && startedOnBackdrop !== false) {
+        closeLightbox();
       }
     });
     lightboxDlg.addEventListener("input", (e) => {
@@ -1133,6 +1230,60 @@
         applyFilter();
       }
     });
+
+    // Touch swipe-down closes lightbox when not zoomed (matching Classic #lightbox)
+    const SWIPE_DOWN_MIN = 80;
+    const SWIPE_QUICK = 30;
+    const SWIPE_SPEED = 0.5;
+    const SWIPE_EDGE = 16;
+    let swipeStart = null;
+    const swipeFingers = new Set();
+
+    lightboxDlg.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "touch") return;
+      swipeFingers.add(e.pointerId);
+      if (swipeFingers.size > 1) {
+        swipeStart = null;
+        return;
+      }
+      if (!lightboxDlg.open || (lbZoom && lbZoom.zoomed())) {
+        swipeStart = null;
+        return;
+      }
+      const winW = typeof window.innerWidth === "number" ? window.innerWidth : 1024;
+      const edge = e.clientX < SWIPE_EDGE || e.clientX > winW - SWIPE_EDGE;
+      const busyHere = Boolean(
+        e.target && e.target.closest && e.target.closest("input, select, button, [data-og-lb-light-panel]")
+      );
+      swipeStart = (edge || busyHere)
+        ? null
+        : { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp || Date.now() };
+    }, true);
+
+    const endLightboxSwipe = (e) => {
+      if (!swipeFingers.delete(e.pointerId) || !swipeStart || swipeStart.id !== e.pointerId) return;
+      const s = swipeStart;
+      swipeStart = null;
+      if (e.type !== "pointerup" || !lightboxDlg.open || (lbZoom && lbZoom.zoomed())) return;
+      const dx = e.clientX - s.x;
+      const dy = e.clientY - s.y;
+      const dt = Math.max(1, (e.timeStamp || Date.now()) - s.t);
+      const quick = dy >= SWIPE_QUICK && (dy / dt) >= SWIPE_SPEED;
+      if (dy > 1.5 * Math.abs(dx) && (dy >= SWIPE_DOWN_MIN || quick)) {
+        closeLightbox();
+        if (typeof document.addEventListener === "function") {
+          const eat = (c) => { c.stopPropagation(); c.preventDefault(); };
+          document.addEventListener("click", eat, true);
+          setTimeout(() => {
+            if (typeof document.removeEventListener === "function") {
+              document.removeEventListener("click", eat, true);
+            }
+          }, 400);
+        }
+      }
+    };
+    lightboxDlg.addEventListener("pointerup", endLightboxSwipe, true);
+    lightboxDlg.addEventListener("pointercancel", endLightboxSwipe, true);
   }
 
   function choiceButtons() {
@@ -1170,6 +1321,10 @@
     const shouldOpen = typeof forceState === "boolean" ? forceState : lightboxLightPanel.hidden;
     lightboxLightPanel.hidden = !shouldOpen;
     lightboxLightToggle.setAttribute("aria-expanded", shouldOpen ? "true" : "false");
+    if (shouldOpen) {
+      const bEl = lightboxLightPanel.querySelector("[data-og-brightness]");
+      if (bEl && typeof bEl.focus === "function") bEl.focus();
+    }
     return true;
   }
 
@@ -1342,8 +1497,8 @@
           if (wasReviewing && reviewEl) {
             const panel = reviewEl.querySelector(".og-panel");
             if (panel && !panel.querySelector('[data-testid="og-flagged-note"]')) {
-              const bar = panel.querySelector(".og-review-bar");
-              if (bar) bar.after(buildReviewFlagNote());
+              const panelBody = panel.querySelector(".og-panel-body");
+              if (panelBody) panelBody.prepend(buildReviewFlagNote());
               else panel.prepend(buildReviewFlagNote());
             }
           }
@@ -1352,6 +1507,7 @@
           invalidatePrefetch();
           if (data && data.chip) updateChip(data.chip);
           mountCard(data.card, { resetLight: true });
+          showToast({ title: "Photo flagged", text: "Sent to curators for review.", kind: "notice", icon: "fi-rr-flag" });
         }
       },
     });
@@ -1365,11 +1521,43 @@
     const shouldOpen = typeof forceState === "boolean" ? forceState : panel.hidden;
     panel.hidden = !shouldOpen;
     lightBtn.setAttribute("aria-expanded", shouldOpen ? "true" : "false");
+    if (shouldOpen) {
+      const bEl = panel.querySelector("[data-og-brightness]");
+      if (bEl && typeof bEl.focus === "function") bEl.focus();
+    }
     return true;
   }
 
   let lightPointerInside = false;
   function closeLightOnOutside(e) {
+    const target = e.target;
+    if (lightboxLightPanel && !lightboxLightPanel.hidden) {
+      const insideLb = Boolean(
+        target && (
+          (typeof lightboxLightPanel.contains === "function" && lightboxLightPanel.contains(target))
+          || (lightboxLightToggle && typeof lightboxLightToggle.contains === "function" && lightboxLightToggle.contains(target))
+        )
+      );
+      if (e.type === "pointerdown") {
+        lbLightPointerInside = insideLb;
+        if (!insideLb) {
+          lbLightDismissedOnDown = true;
+          toggleLightboxLightingPanel(false);
+        }
+      } else {
+        const wasInsideLb = lbLightPointerInside;
+        lbLightPointerInside = false;
+        if (wasInsideLb && !insideLb) {
+          lbSkipBackdropClose = true;
+        } else if (!insideLb && !wasInsideLb) {
+          lbLightDismissedOnDown = true;
+          toggleLightboxLightingPanel(false);
+        }
+      }
+    } else if (e.type === "pointerdown") {
+      lbLightPointerInside = false;
+    }
+
     const root = activeRoot();
     const panel = root ? root.querySelector("[data-og-light-panel]") : null;
     if (!panel || panel.hidden) {
@@ -1377,7 +1565,6 @@
       return;
     }
     const lightBtn = root ? root.querySelector("[data-og-light-toggle]") : null;
-    const target = e.target;
     const inside = Boolean(target && (panel.contains(target) || (lightBtn && lightBtn.contains(target))));
     if (e.type === "pointerdown") {
       lightPointerInside = inside;
@@ -1424,15 +1611,11 @@
     ctrlAlone = false;
     if (isTyping(e.target)) return;
     if (document.querySelector("[data-overlay-open]")) return;
+    if (anyDialogOpen()) return;
     if (isReviewing()) {
       exitReview();
       return;
     }
-    if (prevDlg && prevDlg.open) {
-      closePreviousDialog();
-      return;
-    }
-    if (anyDialogOpen()) return;
     const modePicker = document.getElementById("game-mode-picker");
     if (modePicker && modePicker.open) return;
     if (canStepBack()) openReview();
@@ -1449,7 +1632,8 @@
       const openDialog = document.querySelector("dialog[open]");
       if (openDialog) {
         e.preventDefault();
-        openDialog.close();
+        if (openDialog === lightboxDlg) closeLightbox();
+        else openDialog.close();
         return;
       }
       if (window.GameProgressPopover && typeof window.GameProgressPopover.isOpen === "function" && window.GameProgressPopover.isOpen()) {
@@ -1491,24 +1675,13 @@
 
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
 
-    if (prevDlg && prevDlg.open) {
-      if (isKey("back", key) || isKey("next", key)) {
-        e.preventDefault();
-        if (!e.repeat) closePreviousDialog();
-      }
-      return;
-    }
-
     if (lightboxDlg && lightboxDlg.open) {
       if (isKey("light", key)) {
         e.preventDefault();
         if (!e.repeat) toggleLightboxLightingPanel();
       } else if (isKey("photo", key)) {
         e.preventDefault();
-        if (!e.repeat) {
-          toggleLightboxLightingPanel(false);
-          lightboxDlg.close();
-        }
+        if (!e.repeat) closeLightbox();
       } else if (isKey("report", key)) {
         e.preventDefault();
         if (!e.repeat) flagActiveLightboxPhoto();
@@ -1585,8 +1758,13 @@
 
     if (phase === "review") {
       if (e.repeat) return;
-      if (action === "back" || action === "next") {
+      if (action === "back") {
         exitReview();
+      } else if (action === "next") {
+        const targetBtn = e.target && e.target.closest ? e.target.closest("button, a[href]") : null;
+        if (!targetBtn || (typeof targetBtn.matches === "function" && targetBtn.matches("[data-og-review-return]"))) {
+          exitReview();
+        }
       }
       return;
     }

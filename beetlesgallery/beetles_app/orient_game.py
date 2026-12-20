@@ -478,7 +478,7 @@ def result(row, *, info=None):
             "headline": "Skipped",
             "detail": "No points lost.",
             "points": 0.0,
-            "points_text": "0 pts",
+            "points_text": "",
             "species_name": "",
             "taxonomy": None,
             "consensus_source": "",
@@ -539,11 +539,7 @@ def result(row, *, info=None):
             detail = f"Your pick matches community consensus ({bonus_text} consensus bonus included)."
         else:
             headline = f"Correct · {choice_label}"
-            detail = (
-                "Matches the recorded non-beetle label."
-                if expected_key in rules.NON_BEETLE_KEYS
-                else f"Matches the recorded {expected_label.lower()} view."
-            )
+            detail = ""
     elif verdict == "partly":
         c_views = rules.view_set(row.choice)
         t_views = rules.view_set(expected_key)
@@ -559,9 +555,9 @@ def result(row, *, info=None):
             detail = f"Recorded as {expected_label}. Partial credit awarded for overlapping aspect."
     elif verdict == "wrong":
         headline = f"Not quite · {expected_label}"
-        detail = f"You picked {choice_label}."
+        detail = ""
     else:
-        headline = f"Recorded · {choice_label}"
+        headline = "Submitted for review"
         open_base = orient_game_scores.point_values()["open_vote"]
         has_early = (row.points or 0.0) > open_base + 1e-6
         if verdict_obj and verdict_obj.answers > 1:
@@ -595,7 +591,7 @@ def result(row, *, info=None):
         consensus_source = ""
 
     pts = round(float(row.points or 0.0), 2)
-    pts_text = format_points_pts(pts)
+    pts_text = "" if (pts == 0 and verdict in ("open", "unclear", "skip")) else format_points_pts(pts)
 
     out = {
         "id": row.pk,
