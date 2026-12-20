@@ -56,7 +56,7 @@
       </label>
       <label class="og-light-row">
         <span>Contrast</span>
-        <input type="range" data-og-contrast min="50" max="200" step="5" value="100" aria-label="Contrast">
+        <input type="range" data-og-contrast min="50" max="250" step="5" value="100" aria-label="Contrast">
       </label>
       <div class="og-light-foot">
         <button type="button" class="og-light-reset" data-og-light-reset>Reset</button>
@@ -66,13 +66,14 @@
 
   <div class="og-panel og-verdict-{{ r.verdict }}{% if r.consensus_source == 'players' and r.verdict == 'right' %} og-consensus-players{% elif r.consensus_source == 'players' and r.verdict == 'partly' %} og-consensus-players{% endif %}" data-testid="og-result-card" data-verdict="{{ r.verdict }}" data-consensus-source="{{ r.consensus_source|default:'' }}">
     <div class="og-panel-body">
+      <p class="og-error" data-og-error role="alert" hidden></p>
       <div class="og-result-head">
         <span class="og-verdict-dot" data-testid="{% if r.verdict == 'partly' %}og-partly-dot{% else %}og-verdict-dot{% endif %}"{% if r.consensus_source == 'players' and r.verdict == 'right' %} style="background: #9333ea;"{% elif r.consensus_source == 'players' and r.verdict == 'partly' %} style="background: #9333ea;"{% elif r.verdict_color %} style="background: {{ r.verdict_color }};"{% endif %} aria-hidden="true"></span>
         <h2 class="og-result-title" data-testid="og-result-headline">{{ r.headline }}</h2>
-        <span class="og-points-pill{% if r.points > 0 %} is-gain{% elif r.points < 0 %} is-loss{% endif %}" data-testid="og-result-points">{{ r.points_text }}</span>
+        {% if r.points_text %}<span class="og-points-pill{% if r.points > 0 %} is-gain{% elif r.points < 0 %} is-loss{% endif %}" data-testid="og-result-points">{{ r.points_text }}</span>{% endif %}
       </div>
 
-      <p class="og-result-detail">{{ r.detail }}</p>
+      {% if r.detail %}<p class="og-result-detail">{{ r.detail }}</p>{% endif %}
 
       <dl class="og-result-meta">
         <div class="og-result-row">

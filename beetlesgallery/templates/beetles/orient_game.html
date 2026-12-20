@@ -50,9 +50,6 @@
         <i class="fi fi-rr-flame scale-{{ chip.streak_step|default:'none' }}" id="og-chip-flame" aria-hidden="true"></i>
         <span id="og-chip-text">{{ chip.today }} today &middot; goal {{ chip.goal }}</span>
         <i class="fi fi-rr-check og-chip-check" id="og-chip-check" aria-hidden="true"{% if not chip.goal_met %} hidden{% endif %}></i>
-        <span id="og-streak" class="og-streak{% if chip.streak_step %} scale-{{ chip.streak_step }}{% endif %}" hidden title="Day streak">
-          <i class="fi fi-rr-flame" aria-hidden="true"></i><span id="og-streak-n">{{ chip.streak }}</span>
-        </span>
       </span>
       <button
         type="button"
@@ -89,16 +86,25 @@
     <div id="og-card" data-og-preloaded="1" aria-live="polite">
       {% include "beetles/includes/orient_game_question.html" %}
     </div>
-    <div id="og-review" data-testid="og-review" aria-live="polite" hidden></div>
     {% else %}
     <div class="og-empty" data-testid="og-unavailable">
       <div class="og-empty-icon"><i class="fi fi-rr-camera-viewfinder" aria-hidden="true"></i></div>
       <h2>No specimen photos available yet</h2>
       <p>Aspect questions appear here once specimen bounding boxes are added to the gallery.</p>
-      <a href="{% url 'game_home' %}" class="btn-primary">Exit</a>
+      <a href="{% url 'game_home' %}" class="btn-primary" data-game-exit data-testid="og-empty-exit">Exit</a>
     </div>
     {% endif %}
   </main>
+
+  <div id="og-review" class="og-previous-page" data-testid="og-review" role="region" aria-labelledby="og-review-title" aria-live="polite" hidden>
+    <div class="og-previous-head">
+      <button type="button" id="og-review-close" class="og-previous-close hit-area" data-og-review-return data-testid="og-review-close" aria-label="Back to game">
+        <i class="fi fi-rr-cross text-base" aria-hidden="true"></i>
+      </button>
+      <h2 id="og-review-title">Previous round</h2>
+    </div>
+    <div id="og-review-body" class="og-previous-body" data-testid="og-review-body"></div>
+  </div>
 
   <dialog id="og-info-dialog" class="page-info-dialog" data-testid="og-info-dialog" aria-labelledby="og-info-title">
     <div class="page-info-head">
@@ -138,7 +144,14 @@
         </div>
       </dl>
     </div>
-    <div class="page-info-foot">
+    <div class="page-info-foot og-info-foot">
+      <div class="og-info-foot-links">
+        <a href="{% url 'game_how' %}" target="_blank" rel="noopener" class="og-info-link" data-testid="og-info-rules">Full rules</a>
+        <button type="button" class="og-info-link" data-og-walkthrough data-testid="og-info-walkthrough">Take walkthrough</button>
+        {% if ga_measurement_id %}
+        <button type="button" class="og-info-link" data-open-consent data-testid="og-info-consent">Cookie settings</button>
+        {% endif %}
+      </div>
       <button type="button" class="btn-secondary" data-info-dialog-close>Close</button>
     </div>
   </dialog>
@@ -190,24 +203,11 @@
       </label>
       <label class="og-light-row">
         <span>Contrast</span>
-        <input type="range" data-og-contrast min="50" max="200" step="5" value="100" aria-label="Contrast">
+        <input type="range" data-og-contrast min="50" max="250" step="5" value="100" aria-label="Contrast">
       </label>
       <div class="og-light-foot">
         <button type="button" class="og-light-reset" data-og-light-reset>Reset</button>
       </div>
-    </div>
-  </dialog>
-
-  <dialog id="og-previous-dialog" class="og-dialog og-previous-dialog" data-testid="og-previous-dialog" aria-labelledby="og-previous-title">
-    <div class="og-dialog-head">
-      <h2 id="og-previous-title">Previous round</h2>
-      <button type="button" class="og-dialog-close hit-area" data-og-previous-close aria-label="Close">
-        <i class="fi fi-rr-cross text-xs" aria-hidden="true"></i>
-      </button>
-    </div>
-    <div id="og-previous-body" class="og-dialog-body og-previous-body" data-testid="og-previous-body"></div>
-    <div class="og-dialog-foot">
-      <button type="button" class="btn-primary" data-og-previous-close>Back to game</button>
     </div>
   </dialog>
 
