@@ -56,7 +56,9 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
         {% if q.sex %}<span>({{ q.sex }})</span>{% endif %}
       </p>
       {% endif %}
+      {% if q.is_pin_review or q.needs_pin or not q.options %}
       <p class="mg-submit-hint" data-mg="submit-hint" data-testid="mg-submit-hint">{% if q.is_pin_review %}{% if q.review_max_picks and q.review_max_picks > 1 %}Pick 1 or {{ q.review_max_picks }} locations.{% else %}Pick the closest location.{% endif %}{% elif q.needs_pin %}Tap/click the body part.{% else %}Pick one option.{% endif %}</p>
+      {% endif %}
     </div>
 
     <div class="mg-play-media mg-area-media">
@@ -139,7 +141,6 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
             aria-pressed="false">
             <span class="mg-review-choice-badge" aria-hidden="true">{{ p.label }}</span>
             <span class="mg-review-choice-label">Location {{ p.label }}</span>
-            <kbd class="kbd" aria-hidden="true">{{ p.label }}</kbd>
           </button>
           {% endfor %}
         </div>
@@ -154,17 +155,16 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
               Which state matches the {{ part_label }}{% if q.character_label and q.character_label != part_label %} {{ q.character_label }}{% endif %}{% if q.sex %} ({{ q.sex }}){% endif %}?
             {% endif %}
           </legend>
+          <p class="mg-submit-hint mg-legend-hint" data-mg="submit-hint" data-testid="mg-submit-hint">Pick one option.</p>
           {% for opt in q.options %}
           <label class="mg-option">
             <input type="radio" name="pick" value="{% if opt.value %}{{ opt.value }}{% else %}opt:{{ opt.index|default:forloop.counter0 }}{% endif %}">
             <span>{% if opt.label %}{{ opt.label }}{% else %}{{ opt }}{% endif %}</span>
-            <kbd class="kbd" aria-hidden="true">{{ forloop.counter }}</kbd>
           </label>
           {% endfor %}
           <label class="mg-option">
             <input type="radio" name="pick" value="none" data-testid="mg-opt-none">
             <span>None of these / doesn&rsquo;t match (flag)</span>
-            <kbd class="kbd" aria-hidden="true">{{ q.options|length|add:1 }}</kbd>
           </label>
           <div class="mg-else" data-mg="else" hidden>
             <label class="mg-sr" for="mg-text">What do you see instead?</label>
@@ -222,22 +222,22 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
         <legend class="mg-sr">Select every beetle matching this description</legend>
         {% for p in q.photos %}
         {% with p_small=p.small|default:p.crop_small p_large=p.large|default:p.crop_large %}
-        <label class="mg-match-tile" data-testid="mg-match-slot-{{ p.slot }}" data-slot="{{ p.slot }}">
-          <input type="checkbox" name="pick_slots" value="{{ p.slot }}">
+        <label class="mg-match-tile{% if p.is_flagged %} is-flagged-tile{% endif %}" data-testid="mg-match-slot-{{ p.slot }}" data-slot="{{ p.slot }}">
+          <input type="checkbox" name="pick_slots" value="{{ p.slot }}"{% if p.is_flagged %} disabled{% endif %}>
           <span class="mg-match-frame">
             <span class="mg-photo-canvas mg-match-canvas"{% if p.ar %} style="aspect-ratio:{{ p.ar }};"{% endif %}>
               <img src="{{ p_small }}" data-large="{{ p_large }}" alt="Candidate beetle {{ forloop.counter }}" draggable="false" data-mg="photo-img">
               <span class="game-crop-box game-crop-box--compact" data-testid="game-crop-box" aria-hidden="true"></span>
             </span>
-            <span class="mg-tile-badges">
-              <kbd class="kbd" aria-hidden="true">{{ forloop.counter }}</kbd>
-            </span>
             <span class="mg-match-check" aria-hidden="true"><i class="fi fi-rr-check"></i></span>
+            {% if p.is_flagged %}
+            <span class="mg-flag-badge" data-testid="mg-flag-badge"><i class="fi fi-rr-flag" aria-hidden="true"></i><span>Flagged</span></span>
+            {% endif %}
             {% if areas.game_flag %}
-            <button type="button" class="mg-tile-flag hit-area" data-mg-report-open
+            <button type="button" class="mg-tile-flag{% if p.is_flagged %} is-flagged{% endif %} hit-area" data-mg-report-open
               data-row-id="{{ q.id }}" data-slot="{{ p.slot }}" data-answered="0"
               data-testid="mg-report-tile-btn"
-              title="Flag photo (R)" aria-label="Flag candidate {{ forloop.counter }} photo">
+              {% if p.is_flagged %}disabled {% endif %}title="{% if p.is_flagged %}Photo flagged{% else %}Flag photo (R){% endif %}" aria-label="{% if p.is_flagged %}Photo flagged{% else %}Flag candidate {{ forloop.counter }} photo{% endif %}">
               <i class="fi fi-rr-flag" aria-hidden="true"></i>
             </button>
             {% endif %}
@@ -259,7 +259,6 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
       <label class="mg-none-match" data-testid="mg-none-match-wrap">
         <input type="checkbox" name="pick" value="none_match" data-testid="mg-none-match" data-mg="none-match">
         <span>None of the visible beetles match</span>
-        <kbd class="kbd" aria-hidden="true">0</kbd>
       </label>
 
       <div class="mg-match-toolbar">
@@ -289,12 +288,17 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
 {% endwith %}
 {% endif %}
 {% else %}
-<div class="mg-card mg-empty-card" data-testid="mg-nothing-left">
+<div class="mg-card mg-empty-card mg-empty-hero" data-testid="mg-nothing-left">
   {% if note %}<p class="mg-note" role="status">{{ note }}</p>{% endif %}
-  <p class="mg-ask">No more morphology questions match this filter right now.</p>
-  <p class="mg-hint">Try switching sub-mode or clearing your body part or taxon focus.</p>
-  <div class="mg-actions">
+  <div class="mg-empty-icon" aria-hidden="true"><i class="fi fi-rr-trophy"></i></div>
+  <h2 class="mg-empty-title">You&rsquo;re all caught up</h2>
+  <p class="mg-empty-copy">{% if has_filter %}No more morphology questions match this filter right now. Try switching sub-mode or clearing your body part or taxon focus.{% else %}You&rsquo;ve answered every available morphology question right now. New specimen photos and traits are added regularly.{% endif %}</p>
+  <div class="mg-empty-actions">
+    {% if has_filter %}
     <button type="button" class="btn-secondary mg-tap" data-mg="clear-focus" data-testid="mg-clear-focus">Show everything</button>
+    {% endif %}
+    <button type="button" data-mg="back" class="btn-secondary mg-tap mg-back-btn mg-empty-back" data-testid="mg-back" aria-disabled="true" hidden title="Previous round (Backspace)"><span>Previous</span><kbd class="kbd" aria-hidden="true">&#9003;</kbd></button>
+    <a href="{% url 'game_home' %}" class="btn-secondary mg-tap" data-game-exit data-testid="mg-empty-exit">Exit</a>
   </div>
 </div>
 {% endif %}

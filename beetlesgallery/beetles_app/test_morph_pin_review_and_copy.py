@@ -668,7 +668,7 @@ class MorphPinReviewIntegrationTests(MorphGameBase):
         self.assertEqual(ans_partial.shown["chosen_source"], "multi")
         partial_ctx = morph_game.look(ans_partial)
         self.assertEqual(partial_ctx["verdict"], "partly")
-        self.assertEqual(partial_ctx["verdict_text"], "Partly correct. 1 of your 2 locations matched.")
+        self.assertEqual(partial_ctx["verdict_text"], "Partly correct \u00b7 1 of 2 locations matched")
         self.assertAlmostEqual(partial_ctx["agreement_score"], 0.6667, places=3)
         self.assertIn("hsl(142,", partial_ctx["verdict_color"])
         from beetlesgallery.beetles_app import morph_game_views as mgv
@@ -711,7 +711,7 @@ class MorphPinReviewIntegrationTests(MorphGameBase):
         self.assertEqual(ans_miss.points, 0.0)
         miss_ctx = morph_game.look(ans_miss)
         self.assertEqual(miss_ctx["verdict"], "wrong")
-        self.assertEqual(miss_ctx["verdict_text"], "Not quite. Another location was closer.")
+        self.assertEqual(miss_ctx["verdict_text"], "Not quite \u00b7 Another location was closer")
 
     def test_morph_result_unpaid_and_held_copy_uses_friendly_wording(self):
         data = self._seed_four_species()

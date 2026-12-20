@@ -1012,7 +1012,7 @@
 
     function stepRadioChoice(answerForm, dir) {
         if (answerForm.getAttribute("data-format") === "match_beetle") {
-            var boxes = Array.prototype.slice.call(answerForm.querySelectorAll("input[name='pick_slots']"));
+            var boxes = Array.prototype.slice.call(answerForm.querySelectorAll("input[name='pick_slots']:not(:disabled)"));
             if (!boxes.length) {
                 return false;
             }
@@ -1123,6 +1123,150 @@
         btn.setAttribute("aria-label", "Flagged for review");
     }
 
+    function focusLightSlider(panel) {
+        if (!panel || panel.hidden || typeof panel.querySelector !== "function") {
+            return;
+        }
+        var slider = panel.querySelector("[data-mg='brightness']");
+        if (slider && typeof slider.focus === "function") {
+            slider.focus();
+        }
+    }
+
+    function makeRetryButton(retryFn) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn-secondary mg-tap";
+        btn.setAttribute("data-testid", "mg-retry");
+        btn.textContent = "Retry";
+        btn.addEventListener("click", function () {
+            retryFn();
+        });
+        return btn;
+    }
+
+    function renderInlineError(box, text, retryFn) {
+        if (!box) {
+            return;
+        }
+        box.textContent = "";
+        var msg = document.createElement("span");
+        msg.textContent = text;
+        box.appendChild(msg);
+        if (retryFn) {
+            var wrap = document.createElement("div");
+            wrap.className = "mg-retry-wrap";
+            wrap.appendChild(makeRetryButton(retryFn));
+            box.appendChild(wrap);
+        }
+        box.hidden = false;
+    }
+
+    function bindLightboxSwipe(lightboxEl, getZoom, onClose, onStep) {
+        if (!lightboxEl || lightboxEl._mgSwipeBound) {
+            return;
+        }
+        lightboxEl._mgSwipeBound = true;
+        var SWIPE_MIN = 60;
+        var SWIPE_DOWN_MIN = 80;
+        var SWIPE_QUICK = 30;
+        var SWIPE_SPEED = 0.5;
+        var SWIPE_EDGE = 16;
+        var start = null;
+        var fingers = new Set();
+
+        function canSwipe() {
+            if (!lightboxEl.open) {
+                return false;
+            }
+            var zoomApi = typeof getZoom === "function" ? getZoom() : null;
+            return !(zoomApi && typeof zoomApi.zoomed === "function" && zoomApi.zoomed());
+        }
+
+        lightboxEl.addEventListener("pointerdown", function (e) {
+            if (e.pointerType !== "touch") {
+                return;
+            }
+            fingers.add(e.pointerId);
+            if (fingers.size > 1) {
+                start = null;
+                return;
+            }
+            var edge = e.clientX < SWIPE_EDGE || e.clientX > (window.innerWidth || 0) - SWIPE_EDGE;
+            var busyHere = Boolean(
+                e.target && e.target.closest
+                && e.target.closest("input, select, [data-mg='light-panel'], #flag-roi-dialog")
+            );
+            start = (edge || busyHere || !canSwipe())
+                ? null
+                : { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp || Date.now() };
+        }, true);
+
+        function onEnd(e) {
+            if (!fingers.delete(e.pointerId) || !start || start.id !== e.pointerId) {
+                return;
+            }
+            var s = start;
+            start = null;
+            if (e.type !== "pointerup" || !canSwipe()) {
+                return;
+            }
+            var dx = e.clientX - s.x;
+            var dy = e.clientY - s.y;
+            var dt = Math.max(1, (e.timeStamp || Date.now()) - s.t);
+            var quick = function (d) { return d >= SWIPE_QUICK && (d / dt) >= SWIPE_SPEED; };
+            var handled = false;
+            if (dy > 1.5 * Math.abs(dx) && (dy >= SWIPE_DOWN_MIN || quick(dy))) {
+                onClose();
+                handled = true;
+            } else if (Math.abs(dx) > 1.5 * Math.abs(dy) && (Math.abs(dx) >= SWIPE_MIN || quick(Math.abs(dx)))) {
+                if (typeof onStep === "function" && onStep(dx < 0 ? 1 : -1) !== false) {
+                    handled = true;
+                }
+            }
+            if (!handled) {
+                return;
+            }
+            var eat = function (c) { c.stopPropagation(); c.preventDefault(); };
+            document.addEventListener("click", eat, true);
+            setTimeout(function () { document.removeEventListener("click", eat, true); }, 400);
+        }
+
+        ["pointerup", "pointercancel"].forEach(function (evName) {
+            lightboxEl.addEventListener(evName, onEnd, true);
+        });
+    }
+
+    function markPickerTileFlagged(tile) {
+        if (!tile || !tile.classList) {
+            return;
+        }
+        tile.classList.add("is-flagged-tile");
+        var cb = tile.querySelector ? tile.querySelector("input[name='pick_slots']") : null;
+        if (cb) {
+            cb.checked = false;
+            cb.disabled = true;
+        }
+        var frame = (tile.querySelector && tile.querySelector(".mg-match-frame")) || tile;
+        if (frame && (!frame.querySelector || !frame.querySelector(".mg-flag-badge")) && typeof document.createElement === "function") {
+            var badge = document.createElement("span");
+            badge.className = "mg-flag-badge";
+            badge.setAttribute("data-testid", "mg-flag-badge");
+            var ico = document.createElement("i");
+            ico.className = "fi fi-rr-flag";
+            ico.setAttribute("aria-hidden", "true");
+            var txt = document.createElement("span");
+            txt.textContent = "Flagged";
+            badge.appendChild(ico);
+            badge.appendChild(txt);
+            frame.appendChild(badge);
+        }
+        var form = tile.closest ? tile.closest("form[data-mg='answer']") : null;
+        if (form) {
+            updateAnswerButton(form);
+        }
+    }
+
     function markPhotoButtonFlagged(btn) {
         if (!btn) {
             return;
@@ -1134,6 +1278,10 @@
         var label = btn.querySelector ? btn.querySelector("span:not(.sr-only)") : null;
         if (label) {
             label.textContent = "Flagged";
+        }
+        var qTile = btn.closest ? btn.closest(".mg-match-tile") : null;
+        if (qTile) {
+            markPickerTileFlagged(qTile);
         }
     }
 
@@ -1675,7 +1823,7 @@
                         if (typeof opts.onToast === "function") {
                             opts.onToast({
                                 kind: "notice",
-                                title: "Other photo flagged",
+                                title: "Photo flagged",
                                 text: "Sent to curators for review.",
                                 icon: "fi-rr-flag",
                             });
@@ -1687,7 +1835,7 @@
                             opts.onToast({
                                 kind: "notice",
                                 title: "Photo flagged",
-                                text: "Sent to curators for review. Loaded a new specimen.",
+                                text: "Sent to curators for review.",
                                 icon: "fi-rr-flag",
                             });
                         }
@@ -1784,6 +1932,9 @@
                 ? Boolean(opts.canBack(ctx))
                 : Boolean(getLocalEarlierHtml(ctx));
             backBtn.setAttribute("aria-disabled", hasBack ? "false" : "true");
+            if (backBtn.classList && backBtn.classList.contains("mg-empty-back")) {
+                backBtn.hidden = !hasBack;
+            }
         }
 
         function triggerBack() {
@@ -1799,6 +1950,7 @@
             mountOpts = mountOpts || {};
             cardEl.innerHTML = html || "";
             if (cardEl.querySelector("[data-testid='mg-nothing-left']")) {
+                syncBackButton();
                 return false;
             }
             shownAt = Date.now();
@@ -1857,10 +2009,18 @@
             var actionUrl = safeSameOriginUrl(form.getAttribute("action") || opts.answerUrl || "");
             if (!actionUrl) return;
             var activeBtn = resolveAnswerTrigger(form, extra || { pick: pickVal }, triggerBtn);
+            var prevErr = form.querySelector(".mg-error");
+            if (prevErr) {
+                prevErr.textContent = "";
+                prevErr.hidden = true;
+            }
             busy = true;
             cardEl.setAttribute("aria-busy", "true");
             setButtonBusy(activeBtn, true);
             startTabLoading();
+            function retry() {
+                submitAnswerForm(form, extra, activeBtn);
+            }
             fetch(actionUrl, {
                 method: "POST",
                 body: fd,
@@ -1868,15 +2028,16 @@
                 headers: { "X-CSRFToken": readCsrfToken(form), "X-Requested-With": "XMLHttpRequest" },
             }).then(function (resp) {
                 return resp.json().catch(function () { return {}; }).then(function (payload) {
-                    return { ok: resp.ok, payload: payload };
+                    return { ok: resp.ok, status: resp.status, payload: payload };
                 });
             }).then(function (res) {
                 if (!res.ok) {
                     var errEl = form.querySelector(".mg-error");
-                    if (errEl) {
-                        errEl.textContent = (res.payload && res.payload.error) || "Could not submit.";
-                        errEl.hidden = false;
-                    }
+                    renderInlineError(
+                        errEl,
+                        (res.payload && res.payload.error) || "Could not submit.",
+                        res.status >= 500 ? retry : null
+                    );
                     return;
                 }
                 var payload = res.payload || {};
@@ -1900,10 +2061,7 @@
                 }
             }).catch(function () {
                 var errEl = form.querySelector(".mg-error");
-                if (errEl) {
-                    errEl.textContent = "Could not reach the server. Please try again.";
-                    errEl.hidden = false;
-                }
+                renderInlineError(errEl, "Could not reach the server. Please try again.", retry);
             }).then(function () {
                 busy = false;
                 setButtonBusy(activeBtn, false);
@@ -1920,7 +2078,7 @@
             if (lightboxViewport && lightboxCanvas) {
                 lightboxZoom = makeZoomable(lightboxViewport, lightboxCanvas, {
                     resetBtn: lightboxReset,
-                    clickToToggle: true,
+                    clickToToggle: false,
                     onZoom: function (scale) {
                         if (activeLightboxIndex === 0 && activeLightboxSourceWrap && lightboxOverlay && window.MorphPinOverlay) {
                             window.MorphPinOverlay.updateLightboxCommunityPins(
@@ -1967,7 +2125,7 @@
             if (lbClose) lbClose.addEventListener("click", closeLightbox);
             if (lbCloseBtn) lbCloseBtn.addEventListener("click", closeLightbox);
             lightbox.addEventListener("click", function (ev) {
-                if (ev.target === lightbox) {
+                if (ev.target === lightbox || (ev.target && ev.target.classList && ev.target.classList.contains("mg-lightbox-body"))) {
                     closeLightbox();
                     return;
                 }
@@ -1986,6 +2144,7 @@
                     ev.preventDefault();
                     lightboxLightPanel.hidden = !lightboxLightPanel.hidden;
                     lt.setAttribute("aria-expanded", String(!lightboxLightPanel.hidden));
+                    focusLightSlider(lightboxLightPanel);
                     return;
                 }
                 if (ev.target.closest && ev.target.closest("[data-mg='light-reset']")) {
@@ -1993,6 +2152,16 @@
                     resetFilter();
                 }
             });
+            bindLightboxSwipe(
+                lightbox,
+                function () { return lightboxZoom; },
+                closeLightbox,
+                function (delta) {
+                    if (activeLightboxGallery.length <= 1) return false;
+                    stepLightbox(delta);
+                    return true;
+                }
+            );
             lightbox.addEventListener("input", function (ev) {
                 var kind = ev.target && ev.target.getAttribute ? ev.target.getAttribute("data-mg") : "";
                 if (kind === "brightness") {
@@ -2065,6 +2234,7 @@
                     if (lPanel) {
                         lPanel.hidden = !lPanel.hidden;
                         lightToggle.setAttribute("aria-expanded", String(!lPanel.hidden));
+                        focusLightSlider(lPanel);
                     }
                     return;
                 }
@@ -2160,6 +2330,7 @@
                 if (panel) {
                     panel.hidden = !panel.hidden;
                     lightToggle.setAttribute("aria-expanded", String(!panel.hidden));
+                    focusLightSlider(panel);
                 }
                 return;
             }
@@ -2194,6 +2365,18 @@
                 ev.preventDefault();
                 triggerNext(clearBtn);
                 return;
+            }
+            var exitLink = ev.target.closest ? ev.target.closest("[data-game-exit]") : null;
+            if (exitLink && !ev.defaultPrevented && !(ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey)) {
+                if (window.GameExitModal && typeof window.GameExitModal.open === "function") {
+                    ev.preventDefault();
+                    window.GameExitModal.open({
+                        onConfetti: function () {
+                            if (window.GameConfetti) window.GameConfetti.burst();
+                        },
+                    });
+                    return;
+                }
             }
             var resultTileFrame = ev.target.closest ? ev.target.closest(".mg-match-result-tile .mg-match-frame") : null;
             if (resultTileFrame && !(ev.target.closest && ev.target.closest("button, a[href]"))) {
@@ -2480,7 +2663,7 @@
                     if (/^[1-9]$/.test(key)) {
                         var boxes = answerForm.querySelectorAll("input[name='pick_slots']");
                         var boxIdx = parseInt(key, 10) - 1;
-                        if (boxes[boxIdx]) {
+                        if (boxes[boxIdx] && !boxes[boxIdx].disabled) {
                             event.preventDefault();
                             if (!event.repeat) {
                                 boxes[boxIdx].checked = !boxes[boxIdx].checked;
@@ -2695,13 +2878,30 @@
     var prefetchedPromise = null;
     var prefetchAbort = null;
 
-    // Scroll active Morphology tab into view on desktop and mobile so it is never clipped
-    var activeModeTab = root.querySelector(".mg-mode-active");
-    if (activeModeTab && typeof activeModeTab.scrollIntoView === "function") {
+    // Scroll active Morphology sub-mode pill into view on desktop and mobile so it is never clipped
+    var activeSubmodeBtn = root.querySelector(".mg-submode-active");
+    if (activeSubmodeBtn && typeof activeSubmodeBtn.scrollIntoView === "function") {
         try {
-            activeModeTab.scrollIntoView({ inline: "center", block: "nearest" });
+            activeSubmodeBtn.scrollIntoView({ inline: "center", block: "nearest" });
         } catch (err) {
-            activeModeTab.scrollIntoView();
+            activeSubmodeBtn.scrollIntoView();
+        }
+    }
+
+    function submodePageTitle(sub) {
+        if (sub === "locate") return "Morphology Map";
+        if (sub === "match" || sub === "pair") return "Morphology Picker";
+        return "Morphology";
+    }
+
+    function syncPageTitle(sub) {
+        var nextTitle = submodePageTitle(sub);
+        var h1 = root.querySelector(".mg-header-center .page-title");
+        if (h1) {
+            h1.textContent = nextTitle;
+        }
+        if (typeof document.title === "string" && document.title.indexOf(" | ") !== -1) {
+            document.title = nextTitle + document.title.slice(document.title.indexOf(" | "));
         }
     }
 
@@ -2736,6 +2936,7 @@
             goalFlame.className = "fi fi-rr-flame scale-" + step;
         }
         if (goalChip) {
+            var wasLit = goalChip.classList.contains("mg-goal-met");
             Array.prototype.slice.call(goalChip.classList).forEach(function (cls) {
                 if (cls.indexOf("scale-") === 0) {
                     goalChip.classList.remove(cls);
@@ -2746,6 +2947,11 @@
                 goalChip.classList.add("scale-chip-" + step);
                 if (step === "excellent") {
                     goalChip.classList.add("scale-glow");
+                }
+                if (!wasLit) {
+                    goalChip.classList.remove("pop");
+                    void goalChip.offsetWidth;
+                    goalChip.classList.add("pop");
                 }
             }
             var chk = goalChip.querySelector(".mg-goal-check");
@@ -2992,7 +3198,7 @@
         if (lightboxViewport && lightboxCanvas) {
             lightboxZoom = makeZoomable(lightboxViewport, lightboxCanvas, {
                 resetBtn: lightboxReset,
-                clickToToggle: true,
+                clickToToggle: false,
                 onZoom: function (scale) {
                     if (activeLightboxIndex === 0 && activeLightboxSourceWrap && lightboxOverlay && window.MorphPinOverlay) {
                         window.MorphPinOverlay.updateLightboxCommunityPins(
@@ -3053,7 +3259,7 @@
             lbCloseBtn.addEventListener("click", closeLightbox);
         }
         lightbox.addEventListener("click", function (event) {
-            if (event.target === lightbox) {
+            if (event.target === lightbox || (event.target && event.target.classList && event.target.classList.contains("mg-lightbox-body"))) {
                 closeLightbox();
                 return;
             }
@@ -3067,6 +3273,16 @@
                 stepLightbox(1);
             }
         });
+        bindLightboxSwipe(
+            lightbox,
+            function () { return lightboxZoom; },
+            closeLightbox,
+            function (delta) {
+                if (activeLightboxGallery.length <= 1) return false;
+                stepLightbox(delta);
+                return true;
+            }
+        );
     }
 
     function readCardTerms(scopeEl) {
@@ -3170,7 +3386,7 @@
                     recordFlaggedExtraPhoto(trigger, slot, photoIdx, scopeEl);
                     showToast({
                         kind: "notice",
-                        title: "Other photo flagged",
+                        title: "Photo flagged",
                         text: "Sent to curators for review.",
                         icon: "fi-rr-flag",
                     }, 0);
@@ -3182,7 +3398,7 @@
                     showToast({
                         kind: "notice",
                         title: "Photo flagged",
-                        text: "Sent to curators for review. Loaded a new specimen.",
+                        text: "Sent to curators for review.",
                         icon: "fi-rr-flag",
                     }, 0);
                 } else {
@@ -3362,22 +3578,32 @@
         if (!card) return;
         var backBtn = card.querySelector("[data-testid='mg-back']");
         if (backBtn) {
-            backBtn.setAttribute("aria-disabled", earlierResultHtml() ? "false" : "true");
+            var hasBack = Boolean(earlierResultHtml());
+            backBtn.setAttribute("aria-disabled", hasBack ? "false" : "true");
+            if (backBtn.classList && backBtn.classList.contains("mg-empty-back")) {
+                backBtn.hidden = !hasBack;
+            }
         }
     }
 
-    function show(body) {
+    function show(body, showOpts) {
+        showOpts = showOpts || {};
         if (body.card !== undefined && card) {
             // Card HTML is trusted server-rendered Django template fragment
             card.innerHTML = body.card;
             shownAt = Date.now();
             readyAt = shownAt + MASH_GUARD_MS;
-            resetPhotoFilter();
+            var isResultCard = Boolean(card.querySelector("[data-testid='mg-result']"));
+            if (showOpts.keepFilter || isResultCard) {
+                applyPhotoFilter();
+            } else {
+                resetPhotoFilter();
+            }
             upgradeProgressivePhotos(card);
             positionServerPins(card);
             initCardZoomables(card);
             applyFlaggedStateIn(card);
-            if (card.querySelector("[data-testid='mg-result']")) {
+            if (isResultCard) {
                 recordResultHtml(body.card);
             }
             syncBackButton();
@@ -3417,33 +3643,11 @@
         }
     }
 
-    function makeRetryButton(retryFn) {
-        var btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "btn-secondary mg-tap";
-        btn.setAttribute("data-testid", "mg-retry");
-        btn.textContent = "Retry";
-        btn.addEventListener("click", function () {
-            retryFn();
-        });
-        return btn;
-    }
-
     function fail(form, message, retryFn) {
         var text = message || "Could not reach the server. Please try again.";
         var box = (form && form.querySelector ? form.querySelector(".mg-error") : null) || (card && card.querySelector(".mg-error"));
         if (box) {
-            box.textContent = "";
-            var msg = document.createElement("span");
-            msg.textContent = text;
-            box.appendChild(msg);
-            if (retryFn) {
-                var wrap = document.createElement("div");
-                wrap.className = "mg-retry-wrap";
-                wrap.appendChild(makeRetryButton(retryFn));
-                box.appendChild(wrap);
-            }
-            box.hidden = false;
+            renderInlineError(box, text, retryFn);
             return;
         }
         if (!card) {
@@ -3472,6 +3676,11 @@
             return;
         }
         var activeBtn = triggerBtn || (form.getAttribute && form.getAttribute("data-mg") === "answer" ? resolveAnswerTrigger(form, extra, null) : null);
+        var prevErr = (form.querySelector ? form.querySelector(".mg-error") : null) || (card && card.querySelector(".mg-error"));
+        if (prevErr) {
+            prevErr.textContent = "";
+            prevErr.hidden = true;
+        }
         busy = true;
         startTabLoading();
         if (card) {
@@ -3584,34 +3793,27 @@
 
     // Delegated click handler inside #morph-game
     root.addEventListener("click", function (event) {
-        // 1. Mode bar switching (matches fact_game.js & game_play.html)
-        var modeBtn = event.target.closest ? event.target.closest("[data-mg-mode]") : null;
-        if (modeBtn) {
+        // 1. Info dialog footer actions (Take walkthrough & Cookie settings)
+        var tourOpenBtn = event.target.closest ? event.target.closest("[data-mg-tour-open]") : null;
+        if (tourOpenBtn) {
             event.preventDefault();
-            var modeKey = modeBtn.getAttribute("data-mg-mode");
-            var unlocked = modeBtn.getAttribute("data-unlocked") === "1";
-            var lockMsg = modeBtn.getAttribute("data-lock") || "";
-            if (!unlocked) {
-                showToast({ kind: "lock", title: "Locked", text: lockMsg, icon: "fi-rr-lock" }, 0);
-                return;
+            var infoDlgForTour = document.getElementById("mg-info-dialog");
+            if (infoDlgForTour) {
+                if (typeof infoDlgForTour.close === "function" && infoDlgForTour.open) infoDlgForTour.close();
+                else infoDlgForTour.removeAttribute("open");
             }
-            var playUrl = root.getAttribute("data-play-url") || "";
-            var prefsEndpoint = safeSameOriginUrl(root.getAttribute("data-prefs-url") || "");
-            var canChoose = modeBtn.getAttribute("data-choose") === "1" || modeKey === "both";
-            if (!canChoose || !prefsEndpoint) {
-                goSameOrigin(playUrl);
-                return;
+            if (window.gameTour && typeof window.gameTour.open === "function") {
+                window.gameTour.open();
             }
-            fetch(prefsEndpoint, {
-                method: "POST",
-                credentials: "same-origin",
-                headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken() },
-                body: JSON.stringify({ play_mode: modeKey }),
-            }).then(function () {
-                goSameOrigin(playUrl);
-            }).catch(function () {
-                goSameOrigin(playUrl);
-            });
+            return;
+        }
+        var consentBtn = event.target.closest ? event.target.closest("[data-open-consent]") : null;
+        if (consentBtn) {
+            var infoDlgForConsent = document.getElementById("mg-info-dialog");
+            if (infoDlgForConsent && infoDlgForConsent.contains(consentBtn)) {
+                if (typeof infoDlgForConsent.close === "function" && infoDlgForConsent.open) infoDlgForConsent.close();
+                else infoDlgForConsent.removeAttribute("open");
+            }
             return;
         }
 
@@ -3631,6 +3833,7 @@
                 btn.classList.toggle("mg-submode-active", active);
                 btn.setAttribute("aria-pressed", active ? "true" : "false");
             });
+            syncPageTitle(val);
             requestNextCard({ submode: val });
             return;
         }
@@ -3698,6 +3901,7 @@
             if (panel) {
                 panel.hidden = !panel.hidden;
                 lightToggle.setAttribute("aria-expanded", String(!panel.hidden));
+                focusLightSlider(panel);
             }
             return;
         }
@@ -3725,8 +3929,25 @@
             if (regionSel) regionSel.value = "";
             resetActiveFocus();
             syncFocusButtonLabel("", "", null);
+            syncPageTitle(routeSubmode);
             requestNextCard({ submode: routeSubmode, region: "", group: "" }, clearFocusBtn);
             return;
+        }
+
+        // 6x. Unified Exit links routed through #recap modal
+        var exitLink = event.target.closest ? event.target.closest("[data-game-exit]") : null;
+        if (exitLink && !event.defaultPrevented && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) {
+            if (window.GameExitModal && typeof window.GameExitModal.open === "function") {
+                event.preventDefault();
+                window.GameExitModal.open({
+                    onConfetti: function () {
+                        if (window.GameConfetti) {
+                            window.GameConfetti.burst();
+                        }
+                    },
+                });
+                return;
+            }
         }
 
         // 6a. Peer-review numbered candidate pins (photo pin or sidebar choice)
@@ -4038,7 +4259,7 @@
                 event.preventDefault();
                 return;
             }
-            if (!isTyping(event.target)) {
+            if (!isTyping(event.target) && !document.querySelector("dialog[open], [data-overlay-open]")) {
                 if (window.GameExitModal && typeof window.GameExitModal.open === "function") {
                     event.preventDefault();
                     window.GameExitModal.open({
@@ -4124,6 +4345,7 @@
             || (focusDlg && focusDlg.open)
             || (infoDlg && infoDlg.open)
             || flagModalOpen()
+            || document.querySelector("dialog[open], [data-overlay-open]")
         ) {
             return;
         }
@@ -4242,7 +4464,7 @@
                 var idx = parseInt(key, 10) - 1;
                 if (isPicker) {
                     var checkboxes = answerForm.querySelectorAll("input[name='pick_slots']");
-                    if (checkboxes[idx]) {
+                    if (checkboxes[idx] && !checkboxes[idx].disabled) {
                         event.preventDefault();
                         checkboxes[idx].checked = !checkboxes[idx].checked;
                         checkboxes[idx].dispatchEvent(new Event("change", { bubbles: true }));
