@@ -5,14 +5,17 @@
   {% endif %}
   <div class="og-photo-area">
     <div class="og-photo-frame" data-og-frame{% if q.aspect_ratio %} style="--og-ar: {{ q.aspect_ratio }}"{% endif %}>
-      <img
-        src="{{ q.crop_small }}"
-        data-src-large="{{ q.crop_large }}"
-        alt="Beetle specimen photo"
-        class="og-photo-img"
-        data-og-img
-        decoding="async"
-      >
+      <div class="og-photo-canvas" data-og-canvas>
+        <img
+          src="{{ q.crop_small }}"
+          data-src-large="{{ q.crop_large }}"
+          alt="Beetle specimen photo"
+          class="og-photo-img"
+          data-og-img
+          decoding="async"
+        >
+        <span class="game-crop-box" data-testid="game-crop-box" aria-hidden="true"></span>
+      </div>
     </div>
     <div class="og-photo-top-right">
       <button type="button" class="og-zoom-reset hit-area" data-og-zoom-reset hidden aria-label="Reset zoom" title="Reset zoom">

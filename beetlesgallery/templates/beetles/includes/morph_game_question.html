@@ -93,6 +93,7 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
             <img class="mg-photo-img" src="{{ small_url }}" data-large="{{ large_url }}"
               {% if q.photo.ar %}style="aspect-ratio:{{ q.photo.ar }};"{% endif %}
               alt="Beetle specimen photo" draggable="false" data-mg="photo-img">
+            <span class="game-crop-box" data-testid="game-crop-box" aria-hidden="true"></span>
             <div class="mg-pin-overlay" data-mg="pin-overlay">
               {% if q.is_pin_review %}
               {% for p in q.review_pins %}
@@ -253,7 +254,10 @@ Rendered server-side and injected into #mg-card. Never reveals species name, cor
         <label class="mg-match-tile" data-testid="mg-match-slot-{{ p.slot }}" data-slot="{{ p.slot }}">
           <input type="checkbox" name="pick_slots" value="{{ p.slot }}">
           <span class="mg-match-frame">
-            <img src="{{ p_small }}" data-large="{{ p_large }}" alt="Candidate beetle {{ forloop.counter }}" draggable="false" data-mg="photo-img">
+            <span class="mg-photo-canvas mg-match-canvas"{% if p.ar %} style="aspect-ratio:{{ p.ar }};"{% endif %}>
+              <img src="{{ p_small }}" data-large="{{ p_large }}" alt="Candidate beetle {{ forloop.counter }}" draggable="false" data-mg="photo-img">
+              <span class="game-crop-box game-crop-box--compact" data-testid="game-crop-box" aria-hidden="true"></span>
+            </span>
             <span class="mg-tile-badges">
               <kbd class="kbd" aria-hidden="true">{{ forloop.counter }}</kbd>
               <span class="mg-tile-nv-badge" data-mg-nv-badge hidden>Not visible</span>

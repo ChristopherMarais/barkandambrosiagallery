@@ -94,7 +94,7 @@ class RoundLayoutTests(RoundWordingCase):
         self.judged_session(["classify"], judged=False)
         html = self.sessions_html()
         self.assertIn('class="rv-verdict none"', html)
-        self.assertIn("In review · +2 pts so far", html)
+        self.assertIn("Submitted for review · +2 pts so far", html)
 
     def test_a_mixed_session_names_each_rounds_game(self):
         self.judged_session(["classify", "pair"])

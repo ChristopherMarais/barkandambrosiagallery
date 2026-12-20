@@ -1496,7 +1496,7 @@
   // A beetle's crop for the feed: the small one cut on the server (shown at once), or, if that fails, the whole
   // photo to cut here. The large crop is swapped in by showItem when it arrives.
   function loadCrop(im) {
-    const whole = () => loadImage(im.url).then((img) => ({ img, cut: false }));
+    const whole = () => loadImage(im.url).then((img) => ({ img, cut: Boolean(im.isOrient) }));
     return im.small ? loadImage(im.small).then((img) => ({ img, cut: true }), whole) : whole();
   }
 
@@ -2405,12 +2405,13 @@
   }
 
   function buildOrientImage(q) {
+    const cropBox = [1 / 6, 1 / 6, 4 / 6, 4 / 6];
     const img = {
       url: q.crop_large || q.crop_small,
       small: q.crop_small,
       large: q.crop_large,
       thumb: q.crop_small || "",
-      box: null,
+      box: cropBox,
       ar: q.aspect_ratio || 1.3333,
       isOrient: true,
     };
@@ -2422,7 +2423,7 @@
         small: ep.small || "",
         large: ep.large || "",
         thumb: ep.small || "",
-        box: null,
+        box: cropBox,
         aspect: "",
         photo: Number(ep.photo) || 0,
         isOrient: true,

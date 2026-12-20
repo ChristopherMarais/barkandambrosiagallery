@@ -199,7 +199,10 @@
       <button type="button" id="og-lb-prev" class="og-lb-nav og-lb-prev hit-area" data-og-lb-prev data-testid="og-lb-prev" hidden aria-label="Previous photo of this specimen" title="Previous photo (A or Left Arrow)">
         <i class="fi fi-rr-angle-left" aria-hidden="true"></i>
       </button>
-      <img id="og-lightbox-img" class="og-lightbox-img" src="" alt="Full specimen crop">
+      <div id="og-lightbox-canvas" class="og-lightbox-canvas" data-og-lb-canvas>
+        <img id="og-lightbox-img" class="og-lightbox-img" src="" alt="Full specimen crop">
+        <span class="game-crop-box" data-testid="og-lightbox-box" aria-hidden="true"></span>
+      </div>
       <button type="button" id="og-lb-next" class="og-lb-nav og-lb-next hit-area" data-og-lb-next data-testid="og-lb-next" hidden aria-label="Next photo of this specimen" title="Next photo (D or Right Arrow)">
         <i class="fi fi-rr-angle-right" aria-hidden="true"></i>
       </button>
