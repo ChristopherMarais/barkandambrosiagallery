@@ -37,7 +37,7 @@ VER_FACTS_KEY = "taxonomy:ver:facts"
 VER_TAXA_KEY = "taxonomy:ver:taxa"
 VER_FACT_AVAIL_KEY = "fact_game:ver:avail"
 
-LANDING_STATS_CACHE_KEY = "landing:stats:v2"
+LANDING_STATS_CACHE_KEY = "landing:stats:v3"
 
 LEGACY_TREE_KEY = "taxonomy:browser_payload:v2"
 LEGACY_OVERVIEW_KEY = "taxonomy:overview:v1"

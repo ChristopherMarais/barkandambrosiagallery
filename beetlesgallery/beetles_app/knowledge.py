@@ -672,6 +672,31 @@ def conflicts(subject, facts, removed=frozenset(), *, member_species=None, user=
     return direct + kept_agg
 
 
+PUBLICATION_SOURCE_KINDS = ("paper", "abstract")
+
+
+def count_unique_publications(source_ids):
+    """Count deduplicated scientific publications (papers and abstracts) matching the Taxonomy Browser."""
+    sources = (
+        KnowledgeSource.objects.filter(pk__in=source_ids, kind__in=PUBLICATION_SOURCE_KINDS)
+        .order_by("source_id")
+        .values_list("source_id", "citation", "url", "doi", "year")
+    )
+    records = [
+        {
+            "citation": citation,
+            "url": url,
+            "doi": doi,
+            "year": year,
+            "fact_ids": {source_id},
+        }
+        for source_id, citation, url, doi, year in sources
+    ]
+    if not records:
+        return 0
+    return len(_merge_publication_records(records, match_url=False))
+
+
 def all_works_for_subjects(subjects):
     """All deduplicated publications behind facts for one or more subjects, sorted by distinct
     fact count (desc), newest year (desc), and citation (asc). Databases are not listed.
@@ -684,13 +709,13 @@ def all_works_for_subjects(subjects):
         ev_qs = KnowledgeEvidence.objects.filter(
             fact__subject=subj_list[0],
             fact__in_release=True,
-            source__kind__in=("paper", "abstract"),
+            source__kind__in=PUBLICATION_SOURCE_KINDS,
         )
     else:
         ev_qs = KnowledgeEvidence.objects.filter(
             fact__subject__in=subj_list,
             fact__in_release=True,
-            source__kind__in=("paper", "abstract"),
+            source__kind__in=PUBLICATION_SOURCE_KINDS,
         )
     ev_rows = list(ev_qs.values_list("fact_id", "source_id"))
     if not ev_rows:
