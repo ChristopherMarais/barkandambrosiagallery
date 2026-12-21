@@ -20,15 +20,15 @@ now each row shows rank, player, score and overall accuracy only; tap a row to o
       <tr class="border-t border-gray-100 cursor-pointer {% if row.player_id == user.id %}bg-gray-100 font-semibold{% endif %}"
           data-testid="board-row" onclick="this.nextElementSibling.classList.toggle('hidden'); this.querySelector('.board-row-chev').classList.toggle('fi-rr-angle-small-down'); this.querySelector('.board-row-chev').classList.toggle('fi-rr-angle-small-up')">
         <td class="py-2.5 pl-3 pr-1 text-gray-500 tabular-nums">{{ row.position }}</td>
-        <td class="py-2.5 px-1.5 sm:px-2">
-          <span class="inline-flex items-center gap-1 flex-wrap">
+        <td class="py-2.5 px-1.5 sm:px-2 min-w-0">
+          <span class="inline-flex items-center gap-1 flex-wrap min-w-0">
             {% include "beetles/includes/game_level_badge.html" with level=row.level name=row.level_name %}
-            <a href="{% if row.player_id == user.id %}{% url 'game_leaderboard' %}#stats-personal{% else %}{% url 'game_profile' row.player_id %}{% endif %}" class="text-gray-900 underline decoration-gray-300 hover:decoration-gray-900" onclick="event.stopPropagation()">{{ row.username|player_name }}</a>
-            {% if row.is_expert %}<i class="fi fi-rr-shield-check text-green-600" title="Naming expert in a taxon"></i>{% endif %}
-            {% if row.discoveries %}<i class="fi fi-rr-sparkles text-amber-600" title="New species finder: {{ row.discoveries }}" data-testid="finder-badge"></i>{% endif %}
+            <a href="{% if row.player_id == user.id %}{% url 'game_leaderboard' %}#stats-personal{% else %}{% url 'game_profile' row.player_id %}{% endif %}" class="text-gray-900 underline decoration-gray-300 hover:decoration-gray-900 break-all min-w-0 hit-area" onclick="event.stopPropagation()">{{ row.username|player_name }}</a>
+            {% if row.is_expert %}<i class="fi fi-rr-shield-check text-green-600 shrink-0" title="Naming expert in a taxon"></i>{% endif %}
+            {% if row.discoveries %}<i class="fi fi-rr-sparkles text-amber-600 shrink-0" title="New species finder: {{ row.discoveries }}" data-testid="finder-badge"></i>{% endif %}
           </span>
         </td>
-        <td class="py-2.5 px-1.5 sm:px-2 text-right tabular-nums">{{ row.score|digit_groups }} <span class="text-xs text-gray-500">pts</span></td>
+        <td class="py-2.5 px-1.5 sm:px-2 text-right tabular-nums whitespace-nowrap">{{ row.score|digit_groups }} <span class="text-xs text-gray-500">pts</span></td>
         <td class="py-2.5 px-1.5 sm:px-2 text-right tabular-nums" data-testid="accuracy">{% if row.accuracy is not None %}{% widthratio row.accuracy 1 100 %}%{% else %}<span class="text-gray-500">&mdash;</span>{% endif %}</td>
         <td class="py-2.5 pl-1 pr-3 text-right text-gray-400"><i class="fi fi-rr-angle-small-down board-row-chev" aria-hidden="true"></i></td>
       </tr>

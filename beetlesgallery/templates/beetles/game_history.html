@@ -26,9 +26,9 @@
   <div class="his-tabs mb-5">
     <div class="tab-segmented-group w-full" role="tablist">
       <a href="?tab=sessions{% if filters %}&amp;{{ filters }}{% endif %}" role="tab" aria-selected="{% if tab == 'sessions' %}true{% else %}false{% endif %}"{% if tab == 'sessions' %} aria-current="page"{% endif %}
-        class="tab-segment hit-area whitespace-nowrap {% if tab == 'sessions' %}tab-segment-active{% else %}tab-segment-inactive{% endif %}">Sessions</a>
+        class="tab-segment px-2 sm:px-3 text-xs sm:text-sm hit-area whitespace-nowrap {% if tab == 'sessions' %}tab-segment-active{% else %}tab-segment-inactive{% endif %}">Sessions</a>
       <a href="?tab=checked" role="tab" aria-selected="{% if tab == 'checked' %}true{% else %}false{% endif %}"{% if tab == 'checked' %} aria-current="page"{% endif %} data-testid="checked-tab"
-        class="tab-segment hit-area whitespace-nowrap {% if tab == 'checked' %}tab-segment-active{% else %}tab-segment-inactive{% endif %}">Reviewed by curators{% if checked_total %} <span class="font-normal text-gray-500">({{ checked_total|digit_groups }})</span>{% endif %}{% if new_checked and tab != 'checked' %} <span class="inline-block w-2 h-2 rounded-full bg-gray-900 align-middle" title="{{ new_checked }} new" data-testid="checked-new-dot"></span>{% endif %}</a>
+        class="tab-segment px-2 sm:px-3 text-xs sm:text-sm hit-area whitespace-nowrap {% if tab == 'checked' %}tab-segment-active{% else %}tab-segment-inactive{% endif %}"><span class="hidden sm:inline">Reviewed by curators</span><span class="sm:hidden">Reviewed</span>{% if checked_total %} <span class="font-normal text-gray-500">({{ checked_total|digit_groups }})</span>{% endif %}{% if new_checked and tab != 'checked' %} <span class="inline-block w-2 h-2 rounded-full bg-gray-900 align-middle" title="{{ new_checked }} new" data-testid="checked-new-dot"></span>{% endif %}</a>
     </div>
   </div>
 
@@ -100,8 +100,8 @@
           <span class="block text-xs text-gray-500 tabular-nums" data-testid="session-time">{% if r.started_at %}{% if r.started_at|date:"Y-m-d" != r.finished_at|date:"Y-m-d" %}{{ r.started_at|date:"M j H:i" }}{% else %}{{ r.started_at|date:"H:i" }}{% endif %} to {% endif %}{{ r.finished_at|date:"H:i" }}</span>
         </span>
         {# green for a gain, red for a loss, matching the round review's ticks (#his-points) #}
-        <span class="text-sm font-semibold tabular-nums {% if r.points and r.points < 0 %}text-red-700{% elif r.points and r.points > 0 %}text-green-700{% else %}text-gray-900{% endif %}">{% with pts=r.points|default:0|floatformat:0 %}{% if pts != "0" and r.points and r.points > 0 %}+{% endif %}{{ pts }} {% if pts == "1" or pts == "-1" %}pt{% else %}pts{% endif %}{% endwith %}</span>
-        <i class="fi fi-rr-angle-small-right text-gray-400" aria-hidden="true"></i>
+        <span class="text-sm font-semibold tabular-nums shrink-0 whitespace-nowrap {% if r.points and r.points < 0 %}text-red-700{% elif r.points and r.points > 0 %}text-green-700{% else %}text-gray-900{% endif %}">{% with pts=r.points|default:0|floatformat:0 %}{% if pts != "0" and r.points and r.points > 0 %}+{% endif %}{{ pts }} {% if pts == "1" or pts == "-1" %}pt{% else %}pts{% endif %}{% endwith %}</span>
+        <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0" aria-hidden="true"></i>
       </a>
       {% else %}
       <div class="flex items-center gap-3 px-4 py-3" data-testid="session-header-static">
@@ -110,7 +110,7 @@
             <span class="font-normal text-gray-500">&middot; {{ r.games_label }}</span></span>
           <span class="block text-xs text-gray-500 tabular-nums" data-testid="session-time">{% if r.started_at %}{% if r.started_at|date:"Y-m-d" != r.finished_at|date:"Y-m-d" %}{{ r.started_at|date:"M j H:i" }}{% else %}{{ r.started_at|date:"H:i" }}{% endif %} to {% endif %}{{ r.finished_at|date:"H:i" }}</span>
         </span>
-        <span class="text-sm font-semibold tabular-nums {% if r.points and r.points < 0 %}text-red-700{% elif r.points and r.points > 0 %}text-green-700{% else %}text-gray-900{% endif %}">{% with pts=r.points|default:0|floatformat:0 %}{% if pts != "0" and r.points and r.points > 0 %}+{% endif %}{{ pts }} {% if pts == "1" or pts == "-1" %}pt{% else %}pts{% endif %}{% endwith %}</span>
+        <span class="text-sm font-semibold tabular-nums shrink-0 whitespace-nowrap {% if r.points and r.points < 0 %}text-red-700{% elif r.points and r.points > 0 %}text-green-700{% else %}text-gray-900{% endif %}">{% with pts=r.points|default:0|floatformat:0 %}{% if pts != "0" and r.points and r.points > 0 %}+{% endif %}{{ pts }} {% if pts == "1" or pts == "-1" %}pt{% else %}pts{% endif %}{% endwith %}</span>
       </div>
       {% endif %}
       {% if r.review_rows %}

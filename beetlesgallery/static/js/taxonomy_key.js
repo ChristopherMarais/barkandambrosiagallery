@@ -63,6 +63,9 @@
     matrixRegions: document.getElementById("tk-matrix-regions"),
     matrixList: document.getElementById("tk-matrix-list"),
     emptyWrap: document.getElementById("tk-empty-wrap"),
+    jumpCandidates: document.getElementById("tk-jump-candidates"),
+    jumpCandidatesCount: document.getElementById("tk-jump-candidates-count"),
+    candidatesCard: document.getElementById("tk-candidates-card"),
     candidatesCount: document.getElementById("tk-candidates-count"),
     candidateSearch: document.getElementById("tk-candidate-search"),
     candidateList: document.getElementById("tk-candidate-list"),
@@ -101,6 +104,8 @@
     choicesPanelExpectedOpen: false,
     confTimer: null,
     pendingFocusKey: "",
+    draggingSlider: false,
+    deferredChoicesData: null,
   };
 
   function fmtNum(n) {
@@ -447,12 +452,17 @@
       window.clearTimeout(state.confTimer);
       state.confTimer = null;
     }
+    if (state.draggingSlider && !immediate) {
+      return;
+    }
     if (immediate) {
+      state.draggingSlider = false;
+      state.deferredChoicesData = null;
       fetchStep();
     } else {
       state.confTimer = window.setTimeout(function () {
         state.confTimer = null;
-        fetchStep();
+        if (!state.draggingSlider) fetchStep();
       }, 160);
     }
   }
@@ -555,7 +565,13 @@
     var obsList = Array.isArray(data.observations) ? data.observations : [];
     if (!obsList.length) {
       els.choicesPanel.classList.add("hidden");
-      clearNode(els.choicesBody);
+      if (state.draggingSlider) {
+      state.deferredChoicesData = data;
+      return;
+    }
+    state.deferredChoicesData = null;
+
+    clearNode(els.choicesBody);
       state.choicesOrderKeys = null;
       state.choicesPanelUserToggled = false;
       state.choicesPanelOpen = false;
@@ -606,6 +622,12 @@
       els.choicesPanel.open = shouldOpen;
     }
     state.choicesPanelOpen = els.choicesPanel.open;
+
+    if (state.draggingSlider) {
+      state.deferredChoicesData = data;
+      return;
+    }
+    state.deferredChoicesData = null;
 
     clearNode(els.choicesBody);
 
@@ -875,16 +897,28 @@
       confValEl.setAttribute("data-testid", "tk-choice-confidence-value");
       confCol.appendChild(confValEl);
 
+      function beginSliderDrag() {
+        state.draggingSlider = true;
+      }
+      slider.addEventListener("pointerdown", beginSliderDrag);
+      slider.addEventListener("touchstart", beginSliderDrag, { passive: true });
       slider.addEventListener("input", function () {
         var nextPct = Number(slider.value || 0);
         slider.style.setProperty("--tk-conf-pct", String(nextPct) + "%");
         confValEl.textContent = nextPct > 0 ? String(nextPct) + "%" : "0%";
-        updateObservationConfidence(origIdx, nextPct, false, sliderKey);
+        if (origIdx >= 0 && origIdx < state.observations.length) {
+          var clamped = Math.max(0, Math.min(100, Math.round(nextPct)));
+          state.observations[origIdx].confidence = clamped / 100;
+          if (clamped > 0 && state.observations[origIdx].enabled === false) {
+            state.observations[origIdx].enabled = true;
+          }
+        }
       });
       slider.addEventListener("change", function () {
         var nextPct = Number(slider.value || 0);
         slider.style.setProperty("--tk-conf-pct", String(nextPct) + "%");
         confValEl.textContent = nextPct > 0 ? String(nextPct) + "%" : "0%";
+        state.draggingSlider = false;
         updateObservationConfidence(origIdx, nextPct, true, sliderKey);
       });
 
@@ -1732,6 +1766,9 @@
     if (els.candidatesCount) {
       els.candidatesCount.textContent = plural(remainingCount, "species", "species");
     }
+    if (els.jumpCandidatesCount) {
+      els.jumpCandidatesCount.textContent = plural(remainingCount, "species", "species");
+    }
     clearNode(els.candidateList);
 
     if (!filtered.length) {
@@ -1933,10 +1970,32 @@
       els.scopeDropdown.addEventListener("toggle", function () {
         if (els.scopeDropdown.open) {
           if (els.optionsDetails) els.optionsDetails.open = false;
-          if (els.scopeSearch) els.scopeSearch.focus();
+          if (els.scopeSearch && (!window.matchMedia || !window.matchMedia("(pointer: coarse)").matches)) {
+            els.scopeSearch.focus();
+          }
         }
       });
     }
+
+    if (els.jumpCandidates && els.candidatesCard) {
+      els.jumpCandidates.addEventListener("click", function () {
+        els.candidatesCard.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+
+    function endSliderDrag() {
+      if (!state.draggingSlider) return;
+      state.draggingSlider = false;
+      if (state.deferredChoicesData) {
+        var pendingData = state.deferredChoicesData;
+        state.deferredChoicesData = null;
+        renderChoicesPanel(pendingData);
+      }
+    }
+    window.addEventListener("pointerup", endSliderDrag);
+    window.addEventListener("pointercancel", endSliderDrag);
+    window.addEventListener("touchend", endSliderDrag, { passive: true });
+    window.addEventListener("touchcancel", endSliderDrag, { passive: true });
 
     if (els.optionsDetails) {
       els.optionsDetails.addEventListener("toggle", function () {

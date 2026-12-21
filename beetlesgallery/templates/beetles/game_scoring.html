@@ -21,20 +21,20 @@
   <!-- Sticky on desktop so the contents stay reachable on a long page; a "Jump to" select pinned at the top on a
        phone instead, where the chips would just scroll away with the rest of the page (#618 sco-toc). Both open the
        folded section they lead to (static/js/jump_to.js, site-long). -->
-  <div class="sticky top-14 lg:top-0 z-10 bg-white/95 backdrop-blur py-2 mb-6 -mx-4 px-4 sm:mx-0 sm:px-0 border-b border-gray-100" data-testid="scoring-toc">
-    <nav class="hidden sm:flex flex-wrap gap-2 text-sm" aria-label="On this page">
-      <a href="#principles" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Principles</a>
-      <a href="#balance" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Balance</a>
-      <a href="#known" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Validated beetles</a>
-      <a href="#unknown" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Unvalidated beetles</a>
-      <a href="#naming" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Naming confidence</a>
-      <a href="#rating" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Accuracy and experts</a>
-      <a href="#difficulty" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Difficulty</a>
-      <a href="#distributions" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Distributions</a>
-      <a href="#examples" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Examples</a>
-      <a href="#checks" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Balance checks</a>
-      <a href="#tune" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Tune</a>
-      <a href="#changes" class="inline-flex items-center justify-center px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Changes</a>
+  <div class="sticky top-14 lg:top-0 z-10 bg-white/95 backdrop-blur py-2 mb-6 -mx-4 sm:-mx-6 px-4 sm:px-6 border-b border-gray-100" data-testid="scoring-toc">
+    <nav class="hidden sm:flex overflow-x-auto flex-nowrap lg:flex-wrap lg:overflow-visible page-tabs-scroll gap-2 text-sm" style="scrollbar-width: none" aria-label="On this page">
+      <a href="#principles" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Principles</a>
+      <a href="#balance" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Balance</a>
+      <a href="#known" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Validated beetles</a>
+      <a href="#unknown" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Unvalidated beetles</a>
+      <a href="#naming" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Naming confidence</a>
+      <a href="#rating" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Accuracy and experts</a>
+      <a href="#difficulty" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Difficulty</a>
+      <a href="#distributions" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Distributions</a>
+      <a href="#examples" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Examples</a>
+      <a href="#checks" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Balance checks</a>
+      <a href="#tune" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Tune</a>
+      <a href="#changes" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full border border-gray-300 leading-snug hover:bg-gray-50">Changes</a>
     </nav>
     <select class="select-chevron sm:hidden w-full h-10 px-3 border border-gray-300 rounded-lg bg-white" aria-label="Jump to section" data-jump-to>
       <option value="">Jump to&hellip;</option>
@@ -53,7 +53,7 @@
     </select>
   </div>
 
-  <section id="principles" class="mb-4 scroll-mt-16">
+  <section id="principles" class="mb-4 scroll-mt-32 lg:scroll-mt-20">
     <details class="group border-b border-gray-200 pb-4">
     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-2 [&::-webkit-details-marker]:hidden">
       <h2 class="text-xl font-semibold text-gray-900">Principles</h2>
@@ -74,7 +74,7 @@
     </details>
   </section>
 
-  <section id="balance" class="mb-4 scroll-mt-16" data-testid="scoring-balance">
+  <section id="balance" class="mb-4 scroll-mt-32 lg:scroll-mt-20" data-testid="scoring-balance">
     <details class="group border-b border-gray-200 pb-4">
     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-2 [&::-webkit-details-marker]:hidden">
       <h2 class="text-xl font-semibold text-gray-900">Balance: is careful, precise play the best way to score?</h2>
@@ -118,7 +118,7 @@
     </details>
   </section>
 
-  <section id="known" class="mb-4 scroll-mt-16">
+  <section id="known" class="mb-4 scroll-mt-32 lg:scroll-mt-20">
     <details class="group border-b border-gray-200 pb-4">
     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-2 [&::-webkit-details-marker]:hidden">
       <h2 class="text-xl font-semibold text-gray-900">Validated beetles: scored against the truth</h2>
@@ -182,7 +182,7 @@ members left out cost nothing; taps on unvalidated beetles are recorded, not sco
     </details>
   </section>
 
-  <section id="unknown" class="mb-4 scroll-mt-16">
+  <section id="unknown" class="mb-4 scroll-mt-32 lg:scroll-mt-20">
     <details class="group border-b border-gray-200 pb-4">
     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-2 [&::-webkit-details-marker]:hidden">
       <h2 class="text-xl font-semibold text-gray-900">Unvalidated beetles: scored by agreement</h2>
@@ -216,7 +216,7 @@ answer = max(0, Σ points)   (Naming answers then × weight {{ v.GAME_POINTS_CLA
     </details>
   </section>
 
-  <section id="naming" class="mb-4 scroll-mt-16" data-testid="naming-confidence">
+  <section id="naming" class="mb-4 scroll-mt-32 lg:scroll-mt-20" data-testid="naming-confidence">
     <details class="group border-b border-gray-200 pb-4">
     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-2 [&::-webkit-details-marker]:hidden">
       <h2 class="text-xl font-semibold text-gray-900">Naming confidence: what a beetle is, and what it is not</h2>
@@ -276,7 +276,7 @@ answer = max(0, Σ points)   (Naming answers then × weight {{ v.GAME_POINTS_CLA
     </details>
   </section>
 
-  <section id="rating" class="mb-4 scroll-mt-16">
+  <section id="rating" class="mb-4 scroll-mt-32 lg:scroll-mt-20">
     <details class="group border-b border-gray-200 pb-4">
     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-2 [&::-webkit-details-marker]:hidden">
       <h2 class="text-xl font-semibold text-gray-900">Accuracy, levels and experts</h2>
@@ -296,7 +296,7 @@ answer = max(0, Σ points)   (Naming answers then × weight {{ v.GAME_POINTS_CLA
     </details>
   </section>
 
-  <section id="difficulty" class="mb-4 scroll-mt-16" data-testid="scoring-difficulty">
+  <section id="difficulty" class="mb-4 scroll-mt-32 lg:scroll-mt-20" data-testid="scoring-difficulty">
     <details class="group border-b border-gray-200 pb-4">
     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-2 [&::-webkit-details-marker]:hidden">
       <h2 class="text-xl font-semibold text-gray-900">Difficulty: which beetles a player sees, and what they are worth</h2>
@@ -336,7 +336,7 @@ gain × m,   loss (skips too) × (2 − m)                       the point for t
     </details>
   </section>
 
-  <section id="distributions" class="mb-4 scroll-mt-16" data-testid="scoring-distributions">
+  <section id="distributions" class="mb-4 scroll-mt-32 lg:scroll-mt-20" data-testid="scoring-distributions">
     <details class="group border-b border-gray-200 pb-4">
     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-2 [&::-webkit-details-marker]:hidden">
       <h2 class="text-xl font-semibold text-gray-900">Distributions</h2>
@@ -382,7 +382,8 @@ gain × m,   loss (skips too) × (2 − m)                       the point for t
         {% if distributions.right.answers %}
         <p class="text-xs text-gray-500 mb-1">{{ distributions.right.answers|digit_groups }} Naming and Similarity answers on validated beetles, by tenth of beetles from easiest to hardest. Falling bars: the difficulty predicts mistakes.</p>
         <div class="h-14 flex items-end gap-0.5" aria-hidden="true">{% for d in distributions.right.deciles %}<div class="flex-1 rounded-t bg-gray-400" style="height: {{ d.height }}%; min-height: 1px" title="{% if d.share is not None %}{% widthratio d.share 1 100 %}% correct of {{ d.answers|digit_groups_text }}{% else %}no answers{% endif %}"></div>{% endfor %}</div>
-        <div class="flex gap-0.5 text-[10px] text-gray-500 mt-1 tabular-nums">{% for d in distributions.right.deciles %}<span class="flex-1 text-center">×{{ d.multiplier|floatformat:2 }}</span>{% endfor %}</div>
+        <div class="hidden sm:flex gap-0.5 text-[10px] text-gray-500 mt-1 tabular-nums">{% for d in distributions.right.deciles %}<span class="flex-1 text-center">×{{ d.multiplier|floatformat:2 }}</span>{% endfor %}</div>
+        {% with first=distributions.right.deciles|first last=distributions.right.deciles|last %}<div class="flex sm:hidden justify-between text-[10px] text-gray-500 mt-1 tabular-nums"><span>×{{ first.multiplier|floatformat:2 }}</span><span>×1.00</span><span>×{{ last.multiplier|floatformat:2 }}</span></div>{% endwith %}
         <p class="text-[11px] text-gray-500 mt-1">Under each bar: the points multiplier on a gain there.</p>
         {% else %}{% include "beetles/includes/empty_state.html" with icon="fi-rr-chart-histogram" text="No answers on validated beetles with a known difficulty yet. They appear here as people play." compact=True %}{% endif %}
       </div>
@@ -391,7 +392,7 @@ gain × m,   loss (skips too) × (2 − m)                       the point for t
     </details>
   </section>
 
-  <section id="examples" class="mb-4 scroll-mt-16">
+  <section id="examples" class="mb-4 scroll-mt-32 lg:scroll-mt-20">
     <details class="group border-b border-gray-200 pb-4">
     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-2 [&::-webkit-details-marker]:hidden">
       <h2 class="text-xl font-semibold text-gray-900">Examples with the current numbers</h2>
@@ -414,7 +415,7 @@ gain × m,   loss (skips too) × (2 − m)                       the point for t
     </details>
   </section>
 
-  <section id="checks" class="mb-4 scroll-mt-16">
+  <section id="checks" class="mb-4 scroll-mt-32 lg:scroll-mt-20">
     <details class="group border-b border-gray-200 pb-4">
     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-2 [&::-webkit-details-marker]:hidden">
       <h2 class="text-xl font-semibold text-gray-900">Balance checks</h2>
@@ -434,7 +435,7 @@ gain × m,   loss (skips too) × (2 − m)                       the point for t
     </details>
   </section>
 
-  <section id="tune" class="mb-4 scroll-mt-16">
+  <section id="tune" class="mb-4 scroll-mt-32 lg:scroll-mt-20">
     <details class="group border-b border-gray-200 pb-4">
     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-2 [&::-webkit-details-marker]:hidden">
       <h2 class="text-xl font-semibold text-gray-900">Tune</h2>
@@ -445,14 +446,14 @@ gain × m,   loss (skips too) × (2 − m)                       the point for t
     <form method="post" data-testid="scoring-form">
       {% csrf_token %}
       {% for title, rows in groups %}
-      <fieldset class="mb-6">
+      <fieldset class="mb-6 min-w-0">
         <legend class="text-sm font-bold uppercase tracking-wide text-gray-500 mb-2">{{ title }}</legend>
         <div class="divide-y divide-gray-100 rounded-xl border border-gray-200">
           {% for t in rows %}
           <div class="p-3 grid gap-2 md:grid-cols-[1fr_auto] md:items-center" data-testid="tunable-{{ t.key }}">
-            <div>
+            <div class="min-w-0">
               <div class="text-sm font-semibold text-gray-900">{{ t.label }}{% if t.changed %} <span class="ml-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-medium text-amber-800">changed</span>{% endif %}</div>
-              <div class="text-xs text-gray-500">{{ t.help }} <span class="font-mono text-gray-500">{{ t.key }}</span></div>
+              <div class="text-xs text-gray-500">{{ t.help }} <span class="font-mono text-gray-500 break-all">{{ t.key }}</span></div>
             </div>
             <div class="flex flex-wrap items-center gap-2">
               {% if t.parts %}
@@ -464,7 +465,7 @@ gain × m,   loss (skips too) × (2 − m)                       the point for t
                 <input type="number" name="{{ t.key }}" value="{{ t.value }}" min="{{ t.min }}" max="{{ t.max }}" step="{{ t.step }}" class="w-24 rounded-sm border border-gray-300 px-2 py-1 text-sm text-gray-900" title="Default {{ t.default }}">
                 <span class="text-xs text-gray-500">default {{ t.default }}</span>
               {% endif %}
-              {% if t.changed %}<label class="flex items-center gap-1 text-xs text-gray-600"><input type="checkbox" name="reset-{{ t.key }}" value="1" class="h-4 w-4 rounded-sm border-gray-300"> Default</label>{% endif %}
+              {% if t.changed %}<label class="flex items-center gap-1 py-1.5 text-xs text-gray-600 hit-area"><input type="checkbox" name="reset-{{ t.key }}" value="1" class="h-4 w-4 rounded-sm border-gray-300"> Default</label>{% endif %}
             </div>
           </div>
           {% endfor %}
@@ -482,7 +483,7 @@ gain × m,   loss (skips too) × (2 − m)                       the point for t
     </details>
   </section>
 
-  <section id="changes" class="mb-4 scroll-mt-16">
+  <section id="changes" class="mb-4 scroll-mt-32 lg:scroll-mt-20">
     <details class="group border-b border-gray-200 pb-4">
     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-2 [&::-webkit-details-marker]:hidden">
       <h2 class="text-xl font-semibold text-gray-900">Changes</h2>
@@ -493,7 +494,7 @@ gain × m,   loss (skips too) × (2 − m)                       the point for t
     <ul class="text-sm divide-y divide-gray-100 rounded-xl border border-gray-200" data-testid="scoring-log">
       {% for h in log %}
       <li class="px-3 py-2 flex flex-wrap gap-x-3"><span class="text-gray-500 tabular-nums">{{ h.history_date|date:"M j, Y H:i" }}</span>
-        <span class="font-mono">{{ h.key }}</span>
+        <span class="font-mono break-all">{{ h.key }}</span>
         <span>{% if h.history_type == "-" %}back to default{% else %}= {{ h.value }}{% endif %}</span>
         <span class="text-gray-500">{{ h.history_user.username|default:"" }}</span></li>
       {% endfor %}

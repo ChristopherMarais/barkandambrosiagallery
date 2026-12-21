@@ -132,6 +132,12 @@
         </div>
       </details>
 
+      <button type="button" id="tk-jump-candidates" class="tk-toolbar-pill tk-jump-candidates" data-testid="tk-jump-candidates" aria-label="Jump to likely species">
+        <span class="tk-pill-prefix">Likely:</span>
+        <span id="tk-jump-candidates-count" class="tk-jump-candidates-count">{{ scopes.global_count|digit_groups }} species</span>
+        <i class="fi fi-rr-angle-small-down tk-chevron" aria-hidden="true"></i>
+      </button>
+
       <div id="tk-loading" class="tk-status-row{% if initial_step_payload %} hidden{% endif %}"{% if initial_step_payload %} hidden{% endif %} role="status" aria-live="polite" data-testid="tk-loading">
         <span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span>
         <span>Loading</span>
@@ -193,7 +199,7 @@
     </div>
 
     <aside class="tk-side-col" aria-label="Likely species">
-      <div class="card tk-side-card" data-testid="tk-candidates-card">
+      <div id="tk-candidates-card" class="card tk-side-card" data-testid="tk-candidates-card">
         <div class="tk-side-head">
           <h2 class="tk-side-title">Likely species</h2>
           <span id="tk-candidates-count" class="tk-count-badge" data-testid="tk-candidates-count">{{ scopes.global_count|digit_groups }} species</span>

@@ -4,6 +4,7 @@
 .gem-dialog {
   width: min(28rem, calc(100vw - 1.5rem));
   max-height: min(88vh, 42rem);
+  max-height: min(88dvh, 42rem);
   margin: auto;
   padding: 0;
   border: 0;

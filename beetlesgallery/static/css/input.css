@@ -6,7 +6,7 @@
 @source "../../templates";
 @source "../../**/*.js";
 /* Built although no file spells them out: templates put these together from parts. */
-@source inline("animate-spin max-h-28 max-h-80 bg-gray-300 bg-amber-500 bg-green-500 bg-blue-500");
+@source inline("animate-spin max-h-28 max-h-80 bg-gray-300 bg-amber-500 bg-green-500 bg-blue-500 pr-10 pr-11 w-56 scroll-mt-32");
 /* Tailwind 3 had no such classes, so these did nothing on the pages that name them; keep it that way. */
 @source not inline("scrollbar-thin scrollbar-none");
 
@@ -399,6 +399,7 @@
     .page-info-dialog {
         width: min(34rem, calc(100vw - 1.5rem));
         max-height: min(85vh, 40rem);
+        max-height: min(85dvh, 40rem);
         padding: 0;
         border: 0;
         border-radius: 0.75rem;
@@ -435,13 +436,23 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 2rem;
-        height: 2rem;
+        min-width: 2.5rem;
+        min-height: 2.5rem;
+        width: 2.5rem;
+        height: 2.5rem;
         border-radius: 0.375rem;
         color: var(--color-gray-400);
         background: transparent;
         flex-shrink: 0;
         transition: background-color 150ms ease, color 150ms ease;
+    }
+    @media (pointer: coarse) {
+        .page-info-close {
+            min-width: 2.75rem;
+            min-height: 2.75rem;
+            width: 2.75rem;
+            height: 2.75rem;
+        }
     }
     .page-info-close:hover {
         background: var(--color-gray-200);
@@ -450,6 +461,7 @@
     .page-info-body {
         padding: 1.15rem 1.25rem;
         overflow-y: auto;
+        overscroll-behavior: contain;
         flex: 1 1 auto;
         min-height: 0;
     }
@@ -473,7 +485,9 @@
     }
     .page-info-foot {
         display: flex;
+        flex-wrap: wrap;
         justify-content: flex-end;
+        gap: 0.5rem;
         padding: 0.75rem 1.25rem;
         border-top: 1px solid var(--color-gray-200);
         background: var(--color-gray-50);
@@ -484,6 +498,7 @@
     .mode-summary-dialog {
         width: min(38rem, calc(100vw - 1.5rem));
         max-height: min(86vh, 44rem);
+        max-height: min(86dvh, 44rem);
         padding: 0;
         border: 0;
         border-radius: 0.75rem;
@@ -529,6 +544,7 @@
         padding: 0.25rem 1rem;
         text-align: left;
         white-space: normal;
+        overflow-wrap: anywhere;
     }
     .table-cards > tbody > tr > td:empty { display: none; }
     /* a table that rules every cell keeps one line per card, under its last cell */

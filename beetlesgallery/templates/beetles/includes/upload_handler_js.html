@@ -6,11 +6,19 @@
 
 <script>
   // --- UPLOAD PROGRESS HANDLERS ---
+  const _openUploadModals = new Set();
   function openModal(modalId) {
-    document.getElementById(modalId).classList.remove('hidden');
+    const el = document.getElementById(modalId);
+    if (!el) return;
+    el.classList.remove('hidden');
+    _openUploadModals.add(modalId);
+    document.body.classList.toggle('overflow-hidden', _openUploadModals.size > 0);
   }
   function closeModal(modalId) {
-    document.getElementById(modalId).classList.add('hidden');
+    const el = document.getElementById(modalId);
+    if (el) el.classList.add('hidden');
+    _openUploadModals.delete(modalId);
+    document.body.classList.toggle('overflow-hidden', _openUploadModals.size > 0);
   }
 
   function formatBytes(bytes) {

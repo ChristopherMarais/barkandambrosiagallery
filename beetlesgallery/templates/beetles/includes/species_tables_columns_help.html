@@ -1,6 +1,6 @@
 <details class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600 text-left" data-testid="{{ testid|default:'species-tables-columns-help' }}">
   <summary class="cursor-pointer font-semibold text-gray-700 hover:text-gray-900">What do the columns mean?</summary>
-  <div class="mt-3 space-y-3 text-xs text-gray-600">
+  <div class="mt-3 space-y-3 text-xs text-gray-600 [&_code]:break-all">
     <p><strong>Formatting rules:</strong> Upload a comma-delimited <strong>UTF-8 CSV</strong> (with or without BOM) using the exact case-sensitive column headers below. Start by downloading the latest version so every header and existing ID stays intact. Uploading replaces the active table, archives the previous version automatically, and re-links specimen records.</p>
 
     {% if table_mode == "valid_species" or table_mode == "both" %}

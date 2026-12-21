@@ -63,6 +63,23 @@
     border-top: 1px solid #e5e7eb !important;
     padding: 10px 14px !important;
     font-size: 0.75rem;
+    white-space: normal !important;
+  }
+  .tabulator .tabulator-footer .tabulator-footer-contents {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .tabulator .tabulator-footer .tabulator-paginator {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    text-align: center;
+  }
+  .tabulator-responsive-collapse,
+  .tabulator-responsive-collapse td {
+    white-space: normal;
+    word-break: break-word;
   }
   .tabulator .tabulator-page {
     border: 1px solid #d1d5db !important;
@@ -239,6 +256,9 @@
     font-size: 0.75rem;
     line-height: 1;
   }
+  #pathogen-tablist[data-fade-init="1"] + .pathogen-tabs-fade {
+    display: none;
+  }
 </style>
 {% endblock %}
 
@@ -270,7 +290,7 @@
         {% if areas.interactions and waiting_interaction_proposals %}<span class="rounded-full bg-gray-200 border border-gray-300 px-2 py-0.5 text-xs text-gray-800" data-testid="waiting-interaction-count">{{ waiting_interaction_proposals }} waiting</span>{% endif %}
         <i class="fi fi-rr-angle-small-down text-xs text-gray-500 leading-none" aria-hidden="true"></i>
       </summary>
-      <div class="absolute left-0 md:left-auto md:right-0 z-20 mt-2 w-72 rounded-xl border border-gray-200 bg-white p-2 shadow-lg">
+      <div class="absolute left-0 md:left-auto md:right-0 z-20 mt-2 w-72 max-w-[calc(100vw-3rem)] rounded-xl border border-gray-200 bg-white p-2 shadow-lg">
         {% if areas.interactions %}
         <a href="{% url 'interaction_review' %}" class="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 hover:text-black">
           <span class="inline-flex items-center gap-2"><i class="fi fi-rr-microscope"></i>Review proposed interactions</span>
@@ -289,10 +309,9 @@
     {% endif %}
   </div>
 
-  <!-- Top Navigation Menu Bar (Home & About merged into About): a scrollable row right under the title, with a
-       fade on the right edge as a scroll cue so a cut-off tab doesn't look like the end of the list. -->
+  <!-- Top Navigation Menu Bar: scrollable tab row using shared dynamic edge fade -->
   <div class="relative mb-6 border-b border-gray-200">
-    <div class="flex items-center gap-1 sm:gap-4 overflow-x-auto text-xs sm:text-sm font-medium whitespace-nowrap scrollbar-none" role="tablist">
+    <div id="pathogen-tablist" class="page-tabs-scroll flex items-center gap-1 sm:gap-4 overflow-x-auto text-xs sm:text-sm font-medium whitespace-nowrap" role="tablist">
       <button type="button" id="tab-btn-about" class="nav-tab-btn active py-3 px-2 sm:px-3">
         About
       </button>
@@ -309,7 +328,7 @@
         References <span class="text-[11px] text-gray-600 font-normal">({{ stats.sources|digit_groups }})</span>
       </button>
     </div>
-    <div class="pointer-events-none absolute right-0 top-0 bottom-px w-10 bg-gradient-to-l from-white to-transparent" aria-hidden="true"></div>
+    <div class="pathogen-tabs-fade pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-white to-transparent sm:hidden" aria-hidden="true"></div>
   </div>
 
   <!-- ============================================================== -->
@@ -335,7 +354,7 @@
 
     <!-- A long tab (site-long, #618): the banner above is the summary, the parts below fold, and these contents stay
          at the top: chips on a wider screen, a "Jump to" select on a phone (jump_to.js opens the part it jumps to). -->
-    <div class="sticky top-0 z-10 bg-white/95 backdrop-blur py-2 -mx-4 px-4 sm:mx-0 sm:px-0 border-b border-gray-100" data-testid="about-toc">
+    <div class="sticky top-14 lg:top-0 z-10 bg-white/95 backdrop-blur py-2 -mx-4 px-4 sm:mx-0 sm:px-0 border-b border-gray-100" data-testid="about-toc">
       <nav class="hidden sm:flex flex-wrap gap-2 text-sm" aria-label="On this page">
         <a href="#about-scope" class="px-3 py-1.5 rounded-full border border-gray-300 bg-white hover:bg-gray-50">Scope</a>
         <a href="#about-overview" class="px-3 py-1.5 rounded-full border border-gray-300 bg-white hover:bg-gray-50">Overview</a>
@@ -424,7 +443,7 @@
     </div>
 
     <!-- Scope and Interpretation Card -->
-    <details id="about-scope" class="group bg-white border border-gray-200 rounded-xl shadow-xs scroll-mt-16">
+    <details id="about-scope" class="group bg-white border border-gray-200 rounded-xl shadow-xs scroll-mt-32 lg:scroll-mt-20">
       <summary class="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden p-6">
         <h3 class="text-base font-bold text-gray-900">Scope and interpretation</h3>
         <i class="fi fi-rr-angle-small-down text-lg text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true"></i>
@@ -443,7 +462,7 @@
     </details>
 
     <!-- Dataset Overview & Figures Section -->
-    <div id="about-overview" class="border-t border-gray-200 pt-6 space-y-4 scroll-mt-16">
+    <div id="about-overview" class="border-t border-gray-200 pt-6 space-y-4 scroll-mt-32 lg:scroll-mt-20">
       <div>
         <h3 class="text-base font-bold text-gray-900 mb-2">Dataset overview</h3>
         <p class="text-sm text-gray-700 leading-relaxed">
@@ -452,7 +471,7 @@
       </div>
 
       <!-- Figure 1 -->
-      <details id="about-fig1" class="group border-b border-gray-200 py-4 scroll-mt-16">
+      <details id="about-fig1" class="group border-b border-gray-200 py-4 scroll-mt-32 lg:scroll-mt-20">
         <summary class="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
           <h4 class="text-xs font-semibold text-gray-900 uppercase tracking-wider">Figure 1. Taxonomic composition and validation evidence of candidate pathogens and parasites</h4>
           <i class="fi fi-rr-angle-small-down text-lg text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true"></i>
@@ -533,7 +552,7 @@
           <div class="flex flex-col justify-center bg-gray-50 p-4 rounded-xl">
             <div class="text-[11px] font-semibold text-gray-500 uppercase mb-3">B) Experimental validation status</div>
             
-            <div class="flex items-center justify-between mb-2">
+            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-2">
               <span class="text-sm font-medium text-gray-800">Any validation test</span>
               <span class="text-sm font-bold text-gray-900">{{ stats.validated|digit_groups }} records ({{ stats.validated_pct|floatformat:1 }}%)</span>
             </div>
@@ -541,7 +560,7 @@
               <div class="bar-validation h-4 rounded-full flex items-center justify-end pr-2 text-[10px] text-white font-bold" style="width: {{ stats.validated_pct|stringformat:".1f" }}%;">{{ stats.validated_pct|floatformat:1 }}%</div>
             </div>
 
-            <div class="flex items-center justify-between text-xs text-gray-600 mb-1">
+            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-gray-600 mb-1">
               <span>Natural observations / unvalidated</span>
               <span class="font-mono">770 records (75.86%)</span>
             </div>
@@ -553,7 +572,7 @@
       </details>
 
       <!-- Figure 2 -->
-      <details id="about-fig2" class="group border-b border-gray-200 py-4 scroll-mt-16">
+      <details id="about-fig2" class="group border-b border-gray-200 py-4 scroll-mt-32 lg:scroll-mt-20">
         <summary class="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
           <h4 class="text-xs font-semibold text-gray-900 uppercase tracking-wider">Figure 2. Five most frequently reported candidate pathogens or parasites within each pathogen category</h4>
           <i class="fi fi-rr-angle-small-down text-lg text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true"></i>
@@ -910,7 +929,7 @@
       </details>
 
       <!-- Figure 3 -->
-      <details id="about-fig3" class="group border-b border-gray-200 py-4 scroll-mt-16">
+      <details id="about-fig3" class="group border-b border-gray-200 py-4 scroll-mt-32 lg:scroll-mt-20">
         <summary class="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
           <h4 class="text-xs font-semibold text-gray-900 uppercase tracking-wider">Figure 3. Ten bark and ambrosia beetle species with the greatest number of reported pathogen or parasite records</h4>
           <i class="fi fi-rr-angle-small-down text-lg text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true"></i>
@@ -924,12 +943,12 @@
         <div class="space-y-2.5 mt-4 w-full">
           <!-- 1. Ips typographus -->
           <div>
-            <div class="flex justify-between text-xs mb-1">
-              <span class="italic font-medium text-gray-900 flex items-center gap-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs mb-1">
+              <span class="italic font-medium text-gray-900 flex flex-wrap items-center gap-1.5 min-w-0">
                 Ips typographus
                 <span class="text-[10px] px-1.5 py-0.2 rounded-sm bg-sky-50 text-sky-700 border border-sky-200 font-normal">Bark beetle</span>
               </span>
-              <span class="font-mono font-bold text-gray-800">257 records</span>
+              <span class="font-mono font-bold text-gray-800 shrink-0">257 records</span>
             </div>
             <div class="w-full bg-gray-200 rounded-full h-2.5 overflow-hidden">
               <div class="bar-bark-beetle h-2.5 rounded-full" style="width: 100%;"></div>
@@ -938,12 +957,12 @@
 
           <!-- 2. Dendroctonus frontalis -->
           <div>
-            <div class="flex justify-between text-xs mb-1">
-              <span class="italic font-medium text-gray-900 flex items-center gap-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs mb-1">
+              <span class="italic font-medium text-gray-900 flex flex-wrap items-center gap-1.5 min-w-0">
                 Dendroctonus frontalis
                 <span class="text-[10px] px-1.5 py-0.2 rounded-sm bg-sky-50 text-sky-700 border border-sky-200 font-normal">Bark beetle</span>
               </span>
-              <span class="font-mono font-bold text-gray-800">56 records</span>
+              <span class="font-mono font-bold text-gray-800 shrink-0">56 records</span>
             </div>
             <div class="w-full bg-gray-200 rounded-full h-2.5 overflow-hidden">
               <div class="bar-bark-beetle h-2.5 rounded-full" style="width: 21.8%;"></div>
@@ -952,12 +971,12 @@
 
           <!-- 3. Ips amitinus -->
           <div>
-            <div class="flex justify-between text-xs mb-1">
-              <span class="italic font-medium text-gray-900 flex items-center gap-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs mb-1">
+              <span class="italic font-medium text-gray-900 flex flex-wrap items-center gap-1.5 min-w-0">
                 Ips amitinus
                 <span class="text-[10px] px-1.5 py-0.2 rounded-sm bg-sky-50 text-sky-700 border border-sky-200 font-normal">Bark beetle</span>
               </span>
-              <span class="font-mono font-bold text-gray-800">45 records</span>
+              <span class="font-mono font-bold text-gray-800 shrink-0">45 records</span>
             </div>
             <div class="w-full bg-gray-200 rounded-full h-2.5 overflow-hidden">
               <div class="bar-bark-beetle h-2.5 rounded-full" style="width: 17.5%;"></div>
@@ -966,12 +985,12 @@
 
           <!-- 4. Ips sexdentatus -->
           <div>
-            <div class="flex justify-between text-xs mb-1">
-              <span class="italic font-medium text-gray-900 flex items-center gap-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs mb-1">
+              <span class="italic font-medium text-gray-900 flex flex-wrap items-center gap-1.5 min-w-0">
                 Ips sexdentatus
                 <span class="text-[10px] px-1.5 py-0.2 rounded-sm bg-sky-50 text-sky-700 border border-sky-200 font-normal">Bark beetle</span>
               </span>
-              <span class="font-mono font-bold text-gray-800">36 records</span>
+              <span class="font-mono font-bold text-gray-800 shrink-0">36 records</span>
             </div>
             <div class="w-full bg-gray-200 rounded-full h-2.5 overflow-hidden">
               <div class="bar-bark-beetle h-2.5 rounded-full" style="width: 14.0%;"></div>
@@ -980,12 +999,12 @@
 
           <!-- 5. Dendroctonus micans -->
           <div>
-            <div class="flex justify-between text-xs mb-1">
-              <span class="italic font-medium text-gray-900 flex items-center gap-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs mb-1">
+              <span class="italic font-medium text-gray-900 flex flex-wrap items-center gap-1.5 min-w-0">
                 Dendroctonus micans
                 <span class="text-[10px] px-1.5 py-0.2 rounded-sm bg-sky-50 text-sky-700 border border-sky-200 font-normal">Bark beetle</span>
               </span>
-              <span class="font-mono font-bold text-gray-800">31 records</span>
+              <span class="font-mono font-bold text-gray-800 shrink-0">31 records</span>
             </div>
             <div class="w-full bg-gray-200 rounded-full h-2.5 overflow-hidden">
               <div class="bar-bark-beetle h-2.5 rounded-full" style="width: 12.1%;"></div>
@@ -994,12 +1013,12 @@
 
           <!-- 6. Ips duplicatus -->
           <div>
-            <div class="flex justify-between text-xs mb-1">
-              <span class="italic font-medium text-gray-900 flex items-center gap-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs mb-1">
+              <span class="italic font-medium text-gray-900 flex flex-wrap items-center gap-1.5 min-w-0">
                 Ips duplicatus
                 <span class="text-[10px] px-1.5 py-0.2 rounded-sm bg-sky-50 text-sky-700 border border-sky-200 font-normal">Bark beetle</span>
               </span>
-              <span class="font-mono font-bold text-gray-800">30 records</span>
+              <span class="font-mono font-bold text-gray-800 shrink-0">30 records</span>
             </div>
             <div class="w-full bg-gray-200 rounded-full h-2.5 overflow-hidden">
               <div class="bar-bark-beetle h-2.5 rounded-full" style="width: 11.7%;"></div>
@@ -1008,12 +1027,12 @@
 
           <!-- 7. Dryocoetes autographus -->
           <div>
-            <div class="flex justify-between text-xs mb-1">
-              <span class="italic font-medium text-gray-900 flex items-center gap-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs mb-1">
+              <span class="italic font-medium text-gray-900 flex flex-wrap items-center gap-1.5 min-w-0">
                 Dryocoetes autographus
                 <span class="text-[10px] px-1.5 py-0.2 rounded-sm bg-sky-50 text-sky-700 border border-sky-200 font-normal">Bark beetle</span>
               </span>
-              <span class="font-mono font-bold text-gray-800">27 records</span>
+              <span class="font-mono font-bold text-gray-800 shrink-0">27 records</span>
             </div>
             <div class="w-full bg-gray-200 rounded-full h-2.5 overflow-hidden">
               <div class="bar-bark-beetle h-2.5 rounded-full" style="width: 10.5%;"></div>
@@ -1022,12 +1041,12 @@
 
           <!-- 8. Pityogenes chalcographus -->
           <div>
-            <div class="flex justify-between text-xs mb-1">
-              <span class="italic font-medium text-gray-900 flex items-center gap-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs mb-1">
+              <span class="italic font-medium text-gray-900 flex flex-wrap items-center gap-1.5 min-w-0">
                 Pityogenes chalcographus
                 <span class="text-[10px] px-1.5 py-0.2 rounded-sm bg-sky-50 text-sky-700 border border-sky-200 font-normal">Bark beetle</span>
               </span>
-              <span class="font-mono font-bold text-gray-800">23 records</span>
+              <span class="font-mono font-bold text-gray-800 shrink-0">23 records</span>
             </div>
             <div class="w-full bg-gray-200 rounded-full h-2.5 overflow-hidden">
               <div class="bar-bark-beetle h-2.5 rounded-full" style="width: 8.9%;"></div>
@@ -1036,12 +1055,12 @@
 
           <!-- 9. Scolytus multistriatus -->
           <div>
-            <div class="flex justify-between text-xs mb-1">
-              <span class="italic font-medium text-gray-900 flex items-center gap-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs mb-1">
+              <span class="italic font-medium text-gray-900 flex flex-wrap items-center gap-1.5 min-w-0">
                 Scolytus multistriatus
                 <span class="text-[10px] px-1.5 py-0.2 rounded-sm bg-sky-50 text-sky-700 border border-sky-200 font-normal">Bark beetle</span>
               </span>
-              <span class="font-mono font-bold text-gray-800">22 records</span>
+              <span class="font-mono font-bold text-gray-800 shrink-0">22 records</span>
             </div>
             <div class="w-full bg-gray-200 rounded-full h-2.5 overflow-hidden">
               <div class="bar-bark-beetle h-2.5 rounded-full" style="width: 8.6%;"></div>
@@ -1050,12 +1069,12 @@
 
           <!-- 10. Xylosandrus germanus (Ambrosia) -->
           <div>
-            <div class="flex justify-between text-xs mb-1">
-              <span class="italic font-medium text-gray-900 flex items-center gap-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs mb-1">
+              <span class="italic font-medium text-gray-900 flex flex-wrap items-center gap-1.5 min-w-0">
                 Xylosandrus germanus
                 <span class="text-[10px] px-1.5 py-0.2 rounded-sm bg-emerald-50 text-emerald-700 border border-emerald-200 font-normal">Ambrosia beetle</span>
               </span>
-              <span class="font-mono font-bold text-gray-800">20 records</span>
+              <span class="font-mono font-bold text-gray-800 shrink-0">20 records</span>
             </div>
             <div class="w-full bg-gray-200 rounded-full h-2.5 overflow-hidden">
               <div class="bar-ambrosia-beetle h-2.5 rounded-full" style="width: 7.8%;"></div>
@@ -1066,7 +1085,7 @@
     </div>
 
     <!-- Evidence & Validation Section (Merged into About Tab) -->
-    <details id="about-evidence-section" class="group bg-white border border-gray-200 rounded-xl shadow-xs scroll-mt-16">
+    <details id="about-evidence-section" class="group bg-white border border-gray-200 rounded-xl shadow-xs scroll-mt-32 lg:scroll-mt-20">
       <summary class="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden p-6">
         <h3 class="text-base font-bold text-gray-900">Experimental validation &amp; evidence types</h3>
         <i class="fi fi-rr-angle-small-down text-lg text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true"></i>
@@ -1078,7 +1097,7 @@
             Inclusion in the dataset does not necessarily indicate experimentally demonstrated pathogenicity. Some records document organisms reported as pathogens or parasites by the original authors based on natural surveys, whereas 245 records (24.14%) are supported by formal infection, pathogenicity, or virulence tests.
           </p>
         </div>
-        <div class="flex items-center gap-2 shrink-0">
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
           <button type="button" onclick="window.filterAndBrowseValidation('validated')"
             class="btn-primary h-9 px-3 text-xs rounded-md whitespace-nowrap">
             <span>Browse {{ stats.validated|digit_groups }} Validated Records &rarr;</span>
@@ -1116,7 +1135,7 @@
     </details>
 
     <!-- How to Cite This Dataset Card -->
-    <details id="about-cite" class="group bg-white border border-gray-200 rounded-xl shadow-xs scroll-mt-16">
+    <details id="about-cite" class="group bg-white border border-gray-200 rounded-xl shadow-xs scroll-mt-32 lg:scroll-mt-20">
       <summary class="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden p-6">
         <h3 class="text-base font-bold text-gray-900">How to cite this dataset</h3>
         <i class="fi fi-rr-angle-small-down text-lg text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true"></i>
@@ -1146,7 +1165,7 @@ Dong Y. 2026. A global dataset of reported pathogens and parasites associated wi
       <div class="flex flex-col xl:flex-row gap-3 items-stretch xl:items-center justify-between">
 
         <!-- Global Search Input -->
-        <div class="relative flex-1 min-w-[260px]">
+        <div class="relative flex-1 min-w-0 w-full xl:min-w-[260px]">
           <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
             <i class="fi fi-rr-search text-sm leading-none" aria-hidden="true"></i>
           </div>
@@ -1162,10 +1181,10 @@ Dong Y. 2026. A global dataset of reported pathogens and parasites associated wi
         <div class="flex flex-wrap items-center gap-2">
 
           <!-- Category Filter -->
-          <div class="flex items-center gap-1.5">
-            <label for="category-filter" class="text-xs font-medium text-gray-600">Category:</label>
+          <div class="flex items-center gap-1.5 w-full sm:w-auto min-w-0">
+            <label for="category-filter" class="text-xs font-medium text-gray-600 shrink-0">Category:</label>
             <select id="category-filter"
-              class="h-9 text-xs border border-gray-300 rounded-md px-2.5 bg-white text-gray-800 transition">
+              class="flex-1 min-w-0 max-w-full h-9 text-xs border border-gray-300 rounded-md px-2.5 bg-white text-gray-800 transition">
               <option value="">All categories ({{ stats.records|digit_groups_text }})</option>
               {% for value, label, records, taxa in groups %}
               <option value="{{ value }}">{{ label }} ({{ records|digit_groups_text }} records / {{ taxa|digit_groups_text }} taxa)</option>
@@ -1174,10 +1193,10 @@ Dong Y. 2026. A global dataset of reported pathogens and parasites associated wi
           </div>
 
           <!-- Evidence Filter -->
-          <div class="flex items-center gap-1.5">
-            <label for="validation-filter" class="text-xs font-medium text-gray-600">Evidence:</label>
+          <div class="flex items-center gap-1.5 w-full sm:w-auto min-w-0">
+            <label for="validation-filter" class="text-xs font-medium text-gray-600 shrink-0">Evidence:</label>
             <select id="validation-filter"
-              class="h-9 text-xs border border-gray-300 rounded-md px-2.5 bg-white text-gray-800 transition">
+              class="flex-1 min-w-0 max-w-full h-9 text-xs border border-gray-300 rounded-md px-2.5 bg-white text-gray-800 transition">
               <option value="">All evidence types</option>
               <option value="validated">Experimental Validation ({{ stats.validated|digit_groups_text }})</option>
               <option value="pathogenicity test">Pathogenicity test</option>
@@ -1481,11 +1500,11 @@ Dong Y. 2026. A global dataset of reported pathogens and parasites associated wi
     <span class="hidden sm:inline-block sm:align-middle sm:h-screen">&#8203;</span>
 
     <!-- Modal Card -->
-    <div class="inline-block align-middle bg-white rounded-xl text-left overflow-hidden shadow-xl transform transition-all sm:max-w-2xl sm:w-full border border-gray-200 z-10">
+    <div class="inline-block w-full align-middle bg-white rounded-xl text-left overflow-hidden shadow-xl transform transition-all sm:max-w-2xl sm:w-full border border-gray-200 z-10">
       
       <!-- Modal Header -->
-      <div class="bg-gray-50 px-6 py-4 border-b border-gray-200 flex items-center justify-between">
-        <div class="flex items-center gap-2">
+      <div class="bg-gray-50 px-4 sm:px-6 py-4 border-b border-gray-200 flex items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2 min-w-0">
           <h3 class="text-base font-semibold text-gray-900" id="modal-title">Record details</h3>
           <span id="modal-record-id" class="font-mono text-xs text-gray-500 bg-gray-200 px-1.5 py-0.5 rounded-sm">ID #—</span>
         </div>
@@ -1495,64 +1514,64 @@ Dong Y. 2026. A global dataset of reported pathogens and parasites associated wi
       </div>
 
       <!-- Modal Body -->
-      <div class="px-6 py-5 space-y-4 text-sm text-gray-700 max-h-[75vh] overflow-y-auto">
+      <div class="px-4 sm:px-6 py-5 space-y-4 text-sm text-gray-700 max-h-[85dvh] overflow-y-auto">
         
         <!-- Taxon Pair Summary -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-lg bg-gray-50 border border-gray-200">
-          <div>
+          <div class="min-w-0">
             <div class="text-xs font-medium text-gray-500 uppercase tracking-wider">Beetle host</div>
-            <div id="modal-host" class="text-base font-semibold italic text-gray-900 mt-0.5">—</div>
+            <div id="modal-host" class="text-base font-semibold italic text-gray-900 mt-0.5 break-words">—</div>
           </div>
-          <div>
+          <div class="min-w-0">
             <div class="text-xs font-medium text-gray-500 uppercase tracking-wider">Pathogen / associate</div>
-            <div id="modal-pathogen" class="text-base font-semibold italic text-gray-900 mt-0.5">—</div>
+            <div id="modal-pathogen" class="text-base font-semibold italic text-gray-900 mt-0.5 break-words">—</div>
           </div>
         </div>
 
         <!-- Association Details Grid -->
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-y-3.5 gap-x-4 text-xs">
-          <div>
+          <div class="min-w-0">
             <span class="text-gray-500 block">Category</span>
-            <span id="modal-category" class="font-medium text-gray-900 mt-0.5 block">—</span>
+            <span id="modal-category" class="font-medium text-gray-900 mt-0.5 block break-words">—</span>
           </div>
-          <div>
+          <div class="min-w-0">
             <span class="text-gray-500 block">Relationship</span>
-            <span id="modal-relationship" class="font-medium text-gray-900 mt-0.5 block">—</span>
+            <span id="modal-relationship" class="font-medium text-gray-900 mt-0.5 block break-words">—</span>
           </div>
-          <div>
+          <div class="min-w-0">
             <span class="text-gray-500 block">Country / region</span>
-            <span id="modal-country" class="font-medium text-gray-900 mt-0.5 block">—</span>
+            <span id="modal-country" class="font-medium text-gray-900 mt-0.5 block break-words">—</span>
           </div>
-          <div>
+          <div class="min-w-0">
             <span class="text-gray-500 block">Infection site</span>
-            <span id="modal-site" class="font-medium text-gray-900 mt-0.5 block">—</span>
+            <span id="modal-site" class="font-medium text-gray-900 mt-0.5 block break-words">—</span>
           </div>
-          <div>
+          <div class="min-w-0">
             <span class="text-gray-500 block">Validation type</span>
-            <span id="modal-validation" class="font-medium text-gray-900 mt-0.5 block">—</span>
+            <span id="modal-validation" class="font-medium text-gray-900 mt-0.5 block break-words">—</span>
           </div>
-          <div>
+          <div class="min-w-0">
             <span class="text-gray-500 block">Experimental conditions</span>
-            <span id="modal-conditions" class="font-medium text-gray-900 mt-0.5 block">—</span>
+            <span id="modal-conditions" class="font-medium text-gray-900 mt-0.5 block break-words">—</span>
           </div>
-          <div>
+          <div class="min-w-0">
             <span class="text-gray-500 block">Organism source</span>
-            <span id="modal-source-org" class="font-medium text-gray-900 mt-0.5 block">—</span>
+            <span id="modal-source-org" class="font-medium text-gray-900 mt-0.5 block break-words">—</span>
           </div>
-          <div>
+          <div class="min-w-0">
             <span class="text-gray-500 block">Identification method</span>
-            <span id="modal-method" class="font-medium text-gray-900 mt-0.5 block">—</span>
+            <span id="modal-method" class="font-medium text-gray-900 mt-0.5 block break-words">—</span>
           </div>
-          <div>
+          <div class="min-w-0">
             <span class="text-gray-500 block">Publication year</span>
-            <span id="modal-year" class="font-medium text-gray-900 mt-0.5 block">—</span>
+            <span id="modal-year" class="font-medium text-gray-900 mt-0.5 block break-words">—</span>
           </div>
         </div>
 
         <!-- Bibliographic Citation -->
         <div class="pt-3 border-t border-gray-200">
           <div class="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">Bibliographic citation</div>
-          <div id="modal-citation" class="text-xs leading-relaxed text-gray-800 bg-gray-50 p-3 rounded-sm border border-gray-200">
+          <div id="modal-citation" class="text-xs leading-relaxed text-gray-800 bg-gray-50 p-3 rounded-sm border border-gray-200 break-words">
             —
           </div>
           <div id="modal-doi-wrap" class="mt-2.5">
@@ -1567,7 +1586,7 @@ Dong Y. 2026. A global dataset of reported pathogens and parasites associated wi
       </div>
 
       <!-- Modal Footer -->
-      <div class="bg-gray-50 px-6 py-3 border-t border-gray-200 flex justify-end">
+      <div class="bg-gray-50 px-4 sm:px-6 py-3 border-t border-gray-200 flex justify-end">
         <button id="close-modal-bottom-btn" type="button" class="btn-secondary">
           Close
         </button>
@@ -1742,10 +1761,12 @@ document.addEventListener("DOMContentLoaded", function() {
     }
 
     modal.classList.remove("hidden");
+    document.body.classList.add("overflow-hidden");
   }
 
   function closeModal() {
     modal.classList.add("hidden");
+    document.body.classList.remove("overflow-hidden");
   }
 
   if (closeModalBtn) closeModalBtn.addEventListener("click", closeModal);
@@ -1765,8 +1786,10 @@ document.addEventListener("DOMContentLoaded", function() {
       data: data,
       layout: "fitColumns",
       responsiveLayout: "collapse",
+      responsiveLayoutCollapseStartOpen: false,
       pagination: "local",
       paginationSize: 25,
+      paginationButtonCount: window.innerWidth < 640 ? 3 : 5,
       paginationSizeSelector: [25, 50, 100, 500, true],
       placeholder: "<div class='p-8 text-center text-gray-500'>No ecological interactions found matching the selected filters.</div>",
       initialSort: [
@@ -1776,7 +1799,8 @@ document.addEventListener("DOMContentLoaded", function() {
         {
           title: "Beetle host",
           field: "Beetle Host",
-          minWidth: 150,
+          minWidth: 115,
+          responsive: 0,
           formatter: function(cell) {
             return '<span class="italic font-medium text-gray-900">' + (cell.getValue() || "—") + '</span>';
           }
@@ -1784,7 +1808,8 @@ document.addEventListener("DOMContentLoaded", function() {
         {
           title: "Pathogen / associate",
           field: "pathogens",
-          minWidth: 160,
+          minWidth: 115,
+          responsive: 0,
           formatter: function(cell) {
             return '<span class="italic font-medium text-gray-800">' + (cell.getValue() || "—") + '</span>';
           }
@@ -1793,6 +1818,7 @@ document.addEventListener("DOMContentLoaded", function() {
           title: "Category",
           field: "categories",
           width: 120,
+          responsive: 1,
           formatter: function(cell) {
             var val = cell.getValue() || "Unknown";
             var key = val.toLowerCase().trim();
@@ -1807,6 +1833,7 @@ document.addEventListener("DOMContentLoaded", function() {
           title: "Relationship",
           field: "ecological relationship",
           width: 130,
+          responsive: 2,
           formatter: function(cell) {
             return '<span class="text-xs text-gray-600">' + (cell.getValue() || "—") + '</span>';
           }
@@ -1815,6 +1842,7 @@ document.addEventListener("DOMContentLoaded", function() {
           title: "Validation",
           field: "validation type",
           width: 135,
+          responsive: 1,
           formatter: function(cell) {
             var val = cell.getValue();
             if (!val || val.trim() === "" || val.toLowerCase() === "none") {
@@ -1829,6 +1857,7 @@ document.addEventListener("DOMContentLoaded", function() {
           title: "Country / region",
           field: "country or region",
           width: 130,
+          responsive: 2,
           formatter: function(cell) {
             return '<span class="text-xs text-gray-600">' + (cell.getValue() || "—") + '</span>';
           }
@@ -1837,6 +1866,7 @@ document.addEventListener("DOMContentLoaded", function() {
           title: "Source reference",
           field: "source",
           width: 160,
+          responsive: 3,
           formatter: function(cell) {
             var rowData = cell.getRow().getData();
             var label = cell.getValue() || "Reference";
@@ -2067,13 +2097,18 @@ document.addEventListener("DOMContentLoaded", function() {
         hostsTable = new Tabulator("#hosts-table", {
           data: data,
           layout: "fitColumns",
+          responsiveLayout: "collapse",
+          responsiveLayoutCollapseStartOpen: false,
           pagination: "local",
           paginationSize: 20,
+          paginationButtonCount: window.innerWidth < 640 ? 3 : 5,
           paginationSizeSelector: [20, 50, 100, true],
           columns: [
             {
               title: "Beetle species",
               field: "Beetle Species",
+              minWidth: 130,
+              responsive: 0,
               formatter: function(c) { return '<span class="italic font-medium text-gray-900">' + c.getValue() + '</span>'; },
               widthGrow: 2
             },
@@ -2081,24 +2116,29 @@ document.addEventListener("DOMContentLoaded", function() {
               title: "No. records",
               field: "num_records",
               sorter: "number",
-              width: 120,
+              width: 85,
+              responsive: 0,
               formatter: function(c) { return '<span class="font-semibold text-gray-800">' + c.getValue() + '</span>'; }
             },
             {
               title: "Pathogen taxa",
               field: "num_taxa",
               sorter: "number",
-              width: 130
+              width: 130,
+              responsive: 1
             },
             {
               title: "Countries",
               field: "num_countries",
               sorter: "number",
-              width: 110
+              width: 110,
+              responsive: 1
             },
             {
               title: "Associated pathogens",
               field: "Associated Pathogens",
+              minWidth: 180,
+              responsive: 2,
               formatter: function(c) {
                 var val = c.getValue() || "";
                 return '<span class="text-xs text-gray-600 truncate block" title="' + val.replace(/"/g, '&quot;') + '">' + val + '</span>';
@@ -2126,6 +2166,7 @@ document.addEventListener("DOMContentLoaded", function() {
           layout: "fitColumns",
           pagination: "local",
           paginationSize: 25,
+          paginationButtonCount: window.innerWidth < 640 ? 3 : 5,
           paginationSizeSelector: [25, 50, 100, true],
           columns: [
             {

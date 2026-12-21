@@ -172,6 +172,18 @@
     border-color: #374151;
     background: #f9fafb;
   }
+  @media (pointer: coarse) {
+    .access-filter-pill,
+    .access-subtab-btn {
+      min-height: 2.5rem;
+    }
+    [data-testid="switch-given"] > summary,
+    [data-testid="switch-taken"] > summary {
+      min-height: 2.5rem;
+      display: inline-flex;
+      align-items: center;
+    }
+  }
 </style>
 {% endblock %}
 
@@ -193,11 +205,11 @@
       </button>
     </div>
     <div class="flex flex-wrap items-center gap-2 text-xs">
-      <a href="{% url 'my_account' %}" class="btn-secondary text-xs py-1.5 px-3">
+      <a href="{% url 'my_account' %}" class="btn-secondary text-xs py-1.5 px-3 hit-area">
         <i class="fi fi-rr-user" aria-hidden="true"></i>
         <span>Edit individual users</span>
       </a>
-      <a href="{% url 'access_requests' %}" class="btn-secondary text-xs py-1.5 px-3">
+      <a href="{% url 'access_requests' %}" class="btn-secondary text-xs py-1.5 px-3 hit-area">
         <i class="fi fi-rr-inbox-in" aria-hidden="true"></i>
         <span>Access requests</span>
       </a>
@@ -296,23 +308,23 @@
        {% if initial_tab != 'switches' %}hidden{% endif %}>
     <div class="rounded-xl border border-gray-200 bg-gray-50 p-4 mb-5 space-y-3" data-testid="switches-toolbar">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="relative flex-1 min-w-[14rem]">
+        <div class="relative w-full sm:w-auto sm:flex-1 min-w-0 sm:min-w-[14rem]">
           <label for="access-switch-search" class="sr-only">Search switches</label>
           <input type="search" id="access-switch-search" data-testid="switch-search"
                  placeholder="Search switches by name, feature, or username..."
                  class="block h-10 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800">
         </div>
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
           <label for="access-level-filter" class="sr-only">Filter by default level</label>
           <select id="access-level-filter" data-testid="switch-level-filter"
-                  class="select-chevron h-10 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800">
+                  class="select-chevron h-10 w-full sm:w-auto max-w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800">
             <option value="all">All default levels</option>
             <option value="visitors">Visitors too (Public)</option>
             <option value="accounts">Every account</option>
             <option value="ticked">Only people I tick (Restricted)</option>
             <option value="overrides">Has individual overrides</option>
           </select>
-          <button type="button" id="access-expand-toggle" data-testid="switch-expand-toggle" class="btn-secondary text-xs py-2 px-3">
+          <button type="button" id="access-expand-toggle" data-testid="switch-expand-toggle" class="btn-secondary text-xs py-2 px-3 hit-area">
             Expand all
           </button>
         </div>
@@ -395,26 +407,26 @@
                   <div class="mt-2 flex flex-wrap items-start gap-x-4 gap-y-1 text-xs text-gray-700">
                     {% if area.given %}
                     <details data-testid="switch-given">
-                      <summary class="cursor-pointer py-0.5 font-medium text-gray-800">Given to {{ area.given|length }}</summary>
+                      <summary class="cursor-pointer py-0.5 font-medium text-gray-800 hit-area">Given to {{ area.given|length }}</summary>
                       <p class="pt-1 pb-1 pl-3 break-all text-sm">{% for p in area.given %}<a href="{% url 'my_account' %}?edit={{ p.id }}" class="underline hover:text-black">{{ p.username }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
                     </details>
                     {% else %}<p class="py-0.5 text-gray-500">Given to nobody</p>{% endif %}
                     {% if area.taken %}
                     <details data-testid="switch-taken">
-                      <summary class="cursor-pointer py-0.5 font-medium text-red-700">Taken from {{ area.taken|length }}</summary>
+                      <summary class="cursor-pointer py-0.5 font-medium text-red-700 hit-area">Taken from {{ area.taken|length }}</summary>
                       <p class="pt-1 pb-1 pl-3 break-all text-sm">{% for p in area.taken %}<a href="{% url 'my_account' %}?edit={{ p.id }}" class="underline hover:text-black">{{ p.username }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
                     </details>
                     {% endif %}
                   </div>
                 </div>
                 {% if area.levels|length > 1 %}
-                <form method="get" action="{% url 'access_switches' %}" class="mt-3 sm:mt-0 flex shrink-0 items-center gap-2 self-start">
+                <form method="get" action="{% url 'access_switches' %}" class="mt-3 sm:mt-0 flex flex-wrap sm:flex-nowrap w-full sm:w-auto shrink-0 items-center gap-2 self-start">
                   <input type="hidden" name="switch" value="{{ area.key }}">
                   <select name="level" aria-label="Who has {{ area.label }} without asking" data-testid="switch-level"
-                  class="select-chevron h-10 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-800">
+                  class="select-chevron min-w-0 flex-1 sm:flex-none max-w-full h-10 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-800">
                     {% for value, label in area.levels %}<option value="{{ value }}" {% if value == area.level %}selected{% endif %}>{{ label }}</option>{% endfor %}
                   </select>
-                  <button type="submit" class="btn-secondary text-sm py-2 px-3">Change</button>
+                  <button type="submit" class="btn-secondary text-sm py-2 px-3 shrink-0">Change</button>
                 </form>
                 {% else %}
                 <p class="mt-3 sm:mt-0 shrink-0 text-xs text-gray-600 sm:text-right" data-testid="switch-level-fixed">
@@ -442,12 +454,12 @@
        {% if initial_tab != 'who' %}hidden{% endif %}>
     <div id="who" class="rounded-xl border border-gray-200 bg-gray-50 p-4 mb-4">
       <form method="get" action="{% url 'access_switches' %}#who" class="flex flex-wrap items-end gap-3" data-testid="who-filter">
-        <label class="text-sm font-semibold text-gray-700">Person
+        <label class="w-full sm:w-auto min-w-0 text-sm font-semibold text-gray-700">Person
           <input type="search" name="person" value="{{ person }}" placeholder="Name or email"
-                 class="mt-1 block h-10 w-64 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-800">
+                 class="mt-1 block h-10 w-full sm:w-64 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-800">
         </label>
-        <label class="text-sm font-semibold text-gray-700">Switch
-          <select name="only" class="select-chevron mt-1 block h-10 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-800">
+        <label class="w-full sm:w-auto min-w-0 text-sm font-semibold text-gray-700">Switch
+          <select name="only" class="select-chevron mt-1 block h-10 w-full max-w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-800">
             <option value="">All switches</option>
             {% for switch in switches %}<option value="{{ switch.key }}" {% if switch.key == only %}selected{% endif %}>{{ switch.label }}</option>{% endfor %}
           </select>
@@ -467,7 +479,7 @@
       </p>
     </div>
 
-    <div class="rounded-xl border border-gray-200 bg-white overflow-hidden">
+    <div class="table-scroll rounded-xl border border-gray-200 bg-white">
       <table class="table-cards w-full text-sm" data-testid="who-table">
         <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
           <tr><th class="px-4 py-2.5">Person</th><th class="px-4 py-2.5">Role</th>{% if only_switch %}<th class="px-4 py-2.5">{{ only_switch.label }}</th><th class="px-4 py-2.5">Why</th>{% else %}<th class="px-4 py-2.5">Has</th><th class="px-4 py-2.5">Taken away</th>{% endif %}</tr>
@@ -502,12 +514,12 @@
        data-access-panel="changes" data-testid="access-panel-changes" hidden>
     <div id="changes" class="space-y-8">
       <div>
-        <div class="flex items-center justify-between gap-2 mb-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h2 class="text-base font-semibold text-gray-900">Recent changes</h2>
           <span class="text-xs text-gray-500">Latest {{ changes|length }} switch update{{ changes|length|pluralize }}</span>
         </div>
         {% if changes %}
-        <div class="rounded-xl border border-gray-200 bg-white overflow-hidden">
+        <div class="table-scroll rounded-xl border border-gray-200 bg-white">
           <table class="table-cards w-full text-sm" data-testid="access-log">
             <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
               <tr><th class="px-4 py-2.5">When</th><th class="px-4 py-2.5">By</th><th class="px-4 py-2.5">For</th><th class="px-4 py-2.5">Switch</th><th class="px-4 py-2.5">Change</th><th class="px-4 py-2.5">Where</th></tr>
@@ -532,12 +544,12 @@
       </div>
 
       <div data-testid="access-assignment-audit">
-        <div class="flex items-center justify-between gap-2 mb-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h3 class="text-base font-semibold text-gray-900">Recent assignment changes</h3>
           <span class="text-xs text-gray-500">Latest {{ assignment_audit_logs|length }} scoped grant or revocation{{ assignment_audit_logs|length|pluralize }}</span>
         </div>
         {% if assignment_audit_logs %}
-        <div class="rounded-xl border border-gray-200 bg-white overflow-hidden">
+        <div class="table-scroll rounded-xl border border-gray-200 bg-white">
           <table class="table-cards w-full text-sm" data-testid="assignment-audit-table">
             <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
               <tr>
@@ -602,12 +614,12 @@
     <div data-scoped-panel="images" data-testid="access-image-assignments">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
         <h3 class="text-base font-semibold text-gray-900">Image assignments</h3>
-        <button type="button" class="text-xs text-gray-600 underline hover:text-black cursor-pointer bg-transparent border-none p-0" data-access-jump="changes">
+        <button type="button" class="text-xs text-gray-600 underline hover:text-black cursor-pointer bg-transparent border-none p-0 min-h-10 sm:min-h-0 inline-flex items-center hit-area" data-access-jump="changes">
           View assignment history
         </button>
       </div>
       {% if image_assignment_summaries %}
-      <div class="rounded-xl border border-gray-200 bg-white overflow-hidden mb-6">
+      <div class="table-scroll rounded-xl border border-gray-200 bg-white mb-6">
         <table class="table-cards w-full text-sm" data-testid="image-assignments-table">
           <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
             <tr>
@@ -645,7 +657,7 @@
                 {% if row.assigned_total %}
                 <div class="inline-flex flex-wrap items-center justify-end gap-2">
                   <button type="button"
-                          class="btn-secondary text-xs px-3 py-1.5 access-inspect-btn"
+                          class="btn-secondary text-xs px-3 py-1.5 min-h-10 sm:min-h-0 hit-area access-inspect-btn"
                           data-testid="inspect-user-images-{{ row.user.id }}"
                           data-user-id="{{ row.user.id }}"
                           data-username="{{ row.user.username }}"
@@ -657,7 +669,7 @@
                     {% csrf_token %}
                     <input type="hidden" name="user_id" value="{{ row.user.id }}">
                     <input type="hidden" name="revoke_all" value="1">
-                    <button type="submit" class="btn-secondary text-xs px-3 py-1.5" data-testid="revoke-all-images-{{ row.user.id }}">Revoke all</button>
+                    <button type="submit" class="btn-secondary text-xs px-3 py-1.5 min-h-10 sm:min-h-0 hit-area" data-testid="revoke-all-images-{{ row.user.id }}">Revoke all</button>
                   </form>
                 </div>
                 {% else %}
@@ -776,12 +788,12 @@
     <div data-scoped-panel="taxa" data-testid="access-taxon-assignments" hidden>
       <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
         <h3 class="text-base font-semibold text-gray-900">Taxonomy branch assignments</h3>
-        <button type="button" class="text-xs text-gray-600 underline hover:text-black cursor-pointer bg-transparent border-none p-0" data-access-jump="changes">
+        <button type="button" class="text-xs text-gray-600 underline hover:text-black cursor-pointer bg-transparent border-none p-0 min-h-10 sm:min-h-0 inline-flex items-center hit-area" data-access-jump="changes">
           View assignment history
         </button>
       </div>
       {% if taxon_assignments %}
-      <div class="rounded-xl border border-gray-200 bg-white overflow-hidden mb-6">
+      <div class="table-scroll rounded-xl border border-gray-200 bg-white mb-6">
         <table class="table-cards w-full text-sm" data-testid="taxon-assignments-table">
           <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
             <tr>
@@ -811,7 +823,7 @@
               <td class="px-4 py-2.5 text-right whitespace-nowrap" data-label="Actions">
                 <form method="post" action="{% url 'scoped_revoke_taxon' assignment_id=ta.id %}" class="inline">
                   {% csrf_token %}
-                  <button type="submit" class="btn-secondary text-xs px-3 py-1.5" data-testid="revoke-taxon-{{ ta.id }}">Revoke</button>
+                  <button type="submit" class="btn-secondary text-xs px-3 py-1.5 min-h-10 sm:min-h-0 hit-area" data-testid="revoke-taxon-{{ ta.id }}">Revoke</button>
                 </form>
               </td>
             </tr>
@@ -933,10 +945,10 @@
       <div id="access-inspect-summary" class="text-sm text-gray-600"></div>
       <div id="access-inspect-feedback" class="hidden rounded-lg border px-3 py-2 text-sm" role="status"></div>
       <div id="access-inspect-list" class="divide-y divide-gray-100 rounded-lg border border-gray-200 bg-white"></div>
-      <div id="access-inspect-pager" class="hidden flex items-center justify-between gap-2 pt-2">
-        <button type="button" id="access-inspect-prev" class="btn-secondary text-xs px-3 py-1.5">Previous</button>
-        <span id="access-inspect-page-label" class="text-xs text-gray-600"></span>
-        <button type="button" id="access-inspect-next" class="btn-secondary text-xs px-3 py-1.5">Next</button>
+      <div id="access-inspect-pager" class="hidden flex flex-wrap items-center justify-between gap-2 pt-2">
+        <button type="button" id="access-inspect-prev" class="btn-secondary text-xs px-3 py-1.5 min-h-10 sm:min-h-0 hit-area">Previous</button>
+        <span id="access-inspect-page-label" class="text-xs text-gray-600 whitespace-nowrap"></span>
+        <button type="button" id="access-inspect-next" class="btn-secondary text-xs px-3 py-1.5 min-h-10 sm:min-h-0 hit-area">Next</button>
       </div>
     </div>
     <div class="page-info-foot">
@@ -1323,7 +1335,7 @@
     } else {
       data.images.forEach(img => {
         const row = document.createElement('div');
-        row.className = 'flex items-center gap-3 p-3';
+        row.className = 'flex flex-wrap sm:flex-nowrap items-center gap-3 p-3';
 
         const thumbBox = document.createElement('div');
         thumbBox.className = 'h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-gray-200 bg-gray-50 flex items-center justify-center';
@@ -1387,7 +1399,7 @@
 
         const revokeBtn = document.createElement('button');
         revokeBtn.type = 'button';
-        revokeBtn.className = 'btn-secondary text-xs px-3 py-1.5 shrink-0';
+        revokeBtn.className = 'btn-secondary text-xs px-3 py-1.5 min-h-10 sm:min-h-0 shrink-0 ml-auto hit-area';
         revokeBtn.textContent = 'Revoke';
         revokeBtn.addEventListener('click', function () {
           revokeBtn.disabled = true;

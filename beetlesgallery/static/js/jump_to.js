@@ -13,11 +13,15 @@
     if (own) own.open = true;
   }
 
+  function prefersReducedMotion() {
+    return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
   function jump(id, smooth) {
     const target = id && document.getElementById(id);
     if (!target) return;
     reveal(target);
-    target.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+    target.scrollIntoView({ behavior: smooth && !prefersReducedMotion() ? 'smooth' : 'auto', block: 'start' });
     if (typeof target.focus === 'function') target.focus({ preventScroll: true });
   }
   window.jumpTo = jump;

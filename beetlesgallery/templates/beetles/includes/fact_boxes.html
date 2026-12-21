@@ -4,7 +4,7 @@
 {% for box in boxes %}
 <label class="kg-field"><span class="kg-field-label">{{ box.title }}</span>
   {% if box.choices %}<select name="{{ box.name }}" class="select-chevron">{% if box.allow_blank %}<option value="">Not given</option>{% endif %}{% for one in box.choices %}<option{% if box.value == one %} selected{% endif %}>{{ one }}</option>{% endfor %}</select>
-  {% else %}<input name="{{ box.name }}" value="{{ box.value }}" maxlength="200" autocomplete="off"{% if box.suggestions %} list="kg-{{ box.name }}"{% endif %}{% if box.placeholder %} placeholder="{{ box.placeholder }}"{% endif %}>
+  {% else %}<input type="text" name="{{ box.name }}" value="{{ box.value }}" maxlength="200" autocomplete="off"{% if box.suggestions %} list="kg-{{ box.name }}"{% endif %}{% if box.placeholder %} placeholder="{{ box.placeholder }}"{% endif %}>
   {% if box.suggestions %}<datalist id="kg-{{ box.name }}">{% for one in box.suggestions %}<option value="{{ one }}"></option>{% endfor %}</datalist>{% endif %}{% endif %}
 </label>
 {% endfor %}
@@ -21,9 +21,9 @@
       <small class="kg-field-hint kg-source-picked" data-kg-source-picked hidden></small>
     </div>
     {% endif %}
-    <label class="kg-field"><span class="kg-field-label">DOI or URL</span><input name="source" value="{{ draft.source }}" maxlength="1000" autocomplete="off" placeholder="DOI or web address"></label>
-    <label class="kg-field"><span class="kg-field-label">Citation</span><input name="citation" value="{{ draft.citation }}" maxlength="1500" autocomplete="off" placeholder="Authors, year, title, journal"><small class="kg-field-hint">Only needed if this source is not in our list yet</small></label>
-    <label class="kg-field"><span class="kg-field-label">Page (optional)</span><input name="where" value="{{ draft.where }}" maxlength="120" autocomplete="off" placeholder="p. 12"></label>
+    <label class="kg-field"><span class="kg-field-label">DOI or URL</span><input type="text" name="source" value="{{ draft.source }}" maxlength="1000" autocomplete="off" placeholder="DOI or web address"></label>
+    <label class="kg-field"><span class="kg-field-label">Citation</span><input type="text" name="citation" value="{{ draft.citation }}" maxlength="1500" autocomplete="off" placeholder="Authors, year, title, journal"><small class="kg-field-hint">Only needed if this source is not in our list yet</small></label>
+    <label class="kg-field"><span class="kg-field-label">Page (optional)</span><input type="text" name="where" value="{{ draft.where }}" maxlength="120" autocomplete="off" placeholder="p. 12"></label>
   </div>
 </details>
 {% else %}
@@ -35,9 +35,9 @@
     <small class="kg-field-hint kg-source-picked" data-kg-source-picked hidden></small>
   </div>
   {% endif %}
-  <label class="kg-field"><span class="kg-field-label">DOI or URL</span><input name="source" value="{{ draft.source }}" maxlength="1000" autocomplete="off" placeholder="DOI or web address"></label>
-  <label class="kg-field"><span class="kg-field-label">Citation</span><input name="citation" value="{{ draft.citation }}" maxlength="1500" autocomplete="off" placeholder="Authors, year, title, journal"><small class="kg-field-hint">Only needed if this source is not in our list yet</small></label>
-  <label class="kg-field"><span class="kg-field-label">Page (optional)</span><input name="where" value="{{ draft.where }}" maxlength="120" autocomplete="off" placeholder="p. 12"></label>
+  <label class="kg-field"><span class="kg-field-label">DOI or URL</span><input type="text" name="source" value="{{ draft.source }}" maxlength="1000" autocomplete="off" placeholder="DOI or web address"></label>
+  <label class="kg-field"><span class="kg-field-label">Citation</span><input type="text" name="citation" value="{{ draft.citation }}" maxlength="1500" autocomplete="off" placeholder="Authors, year, title, journal"><small class="kg-field-hint">Only needed if this source is not in our list yet</small></label>
+  <label class="kg-field"><span class="kg-field-label">Page (optional)</span><input type="text" name="where" value="{{ draft.where }}" maxlength="120" autocomplete="off" placeholder="p. 12"></label>
 </div>
 {% endif %}
 <div class="kg-fields kg-field-note-wrap">

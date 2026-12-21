@@ -110,35 +110,36 @@
   .rv-fc-tag.is-record { background: #dcfce7; color: #166534; }
   .rv-fc-tag.is-community { background: #f3e8ff; color: #7e22ce; }
   .rv-fact-flag-row { margin-top: 0.75rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-  .rv-fact-flag-btn { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.25rem; padding: 0.35rem 0.75rem; font-size: 0.75rem; font-weight: 600; }
+  .rv-fact-flag-btn { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.5rem; padding: 0.4rem 0.75rem; font-size: 0.75rem; font-weight: 600; flex-shrink: 0; }
+  button[data-report], button[data-report-orient], button[data-report-morph] { flex-shrink: 0; }
 
   /* Full-screen dark lightbox matching live game_play.html and orient_game.html */
-  .rv-lightbox { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0.75rem; background: rgba(0, 0, 0, 0.9); color: #ffffff; overflow: hidden; }
+  .rv-lightbox { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) calc(3.25rem + env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left)); background: rgba(0, 0, 0, 0.9); color: #ffffff; overflow: hidden; }
   .rv-lightbox.hidden { display: none; }
-  .rv-lb-close { position: absolute; top: 0.75rem; right: 0.75rem; z-index: 10; display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: 9999px; background: transparent; color: #ffffff; font-size: 1.25rem; line-height: 1; cursor: pointer; }
-  .rv-lb-close:hover { background: rgba(255, 255, 255, 0.14); color: #ffffff; }
-  .rv-lb-frame { position: relative; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 0.5rem; flex: 0 1 auto; min-height: 0; max-width: 94vw; max-height: 85vh; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .rv-lb-close { position: absolute; top: max(0.75rem, env(safe-area-inset-top)); right: max(0.75rem, env(safe-area-inset-right)); z-index: 10; display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: 9999px; background: rgba(17, 24, 39, 0.65); color: #ffffff; font-size: 1.25rem; line-height: 1; cursor: pointer; }
+  .rv-lb-close:hover { background: rgba(17, 24, 39, 0.85); color: #ffffff; }
+  .rv-lb-frame { position: relative; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 0.5rem; flex: 0 1 auto; min-height: 0; max-width: 94vw; max-height: 85vh; max-height: 85dvh; touch-action: none; user-select: none; -webkit-user-select: none; }
   .rv-lb-frame.is-zoomed { cursor: grab; }
   .rv-lb-frame.is-dragging { cursor: grabbing; }
   .rv-lb-canvas { position: relative; display: inline-block; max-width: 100%; line-height: 0; transform-origin: center center; transition: transform 0.14s ease-out; }
   .rv-lb-frame.is-dragging .rv-lb-canvas { transition: none; }
-  .rv-lb-img { display: block; max-width: 94vw; max-height: 85vh; width: auto; height: auto; object-fit: contain; border-radius: 0.5rem; filter: var(--rv-lb-filter, none); -webkit-user-drag: none; }
-  .rv-lightbox.with-names .rv-lb-frame, .rv-lightbox.with-names .rv-lb-img { max-height: calc(85vh - 7rem); }
-  .rv-lb-reset { position: absolute; top: 0.5rem; right: 0.5rem; z-index: 6; display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem; height: 2rem; padding: 0 0.65rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16); color: #374151; font-size: 0.75rem; font-weight: 600; cursor: pointer; }
+  .rv-lb-img { display: block; max-width: 94vw; max-height: 85vh; max-height: 85dvh; width: auto; height: auto; object-fit: contain; border-radius: 0.5rem; filter: var(--rv-lb-filter, none); -webkit-user-drag: none; }
+  .rv-lightbox.with-names .rv-lb-frame, .rv-lightbox.with-names .rv-lb-img { max-height: calc(85vh - 7rem); max-height: calc(85dvh - 7rem); }
+  .rv-lb-reset { position: absolute; top: 0.5rem; left: 0.5rem; right: auto; z-index: 6; display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem; height: 2rem; padding: 0 0.65rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16); color: #374151; font-size: 0.75rem; font-weight: 600; cursor: pointer; }
   .rv-lb-reset:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
   .rv-lb-reset[hidden] { display: none; }
   .rv-lb-flag { position: absolute; left: 0.5rem; bottom: 0.5rem; z-index: 6; display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16); color: #374151; font-size: 1rem; cursor: pointer; }
   .rv-lb-flag:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
   .rv-lb-flag[hidden] { display: none; }
-  .rv-lb-light { position: absolute; right: 0.75rem; bottom: 0.75rem; z-index: 8; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; height: 2.25rem; padding: 0 0.75rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16); color: #374151; font-size: 0.75rem; font-weight: 600; cursor: pointer; }
+  .rv-lb-light { position: absolute; right: max(0.75rem, env(safe-area-inset-right)); bottom: max(0.75rem, env(safe-area-inset-bottom)); z-index: 8; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; height: 2.25rem; padding: 0 0.75rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); border: 1px solid #d1d5db; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16); color: #374151; font-size: 0.75rem; font-weight: 600; cursor: pointer; }
   .rv-lb-light:hover { background: #ffffff; border-color: #6b7280; color: #111827; }
   .rv-lb-light[aria-expanded="true"] { border-color: #4b5563; background: #f3f4f6; color: #111827; }
-  .rv-lb-light-panel { position: absolute; right: 0.75rem; bottom: 3.5rem; z-index: 12; width: 15rem; padding: 0.75rem 0.875rem; border-radius: 0.75rem; background: #ffffff; border: 1px solid #e5e7eb; color: #111827; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28); display: flex; flex-direction: column; gap: 0.5rem; }
+  .rv-lb-light-panel { position: absolute; right: max(0.75rem, env(safe-area-inset-right)); bottom: calc(3.5rem + env(safe-area-inset-bottom)); z-index: 12; width: min(15rem, calc(100vw - 1.5rem)); padding: 0.75rem 0.875rem; border-radius: 0.75rem; background: #ffffff; border: 1px solid #e5e7eb; color: #111827; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28); display: flex; flex-direction: column; gap: 0.5rem; }
   .rv-lb-light-panel[hidden] { display: none; }
   .rv-lb-light-row { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.75rem; font-weight: 600; color: #374151; }
   .rv-lb-light-row input[type="range"] { width: 100%; accent-color: #4b5563; }
   .rv-lb-light-foot { display: flex; justify-content: flex-end; }
-  .rv-lb-light-reset { padding: 0.25rem 0.5rem; border: 0; border-radius: 0.375rem; background: transparent; color: #4b5563; font-size: 0.75rem; font-weight: 600; text-decoration: underline; cursor: pointer; }
+  .rv-lb-light-reset { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0.25rem 0.5rem; border: 0; border-radius: 0.375rem; background: transparent; color: #4b5563; font-size: 0.75rem; font-weight: 600; text-decoration: underline; cursor: pointer; }
   .rv-lb-light-reset:hover { color: #111827; }
   @media (prefers-reduced-motion: reduce) {
     .rv-lb-canvas { transition: none; }
@@ -158,7 +159,7 @@
   .rv-select-target-btn:hover, .rv-select-target-btn:focus-visible {
                           border-bottom-color: #374151; background: #f3f4f6; outline: none; }
   .rv-select-target-btn:focus-visible { box-shadow: 0 0 0 2px #4b5563; }
-  .rv-tax-dialog { width: min(28rem, 94vw); max-height: min(88vh, 42rem); margin: auto; padding: 0; border: 0;
+  .rv-tax-dialog { width: min(28rem, 94vw); max-height: min(88vh, 42rem); max-height: min(88dvh, 42rem); margin: auto; padding: 0; border: 0;
                    border-radius: 0.75rem; background: #fff; color: #111827; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); overflow: hidden; }
   .rv-tax-dialog[open] { display: flex; flex-direction: column; }
   .rv-tax-dialog::backdrop { background: rgba(17, 24, 39, 0.5); backdrop-filter: blur(2px); }
@@ -243,8 +244,8 @@
   stays at the top once there are more than a few: numbered chips on a wider screen, a "Jump to" select on a phone
   (static/js/jump_to.js opens the fold if collapsed).
   {% endcomment %}
-  <div id="review-nav" class="hidden sticky top-14 lg:top-0 z-10 bg-white/95 backdrop-blur py-2 mb-4 -mx-4 px-4 sm:mx-0 sm:px-0 border-b border-gray-100" data-testid="review-toc">
-    <nav id="review-chips" class="hidden sm:flex flex-wrap gap-1.5 text-xs" aria-label="Answers"></nav>
+  <div id="review-nav" class="hidden sticky top-14 lg:top-0 z-10 bg-white/95 backdrop-blur py-2 mb-4 -mx-4 sm:-mx-6 px-4 sm:px-6 border-b border-gray-100" data-testid="review-toc">
+    <nav id="review-chips" class="hidden sm:flex overflow-x-auto flex-nowrap lg:flex-wrap lg:overflow-visible page-tabs-scroll gap-1.5 text-xs" style="scrollbar-width: none" aria-label="Answers"></nav>
     <select id="review-jump" class="select-chevron sm:hidden w-full h-10 px-3 border border-gray-300 rounded-lg bg-white" aria-label="Jump to answer" data-jump-to>
       <option value="">Jump to&hellip;</option>
     </select>
@@ -252,7 +253,7 @@
 
   <ul id="items" class="space-y-4"></ul>
 
-  <details id="correct-group" open class="hidden group mt-6 border-t border-gray-200 pt-2 scroll-mt-16" data-testid="correct-group">
+  <details id="correct-group" open class="hidden group mt-6 border-t border-gray-200 pt-2 scroll-mt-32 lg:scroll-mt-20" data-testid="correct-group">
     <summary class="flex cursor-pointer list-none items-center justify-between gap-3 py-3 [&::-webkit-details-marker]:hidden">
       <span class="text-sm font-semibold text-gray-900">Fully correct <span id="correct-count" class="font-normal text-gray-500"></span></span>
       <i class="fi fi-rr-angle-small-down text-lg text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true"></i>
@@ -315,7 +316,7 @@
       <input type="range" id="lightbox-contrast" min="50" max="250" step="5" value="100" aria-label="Contrast">
     </label>
     <div class="rv-lb-light-foot">
-      <button type="button" id="lightbox-light-reset" class="rv-lb-light-reset">Reset</button>
+      <button type="button" id="lightbox-light-reset" class="rv-lb-light-reset hit-area">Reset</button>
     </div>
   </div>
 </div>
@@ -557,7 +558,7 @@
 
   function extraReportControl(kind, rowId, slot, obj) {
     if (!IS_SELF) {
-      return obj.report ? `<span class="text-xs text-gray-500">Reported</span>` : "";
+      return obj.report ? `<span class="text-xs text-gray-500 shrink-0">Reported</span>` : "";
     }
     if (obj.report) {
       return reportStatusBadge(obj.report);
@@ -607,33 +608,33 @@
       const yours = item.answer[r] ? esc(item.answer[r]) : '<span class="text-gray-500">—</span>';
       const db = classifyDbCellHtml(side, r);
       return `<tr class="border-t border-gray-100">
-        <td class="py-1.5 pr-2 text-xs uppercase tracking-wider text-gray-500">${r}</td>
-        <td class="py-1.5 px-2 ${r === "species" || r === "genus" ? "italic" : ""}">${yours}</td>
-        <td class="py-1.5 px-2 text-gray-700" data-testid="classify-db-${r}">${db}</td>
-        <td class="py-1.5 pl-2 text-right">${side.verified && !item.held ? mark(item.results[r]) : ""}</td>
-        <td class="py-1.5 pl-2 text-right text-xs">${rankPoints(item, r)}</td>
+        <td class="py-1.5 pr-2 text-xs uppercase tracking-wider text-gray-500 whitespace-nowrap">${r}</td>
+        <td class="py-1.5 px-2 break-words ${r === "species" || r === "genus" ? "italic" : ""}">${yours}</td>
+        <td class="py-1.5 px-2 text-gray-700 break-words" data-testid="classify-db-${r}">${db}</td>
+        <td class="py-1.5 pl-2 text-right whitespace-nowrap">${side.verified && !item.held ? mark(item.results[r]) : ""}</td>
+        <td class="py-1.5 pl-2 text-right text-xs whitespace-nowrap">${rankPoints(item, r)}</td>
       </tr>`;
     }).join("");
     const others = !side.verified && side.others
       ? `<p class="mt-2 text-xs text-gray-500">Players so far: <span class="italic">${esc(side.others.value)}</span> (${side.others.answers} answer${side.others.answers === 1 ? "" : "s"})</p>` : "";
     return `
-      <table class="w-full text-sm mt-3">
+      <div class="table-scroll mt-3"><table class="w-full text-sm">
         <thead><tr class="text-[11px] text-gray-500 uppercase tracking-wider">
           <th class="text-left font-semibold pb-1"></th>
           <th class="text-left font-semibold pb-1 px-2">You said</th>
           <th class="text-left font-semibold pb-1 px-2">Database</th>
           <th></th>
-          <th class="text-right font-semibold pb-1 pl-2">${item.losses ? "Pts" : ""}</th>
+          <th class="text-right font-semibold pb-1 pl-2 whitespace-nowrap">${item.losses ? "Pts" : ""}</th>
         </tr></thead>
         <tbody>${rows}</tbody>
-      </table>${others}
+      </table></div>${others}
       <div class="mt-2 flex justify-end">${reportControl(item, side)}</div>`;
   }
 
   function pairBody(item) {
     const names = item.sides.map((side, i) => `
       <div class="flex items-center justify-between gap-2 text-sm">
-        <span><span class="font-semibold">${i === 0 ? "A" : "B"}:</span> ${dbName(side)} ${sideStatus(side)}</span>
+        <span class="min-w-0 break-words"><span class="font-semibold">${i === 0 ? "A" : "B"}:</span> ${dbName(side)} ${sideStatus(side)}</span>
         ${reportControl(item, side)}
       </div>`).join("");
     const truth = item.truth_pair
@@ -698,10 +699,10 @@
       rvTaxPayloads[taxKey] = { entries, rank: t.rank, urls: lineageUrls };
     }
     const parentTrail = hasParents
-      ? `<div class="rv-select-lineage" data-testid="rv-select-lineage"><button type="button" class="rv-select-lineage-btn" data-rv-tax-toggle="${taxKey}" aria-haspopup="dialog" aria-controls="rv-select-taxonomy-dialog" title="Show taxonomy from subfamily">${parents.map((p, i) => `${i ? '<span class="rv-select-lineage-sep" aria-hidden="true">&rsaquo;</span>' : ""}<span data-rank="${esc(p.rank)}" title="${esc((RANK_TITLE[p.rank] || p.rank) + ": " + p.name)}">${taxonWordHtml(p.name, p.rank)}</span>`).join("")}</button></div>`
+      ? `<div class="rv-select-lineage" data-testid="rv-select-lineage"><button type="button" class="rv-select-lineage-btn hit-area" data-rv-tax-toggle="${taxKey}" aria-haspopup="dialog" aria-controls="rv-select-taxonomy-dialog" title="Show taxonomy from subfamily">${parents.map((p, i) => `${i ? '<span class="rv-select-lineage-sep" aria-hidden="true">&rsaquo;</span>' : ""}<span data-rank="${esc(p.rank)}" title="${esc((RANK_TITLE[p.rank] || p.rank) + ": " + p.name)}">${taxonWordHtml(p.name, p.rank)}</span>`).join("")}</button></div>`
       : "";
     const targetHtml = hasParents
-      ? `<button type="button" class="rv-select-target-btn font-semibold" data-rv-tax-toggle="${taxKey}" aria-haspopup="dialog" aria-controls="rv-select-taxonomy-dialog" data-testid="rv-select-target-btn" title="Show taxonomy from subfamily">${taxonWordHtml(t.target || "", t.rank)}</button>`
+      ? `<button type="button" class="rv-select-target-btn hit-area font-semibold" data-rv-tax-toggle="${taxKey}" aria-haspopup="dialog" aria-controls="rv-select-taxonomy-dialog" data-testid="rv-select-target-btn" title="Show taxonomy from subfamily">${taxonWordHtml(t.target || "", t.rank)}</button>`
       : `<span class="font-semibold">${taxonWordHtml(t.target || "", t.rank)}</span>`;
     const found = t.members ? `Found ${t.right} of ${t.members}${t.wrong ? ` · ${t.wrong} wrong` : ""}` : "";
     return `
@@ -803,13 +804,13 @@
     if (f.section_label) headingParts.push(f.section_label);
     const eyebrow = headingParts.length ? `<div class="card-label mb-1">${esc(headingParts.join(" · "))}</div>` : "";
     const spTitle = (!f.is_mcq && f.species_name)
-      ? `<p class="text-sm font-semibold text-gray-900">${spHref ? `<a href="${esc(spHref)}" target="_blank" rel="noopener" class="italic underline hover:text-gray-900">${esc(f.species_name)}</a>` : `<em>${esc(f.species_name)}</em>`}</p>`
+      ? `<p class="text-sm font-semibold text-gray-900 min-w-0 break-words">${spHref ? `<a href="${esc(spHref)}" target="_blank" rel="noopener" class="italic underline hover:text-gray-900">${esc(f.species_name)}</a>` : `<em>${esc(f.species_name)}</em>`}</p>`
       : "";
     const sourceBox = (!f.is_recall && (f.citation || srcHref))
-      ? `<div class="mt-2 p-3 rounded-lg bg-gray-50 space-y-1.5" data-testid="rv-fact-source">
-          ${f.citation ? `<p class="text-xs text-gray-700 leading-relaxed">${esc(f.citation)}</p>` : ""}
-          ${f.where ? `<p class="text-xs text-gray-500">Where: ${esc(f.where)}</p>` : ""}
-          ${srcHref ? `<a href="${esc(srcHref)}" target="_blank" rel="noopener noreferrer" class="btn-secondary h-8 px-2.5 text-xs inline-flex items-center gap-1.5" data-testid="rv-fact-open-source"><i class="fi fi-rr-arrow-up-right-from-square" aria-hidden="true"></i><span>Open the source</span></a>` : ""}
+      ? `<div class="mt-2 p-3 rounded-lg bg-gray-50 space-y-1.5 min-w-0" data-testid="rv-fact-source">
+          ${f.citation ? `<p class="text-xs text-gray-700 leading-relaxed min-w-0 break-words">${esc(f.citation)}</p>` : ""}
+          ${f.where ? `<p class="text-xs text-gray-500 min-w-0 break-words">Where: ${esc(f.where)}</p>` : ""}
+          ${srcHref ? `<a href="${esc(srcHref)}" target="_blank" rel="noopener noreferrer" class="btn-secondary min-h-10 px-3 text-xs inline-flex items-center gap-1.5 hit-area" data-testid="rv-fact-open-source"><i class="fi fi-rr-arrow-up-right-from-square" aria-hidden="true"></i><span>Open the source</span></a>` : ""}
         </div>`
       : "";
 
@@ -848,7 +849,7 @@
         flagRow = `<div class="rv-fact-flag-row">
           <button
             type="button"
-            class="btn-secondary rv-fact-flag-btn"
+            class="btn-secondary rv-fact-flag-btn hit-area shrink-0"
             data-flag-fact-open
             data-flag-url="${esc(root.dataset.factFlagUrl || "")}"
             data-flag-row-id="${esc(f.row_id)}"
@@ -1082,7 +1083,7 @@
     const holder = li.querySelector("[data-mp-grid]");
     if (!holder || !tiles.length) return;
     const grid = document.createElement("div");
-    grid.className = tiles.length > 4 ? "grid grid-cols-3 gap-2" : "grid grid-cols-2 gap-2";
+    grid.className = tiles.length > 4 ? "grid grid-cols-2 sm:grid-cols-3 gap-2" : "grid grid-cols-2 gap-2";
     grid.dataset.testid = "rv-morph-pair-grid";
 
     tiles.forEach((t) => {
@@ -1180,7 +1181,7 @@
           : `${dotsHtml}<span class="text-xs italic font-medium text-gray-900">${esc(t.species_name)}</span>`)
         : "";
       const stateLabel = t.state_display || t.recorded_state || "Unknown";
-      const stateHtml = `<div class="text-[11px] text-gray-600">${esc(stateLabel)}</div>`;
+      const stateHtml = `<div class="text-[11px] text-gray-600 break-words">${esc(stateLabel)}</div>`;
       const badges = [];
       if (t.is_flagged) {
         badges.push('<span class="rv-mp-badge rv-mp-badge--flagged" data-testid="rv-mp-flagged-badge">Flagged</span>');
@@ -1193,7 +1194,7 @@
       const flagHtml = extraReportControl("morph", mp.row_id, t.slot, t);
       meta.innerHTML = `
         <div class="flex items-start justify-between gap-1">
-          <div class="min-w-0">${spHtml}${stateHtml}</div>
+          <div class="min-w-0 break-words">${spHtml}${stateHtml}</div>
           ${flagHtml}
         </div>
         ${badges.length ? `<div class="flex flex-wrap gap-1">${badges.join("")}</div>` : ""}`;
@@ -1273,7 +1274,7 @@
     const add = (id, label) => {
       const a = document.createElement("a");
       a.href = "#" + id;
-      a.className = "inline-flex items-center justify-center px-2.5 py-1 rounded-full border border-gray-300 leading-snug tabular-nums hover:bg-gray-50";
+      a.className = "inline-flex items-center justify-center shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full border border-gray-300 leading-snug tabular-nums hover:bg-gray-50";
       a.textContent = label;
       chips.appendChild(a);
       select.add(new Option(label, id));
@@ -1308,7 +1309,7 @@
       const right = isCorrect(item);
       if (right) correct += 1;
       else cards.push({ n, item });
-      li.className = "p-4 border border-gray-200 rounded-xl bg-white scroll-mt-16";
+      li.className = "p-4 border border-gray-200 rounded-xl bg-white scroll-mt-32 lg:scroll-mt-20";
       li.dataset.testid = right ? "item-row-correct" : "item-card";
       li.dataset.mode = item.mode;
 
@@ -1319,9 +1320,9 @@
 
       li.innerHTML = `
         <div class="mb-3">
-          <div class="flex items-center justify-between gap-2">
-            <span class="flex items-center gap-2 min-w-0">
-              <span class="text-xs font-semibold text-gray-500">Round #${n + 1}</span>
+          <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+            <span class="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+              <span class="text-xs font-semibold text-gray-500 whitespace-nowrap">Round #${n + 1}</span>
               ${headerBadge(item)}
             </span>
             <span class="flex items-center gap-2 shrink-0">${chip(item)}${pointsLine(item)}</span>
@@ -1346,9 +1347,15 @@
           if (item.sides.length > 1) {
             const tag = document.createElement("span");
             tag.className = "absolute top-1.5 left-1.5 z-10 inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 text-xs font-bold leading-none bg-white/90 rounded-sm";
-            tag.textContent = item.mode === "odd" || item.mode === "select"
-              ? (item.sides.length > 9 ? "#" + (i + 1) : "Image #" + (i + 1))
-              : (i === 0 ? "Image A" : "Image B");
+            if (item.mode === "odd" || item.mode === "select") {
+              if (item.sides.length > 9) {
+                tag.textContent = "#" + (i + 1);
+              } else {
+                tag.innerHTML = `<span class="hidden sm:inline">Image&nbsp;</span>#${i + 1}`;
+              }
+            } else {
+              tag.textContent = i === 0 ? "Image A" : "Image B";
+            }
             btn.appendChild(tag);
           }
           if ((item.mode === "odd" || item.mode === "select") && side.report) {
@@ -1437,6 +1444,7 @@
   function makeLightboxZoom(frame, target, resetBtn) {
     let scale = 1, x = 0, y = 0;
     let drag = null, pinch = null;
+    let downPos = null, moved = false, lastTap = 0, lastTapX = 0, lastTapY = 0;
     const pointers = new Map();
 
     function clampPan() {
@@ -1472,7 +1480,7 @@
       sync();
     }
     function reset() {
-      scale = 1; x = 0; y = 0; drag = null; pinch = null; pointers.clear();
+      scale = 1; x = 0; y = 0; drag = null; pinch = null; downPos = null; moved = false; lastTap = 0; pointers.clear();
       sync();
     }
     const isCtrl = (el) => Boolean(el && el.closest && el.closest("button, a[href], input, label, #lightbox-light-panel"));
@@ -1498,15 +1506,24 @@
         const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
         pinch = { dist, scale };
         drag = null;
+        downPos = null;
+        moved = true;
         frame.classList.add("is-dragging");
-      } else if (pointers.size === 1 && scale > 1.01) {
-        drag = { id: e.pointerId, ox: e.clientX - x, oy: e.clientY - y };
-        frame.classList.add("is-dragging");
+      } else if (pointers.size === 1) {
+        downPos = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        moved = false;
+        if (scale > 1.01) {
+          drag = { id: e.pointerId, ox: e.clientX - x, oy: e.clientY - y };
+          frame.classList.add("is-dragging");
+        }
       }
     });
     frame.addEventListener("pointermove", (e) => {
       if (!pointers.has(e.pointerId)) return;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (downPos && downPos.id === e.pointerId && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 10) {
+        moved = true;
+      }
       if (pinch && pointers.size === 2) {
         const pts = Array.from(pointers.values());
         const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
@@ -1518,10 +1535,38 @@
       }
     });
     function endPtr(e) {
+      const wasSingleTouchTap =
+        e.type === "pointerup" &&
+        e.pointerType !== "mouse" &&
+        !pinch &&
+        !moved &&
+        downPos &&
+        downPos.id === e.pointerId &&
+        pointers.size === 1;
       pointers.delete(e.pointerId);
       if (pointers.size < 2) pinch = null;
       if (drag && drag.id === e.pointerId) drag = null;
-      if (!drag && !pinch) frame.classList.remove("is-dragging");
+      if (pointers.size === 1 && scale > 1.01) {
+        const [[remId, remPt]] = pointers.entries();
+        drag = { id: remId, ox: remPt.x - x, oy: remPt.y - y };
+        frame.classList.add("is-dragging");
+      } else if (!drag && !pinch) {
+        frame.classList.remove("is-dragging");
+      }
+      if (wasSingleTouchTap) {
+        const now = Date.now();
+        if (lastTap && now - lastTap < 320 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 40) {
+          lastTap = 0;
+          if (scale > 1.1) reset();
+          else zoomAt(2.5, e.clientX, e.clientY);
+        } else {
+          lastTap = now;
+          lastTapX = e.clientX;
+          lastTapY = e.clientY;
+        }
+      } else if (pointers.size === 0) {
+        downPos = null;
+      }
     }
     frame.addEventListener("pointerup", endPtr);
     frame.addEventListener("pointercancel", endPtr);
@@ -1657,10 +1702,23 @@
     lightboxEl.classList.add("with-names");
   }
 
+  let savedBodyOverflow = null;
+  function lockLightboxScroll(locked) {
+    if (!document.body || !document.body.style) return;
+    if (locked) {
+      if (savedBodyOverflow === null) savedBodyOverflow = document.body.style.overflow || "";
+      document.body.style.overflow = "hidden";
+    } else if (savedBodyOverflow !== null) {
+      document.body.style.overflow = savedBodyOverflow;
+      savedBodyOverflow = null;
+    }
+  }
+
   function closeLightbox() {
     toggleLightboxLightPanel(false);
     lbZoom.reset();
     lightboxEl.classList.add("hidden");
+    lockLightboxScroll(false);
     activeLightboxFlag = null;
   }
 
@@ -1693,6 +1751,7 @@
     }
     configureLightboxExtras(opts);
     lightboxEl.classList.remove("hidden");
+    lockLightboxScroll(true);
   }
 
   function openCropLightbox(url, overlayNode, opts) {
@@ -1711,6 +1770,7 @@
     }
     configureLightboxExtras(opts);
     lightboxEl.classList.remove("hidden");
+    lockLightboxScroll(true);
   }
 
   if (lbCloseBtn) lbCloseBtn.addEventListener("click", (e) => { e.stopPropagation(); closeLightbox(); });

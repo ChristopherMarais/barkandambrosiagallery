@@ -17,8 +17,8 @@ One number, one colour (#site-meaning-85): the accuracy is coloured only by its 
   {% if standing.players %}
   {# The labels sit above the plot; the average and You lines run the plot's full height (5% bins, ticks every 20%). #}
   <div class="relative h-8">
-    {% if standing.average is not None %}<span class="absolute top-0 -translate-x-1/2 whitespace-nowrap text-[11px] font-medium text-gray-500" style="left: {% widthratio standing.average 1 100 %}%" data-testid="accuracy-average-label">average {% widthratio standing.average 1 100 %}%</span>{% endif %}
-    {% if me %}<span class="absolute top-4 -translate-x-1/2 whitespace-nowrap text-[11px] font-semibold text-gray-900" style="left: {% widthratio me.accuracy 1 100 %}%" data-testid="accuracy-you-label">{{ player_label|default:"You" }}</span>{% endif %}
+    {% if standing.average is not None %}<span class="absolute top-0 {% if standing.average <= 0.15 %}{% elif standing.average >= 0.85 %}-translate-x-full {% else %}-translate-x-1/2 {% endif %}whitespace-nowrap text-[11px] font-medium text-gray-500" style="left: {% widthratio standing.average 1 100 %}%" data-testid="accuracy-average-label">average {% widthratio standing.average 1 100 %}%</span>{% endif %}
+    {% if me %}<span class="absolute top-4 {% if me.accuracy <= 0.15 %}{% elif me.accuracy >= 0.85 %}-translate-x-full {% else %}-translate-x-1/2 {% endif %}max-w-[55%] truncate whitespace-nowrap text-[11px] font-semibold text-gray-900" style="left: {% widthratio me.accuracy 1 100 %}%" data-testid="accuracy-you-label">{{ player_label|default:"You" }}</span>{% endif %}
   </div>
   <div class="relative {% if compact %}h-16{% else %}h-24{% endif %} border-b border-gray-500" data-testid="accuracy-plot">
     <div class="absolute inset-0 flex items-end gap-0.5" aria-hidden="true">

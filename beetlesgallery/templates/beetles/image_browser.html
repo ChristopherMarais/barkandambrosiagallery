@@ -19,6 +19,18 @@
   @media (prefers-reduced-motion: reduce) {
     .bag-skel { animation: none; }
   }
+  #ib-assign-dialog {
+    max-height: min(85vh, 40rem);
+    max-height: min(85dvh, 40rem);
+  }
+  #ib-assign-form {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: inherit;
+    overflow: hidden;
+  }
 </style>
 {% endblock %}
 
@@ -71,7 +83,7 @@
 
       {# 2. Controls #}
       <div class="flex flex-wrap items-center justify-between gap-4">
-          <button type="submit" class="btn-main px-12">Search</button>
+          <button type="submit" class="btn-main px-6 sm:px-12">Search</button>
 
           <button type="button" id="toggle-filters-btn" class="btn-secondary" aria-expanded="false">
             <span>Filters{% if active_filter_count %} &middot; {{ active_filter_count }}{% endif %}</span>
@@ -84,37 +96,37 @@
         <div class="flex flex-wrap items-center gap-2 mt-2 px-2" data-testid="active-filter-pills">
             {% if q %}
                 <a href="?{% remove_filter 'q' %}"
-                   class="group inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition cursor-pointer no-underline"
+                   class="group inline-flex items-center gap-1 max-w-full break-words rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition cursor-pointer no-underline"
                    title="Click to remove filter">
                     Text: {{ q }}
-                    <span class="ml-1 text-gray-600 group-hover:text-gray-700">&times;</span>
+                    <span class="ml-1 text-gray-600 group-hover:text-gray-700 shrink-0">&times;</span>
                 </a>
             {% endif %}
 
             {% for pill in active_filter_pills %}
                 {# Use the custom tag to generate a link that removes just this specific filter value #}
                 <a href="?{% remove_filter pill.param pill.value %}"
-                  class="group inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition cursor-pointer no-underline"
+                  class="group inline-flex items-center gap-1 max-w-full break-words rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition cursor-pointer no-underline"
                   title="Click to remove filter">
                     {{ pill.label }}
-                    <span class="ml-1 text-gray-600 group-hover:text-gray-700">&times;</span>
+                    <span class="ml-1 text-gray-600 group-hover:text-gray-700 shrink-0">&times;</span>
                 </a>
             {% endfor %}
 
             {% if size_min or size_max %}
                 <a href="{% if clear_size_query %}?{{ clear_size_query }}{% else %}{% url 'beetles_image_browser' %}{% endif %}"
-                   class="group inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition cursor-pointer no-underline"
+                   class="group inline-flex items-center gap-1 max-w-full break-words rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition cursor-pointer no-underline"
                    title="Click to remove filter">
                     Size: {{ size_min|default:"0" }}&ndash;{{ size_max|default:"Max" }} MB
-                    <span class="ml-1 text-gray-600 group-hover:text-gray-700">&times;</span>
+                    <span class="ml-1 text-gray-600 group-hover:text-gray-700 shrink-0">&times;</span>
                 </a>
             {% endif %}
             {% if res_min or res_max %}
                 <a href="{% if clear_res_query %}?{{ clear_res_query }}{% else %}{% url 'beetles_image_browser' %}{% endif %}"
-                   class="group inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition cursor-pointer no-underline"
+                   class="group inline-flex items-center gap-1 max-w-full break-words rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition cursor-pointer no-underline"
                    title="Click to remove filter">
                     Resolution: {{ res_min|default:"0" }}&ndash;{{ res_max|default:"Max" }} px/mm
-                    <span class="ml-1 text-gray-600 group-hover:text-gray-700">&times;</span>
+                    <span class="ml-1 text-gray-600 group-hover:text-gray-700 shrink-0">&times;</span>
                 </a>
             {% endif %}
 
@@ -125,7 +137,7 @@
     </div> 
 
     {# 4. Collapsible Advanced Filters Panel #}
-    <div id="advanced-filters" class="hidden mt-6 rounded-xl border border-gray-200 bg-gray-50 p-6 shadow-inner relative z-30">
+    <div id="advanced-filters" class="hidden mt-6 rounded-xl border border-gray-200 bg-gray-50 p-4 sm:p-6 shadow-inner relative z-30">
         
         {# Top Apply Button (Full Width) #}
         <div class="w-full mb-8 pb-6">
@@ -171,13 +183,13 @@
                     </button>
 
                     {# DROPDOWN MENU (Absolute, solid background, high z-index) #}
-                    <div class="filter-dropdown hidden absolute top-full left-0 z-50 w-full min-w-[280px] mt-1 rounded-xl border border-gray-200 bg-white shadow-2xl p-3 flex flex-col gap-2 isolate">
+                    <div class="filter-dropdown hidden absolute top-full left-0 z-50 w-full sm:min-w-[280px] max-w-[calc(100vw-2rem)] mt-1 rounded-xl border border-gray-200 bg-white shadow-2xl p-3 flex flex-col gap-2 isolate">
                         
                         {# Search Input #}
                         <div class="relative">
                             <input type="text" placeholder="Search..." 
                                    class="w-full rounded-md border border-gray-200 bg-gray-50 px-3 py-1.5 text-sm focus:border-gray-400 text-gray-900"
-                                   onkeyup="filterDropdownOptions(this)">
+                                   oninput="filterDropdownOptions(this)">
                         </div>
 
                         {# Batch actions: Select visible (formerly "Select All") / Clear all #}
@@ -307,8 +319,8 @@
       <div class="w-full max-w-7xl mx-auto" data-testid="gallery-skeleton" aria-hidden="true">
         <div id="card-view" class="flex flex-col gap-4">
           {% for _ in "123456" %}
-          <div class="relative flex flex-row rounded-lg border border-gray-200 bg-gray-50 overflow-hidden">
-            <div class="w-32 sm:w-36 shrink-0 flex items-center justify-center p-3">
+          <div class="relative flex flex-col sm:flex-row rounded-lg border border-gray-200 bg-gray-50 overflow-hidden">
+            <div class="w-32 sm:w-36 shrink-0 mx-auto sm:mx-0 flex items-center justify-center p-3 pb-0 sm:pb-3">
               <div class="w-full h-32 rounded-xl overflow-hidden border border-black/5">
                 <span class="bag-skel w-full h-full" style="border-radius:0;"></span>
               </div>
@@ -450,7 +462,7 @@
 
         <div id="ib-assign-feedback" class="hidden rounded-lg border px-3 py-2 text-sm" role="status"></div>
       </div>
-      <div class="page-info-foot">
+      <div class="page-info-foot flex-wrap gap-2">
         <button type="button" class="btn-secondary" data-info-dialog-close>Cancel</button>
         <button type="submit" id="ib-assign-submit" class="btn-primary">Assign</button>
       </div>
@@ -664,9 +676,11 @@
       if (!dropdown.classList.contains('hidden')) {
           container.classList.add('z-50');
           
-          // Focus search if opening
+          // Focus search if opening on non-touch pointers
           const searchInput = dropdown.querySelector('input[type="text"]');
-          if (searchInput) setTimeout(() => searchInput.focus(), 50);
+          if (searchInput && !window.matchMedia('(pointer: coarse)').matches) {
+              setTimeout(() => searchInput.focus(), 50);
+          }
       } else {
           container.classList.remove('z-50');
       }
@@ -984,15 +998,55 @@
   });
 
   // --- 6. Download Dropdown Logic (New) ---
+  function resetDownloadMenuPosition(menuElement) {
+      menuElement.style.left = '';
+      menuElement.style.right = '';
+      menuElement.style.transform = '';
+  }
+
+  function clampDownloadMenuToViewport(menuElement) {
+      resetDownloadMenuPosition(menuElement);
+      const gutter = 16;
+      const vw = window.innerWidth || document.documentElement.clientWidth || 0;
+      if (!vw) return;
+      let rect = menuElement.getBoundingClientRect();
+      if (rect.right > vw - gutter) {
+          menuElement.style.left = 'auto';
+          menuElement.style.right = '0';
+          rect = menuElement.getBoundingClientRect();
+      }
+      if (rect.left < gutter) {
+          menuElement.style.left = '0';
+          menuElement.style.right = 'auto';
+          rect = menuElement.getBoundingClientRect();
+      }
+      let shift = 0;
+      if (rect.right > vw - gutter) {
+          shift = (vw - gutter) - rect.right;
+      } else if (rect.left < gutter) {
+          shift = gutter - rect.left;
+      }
+      if (rect.left + shift < gutter) {
+          shift = gutter - rect.left;
+      }
+      if (shift) {
+          menuElement.style.transform = `translateX(${Math.round(shift)}px)`;
+      }
+  }
+
   function toggleDownloadMenu(menuElement) {
       const isHidden = menuElement.classList.contains('hidden');
       
       // 1. Close all other open download menus first
-      document.querySelectorAll('.download-menu').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('.download-menu').forEach(el => {
+          el.classList.add('hidden');
+          resetDownloadMenuPosition(el);
+      });
 
-      // 2. Toggle the requested one
+      // 2. Toggle the requested one and clamp inside the viewport
       if (isHidden) {
           menuElement.classList.remove('hidden');
+          clampDownloadMenuToViewport(menuElement);
       }
   }
 
@@ -1002,7 +1056,10 @@
       const isMenu = e.target.closest('.download-menu');
 
       if (!isButton && !isMenu) {
-          document.querySelectorAll('.download-menu').forEach(el => el.classList.add('hidden'));
+          document.querySelectorAll('.download-menu').forEach(el => {
+              el.classList.add('hidden');
+              resetDownloadMenuPosition(el);
+          });
       }
   });
 
@@ -1451,17 +1508,30 @@
     }
 
     if (userFilterInput && userSelect) {
+      const cachedUserOptions = Array.from(userSelect.options).map(opt => ({
+        value: opt.value,
+        text: opt.textContent,
+        search: (opt.getAttribute('data-search') || opt.textContent || '').toLowerCase(),
+      }));
       userFilterInput.addEventListener('input', function () {
         const needle = userFilterInput.value.trim().toLowerCase();
-        for (let i = 0; i < userSelect.options.length; i++) {
-          const opt = userSelect.options[i];
-          if (!opt.value) {
-            opt.hidden = false;
-            continue;
+        const selectedValue = userSelect.value;
+        const frag = document.createDocumentFragment();
+        let preserved = false;
+        cachedUserOptions.forEach(item => {
+          if (item.value && needle && !item.search.includes(needle)) return;
+          const opt = document.createElement('option');
+          opt.value = item.value;
+          opt.textContent = item.text;
+          if (item.value) opt.setAttribute('data-search', item.search);
+          if (item.value === selectedValue) {
+            opt.selected = true;
+            preserved = true;
           }
-          const haystack = (opt.getAttribute('data-search') || opt.textContent || '').toLowerCase();
-          opt.hidden = Boolean(needle) && !haystack.includes(needle);
-        }
+          frag.appendChild(opt);
+        });
+        userSelect.replaceChildren(frag);
+        if (!preserved) userSelect.value = '';
       });
     }
 

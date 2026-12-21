@@ -118,17 +118,20 @@
       ".sd-syn-row--added{background:#f0fdf4;padding-left:0.45rem;padding-right:0.45rem;border-radius:0.375rem;}",
       ".sd-syn-main{display:flex;flex-wrap:wrap;align-items:baseline;gap:0.35rem;min-width:0;flex:1 1 auto;}",
       ".sd-syn-actions{display:inline-flex;align-items:center;gap:0.3rem;flex-shrink:0;}",
-      ".sd-dialog{width:min(44rem,calc(100vw - 1.5rem));max-height:min(88vh,54rem);padding:0;border:0;border-radius:0.875rem;box-shadow:0 20px 50px rgba(0,0,0,0.28);background:#fff;color:#111827;}",
+      ".sd-dialog{width:min(44rem,calc(100vw - 1.5rem));max-height:min(88vh,54rem);max-height:min(88dvh,54rem);padding:0;border:0;border-radius:0.875rem;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,0.28);background:#fff;color:#111827;}",
       ".sd-dialog[open]{display:flex;flex-direction:column;}",
+      ".sd-dialog>form{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:hidden;}",
       ".sd-dialog::backdrop{background:rgba(17,24,39,0.5);}",
-      ".sd-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:0.75rem;padding:1rem 1.25rem;border-bottom:1px solid #e5e7eb;}",
+      ".sd-dialog-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:0.75rem;padding:1rem 1.25rem;border-bottom:1px solid #e5e7eb;}",
       ".sd-dialog-head h3{margin:0;font-size:1.05rem;font-weight:700;color:#111827;}",
       ".sd-dialog-close{width:2rem;height:2rem;border:0;border-radius:999px;background:transparent;font-size:1.25rem;line-height:1;color:#6b7280;cursor:pointer;}",
       ".sd-dialog-close:hover{background:#f3f4f6;color:#111827;}",
-      ".sd-dialog-body{padding:1rem 1.25rem;overflow-y:auto;flex:1 1 auto;min-height:0;}",
-      ".sd-dialog-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:0.5rem;padding:0.75rem 1.25rem;border-top:1px solid #e5e7eb;background:#f9fafb;border-radius:0 0 0.875rem 0.875rem;}",
+      ".sd-dialog-body{padding:1rem 1.25rem;overflow-y:auto;overscroll-behavior:contain;flex:1 1 auto;min-height:0;}",
+      ".sd-dialog-foot{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:0.5rem;padding:0.75rem 1.25rem;border-top:1px solid #e5e7eb;background:#f9fafb;border-radius:0 0 0.875rem 0.875rem;}",
+      "@media (max-width:479px){.sd-dialog-head,.sd-dialog-body,.sd-dialog-foot{padding:0.75rem 1rem;}}",
       ".sd-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.75rem 1rem;}",
       "@media (max-width:639px){.sd-form-grid{grid-template-columns:1fr;}}",
+      "@media (pointer:coarse){.sd-field input,.sd-field textarea,.sd-field select{font-size:1rem;}.sd-btn-xs{min-height:2.5rem;padding:0.4rem 0.7rem;}.sd-picker-opt{min-height:2.75rem;}}",
       ".sd-field{display:flex;flex-direction:column;gap:0.25rem;font-size:0.8125rem;color:#374151;}",
       ".sd-field--wide{grid-column:1 / -1;}",
       ".sd-field label{font-weight:600;color:#374151;}",
@@ -1033,7 +1036,7 @@
     dlg.innerHTML =
       '<div class="sd-dialog-head">' +
         '<h3>' + esc(title) + '</h3>' +
-        '<button type="button" class="sd-dialog-close" data-sd-close aria-label="Close">&times;</button>' +
+        '<button type="button" class="sd-dialog-close hit-area" data-sd-close aria-label="Close">&times;</button>' +
       '</div>' +
       '<form id="sd-species-form" novalidate>' +
         '<div class="sd-dialog-body">' +
@@ -1149,7 +1152,7 @@
 
     if (!dlg.open) dlg.showModal();
     var sciInput = dlg.querySelector("#sd-sp-sci");
-    if (sciInput && mode === "add") sciInput.focus();
+    if (sciInput && mode === "add" && !window.matchMedia("(pointer: coarse)").matches) sciInput.focus();
   }
 
   function openSynonymDialog(mode, speciesId, nameId) {
@@ -1178,7 +1181,7 @@
     dlg.innerHTML =
       '<div class="sd-dialog-head">' +
         '<h3>' + esc(title) + '</h3>' +
-        '<button type="button" class="sd-dialog-close" data-sd-close aria-label="Close">&times;</button>' +
+        '<button type="button" class="sd-dialog-close hit-area" data-sd-close aria-label="Close">&times;</button>' +
       '</div>' +
       '<form id="sd-synonym-form" novalidate>' +
         '<div class="sd-dialog-body">' +
@@ -1302,7 +1305,7 @@
     });
 
     if (!dlg.open) dlg.showModal();
-    if (nameEl && mode === "add") nameEl.focus();
+    if (nameEl && mode === "add" && !window.matchMedia("(pointer: coarse)").matches) nameEl.focus();
   }
 
   // ---------- Split Species dialog ----------
@@ -1395,7 +1398,7 @@
     dlg.innerHTML =
       '<div class="sd-dialog-head">' +
         '<h3>Split species into a new species</h3>' +
-        '<button type="button" class="sd-dialog-close" data-sd-close aria-label="Close">&times;</button>' +
+        '<button type="button" class="sd-dialog-close hit-area" data-sd-close aria-label="Close">&times;</button>' +
       '</div>' +
       '<form id="sd-split-form" novalidate>' +
         '<div class="sd-dialog-body">' +
@@ -1556,7 +1559,7 @@
 
     if (!dlg.open) dlg.showModal();
     var sciFocus = dlg.querySelector("#sd-split-sci");
-    if (sciFocus) sciFocus.focus();
+    if (sciFocus && !window.matchMedia("(pointer: coarse)").matches) sciFocus.focus();
   }
 
   // ---------- Join / Merge Species dialog ----------
@@ -1597,7 +1600,7 @@
     dlg.innerHTML =
       '<div class="sd-dialog-head">' +
         '<h3>Join / merge species</h3>' +
-        '<button type="button" class="sd-dialog-close" data-sd-close aria-label="Close">&times;</button>' +
+        '<button type="button" class="sd-dialog-close hit-area" data-sd-close aria-label="Close">&times;</button>' +
       '</div>' +
       '<form id="sd-merge-form" novalidate>' +
         '<div class="sd-dialog-body">' +
@@ -1751,7 +1754,7 @@
     });
 
     if (!dlg.open) dlg.showModal();
-    searchEl.focus();
+    if (!window.matchMedia("(pointer: coarse)").matches) searchEl.focus();
   }
 
   function renderReviewDialogContent(dlg) {
@@ -1795,7 +1798,7 @@
     dlg.innerHTML =
       '<div class="sd-dialog-head">' +
         '<h3>Review &amp; publish species version</h3>' +
-        '<button type="button" class="sd-dialog-close" data-sd-close aria-label="Close">&times;</button>' +
+        '<button type="button" class="sd-dialog-close hit-area" data-sd-close aria-label="Close">&times;</button>' +
       '</div>' +
       '<form id="sd-publish-form" novalidate>' +
         '<div class="sd-dialog-body">' +
@@ -1926,7 +1929,7 @@
     dlg.innerHTML =
       '<div class="sd-dialog-head">' +
         '<h3>Recent species versions</h3>' +
-        '<button type="button" class="sd-dialog-close" data-sd-close aria-label="Close">&times;</button>' +
+        '<button type="button" class="sd-dialog-close hit-area" data-sd-close aria-label="Close">&times;</button>' +
       '</div>' +
       '<div class="sd-dialog-body">' + rows + '</div>' +
       '<div class="sd-dialog-foot"><button type="button" class="btn-secondary sd-btn-sm" data-sd-close>Close</button></div>';

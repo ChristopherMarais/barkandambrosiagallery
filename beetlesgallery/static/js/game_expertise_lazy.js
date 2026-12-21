@@ -15,7 +15,7 @@
       p.textContent = "Could not load the expertise tree. ";
       var btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "underline text-gray-900 hover:text-gray-700";
+      btn.className = "underline text-gray-900 hover:text-gray-700 hit-area";
       btn.textContent = "Try again";
       btn.addEventListener("click", function () {
         state = "idle";

@@ -174,6 +174,10 @@ body.consent-showing #og-shell {
   white-space: nowrap;
 }
 
+.og-chip-short {
+  display: none;
+}
+
 .og-chip.is-lit {
   box-shadow: 0 0 10px rgba(107, 114, 128, 0.35);
 }
@@ -266,13 +270,14 @@ body.consent-showing #og-shell {
   position: relative;
   container-type: size;
   flex: 1 1 0;
-  min-height: 12rem;
+  min-height: min(12rem, 32vh);
+  min-height: min(12rem, 32dvh);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: var(--og-pad) var(--og-pad) calc(var(--og-pad) + var(--og-light));
   background: #f3f4f6;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .og-photo-frame {
@@ -485,7 +490,7 @@ body.consent-showing #og-shell {
   position: absolute;
   right: 0.5rem;
   bottom: 2.875rem;
-  z-index: 6;
+  z-index: 20;
   width: min(17.5rem, calc(100% - 1rem));
   padding: 0.75rem;
   border: 1px solid #d1d5db;
@@ -988,6 +993,11 @@ body.consent-showing #og-shell {
   }
 }
 
+.og-photo-frame--result.is-veil-off .og-result-overlay,
+.og-photo-frame--result.is-zoomed .og-result-overlay {
+  opacity: 0;
+}
+
 .og-result-head {
   display: flex;
   align-items: center;
@@ -1149,6 +1159,7 @@ body.consent-showing #og-shell {
 .og-dialog {
   width: min(28rem, calc(100vw - 1.5rem));
   max-height: min(88vh, 42rem);
+  max-height: min(88dvh, 42rem);
   margin: auto;
   padding: 0;
   border: 0;
@@ -1201,12 +1212,14 @@ body.consent-showing #og-shell {
 
 .og-lb-close {
   position: absolute;
-  top: 0.75rem;
-  right: 0.75rem;
+  top: max(0.75rem, env(safe-area-inset-top));
+  right: max(0.75rem, env(safe-area-inset-right));
   z-index: 10;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
   padding: 0.75rem;
   border: 0;
   border-radius: 9999px;
@@ -1235,6 +1248,7 @@ body.consent-showing #og-shell {
   min-height: 0;
   max-width: 94vw;
   max-height: 85vh;
+  max-height: 85dvh;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -1255,15 +1269,15 @@ body.consent-showing #og-shell {
 
 .og-lb-light {
   position: absolute;
-  right: 0.75rem;
-  bottom: 0.75rem;
+  right: max(0.75rem, env(safe-area-inset-right));
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
   z-index: 8;
 }
 
 .og-lb-light-panel {
   position: absolute;
-  right: 0.75rem;
-  bottom: 3.5rem;
+  right: max(0.75rem, env(safe-area-inset-right));
+  bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px));
   z-index: 12;
   color: #111827;
 }
@@ -1298,6 +1312,7 @@ body.consent-showing #og-shell {
   display: block;
   max-width: 94vw;
   max-height: 85vh;
+  max-height: 85dvh;
   width: auto;
   height: auto;
   object-fit: contain;
@@ -1311,6 +1326,7 @@ body.consent-showing #og-shell {
 .og-lightbox.with-names .og-lightbox-body,
 .og-lightbox.with-names .og-lightbox-img {
   max-height: calc(85vh - 7rem);
+  max-height: calc(85dvh - 7rem);
 }
 
 /* Info dialog orientation definitions table */
@@ -1400,6 +1416,43 @@ body.consent-showing #og-shell {
   }
 }
 
+@media (max-width: 419px) {
+  #og-chip-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .og-chip-short {
+    display: inline;
+  }
+  .og-chip {
+    max-width: none;
+  }
+}
+
+@media (max-height: 500px) and (min-width: 560px) {
+  .og-stage {
+    flex-direction: row;
+  }
+  .og-photo-area {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+  }
+  .og-panel {
+    flex: 0 0 46%;
+    width: 46%;
+    max-height: none;
+    padding: 0.5rem 0.75rem 0;
+    border-top: 0;
+    border-left: 1px solid #e5e7eb;
+  }
+}
+
 /* Desktop 2-column stage (>= 64rem, exact match with game_play.html) */
 @media (min-width: 64rem) {
   .og-stage {
@@ -1450,7 +1503,7 @@ body.consent-showing #og-shell {
   z-index: 65;
   display: flex;
   flex-direction: column;
-  width: 100vw;
+  width: 100%;
   height: 100vh;
   height: 100dvh;
   background: #ffffff;

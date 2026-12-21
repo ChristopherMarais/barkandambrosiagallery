@@ -112,8 +112,8 @@
 <div id="modal-upload-bulk-facts" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="upload-bulk-facts-heading" role="dialog" aria-modal="true" data-testid="upload-bulk-facts-modal">
   <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-upload-bulk-facts')"></div>
   <div class="flex min-h-screen items-center justify-center p-4">
-    <div class="relative w-full max-w-4xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90vh]">
-      <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
+    <div class="relative w-full max-w-4xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90dvh]">
+      <div class="px-4 py-3 sm:px-6 sm:py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
         <h2 id="upload-bulk-facts-heading" class="text-lg font-bold text-gray-900 flex items-center gap-2">
           <i class="fi fi-rr-database text-gray-500"></i>
           Bulk upload facts
@@ -122,7 +122,7 @@
           <i class="fi fi-rr-cross text-lg"></i>
         </button>
       </div>
-      <div class="p-6 overflow-y-auto space-y-5">
+      <div class="p-4 sm:p-6 overflow-y-auto space-y-5">
         <div class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700" data-testid="current-release">
           {% if latest_release %}
           <span class="font-semibold text-gray-900">Currently loaded:</span>
@@ -234,7 +234,7 @@
           {% endif %}
         </div>
       </div>
-      <div class="px-6 py-3 border-t border-gray-200 bg-gray-50 flex justify-end shrink-0">
+      <div class="px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50 flex justify-end shrink-0">
         <button type="button" onclick="closeModal('modal-upload-bulk-facts')" class="btn-secondary">Close</button>
       </div>
     </div>
@@ -247,8 +247,8 @@
 <div id="modal-bulk-update-facts" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="bulk-update-facts-heading" role="dialog" aria-modal="true" data-testid="bulk-update-facts-modal">
   <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-bulk-update-facts')"></div>
   <div class="flex min-h-screen items-center justify-center p-4">
-    <div class="relative w-full max-w-4xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90vh]">
-      <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
+    <div class="relative w-full max-w-4xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90dvh]">
+      <div class="px-4 py-3 sm:px-6 sm:py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
         <h2 id="bulk-update-facts-heading" class="text-lg font-bold text-gray-900 flex items-center gap-2">
           <i class="fi fi-rr-document text-gray-500"></i>
           Bulk update facts
@@ -257,7 +257,7 @@
           <i class="fi fi-rr-cross text-lg"></i>
         </button>
       </div>
-      <div class="p-6 overflow-y-auto space-y-5">
+      <div class="p-4 sm:p-6 overflow-y-auto space-y-5">
         <p class="text-sm text-gray-600">Download a sheet, edit it in a spreadsheet, and upload it back. You see every update before it is applied, and a whole upload can be undone.</p>
         <p class="rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800" data-testid="bulk-update-size-limit"><strong>Size limit:</strong> the CSV must be less than {{ bulk_max_mb }} MB. Larger spreadsheets need to be split into several uploads.</p>
 
@@ -266,8 +266,8 @@
         <div class="space-y-2">
           <h3 class="text-sm font-semibold text-gray-900">1. Download editable spreadsheet</h3>
           <form action="{% url 'facts_sheet' %}" method="get" class="flex flex-wrap items-center gap-2" data-testid="bulk-download-sheet-form">
-            <input name="taxon" required aria-label="Species, genus or tribe" placeholder="Species, genus or tribe" autocomplete="off"
-              class="flex-1 min-w-48 px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm text-gray-800">
+            <input type="text" name="taxon" required aria-label="Species, genus or tribe" placeholder="Species, genus or tribe" autocomplete="off"
+              class="w-full sm:flex-1 sm:min-w-48 px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm text-gray-800">
             <button type="submit" class="btn-secondary text-sm">
               <i class="fi fi-rr-download"></i>
               <span>Download sheet</span>
@@ -346,7 +346,7 @@
           {% endif %}
         </div>
       </div>
-      <div class="px-6 py-3 border-t border-gray-200 bg-gray-50 flex justify-end shrink-0">
+      <div class="px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50 flex justify-end shrink-0">
         <button type="button" onclick="closeModal('modal-bulk-update-facts')" class="btn-secondary">Close</button>
       </div>
     </div>
@@ -359,14 +359,14 @@
 <div id="modal-species-tables" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="species-tables-heading" role="dialog" aria-modal="true" data-testid="species-tables-section">
   <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-species-tables')"></div>
   <div class="flex min-h-screen items-center justify-center p-4">
-    <div class="relative w-full max-w-4xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90vh]">
-      <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
+    <div class="relative w-full max-w-4xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90dvh]">
+      <div class="px-4 py-3 sm:px-6 sm:py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
         <h2 id="species-tables-heading" class="text-lg font-bold text-gray-900">Species tables</h2>
         <button type="button" onclick="closeModal('modal-species-tables')" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition hit-area">
           <i class="fi fi-rr-cross text-lg"></i>
         </button>
       </div>
-      <div class="p-6 overflow-y-auto space-y-4">
+      <div class="p-4 sm:p-6 overflow-y-auto space-y-4">
         <p class="text-sm text-gray-600 max-w-3xl">Reference tables used across the site.</p>
 
         <div class="max-w-xs">
@@ -399,7 +399,7 @@
             Version: <span id="version-label" class="font-semibold text-gray-800">{{ species_ref_status.label|default:"unavailable" }}</span>
           </p>
           <p class="text-xs text-gray-500 mt-1">
-            File name on download: <code id="filename-preview" class="bg-gray-100 px-2 py-0.5 rounded-sm">valid_species_YYYYMMDD_HHMMSS.csv</code>
+            File name on download: <code id="filename-preview" class="bg-gray-100 px-2 py-0.5 rounded-sm break-all">valid_species_YYYYMMDD_HHMMSS.csv</code>
           </p>
         </div>
 
@@ -418,8 +418,8 @@
 
         <div class="mt-4" id="archive-history">
           <h3 class="text-base font-semibold mb-3 text-gray-900">Version history</h3>
-          <div id="table-history" data-restriction="max-h-28"
-            class="rounded-lg border border-gray-200 bg-white wide-table max-h-28 transition-all duration-500 ease-in-out relative">
+          <div id="table-history" data-restriction="max-h-60 sm:max-h-28"
+            class="rounded-lg border border-gray-200 bg-white wide-table max-h-60 sm:max-h-28 transition-all duration-500 ease-in-out relative">
             <table class="table-cards w-full text-sm text-left">
               <thead class="bg-gray-100 text-xs uppercase text-gray-500 font-semibold border-b border-gray-200 sticky top-0 z-10 shadow-xs">
                 <tr>
@@ -476,7 +476,7 @@
           </div>
         </div>
       </div>
-      <div class="px-6 py-3 border-t border-gray-200 bg-gray-50 flex justify-end shrink-0">
+      <div class="px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50 flex justify-end shrink-0">
         <button type="button" onclick="closeModal('modal-species-tables')" class="btn-secondary">Close</button>
       </div>
     </div>
@@ -491,7 +491,7 @@
       <button type="button" onclick="closeModal('modal-upload-taxonomy')" aria-label="Close" class="absolute top-4 right-4 z-10 text-gray-400 hover:text-gray-600 transition hit-area"><i class="fi fi-rr-cross text-lg"></i></button>
       <form id="form-upload-taxonomy" data-max-bytes="104857600" method="post" enctype="multipart/form-data">
         {% csrf_token %}
-        <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4 max-h-[80vh] overflow-y-auto">
+        <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4 max-h-[80dvh] overflow-y-auto">
           <div class="block">
             <div class="mx-auto flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gray-600 mb-4">
               <i class="fi fi-rr-upload text-white text-lg"></i>
@@ -538,8 +538,8 @@
 <div id="modal-update-history" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title-history" role="dialog" aria-modal="true" data-testid="update-history-modal">
   <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-update-history')"></div>
   <div class="flex min-h-screen items-center justify-center p-4">
-    <div class="relative w-full max-w-4xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90vh]">
-      <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
+    <div class="relative w-full max-w-4xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90dvh]">
+      <div class="px-4 py-3 sm:px-6 sm:py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
         <h3 class="text-lg font-bold text-gray-800 flex items-center gap-2" id="modal-title-history">
           <i class="fi fi-rr-time-past text-gray-500"></i>
           Edit history
@@ -548,20 +548,20 @@
           <i class="fi fi-rr-cross text-lg"></i>
         </button>
       </div>
-      <div class="px-6 py-3 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
-        <div class="flex flex-wrap gap-2" data-testid="history-filter-tabs">
-          <button type="button" data-history-filter="all" class="btn-primary text-xs">All ({{ history_counts.all|digit_groups }})</button>
-          <button type="button" data-history-filter="accepted" class="btn-secondary text-xs">Accepted ({{ history_counts.accepted|digit_groups }})</button>
-          <button type="button" data-history-filter="taken" class="btn-secondary text-xs">Taken ({{ history_counts.taken|digit_groups }})</button>
-          <button type="button" data-history-filter="declined" class="btn-secondary text-xs">Declined ({{ history_counts.declined|digit_groups }})</button>
-          <button type="button" data-history-filter="undone" class="btn-secondary text-xs">Undone ({{ history_counts.undone|digit_groups }})</button>
+      <div class="px-4 sm:px-6 py-3 border-b border-gray-200 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 shrink-0">
+        <div class="page-tabs-scroll flex flex-nowrap sm:flex-wrap gap-2 overflow-x-auto max-w-full pb-0.5 sm:pb-0" data-testid="history-filter-tabs">
+          <button type="button" data-history-filter="all" class="btn-primary text-xs whitespace-nowrap shrink-0">All ({{ history_counts.all|digit_groups }})</button>
+          <button type="button" data-history-filter="accepted" class="btn-secondary text-xs whitespace-nowrap shrink-0">Accepted ({{ history_counts.accepted|digit_groups }})</button>
+          <button type="button" data-history-filter="taken" class="btn-secondary text-xs whitespace-nowrap shrink-0">Taken ({{ history_counts.taken|digit_groups }})</button>
+          <button type="button" data-history-filter="declined" class="btn-secondary text-xs whitespace-nowrap shrink-0">Declined ({{ history_counts.declined|digit_groups }})</button>
+          <button type="button" data-history-filter="undone" class="btn-secondary text-xs whitespace-nowrap shrink-0">Undone ({{ history_counts.undone|digit_groups }})</button>
         </div>
-        <div class="flex items-center gap-3 text-xs">
+        <div class="flex flex-wrap items-center gap-3 text-xs shrink-0">
           <a href="{% url 'fact_changes' %}?status=accepted" class="underline text-gray-700 hover:text-black">Full log</a>
           {% if areas.facts %}<a href="{% url 'changes_csv' %}" class="underline text-gray-700 hover:text-black" data-testid="history-csv-link">Download all (CSV)</a>{% endif %}
         </div>
       </div>
-      <div class="p-6 overflow-y-auto kg">
+      <div class="p-4 sm:p-6 overflow-y-auto kg">
         {% if history_edits %}
         <ul id="update-history-list" class="kg-change-list">
           {% for edit in history_edits %}
@@ -583,7 +583,7 @@
         {% include "beetles/includes/empty_state.html" with icon="fi-rr-time-past" text="No edit history yet. Accepted, taken, declined, and undone fact edits will appear here." compact=True %}
         {% endif %}
       </div>
-      <div class="px-6 py-3 border-t border-gray-200 bg-gray-50 flex justify-end shrink-0">
+      <div class="px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50 flex justify-end shrink-0">
         <button type="button" onclick="closeModal('modal-update-history')" class="btn-secondary">Close</button>
       </div>
     </div>
@@ -595,14 +595,14 @@
 <div id="modal-morph-alignments" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="morph-alignments-heading" role="dialog" aria-modal="true" data-testid="morph-alignments-modal">
   <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-morph-alignments')"></div>
   <div class="flex min-h-screen items-center justify-center p-4">
-    <div class="relative w-full max-w-4xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90vh]">
-      <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
+    <div class="relative w-full max-w-4xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90dvh]">
+      <div class="px-4 py-3 sm:px-6 sm:py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
         <h2 id="morph-alignments-heading" class="text-lg font-bold text-gray-900">Morphology alignments</h2>
         <button type="button" onclick="closeModal('modal-morph-alignments')" aria-label="Close" class="text-gray-500 hover:text-gray-700 transition hit-area">
           <i class="fi fi-rr-cross text-lg" aria-hidden="true"></i>
         </button>
       </div>
-      <div class="p-6 overflow-y-auto space-y-4">
+      <div class="p-4 sm:p-6 overflow-y-auto space-y-4">
         <p class="text-sm text-gray-600 max-w-3xl">Settled anatomical landmark pin coordinates used across specimen pages and morphology tools.</p>
 
         <details class="max-w-3xl text-sm text-gray-600" data-testid="morph-alignments-help">
@@ -642,7 +642,7 @@
           {% endif %}
         </div>
       </div>
-      <div class="px-6 py-3 border-t border-gray-200 bg-gray-50 flex justify-end shrink-0">
+      <div class="px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50 flex justify-end shrink-0">
         <button type="button" onclick="closeModal('modal-morph-alignments')" class="btn-secondary">Close</button>
       </div>
     </div>
@@ -655,8 +655,8 @@
 <div id="modal-morph-alignments-upload" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="morph-alignments-upload-heading" role="dialog" aria-modal="true" data-testid="morph-alignments-upload-modal">
   <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-morph-alignments-upload')"></div>
   <div class="flex min-h-screen items-center justify-center p-4">
-    <div class="relative w-full max-w-4xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90vh]">
-      <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
+    <div class="relative w-full max-w-4xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90dvh]">
+      <div class="px-4 py-3 sm:px-6 sm:py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
         <h2 id="morph-alignments-upload-heading" class="text-lg font-bold text-gray-900 flex items-center gap-2">
           <i class="fi fi-rr-upload text-gray-500" aria-hidden="true"></i>
           Upload morphology alignments
@@ -665,7 +665,7 @@
           <i class="fi fi-rr-cross text-lg" aria-hidden="true"></i>
         </button>
       </div>
-      <div class="p-6 overflow-y-auto space-y-5">
+      <div class="p-4 sm:p-6 overflow-y-auto space-y-5">
         <p class="text-sm text-gray-600">Upload body-part pin coordinates for specimen photos. Preview with a dry run first to check every row before saving.</p>
         <p class="rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800" data-testid="morph-alignments-size-limit"><strong>Size limit:</strong> the file must be less than {{ morph_upload_max_mb }} MB. Larger alignment datasets need to be split into several uploads (or compressed as <code>.csv.gz</code>).</p>
 
@@ -693,7 +693,7 @@
 
           <details class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600" data-testid="morph-upload-columns-help">
             <summary class="cursor-pointer font-semibold text-gray-700 hover:text-gray-900">What do the columns mean?</summary>
-            <div class="mt-3 space-y-3 text-xs text-gray-600">
+            <div class="mt-3 space-y-3 text-xs text-gray-600 [&_code]:break-all">
               <p><strong>Formatting rules:</strong> Upload a UTF-8 <code>.csv</code>, <code>.csv.gz</code>, or <code>.json</code> file (list of objects or an object with an <code>annotations</code> list; up to 100 000 rows). Column names are case-insensitive. Files downloaded from Morphology alignments can be uploaded back directly, and dry-run preview checks every row without saving.</p>
               <div class="space-y-1.5">
                 <p class="font-semibold text-gray-800">Required columns</p>
@@ -745,7 +745,7 @@
           <p id="morph-upload-errors-more" class="hidden text-xs text-red-700"></p>
         </div>
       </div>
-      <div class="px-6 py-3 border-t border-gray-200 bg-gray-50 flex justify-end shrink-0">
+      <div class="px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50 flex justify-end shrink-0">
         <button type="button" onclick="closeModal('modal-morph-alignments-upload')" class="btn-secondary">Close</button>
       </div>
     </div>
@@ -1006,14 +1006,15 @@
     const btn = document.getElementById(btnId);
     const icon = btn.querySelector('i');
     const text = btn.querySelector('span');
-    const restrictionClass = container.getAttribute('data-restriction') || 'max-h-80';
-    if (container.classList.contains(restrictionClass)) {
-      container.classList.remove(restrictionClass);
+    const restrictionClasses = (container.getAttribute('data-restriction') || 'max-h-80').trim().split(/\s+/).filter(Boolean);
+    const isRestricted = restrictionClasses.some((cls) => container.classList.contains(cls));
+    if (isRestricted) {
+      restrictionClasses.forEach((cls) => container.classList.remove(cls));
       container.classList.add('max-h-[5000px]');
       text.innerText = "Show less";
       icon.classList.replace('fi-rr-angle-small-down', 'fi-rr-angle-small-up');
     } else {
-      container.classList.add(restrictionClass);
+      restrictionClasses.forEach((cls) => container.classList.add(cls));
       container.classList.remove('max-h-[5000px]');
       text.innerText = "Show all";
       icon.classList.replace('fi-rr-angle-small-up', 'fi-rr-angle-small-down');

@@ -3,6 +3,26 @@ What the best model said about this ROI, one line per rank with the model's conf
 A suggestion only: it never sets the label. ✓ / ≠ compare it with the current label.
 {% endcomment %}
 {% if suggestions %}
+<style>
+  @media (max-width: 639px) {
+    [data-testid="ai-suggestion"] table,
+    [data-testid="ai-suggestion"] tbody { display: block; width: 100%; }
+    [data-testid="ai-suggestion"] tr {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      column-gap: 0.5rem;
+      row-gap: 0.125rem;
+      align-items: baseline;
+      padding: 0.25rem 0;
+    }
+    [data-testid="ai-suggestion"] tr + tr { border-top: 1px solid #f3f4f6; }
+    [data-testid="ai-suggestion"] td { display: block; width: auto !important; padding: 0 !important; min-width: 0; }
+    [data-testid="ai-suggestion"] td:nth-child(1) { grid-column: 1; grid-row: 1; }
+    [data-testid="ai-suggestion"] td:nth-child(2) { grid-column: 2; grid-row: 1; overflow-wrap: anywhere; }
+    [data-testid="ai-suggestion"] td:nth-child(3) { grid-column: 1 / -1; grid-row: 2; }
+    [data-testid="ai-suggestion"] td:nth-child(4) { grid-column: 3; grid-row: 1; text-align: right; }
+  }
+</style>
 <div class="group-section mt-4 rounded-lg border border-gray-200 bg-white p-3" data-testid="ai-suggestion">
   <div class="text-[11px] font-bold text-gray-500 uppercase tracking-wide mb-1"><i class="fi fi-rr-microchip-ai" aria-hidden="true"></i> AI suggestion</div>
   <p class="text-[11px] text-gray-500 mb-2">From an AI model, not checked by a person. The percentages are the model's confidence.</p>
@@ -13,7 +33,7 @@ A suggestion only: it never sets the label. ✓ / ≠ compare it with the curren
     {% for l in s.levels %}
       <tr data-rank="{{ l.rank }}">
         <td class="py-0.5 pr-2 text-gray-500 capitalize" style="width:4.75rem">{{ l.rank }}</td>
-        <td class="py-0.5 pr-2 text-gray-900 {% if l.rank == 'genus' or l.rank == 'species' %}italic{% endif %}">{{ l.value }}</td>
+        <td class="py-0.5 pr-2 min-w-0 break-words text-gray-900 {% if l.rank == 'genus' or l.rank == 'species' %}italic{% endif %}">{{ l.value }}</td>
         <td class="py-0.5" style="width:7rem" title="{% if l.source == 'species' %}Added up from the species candidates (a lower bound){% else %}The model's confidence{% endif %}">
           <div style="display:flex;align-items:center;gap:0.4rem">
             <div style="flex:1;height:5px;border-radius:9999px;background:#e5e7eb"><div style="height:5px;border-radius:9999px;background:#4b5563;width:{% widthratio l.confidence 1 100 %}%"></div></div>
@@ -29,7 +49,7 @@ A suggestion only: it never sets the label. ✓ / ≠ compare it with the curren
     </tbody>
   </table>
   {% if s.runners_up %}
-  <div class="text-[10px] text-gray-500 mt-1">Also possible: {% for r in s.runners_up %}<i>{{ r.value }}</i> {% widthratio r.confidence 1 100 %}%{% if not forloop.last %}, {% endif %}{% endfor %}</div>
+  <div class="text-[10px] text-gray-500 mt-1 break-words">Also possible: {% for r in s.runners_up %}<i>{{ r.value }}</i> {% widthratio r.confidence 1 100 %}%{% if not forloop.last %}, {% endif %}{% endfor %}</div>
   {% endif %}
   <div class="text-[10px] text-gray-500 mt-1 break-all">{{ s.model_name }}{% if s.model_version %} · {{ s.model_version }}{% endif %}</div>
   {% endfor %}

@@ -56,6 +56,36 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
       animation: cls-bar-pulse 2.4s ease-in-out infinite;
     }
   }
+  #cropHint > span {
+    white-space: normal;
+    text-align: center;
+    height: auto;
+    max-width: calc(100% - 1rem);
+  }
+  #termsModal > div {
+    max-height: 90vh;
+    max-height: 90dvh;
+  }
+  #taxaModal > div {
+    max-height: 85vh;
+    max-height: 85dvh;
+  }
+  @media (max-width: 639px) {
+    #ranksPanel table, #ranksPanel tbody { display: block; width: 100%; }
+    #ranksPanel tr {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      column-gap: 0.5rem;
+      row-gap: 0.125rem;
+      align-items: baseline;
+      padding: 0.25rem 0;
+    }
+    #ranksPanel tr + tr { border-top: 1px solid #f3f4f6; }
+    #ranksPanel td { display: block; width: auto !important; padding: 0 !important; min-width: 0; }
+    #ranksPanel td:nth-child(1) { grid-column: 1; grid-row: 1; }
+    #ranksPanel td:nth-child(2) { grid-column: 2; grid-row: 1; overflow-wrap: anywhere; }
+    #ranksPanel td:nth-child(3) { grid-column: 1 / -1; grid-row: 2; }
+  }
 </style>
 
 <section class="relative z-0">
@@ -111,7 +141,7 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
 
     <div class="max-w-4xl flex flex-col gap-6">
 
-        <div class="flex items-start justify-between gap-4">
+        <div class="flex flex-wrap items-start justify-between gap-4">
             <p class="page-intro">Upload a photo and IBBI-AI finds and names the bark or ambrosia beetles in it.</p>
 
             <div id="globalStatus" class="hidden flex items-center gap-2 text-sm font-medium text-gray-700 bg-gray-100 border border-gray-200 px-3 py-1 rounded-full whitespace-nowrap self-start" role="status" aria-live="polite">
@@ -221,9 +251,9 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
                 </button>
             </div>
 
-            <div id="cameraInterface" class="hidden absolute inset-0 bg-black flex flex-col items-center justify-center z-20 cursor-default">
+            <div id="cameraInterface" class="hidden fixed inset-0 z-50 sm:absolute sm:inset-0 sm:z-20 bg-black flex flex-col items-center justify-center cursor-default">
                 <video id="cameraStream" autoplay playsinline class="w-full h-full object-contain"></video>
-                <div class="absolute bottom-8 flex items-center gap-6 z-30">
+                <div class="absolute bottom-8 flex items-center gap-6 z-30" style="padding-bottom: env(safe-area-inset-bottom);">
                     <button type="button" id="cancelCameraBtn" class="cls-pill h-10 px-6 bg-gray-800/80 text-white text-sm font-medium hover:bg-gray-700 backdrop-blur-xs transition-colors border border-gray-600">
                         Cancel
                     </button>
@@ -243,19 +273,20 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
 
                 {# Crop: drag a rectangle to classify only that part; the same button goes back to the whole photo #}
                 <button type="button" id="cropBtn" aria-pressed="false" data-testid="crop-button"
-                    class="hidden cls-pill absolute top-3 left-3 z-10 bg-white/90 border border-gray-200 shadow-md text-sm font-semibold text-gray-700 hover:bg-gray-50 hover:text-black transition-colors">
-                    <i id="cropIcon" class="fi fi-rr-tool-crop cls-icon"></i><span id="cropLabel">Crop</span>
+                    class="hidden cls-pill min-h-11 sm:min-h-0 max-w-[calc(100%-4.25rem)] absolute top-2 left-2 sm:top-3 sm:left-3 z-10 bg-white/90 border border-gray-200 shadow-md text-sm font-semibold text-gray-700 hover:bg-gray-50 hover:text-black transition-colors">
+                    <i id="cropIcon" class="fi fi-rr-tool-crop cls-icon"></i><span id="cropLabel" class="truncate">Crop</span>
                 </button>
-                <div id="cropHint" class="hidden absolute inset-x-0 bottom-3 z-10 flex justify-center pointer-events-none" data-testid="crop-hint">
-                    <span class="cls-pill h-8 bg-white/90 border border-gray-200 shadow-md text-xs font-semibold text-gray-700">Drag over the part to classify</span>
+                <div id="cropHint" class="hidden absolute inset-x-0 bottom-3 z-10 flex justify-center px-2 pointer-events-none" data-testid="crop-hint">
+                    <span class="cls-pill h-auto min-h-8 py-1.5 whitespace-normal text-center max-w-[calc(100%-1rem)] leading-snug bg-white/90 border border-gray-200 shadow-md text-xs font-semibold text-gray-700">Drag over the part to classify</span>
                 </div>
 
-                <button type="button" id="clearBtn" class="cls-round absolute top-3 right-3 z-10 bg-white/90 hover:bg-red-50 hover:text-red-600 text-gray-600 shadow-md transition-all border border-gray-200" title="Clear image" aria-label="Clear image">
+                <button type="button" id="clearBtn" class="cls-round w-11 h-11 absolute top-2 right-2 sm:top-3 sm:right-3 z-10 bg-white/90 hover:bg-red-50 hover:text-red-600 text-gray-600 shadow-md transition-all border border-gray-200" title="Clear image" aria-label="Clear image">
                     <i class="fi fi-rr-cross-small cls-icon text-xl"></i>
                 </button>
             </div>
         </div>
         <input id="fileInput" name="image" type="file" class="hidden" accept="image/*">
+        <input id="cameraFileInput" type="file" class="hidden" accept="image/*" capture="environment">
 
         {# After a result only the confidence bar sits between the photo and the plot (owner, round 8) #}
         <div id="confidenceBar" class="hidden bg-white px-4 py-3 rounded-xl border border-gray-200 shadow-xs" data-testid="confidence-bar">
@@ -268,7 +299,7 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
                 <span id="confValue" class="ml-auto sm:ml-0 w-10 shrink-0 text-right text-sm font-mono tabular-nums text-gray-700" aria-hidden="true">{% widthratio keep_threshold 1 100 %}%</span>
             </div>
             <div id="clsConfRow" class="hidden mt-2 flex flex-wrap sm:flex-nowrap items-center gap-x-3" data-testid="classification-confidence-row">
-                <label for="clsConfRange" class="shrink-0 cls-slider-label text-xs font-bold text-gray-500 uppercase tracking-wide whitespace-nowrap">Classification confidence</label>
+                <label for="clsConfRange" class="shrink-0 cls-slider-label text-xs font-bold text-gray-500 uppercase tracking-wide">Classification confidence</label>
                 <input type="range" id="clsConfRange" min="0" max="0.99" step="0.01" value="0"
                     aria-describedby="confCount" data-testid="classification-slider"
                     class="order-last sm:order-none w-full sm:w-auto sm:flex-1 min-w-0 h-8 cursor-pointer accent-gray-600 rounded-sm">
@@ -278,10 +309,10 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
             <p id="keepHint" class="hidden mt-0.5 text-xs text-gray-500" data-testid="keep-hint">Boxes under {% widthratio keep_threshold 1 100 %}% are not kept in the gallery.</p>
         </div>
 
-        <div id="analysisDetails" class="hidden bg-white p-6 rounded-xl border border-gray-200 shadow-xs transition-all">
-            <div class="flex items-center justify-between mb-4 border-b border-gray-100 pb-2">
+        <div id="analysisDetails" class="hidden bg-white p-4 sm:p-6 rounded-xl border border-gray-200 shadow-xs transition-all">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4 border-b border-gray-100 pb-2">
                 <h3 class="text-sm font-bold text-gray-800 uppercase tracking-wide">Identification</h3>
-                <span id="chartLabel" class="text-xs font-medium text-gray-500 bg-gray-100 px-2 py-1 rounded-sm">Select a detection</span>
+                <span id="chartLabel" class="text-xs font-medium text-gray-500 bg-gray-100 px-2 py-1 rounded-sm max-w-full break-words">Select a detection</span>
             </div>
 
             {# The plot first, right under the slider; the ranks, the list and what happened to the photo follow it #}
@@ -313,8 +344,8 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
     </div>
 </div>
 
-<div id="termsModal" class="hidden fixed inset-0 z-100 flex items-center justify-center p-4 bg-gray-900/60" role="dialog" aria-modal="true" aria-labelledby="termsTitle">
-  <div class="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl">
+<div id="termsModal" class="hidden fixed inset-0 z-100 flex items-center justify-center p-4 bg-gray-900/60 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="termsTitle">
+  <div class="w-full max-w-lg max-h-[90dvh] flex flex-col overflow-y-auto rounded-xl bg-white p-5 sm:p-6 shadow-xl">
     <h2 id="termsTitle" class="text-lg font-semibold text-gray-900 mb-3">Before you use IBBI-AI</h2>
     <div class="space-y-3 text-sm text-gray-700">
       <p>IBBI-AI is a screening tool and its answers can be wrong.</p>
@@ -322,11 +353,11 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
       <p><strong>Your choice.</strong> Tick &ldquo;Don't keep my image&rdquo; under Model options at any time and we will not keep what you submit. You can change your mind for each image. Only submit images you have the right to share, and no images of people.</p>
       <p class="text-xs text-gray-500">Kept images may be shown in the gallery and used for research on bark and ambrosia beetles. To have one removed, contact the gallery team.</p>
     </div>
-    <label class="mt-4 flex items-center gap-2 text-sm text-gray-800">
-      <input type="checkbox" id="termsDontKeep" class="h-4 w-4 rounded-sm border-gray-300 accent-gray-600">
-      Don't keep my image <span class="text-gray-500">(sets the same checkbox on the page)</span>
+    <label class="mt-4 flex items-start gap-2 text-sm text-gray-800">
+      <input type="checkbox" id="termsDontKeep" class="mt-0.5 h-4 w-4 shrink-0 rounded-sm border-gray-300 accent-gray-600">
+      <span>Don't keep my image <span class="text-gray-500">(sets the same checkbox on the page)</span></span>
     </label>
-    <div class="mt-5 flex justify-between gap-3">
+    <div class="mt-5 flex flex-col-reverse sm:flex-row sm:justify-between gap-3">
       <a href="{% url 'image_browser' %}" class="btn-secondary">No thanks</a>
       <button type="button" id="termsAgree" class="btn-primary">Agree and continue</button>
     </div>
@@ -336,7 +367,7 @@ equal padding, and its icon is a flex box of its own, so the icon font's line he
 {% comment %} What the picked model can name: a tree like the Taxonomy Browser's, folded to the subfamilies, with a
    filter. Built from model-taxa (ibbi_species.page_data) when it opens. {% endcomment %}
 <div id="taxaModal" class="hidden fixed inset-0 z-100 flex items-center justify-center p-4 bg-gray-900/60" role="dialog" aria-modal="true" aria-labelledby="taxaTitle" data-testid="model-taxa">
-  <div class="w-full max-w-lg max-h-[85vh] flex flex-col rounded-xl bg-white shadow-xl">
+  <div class="w-full max-w-lg max-h-[85dvh] flex flex-col rounded-xl bg-white shadow-xl">
     <div class="flex items-start justify-between gap-3 px-5 pt-5">
       <div class="min-w-0">
         <h2 id="taxaTitle" class="text-lg font-semibold text-gray-900">What <span id="taxaModel"></span> can name</h2>
@@ -373,6 +404,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Elements ---
     const ui = {
         fileInput: document.getElementById('fileInput'),
+        cameraFileInput: document.getElementById('cameraFileInput'),
         confLabel: document.getElementById('confLabel'),
         confRange: document.getElementById('confRange'),
         confValue: document.getElementById('confValue'),
@@ -505,12 +537,31 @@ document.addEventListener('DOMContentLoaded', () => {
                     y: {
                         grid: { display: false },
                         title: { display: true, text: 'Species', color: '#6b7280', font: { size: 11 } },
-                        ticks: { autoSkip: false, font: { size: 11, weight: '600' } }
+                        ticks: {
+                            autoSkip: false,
+                            font: { size: 11, weight: '600' },
+                            callback: function(value) {
+                                const raw = this.getLabelForValue(value);
+                                if (window.innerWidth < 420 && typeof raw === 'string' && raw.length > 18) {
+                                    const parts = raw.split(' ');
+                                    if (parts.length >= 2 && parts[0].length > 3) {
+                                        const abbrev = parts[0][0] + '. ' + parts.slice(1).join(' ');
+                                        return abbrev.length > 20 ? abbrev.slice(0, 19) + '…' : abbrev;
+                                    }
+                                    return raw.slice(0, 17) + '…';
+                                }
+                                return raw;
+                            }
+                        }
                     }
                 },
                 animation: { duration: 300 }
             }
         });
+        if (window.innerWidth < 640) {
+            state.chart.options.scales.y.title.display = false;
+            state.chart.update('none');
+        }
     }
 
     function updateChartData(index) {
@@ -694,7 +745,7 @@ document.addEventListener('DOMContentLoaded', () => {
             tdRank.style.width = '4.75rem';
             tdRank.textContent = rank;
             const tdVal = document.createElement('td');
-            tdVal.className = 'py-0.5 pr-2 ' + (uncertain ? 'text-gray-500' : 'text-gray-900');
+            tdVal.className = 'py-0.5 pr-2 min-w-0 break-words ' + (uncertain ? 'text-gray-500' : 'text-gray-900');
             tdVal.append(taxonNode);
             const tdBar = document.createElement('td');
             tdBar.className = 'py-0.5';
@@ -1210,22 +1261,25 @@ document.addEventListener('DOMContentLoaded', () => {
     ui.canvas.addEventListener('click', (e) => { if (panned) { e.stopImmediatePropagation(); panned = false; } }, true);
     ui.zoomReset.addEventListener('click', (e) => { e.stopPropagation(); resetZoom(); });
 
-    // Hit Testing
-    ui.canvas.addEventListener('mousemove', (e) => {
-        if (state.cropMode) return;
-        const coords = getNaturalCoords(e.clientX, e.clientY);
+    // Hit Testing (shared by mousemove hover and touch/click selection)
+    function hitTestDetection(clientX, clientY) {
+        const coords = getNaturalCoords(clientX, clientY);
         const mouseX = coords.x;
         const mouseY = coords.y;
 
-        let found = -1;
         for (let i = state.detections.length - 1; i >= 0; i--) {
             if (!isShown(i)) continue;
             const [x1, y1, x2, y2] = state.detections[i].box;
             if (mouseX >= x1 && mouseX <= x2 && mouseY >= y1 && mouseY <= y2) {
-                found = i;
-                break;
+                return i;
             }
         }
+        return -1;
+    }
+
+    ui.canvas.addEventListener('mousemove', (e) => {
+        if (state.cropMode) return;
+        const found = hitTestDetection(e.clientX, e.clientY);
 
         if (found !== state.hoveredIndex) {
             state.hoveredIndex = found;
@@ -1234,10 +1288,13 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    ui.canvas.addEventListener('click', () => {
+    ui.canvas.addEventListener('click', (e) => {
         if (state.cropMode) return;
-        if (state.hoveredIndex !== -1) {
-            state.selectedIndex = state.hoveredIndex;
+        const hit = hitTestDetection(e.clientX, e.clientY);
+        const idx = hit !== -1 ? hit : state.hoveredIndex;
+        if (idx !== -1) {
+            state.hoveredIndex = idx;
+            state.selectedIndex = idx;
             updateChartData(state.selectedIndex);
             requestAnimationFrame(draw);
         }
@@ -1262,7 +1319,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function updateCropUi() {
         const back = state.cropMode || state.showingCrop;
-        ui.cropLabel.textContent = back ? 'Use whole photo' : 'Crop';
+        const fullBackLabel = 'Use whole photo';
+        if (back) {
+            ui.cropLabel.replaceChildren();
+            const shortSpan = document.createElement('span');
+            shortSpan.className = 'sm:hidden';
+            shortSpan.textContent = 'Whole';
+            const fullSpan = document.createElement('span');
+            fullSpan.className = 'hidden sm:inline';
+            fullSpan.textContent = fullBackLabel;
+            ui.cropLabel.append(shortSpan, fullSpan);
+        } else {
+            ui.cropLabel.textContent = 'Crop';
+        }
+        ui.cropBtn.setAttribute('aria-label', back ? fullBackLabel : 'Crop');
         ui.cropIcon.className = `fi ${back ? 'fi-rr-expand' : 'fi-rr-tool-crop'} cls-icon`;
         ui.cropBtn.setAttribute('aria-pressed', state.cropMode ? 'true' : 'false');
         ui.cropBtn.classList.toggle('hidden', !state.currentFile || !!state.assetId);
@@ -1378,6 +1448,11 @@ document.addEventListener('DOMContentLoaded', () => {
     ui.fileInput.addEventListener('change', (e) => {
         if (e.target.files.length) handleFile(e.target.files[0]);
     });
+    if (ui.cameraFileInput) {
+        ui.cameraFileInput.addEventListener('change', (e) => {
+            if (e.target.files.length) handleFile(e.target.files[0]);
+        });
+    }
 
     // Drag & Drop events on the CONTAINER
     ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
@@ -1530,6 +1605,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     window.addEventListener('resize', () => {
         if (state.detections.length || state.cropMode) requestAnimationFrame(draw);
+        if (state.chart) {
+            state.chart.options.scales.y.title.display = window.innerWidth >= 640;
+            state.chart.update('none');
+        }
     });
 
     // --- A gallery photo, from its specimen page (?asset=<image id>) ---
@@ -1609,8 +1688,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- Camera Logic ---
 
+    function openFallbackCameraInput() {
+        if (ui.cameraFileInput) {
+            ui.cameraFileInput.value = '';
+            ui.cameraFileInput.click();
+        } else {
+            showMessage('Camera access is unavailable. Choose a photo from your device instead.', 'info');
+        }
+    }
+
     ui.cameraBtn.addEventListener('click', async (e) => {
         e.stopPropagation(); // Don't trigger background file upload
+        if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+            openFallbackCameraInput();
+            return;
+        }
         try {
             const stream = await navigator.mediaDevices.getUserMedia({
                 video: { facingMode: 'environment' }
@@ -1621,43 +1713,46 @@ document.addEventListener('DOMContentLoaded', () => {
             ui.placeholder.classList.add('hidden');
             ui.cameraInterface.classList.remove('hidden');
         } catch (err) {
-            alert("Camera access denied or unavailable.");
+            openFallbackCameraInput();
         }
     });
 
-    function closeCamera() {
+    function closeCamera(restorePlaceholder = true) {
         if (state.cameraStreamObj) {
             state.cameraStreamObj.getTracks().forEach(track => track.stop());
             state.cameraStreamObj = null;
         }
+        ui.cameraStream.srcObject = null;
         ui.cameraInterface.classList.add('hidden');
-        ui.placeholder.classList.remove('hidden');
+        if (restorePlaceholder && !state.currentFile) {
+            ui.placeholder.classList.remove('hidden');
+        }
     }
 
     ui.cancelCameraBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        closeCamera();
+        closeCamera(true);
     });
 
     ui.captureBtn.addEventListener('click', (e) => {
         e.stopPropagation();
+        const vw = ui.cameraStream.videoWidth;
+        const vh = ui.cameraStream.videoHeight;
+        if (!vw || !vh) return;
 
         // Capture frame to canvas
         const tempCanvas = document.createElement('canvas');
-        tempCanvas.width = ui.cameraStream.videoWidth;
-        tempCanvas.height = ui.cameraStream.videoHeight;
+        tempCanvas.width = vw;
+        tempCanvas.height = vh;
         const ctx = tempCanvas.getContext('2d');
-        ctx.drawImage(ui.cameraStream, 0, 0);
+        ctx.drawImage(ui.cameraStream, 0, 0, vw, vh);
 
-        // Convert to blob
-        tempCanvas.toBlob((blob) => {
-            // Create a File object
+        // Convert to blob, stop camera without restoring placeholder, then load file cleanly
+        tempCanvas.toBlob(async (blob) => {
+            if (!blob) return;
             const file = new File([blob], "camera_capture.jpg", { type: "image/jpeg" });
-            handleFile(file);
-            closeCamera();
-            // Ensure image wrapper is shown (handleFile does this, but closeCamera might revert)
-            ui.imageWrapper.classList.remove('hidden');
-            ui.placeholder.classList.add('hidden');
+            closeCamera(false);
+            await handleFile(file);
         }, 'image/jpeg', 0.95);
     });
 
@@ -1674,6 +1769,7 @@ document.addEventListener('DOMContentLoaded', () => {
         state.exampleAssetId = null;
         state.fullExampleAssetId = null;
         ui.fileInput.value = '';
+        if (ui.cameraFileInput) ui.cameraFileInput.value = '';
         delete ui.previewImage.dataset.thumb;
         ui.previewImage.style.aspectRatio = '';
         ui.previewImage.style.width = '';
@@ -1868,7 +1964,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const btn = document.createElement('button');
                     btn.type = 'button';
                     btn.dataset.index = i;
-                    btn.className = "cls-pill h-8 px-3 gap-2 bg-gray-100 hover:bg-gray-200 text-xs font-medium transition-colors border border-transparent focus:border-gray-500";
+                    btn.className = "cls-pill h-auto min-h-10 max-w-full py-1.5 px-3 gap-2 bg-gray-100 hover:bg-gray-200 text-xs font-medium transition-colors border border-transparent focus:border-gray-500";
                     const dot = document.createElement('span');
                     dot.className = 'w-2.5 h-2.5 rounded-full shrink-0';
                     if (isUnrecognised(det)) {
@@ -1878,9 +1974,10 @@ document.addEventListener('DOMContentLoaded', () => {
                         dot.style.backgroundColor = getDetectionColor(det);
                     }
                     const labelSpan = document.createElement('span');
+                    labelSpan.className = 'truncate min-w-0';
                     labelSpan.textContent = displayLabel(det);
                     const pctSpan = document.createElement('span');
-                    pctSpan.className = 'text-gray-500';
+                    pctSpan.className = 'text-gray-500 shrink-0';
                     pctSpan.textContent = formatPct(confidenceOf(det));
                     btn.append(dot, labelSpan, pctSpan);
                     btn.onclick = () => {
@@ -2023,7 +2120,7 @@ document.addEventListener('DOMContentLoaded', () => {
         function open() {
             if (builtFor !== ui.modelSelect.value) render();
             modal.classList.remove('hidden');
-            filter.focus();
+            if (!window.matchMedia('(pointer: coarse)').matches) filter.focus();
         }
         function close() {
             modal.classList.add('hidden');

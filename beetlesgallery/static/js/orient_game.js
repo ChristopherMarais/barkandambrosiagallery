@@ -13,6 +13,7 @@
   const chipEl = document.getElementById("og-chip");
   const chipFlame = document.getElementById("og-chip-flame");
   const chipText = document.getElementById("og-chip-text");
+  const chipShort = document.getElementById("og-chip-short");
   const chipCheck = document.getElementById("og-chip-check");
   const levelBar = document.getElementById("og-level-bar");
   const toastsEl = document.getElementById("og-toasts");
@@ -390,6 +391,10 @@
         const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
         const midX = (pts[0].x + pts[1].x) / 2;
         const midY = (pts[0].y + pts[1].y) / 2;
+        x += midX - pinch.midX;
+        y += midY - pinch.midY;
+        pinch.midX = midX;
+        pinch.midY = midY;
         zoomAt(pinch.scale * (dist / pinch.dist), midX, midY, false);
       } else if (drag && drag.id === e.pointerId) {
         if (!moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > DRAG_SLOP) {
@@ -417,9 +422,6 @@
       if (drag && drag.id === e.pointerId) drag = null;
       if (!drag && !pinch) {
         frame.classList.remove("is-dragging");
-        if (moved) {
-          setTimeout(() => { moved = false; }, 0);
-        }
       }
     }
     frame.addEventListener("pointerup", endPointer);
@@ -492,7 +494,13 @@
         frame,
         canvas || img,
         st.querySelector("[data-og-zoom-reset]"),
-        () => openLightbox(st)
+        (_ev, pointerType) => {
+          if (pointerType === "touch" && frame && frame.classList.contains("og-photo-frame--result")) {
+            frame.classList.toggle("is-veil-off");
+            return;
+          }
+          openLightbox(st);
+        }
       )
       : null;
     if (targetRoot === reviewEl) reviewStageZoom = zoom;
@@ -565,6 +573,7 @@
   function updateChip(chip) {
     if (!chip) return;
     if (chipText) chipText.textContent = `${chip.today} today · goal ${chip.goal}`;
+    if (chipShort) chipShort.textContent = `${chip.today} of ${chip.goal}`;
     const n = Number(chip.streak) || 0;
     const step = chip.streak_step || "none";
     const lit = Boolean(chip.goal_met);

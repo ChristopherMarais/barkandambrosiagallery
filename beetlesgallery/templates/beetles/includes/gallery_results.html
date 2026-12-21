@@ -54,10 +54,10 @@
     {# Card View #}
     <div id="card-view" class="flex flex-col gap-4">
       {% for b in beetles %}
-       <div class="group relative flex flex-row rounded-lg border border-gray-200 bg-gray-50 overflow-hidden hover:shadow-md transition">
+       <div class="group relative flex flex-col sm:flex-row rounded-lg border border-gray-200 bg-gray-50 overflow-hidden hover:shadow-md transition">
 
             {# Small side thumbnail (browser-thumb skipped by the owner, #618) #}
-            <div class="w-32 sm:w-36 shrink-0 flex items-center justify-center p-3">
+            <div class="w-32 sm:w-36 shrink-0 mx-auto sm:mx-0 flex items-center justify-center p-3 pb-0 sm:pb-3">
               <a {% if areas.details or not user.is_authenticated %}href="{% url 'beetle_detail' beetle_id=b.id %}"{% endif %}
                 class="flex items-center justify-center w-full h-32 bg-black/5 rounded-xl overflow-hidden border border-black/5 shadow-xs">
                 <div class="thumb-wrap relative flex items-center justify-center w-full h-full" data-src="{% if b.image_asset and b.image_asset.thumb_small %}{{ b.image_asset.thumb_small.url }}{% elif b.preview_url %}{{ b.preview_url }}{% endif %}" data-alt="{{ b.ref_scientificName|default:'Unidentified' }}" data-img-class="thumb-img w-full h-full object-contain">
@@ -72,7 +72,7 @@
               </a>
             </div>
 
-           <div class="flex-1 p-3 sm:p-4 min-w-0 overflow-y-auto">
+           <div class="flex-1 p-3 sm:p-4 min-w-0">
              <div class="flex justify-between items-start gap-2 mb-2">
                <div class="min-w-0 flex-1">
                  {# Never truncate the name: let it wrap to two lines instead (#618 browser-truncate) #}
@@ -81,14 +81,14 @@
                      {% if b.ref_scientificName %}<i>{{ b.ref_scientificName }}</i>{% else %}Unidentified{% endif %}
                    </a>
                  </h3>
-                 <div class="flex items-center gap-2 mt-1 min-w-0">
+                 <div class="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 min-w-0 text-xs">
                      <span class="font-semibold text-gray-600 shrink-0">Record ID:</span>
                      {# An id in passing (site-uuid, #618): the first 8 characters and a copy button for the whole value #}
                      {% include "beetles/includes/short_id.html" with value=b.id %}
                  </div>
                </div>
-                <div class="shrink-0 pt-0.5">
-                    <label class="flex items-center gap-1.5 cursor-pointer select-none group/check">
+                <div class="shrink-0">
+                    <label class="flex items-center justify-center min-h-11 min-w-11 -m-2.5 p-2.5 cursor-pointer select-none group/check hit-area">
                      <input type="checkbox" class="row-select h-4 w-4 rounded-sm border-gray-300 text-gray-800 accent-gray-600 cursor-pointer" value="{{ b.id }}"{% if request.user.is_superuser and b.image_asset_id %} data-assign-checkbox data-image-asset-id="{{ b.image_asset_id }}"{% endif %}>
                    </label>
                 </div>
@@ -209,14 +209,13 @@
             {% if b.boxed_count > 1 %}
               <span class="absolute top-2 right-2 rounded-full bg-gray-900/70 text-white text-[10px] font-semibold px-2 py-0.5 leading-4">{{ b.boxed_count }} ROIs</span>
             {% endif %}
-
-            {# Checkbox in the top-left corner: shown on hover for a mouse, always shown for touch (#618 browser-grid-select) #}
-             <div class="grid-select-overlay absolute top-2 left-2 opacity-0 group-hover:opacity-100 transition-opacity">
-               <label class="flex items-center cursor-pointer" onclick="event.preventDefault(); event.stopPropagation();">
-                 <input type="checkbox" class="row-select h-5 w-5 rounded-sm border-gray-300 bg-white shadow-xs text-gray-800 accent-gray-600 cursor-pointer" value="{{ b.id }}"{% if request.user.is_superuser and b.image_asset_id %} data-assign-checkbox data-image-asset-id="{{ b.image_asset_id }}"{% endif %} onclick="event.stopPropagation();">
-               </label>
-             </div>
           </a>
+          {# Checkbox in the top-left corner as a sibling of the link: shown on hover/focus/checked for mouse, always shown for touch (#618 browser-grid-select) #}
+          <div class="grid-select-overlay absolute top-2 left-2 z-10 opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[:checked]:opacity-100 transition-opacity">
+            <label class="flex items-center justify-center min-h-11 min-w-11 -m-2.5 p-2.5 cursor-pointer hit-area">
+              <input type="checkbox" class="row-select h-5 w-5 rounded-sm border-gray-300 bg-white shadow-xs text-gray-800 accent-gray-600 cursor-pointer" value="{{ b.id }}"{% if request.user.is_superuser and b.image_asset_id %} data-assign-checkbox data-image-asset-id="{{ b.image_asset_id }}"{% endif %}>
+            </label>
+          </div>
           {# Optional: Show scientific name on hover #}
           <div class="mt-1 text-xs text-center truncate text-gray-600">
             {% if b.ref_scientificName %}<i>{{ b.ref_scientificName }}</i>{% else %}Unidentified{% endif %}

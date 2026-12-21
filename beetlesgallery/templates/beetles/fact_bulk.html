@@ -11,7 +11,7 @@
   {% if error %}<p class="kg-error" role="alert">{{ error }}</p>{% endif %}
   {% if result %}
   <div class="mb-6 rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-900" role="alert" data-testid="problems">
-    <h2 class="text-lg font-semibold mb-1">{{ filename }} was not saved</h2>
+    <h2 class="text-lg font-semibold mb-1 break-all">{{ filename }} was not saved</h2>
     <p class="mb-3">{{ result.problems|length|digit_groups }} row{{ result.problems|length|pluralize }} {{ result.problems|length|pluralize:"has,have" }} a problem. Please fix {{ result.problems|length|pluralize:"it,them" }} and upload the file again.</p>
     <ul class="space-y-1">{% for number, text in result.listed %}<li><b>Row {{ number }}</b> {{ text }}</li>{% endfor %}</ul>
     {% if result.more %}<p class="mt-2">And {{ result.more|digit_groups }} more.</p>{% endif %}
@@ -20,7 +20,7 @@
 
   <h2 class="section-heading">1. Get a sheet</h2>
   <form action="{% url 'facts_sheet' %}" class="kg-get-sheet">
-    <input name="taxon" required class="kg-input" aria-label="Species, genus or tribe" placeholder="Species, genus or tribe" autocomplete="off">
+    <input type="text" name="taxon" required class="kg-input" aria-label="Species, genus or tribe" placeholder="Species, genus or tribe" autocomplete="off">
     <button class="btn-secondary">Download</button>
     <a href="{% url 'facts_sheet' %}">Empty sheet</a>
   </form>
@@ -28,11 +28,11 @@
   <h2 class="section-heading">2. Upload it</h2>
   <form method="post" action="{% url 'facts_bulk' %}" enctype="multipart/form-data" class="kg-form mb-8">{% csrf_token %}
     {% include "beetles/includes/drop_zone.html" with input_id="file" type_label=".csv" max_mb=max_mb accept=".csv,text/csv" required=True small=True %}
-    <label class="kg-field mt-3"><span>Why</span><input name="note" value="{{ draft.note }}" maxlength="2000" placeholder="For rows without a note of their own"></label>
+    <label class="kg-field mt-3"><span>Why</span><input type="text" name="note" value="{{ draft.note }}" maxlength="2000" placeholder="For rows without a note of their own"></label>
     <details class="kg-more-boxes"{% if draft.source or draft.citation or draft.where %} open{% endif %}><summary>One source for all new facts</summary>
-      <label class="kg-field"><span>Source</span><input name="source" value="{{ draft.source }}" maxlength="1000" placeholder="DOI or web address"></label>
-      <label class="kg-field"><span>Citation</span><input name="citation" value="{{ draft.citation }}" maxlength="1500" placeholder="Authors, year, title, journal"></label>
-      <label class="kg-field"><span>Page (optional)</span><input name="where" value="{{ draft.where }}" maxlength="120" placeholder="p. 12"></label>
+      <label class="kg-field"><span>Source</span><input type="text" name="source" value="{{ draft.source }}" maxlength="1000" placeholder="DOI or web address"></label>
+      <label class="kg-field"><span>Citation</span><input type="text" name="citation" value="{{ draft.citation }}" maxlength="1500" placeholder="Authors, year, title, journal"></label>
+      <label class="kg-field"><span>Page (optional)</span><input type="text" name="where" value="{{ draft.where }}" maxlength="120" placeholder="p. 12"></label>
     </details>
     <div class="kg-form-end"><button class="btn-primary">Check the file</button> <span class="kg-note">Nothing changes yet.</span></div>
   </form>

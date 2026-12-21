@@ -48,10 +48,10 @@
         {% endcomment %}
         <div class="flex gap-2">
           <input id="id_username" name="username" type="text" maxlength="150" required autocomplete="nickname" value="{{ form.username.value|default:'' }}"
-            data-testid="signup-username" class="w-full px-4 py-2.5 rounded-lg border border-gray-300 bg-white text-gray-900">
+            data-testid="signup-username" class="min-w-0 flex-1 w-full px-4 py-2.5 rounded-lg border border-gray-300 bg-white text-gray-900">
           <button type="button" class="btn-secondary shrink-0" data-testid="username-another" title="Suggest another" aria-label="Suggest another username" hidden>&#8635;</button>
         </div>
-        <p class="text-xs text-gray-500 mt-1" data-testid="username-preview" aria-live="polite" hidden>On the leaderboard: <span class="font-semibold text-gray-900"></span></p>
+        <p class="text-xs text-gray-500 mt-1 break-all" data-testid="username-preview" aria-live="polite" hidden>On the leaderboard: <span class="font-semibold text-gray-900 break-all"></span></p>
         {% for error in form.username.errors %}<p class="text-sm text-red-700 mt-1">{{ error }}</p>{% endfor %}
       </div>
 
@@ -60,10 +60,10 @@
           <label for="id_password1" class="block text-sm font-semibold text-gray-700 mb-1.5">Password</label>
           <div class="relative">
             <input id="id_password1" name="password1" type="password" required autocomplete="new-password"
-              class="w-full pl-4 pr-8 py-2.5 rounded-lg border border-gray-300 bg-white text-gray-900">
+              class="w-full pl-4 pr-11 py-2.5 rounded-lg border border-gray-300 bg-white text-gray-900">
             <button type="button" onclick="toggleSignupPassword('id_password1', this)"
               aria-label="Toggle password visibility"
-              class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 hit-area">
+              class="absolute right-0 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center text-gray-500 hover:text-gray-700">
               <i class="fi fi-rr-eye text-base" aria-hidden="true"></i>
             </button>
           </div>
@@ -73,10 +73,10 @@
           <label for="id_password2" class="block text-sm font-semibold text-gray-700 mb-1.5">Confirm password</label>
           <div class="relative">
             <input id="id_password2" name="password2" type="password" required autocomplete="new-password"
-              class="w-full pl-4 pr-8 py-2.5 rounded-lg border border-gray-300 bg-white text-gray-900">
+              class="w-full pl-4 pr-11 py-2.5 rounded-lg border border-gray-300 bg-white text-gray-900">
             <button type="button" onclick="toggleSignupPassword('id_password2', this)"
               aria-label="Toggle password visibility"
-              class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 hit-area">
+              class="absolute right-0 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center text-gray-500 hover:text-gray-700">
               <i class="fi fi-rr-eye text-base" aria-hidden="true"></i>
             </button>
           </div>

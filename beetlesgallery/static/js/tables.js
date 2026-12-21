@@ -37,9 +37,27 @@
   window.labelTableCards = labelTableCards;
 
   const updates = [];
+  const resizeObserver = typeof ResizeObserver === 'function'
+    ? new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const box = entry.target.classList && entry.target.classList.contains('table-scroll')
+            ? entry.target
+            : entry.target.closest('.table-scroll');
+          if (box && typeof box._updateTableCut === 'function') box._updateTableCut();
+        }
+      })
+    : null;
+
   function watchScroll(box) {
+    if (box._updateTableCut) return;
     const update = () => box.classList.toggle('is-cut', box.scrollLeft + box.clientWidth < box.scrollWidth - 1);
+    box._updateTableCut = update;
     box.addEventListener('scroll', update, { passive: true });
+    if (resizeObserver) {
+      resizeObserver.observe(box);
+      const table = box.querySelector('table');
+      if (table) resizeObserver.observe(table);
+    }
     updates.push(update);
     update();
   }

@@ -4,6 +4,7 @@
 .flag-roi-dialog {
   width: min(26rem, calc(100vw - 1.5rem));
   max-height: min(90vh, 38rem);
+  max-height: min(90dvh, 38rem);
   margin: auto;
   padding: 0;
   border: 0;
@@ -200,6 +201,7 @@
 .flag-roi-foot {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;

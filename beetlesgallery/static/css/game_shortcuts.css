@@ -112,3 +112,19 @@
     white-space: normal;
   }
 }
+
+@media (hover: none) and (pointer: coarse) {
+  .gks-help-section,
+  [data-testid="og-info-shortcuts"],
+  [data-testid="mg-info-shortcuts"],
+  [data-testid="fg-info-shortcuts"] {
+    display: none;
+  }
+}
+
+@media (max-width: 479px) {
+  .kbd,
+  #game.has-kbd .kbd {
+    display: none;
+  }
+}
