@@ -19,7 +19,7 @@
     <p class="text-sm text-gray-500">{% if beetles|length == 1 %}Nothing is written down about where and when.{% else %}The beetles below share nothing about where and when.{% endif %}</p>
     {% endif %}
   </div>
-  {# images: lab/links.py #}
+  {% load lab_links %}{% images_of_samples beetles %}
 
   <h2 class="section-heading mt-8">Beetles</h2>
   <div class="space-y-4">
