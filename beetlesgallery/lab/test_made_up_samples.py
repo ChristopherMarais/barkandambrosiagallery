@@ -1,13 +1,16 @@
 """Made-up samples on the staging site (docs/staging.md): only there, only made up, and gone again when it is prepared."""
 from io import StringIO
 
+from django.apps import apps
 from django.conf import settings
 from django.core.management import CommandError, call_command
+from django.db.models import Count
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
 
 from beetlesgallery.beetles_app.models import Beetles
 from beetlesgallery.beetles_app.models import Taxon as Species
-from beetlesgallery.lab.models import LabTable, Load, Person, Sample, Update
+from beetlesgallery.lab.models import Event, Load, Row, Sample, Update, Vial
 from beetlesgallery.lab.testing import make_sample, person
 from beetlesgallery.lab.visible import visible_samples
 
@@ -34,7 +37,7 @@ class NowhereElseTests(TestCase):
         make_sample(locality="was here")
         with self.assertRaisesMessage(CommandError, "samples here already"):
             fill()
-        self.assertEqual(Sample.objects.get().locality, "was here")
+        self.assertEqual(Event.objects.get().locality, "was here")
 
 
 @override_settings(STAGING=True, STAGING_ACCOUNT="stagedtesting", STAGING_PASSWORD="made-up")
@@ -47,14 +50,15 @@ class OnStagingTests(TestCase):
         for n in range(1, 13):
             image(f"Vial_{n:05}", f"Madeupus species{n:02}")
         fill()
-        samples = Sample.objects.filter(gone_since=None)
-        self.assertTrue(samples.filter(uffeIsPublic=0).exists())
-        self.assertTrue(samples.filter(uffeDaysUntilPublic__gt=0).exists())
-        self.assertTrue(samples.filter(taxon__taxonRank="genus").exists())
-        self.assertTrue(samples.filter(collected_from=None).exists())
+        self.assertTrue(Vial.objects.filter(public_from=None).exists())
+        self.assertTrue(Vial.objects.filter(public_from__gt=timezone.now()).exists())
+        self.assertTrue(Vial.objects.annotate(beetles=Count("samples")).filter(beetles=2).exists())
+        self.assertTrue(Event.objects.annotate(all_vials=Count("vials")).filter(all_vials__gt=1).exists())
+        self.assertTrue(Event.objects.filter(first_day=None).exists())
+        self.assertTrue(Sample.objects.filter(identifications__scientificName="Madeupus").exists())
         self.assertTrue(Sample.objects.exclude(gone_since=None).exists())
         self.assertEqual(set(Update.objects.filter(table="resources").values_list("kind", flat=True)), {"added", "updated", "gone"})
-        self.assertEqual(Person.objects.filter(userID="cexample").count(), 2)
+        self.assertEqual(Row.objects.filter(table="users", values__userID="cexample").count(), 2)
         few, all_of_them = person("few", "samples_browse"), person("all", "samples_private")
         self.assertLess(visible_samples(few).count(), visible_samples(all_of_them).count())
 
@@ -63,22 +67,23 @@ class OnStagingTests(TestCase):
         image("UFFE 034", "Madeupus secundus")
         image("MUSEUM 56", "Madeupus tertius")
         fill()
-        self.assertIn("Madeupus primus", Sample.objects.filter(uffeVialID=12).values_list("scientificName", flat=True))
-        self.assertEqual(Sample.objects.get(uffeID=34).scientificName, "Madeupus secundus")
-        self.assertFalse(Sample.objects.filter(uffeVialID=56).exists() or Sample.objects.filter(uffeID=56).exists())
+        self.assertIn("Madeupus primus", [sample.current.scientificName for sample in Vial.objects.get(number=12).samples.all()])
+        self.assertEqual(Sample.objects.get(pk=34).current.scientificName, "Madeupus secundus")
+        self.assertFalse(Vial.objects.filter(number=56).exists() or Sample.objects.filter(pk=56).exists())
 
     def test_everybody_and_every_place_is_an_example(self):
         fill()
-        for field in ("recordedBy", "identifiedBy", "recordEnteredBy", "locality", "stateProvince", "storageLocation"):
+        for field in ("vial__event__recordedBy", "identifications__identifiedBy", "entered_by", "vial__event__locality",
+                      "vial__event__stateProvince", "vial__storageLocation"):
             self.assertEqual([value for value in Sample.objects.values_list(field, flat=True) if "xample" not in value], [], field)
 
     def test_preparing_staging_takes_them_away_and_they_come_back_the_same(self):
         def numbers():
-            return list(Sample.objects.order_by("uffeID").values_list("uffeID", "uffeVialID", "locality", "eventDate"))
+            return list(Sample.objects.order_by("id").values_list("id", "vial__number", "vial__event__locality", "vial__event__eventDate"))
         fill()
         before = numbers()
         call_command("staging_prepare", stdout=StringIO())
-        self.assertEqual([model.__name__ for model in [*LabTable.__subclasses__(), Load, Update] if model.objects.exists()], [])
+        self.assertEqual([model.__name__ for model in apps.get_app_config("lab").get_models() if model.objects.exists()], [])
         fill()
         self.assertEqual(numbers(), before)
 

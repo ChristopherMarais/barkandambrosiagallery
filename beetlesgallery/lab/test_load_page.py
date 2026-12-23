@@ -97,6 +97,35 @@ class FromFileToSamplesTests(LoadPageCase):
         self.assertEqual(Sample.objects.count(), 1)
         self.assertNotContains(self.client.get(reverse("samples_data")), 'data-testid="open-load"')
 
+    def test_what_somebody_should_look_at_is_on_the_page(self):
+        rows = [{"uffeID": 1, "uffeVialID": 7, "county": "<b>Here"}, {"uffeID": 2, "uffeVialID": 7, "county": "There"},
+                {"uffeID": 3, "eventDate": "2017-13-01", "substrate": "bark"}]
+        self.upload(lab_file({"resources": rows}))
+        load = Load.objects.get()
+        check_load_task(load.pk)
+        page = self.client.get(reverse("samples_load", args=[load.pk]))
+        for text in ("3 samples in 2 vials, pins and slides, from 2 collecting events", "Vial 7: county",
+                     "Record 3, collected on: 2017-13-01 is not a date, so it is left out", "Substrate: 1 record<"):
+            self.assertContains(page, text)
+        self.assertNotContains(page, "<b>Here")
+
+        self.upload(lab_file({"resources": rows[:1]}))
+        check_load_task(Load.objects.first().pk)
+        self.assertNotContains(self.client.get(reverse("samples_load", args=[Load.objects.first().pk])), 'data-testid="load-look"')
+
+    def test_a_file_with_nothing_new_says_so(self):
+        for _ in range(2):
+            self.upload()
+            load = Load.objects.first()
+            check_load_task(load.pk)
+            page = self.client.get(reverse("samples_load", args=[load.pk]))
+            if Sample.objects.exists():
+                self.assertContains(page, "Nothing in it is new, so there is no need to load it.")
+            else:
+                self.assertContains(page, "Nothing is loaded yet.")
+                self.do(load, "load")
+                bring_in_task(load.pk)
+
     def test_a_second_click_does_nothing(self):
         load = Load.objects.create(file_name="lab.sqlite", state=State.CHECKED)
         self.assertEqual(self.do(load, "load"), State.LOADING)
