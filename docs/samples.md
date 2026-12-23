@@ -22,6 +22,28 @@ It is being built in small steps. This page says what is there now.
 
 In the code: whatever shows samples starts at `visible_samples(user)` in `beetlesgallery/lab/visible.py`.
 
+## Finding samples
+
+**Samples** opens the list: one row for each kind of beetle in a vial, newest vial first, 50 a page.
+
+- **The search box.** A number finds the vial with that number and the record with that number, the vial first.
+  `vial 12` means only the vial, `UFFE 12` only the record. Otherwise every word has to be found somewhere: species (also
+  its genus and tribe), country, state, county, place, collectors, host, project, field number. With "See private
+  samples" also the lab notes.
+- **Filters.** Species or group, country, state, collector, host, project, how it was collected, kept in, collected from
+  and until (a year or a date; a sample counts when its own period overlaps), and with "See private samples" only the
+  ones that are not public. What they offer is only what the person may see.
+- The search and the filters are in the address, so a list can be bookmarked or sent to somebody.
+
+**The page of a vial** (`/samples/vial/<number>/`) shows on top what its beetles share, then each kind of beetle, with
+"All fields" and the "Updates" since it was first loaded. A value that is not the same for all of them is shown at each
+one instead. `/samples/record/<number>/` is the address of one record: it goes to the record on its vial's page, and
+shows it by itself when it has no vial.
+
+How values are written (dates, names of people, what counts as not filled in) is in one place, `lab/shown.py`; the
+search and the filters are in `lab/browse.py`. Lab notes, the public mark, the waiting days and "Related samples" (which
+names other records) are only for people with "See private samples", also in the updates.
+
 ## Loading a copy of the lab's database
 
 Samples, Data, "Load samples". It takes an SQLite file of the lab's database, up to 95 MB.
