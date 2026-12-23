@@ -10,7 +10,7 @@ from beetlesgallery.beetles_app import areas, site_sections
 from beetlesgallery.beetles_app.areas import (
     ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, FACTS, FACTS_HOSTS,
     GAME_ADMIN, GAME_EXPERTISE, GAME_HISTORY, GAME_PLAY, GAME_STATISTICS, GAME_UNLOCKS, LOAD_DATA, MY_DATA,
-    NOTICE, PREDICTIONS, SPECIES, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, UPDATE, UPLOAD,
+    NOTICE, PREDICTIONS, SAMPLES_BROWSE, SPECIES, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, UPDATE, UPLOAD,
 )
 from beetlesgallery.beetles_app.models import AreaGrant
 from beetlesgallery.beetles_app.site_sections import (
@@ -41,14 +41,15 @@ class ListTests(SimpleTestCase):
                     self.assertEqual(find(url)[1], tab, url)   # each tab's own page is in that tab
 
     def test_menu_order_and_labels(self):
-        self.assertEqual([s.key for s in SECTIONS if s.in_menu], ["images", "taxonomy", "ai", "game"])
-        self.assertEqual([s.label for s in SECTIONS if s.in_menu][:3], ["Images", "Taxonomy", "AI identification"])
+        self.assertEqual([s.key for s in SECTIONS if s.in_menu], ["images", "taxonomy", "samples", "ai", "game"])
+        self.assertEqual([s.label for s in SECTIONS if s.in_menu][:4],
+                         ["Images", "Taxonomy", "Samples", "AI identification"])
 
     def test_every_access_rule_is_data(self):
         known = {site_sections.EVERYONE, site_sections.ACCOUNT, site_sections.SUPERUSER,
                  BROWSE_IMAGES, BOXES, BULK_VALIDATE, TAXONOMY_BROWSE, FACTS, TAXONOMY_EDIT_AREAS, AI_IDENTIFY,
                  PREDICTIONS, GAME_ADMIN, GAME_PLAY, GAME_STATISTICS, GAME_UNLOCKS, GAME_EXPERTISE, GAME_HISTORY,
-                 MY_DATA, ACCESS_REQUESTS, NOTICE, (UPLOAD, UPDATE), (BULK_FACTS, SPECIES, LOAD_DATA)}
+                 SAMPLES_BROWSE, MY_DATA, ACCESS_REQUESTS, NOTICE, (UPLOAD, UPDATE), (BULK_FACTS, SPECIES, LOAD_DATA)}
         for section in SECTIONS:
             self.assertIn(section.access, known)
             for tab in section.tabs:

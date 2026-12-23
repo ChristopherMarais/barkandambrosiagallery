@@ -63,6 +63,7 @@ INSTALLED_APPS = [
 
     # Local App (Internal Module)
     'beetlesgallery.beetles_app',
+    'beetlesgallery.lab',   # The lab's samples (docs/samples.md)
 ]
 
 MIDDLEWARE = [

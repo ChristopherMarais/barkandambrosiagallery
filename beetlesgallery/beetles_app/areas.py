@@ -26,6 +26,7 @@ superuser changes a setting:
 * Validation is separate from editing: VALIDATE for one record at a time, BULK_VALIDATE for many at once. New
   uploads always arrive unvalidated.
 * So is updating facts: FACTS for one fact at a time, BULK_FACTS for many at once. Neither comes with the other.
+* The lab's samples (docs/samples.md) are for selected people, also just to read: only a superuser gives those switches.
 
 Someone signed in can ask for more with a short note; an approver picks from requestable(): the switches that are
 at "Only people I tick" right now and are not site-level tools.
@@ -52,6 +53,7 @@ GAME_PLAY, GAME_FLAG, GAME_STATISTICS, GAME_UNLOCKS, GAME_EXPERTISE, GAME_HISTOR
     "game_play", "game_flag", "game_statistics", "game_unlocks", "game_expertise", "game_history", "game_admin",
 )
 MY_DATA, ACCESS_REQUESTS = "my_data", "access_requests"
+SAMPLES_BROWSE, SAMPLES_PRIVATE = "samples_browse", "samples_private"
 PATHOGENS_VIEW, PATHOGENS_DOWNLOAD, PATHOGENS_PROPOSALS = (
     "pathogens_view", "pathogens_download", "pathogens_proposals",
 )
@@ -76,12 +78,13 @@ SITE_TOOLS = (TICKED,)                  # site-level tools: only people a superu
 
 # Where a switch is listed: its section, then its tab. The keys are the ones of site_sections.py (a test keeps the
 # names the same as its tabs'). Pathogens is outside the sections, as "Site" would be.
-SECTION_LABELS = {"images": "Images", "taxonomy": "Taxonomy", "ai": "AI", "game": "Game", "account": "Account",
-                  "pathogens": "Pathogens", "site": "Site"}
+SECTION_LABELS = {"images": "Images", "taxonomy": "Taxonomy", "samples": "Samples", "ai": "AI", "game": "Game",
+                  "account": "Account", "pathogens": "Pathogens", "site": "Site"}
 TAB_LABELS = {
     ("images", "browse"): "Image browser", ("images", "annotate"): "Annotate", ("images", "bulk_validate"): "Multi-validate",
     ("images", "data"): "Data", ("taxonomy", "browse"): "Taxonomy browser", ("taxonomy", "edit"): "Edit",
-    ("taxonomy", "data"): "Data", ("ai", "identify"): "Identify", ("ai", "predictions"): "Data",
+    ("taxonomy", "data"): "Data", ("samples", "browse"): "Browse",
+    ("ai", "identify"): "Identify", ("ai", "predictions"): "Data",
     ("game", "play"): "Play", ("game", "statistics"): "Statistics", ("game", "unlocks"): "Unlocks",
     ("game", "history"): "History", ("game", "settings"): "Settings",
     ("account", "data"): "My data", ("account", "access_requests"): "Requests", ("account", "site_notice"): "Notice",
@@ -98,7 +101,7 @@ class Switch:
     tab: str            # and under which tab of that section (TAB_LABELS)
     default: str        # the code's default: who has it while no superuser has changed it
     levels: tuple       # the defaults it may take
-    site_tool: bool = False   # a site-level tool: never given through an access request
+    site_tool: bool = False   # only a superuser gives it, never an access request: site-level tools, the lab's samples
 
     @property
     def page(self):
@@ -161,6 +164,10 @@ SWITCHES = (
            "taxonomy", "data", TICKED, SITE_TOOLS, site_tool=True),
     Switch(LOAD_DATA, "Bulk upload facts", "Bulk upload and load facts from an edge-list CSV (.csv or .csv.gz) or a legacy release ZIP.",
            "taxonomy", "data", TICKED, SITE_TOOLS, site_tool=True),
+    Switch(SAMPLES_BROWSE, "Browse samples", "Find and read the lab's samples that are public.",
+           "samples", "browse", TICKED, SITE_TOOLS, site_tool=True),
+    Switch(SAMPLES_PRIVATE, "See private samples", "Also see samples that are not public, and the lab notes (includes browsing samples).",
+           "samples", "browse", TICKED, SITE_TOOLS, site_tool=True),
     Switch(AI_IDENTIFY, "Identify with IBBI-AI", "Upload or choose a photo to identify beetles with IBBI-AI.",
            "ai", "identify", VISITORS, PUBLIC),
     Switch(AI_KEEP_PHOTO, "Keep uploaded AI photos", "Save submitted AI photos (unvalidated) when the person allows it.",
@@ -229,7 +236,7 @@ GROUP_OF = {key: group_of(key) for key in KEYS}
 # right now, which follows the defaults a superuser has changed.
 REQUESTABLE = [s.key for s in SWITCHES if s.default == TICKED and not s.site_tool]
 # Areas that come with another one: editing names and records includes boxes; bulk validation includes validating one at a time;
-# Facts from publications includes all seven per-category fact editing switches.
+# Facts from publications includes all seven per-category fact editing switches; seeing private samples includes browsing.
 INCLUDED = {
     BOXES: {ANNOTATE},
     VALIDATE: {BULK_VALIDATE},
@@ -240,6 +247,7 @@ INCLUDED = {
     FACTS_SIZE: {FACTS},
     FACTS_TRAITS: {FACTS},
     FACTS_DNA: {FACTS},
+    SAMPLES_BROWSE: {SAMPLES_PRIVATE},
 }
 # The "Staff" preset on the account page (what a curator usually needs); every box can still be changed one by one.
 # Before areas were granted one by one, a curator ("staff") had these.

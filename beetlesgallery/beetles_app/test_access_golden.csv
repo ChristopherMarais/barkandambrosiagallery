@@ -370,6 +370,8 @@ request_access,GET,page,page,page,page,page,page,page,page,page,page,page,page,p
 request_access,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 request_access_sent,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 request_access_sent,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+samples,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+samples,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
 scoped_assign_images,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
 scoped_assign_images,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to access_switches
 scoped_assign_taxon,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method

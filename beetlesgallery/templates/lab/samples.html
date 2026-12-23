@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% load beetle_tags %}
+
+{% block title %}Samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+
+{% block content %}
+<section data-testid="samples-page">
+  <h1 class="page-title">Samples</h1>
+  <p class="page-intro max-w-2xl">The beetles in the lab's collection, and where and when they were collected.</p>
+
+  {% if counts.samples %}
+  <dl class="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl" data-testid="samples-counts">
+    <div class="card p-4">
+      <dt class="text-sm text-gray-500">Samples</dt>
+      <dd class="text-xl font-bold text-gray-900" data-testid="samples-count">{{ counts.samples|digit_groups }}</dd>
+    </div>
+    <div class="card p-4">
+      <dt class="text-sm text-gray-500">Vials</dt>
+      <dd class="text-xl font-bold text-gray-900" data-testid="vials-count">{{ counts.vials|digit_groups }}</dd>
+    </div>
+    <div class="card p-4">
+      <dt class="text-sm text-gray-500">Species and groups</dt>
+      <dd class="text-xl font-bold text-gray-900" data-testid="names-count">{{ counts.names|digit_groups }}</dd>
+    </div>
+  </dl>
+  {% else %}
+  {% include "beetles/includes/empty_state.html" with icon="fi-rr-test-tube" text="No samples yet. They will appear here once the lab's data is loaded." testid="samples-empty" %}
+  {% endif %}
+</section>
+{% endblock %}

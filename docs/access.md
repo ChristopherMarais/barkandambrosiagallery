@@ -10,7 +10,7 @@ The code asks one question, `has_area(user, key)` (`beetles_app/areas.py`):
 1. A superuser: yes, always.
 2. The switch was **given** to this person, or **taken away** from them: that decides.
 3. The person was given a switch that includes this one: yes. (Editing names and records includes boxes; bulk
-   validation includes validating one at a time.)
+   validation includes validating one at a time; seeing private samples includes browsing them.)
 4. Otherwise the switch's **default** for the whole site:
    - "Visitors too": yes for everybody, signed in or not;
    - "Every account": yes for a signed-in account;
@@ -42,6 +42,7 @@ site-level tool.
 | Reading or downloading that needs an account | "Every account", "Only people I tick" |
 | Changing curated data | "Only people I tick", "Every account". Never visitors |
 | Site-level tools (site notice, species tables, model predictions) | "Only people I tick" |
+| The lab's samples, also just to read them (`docs/samples.md`) | "Only people I tick", and never through an access request |
 | A page that works without an account (none is a switch yet) | all three |
 
 The code's defaults are the rules the site had before there were switches. A default a superuser changed is stored
