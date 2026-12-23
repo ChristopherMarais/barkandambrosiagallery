@@ -36,8 +36,8 @@
 
   {% if load.state == "checked" or load.state == "checking" or load.takes_long %}
   <form method="post" class="flex flex-wrap gap-2" data-testid="load-actions">{% csrf_token %}
-    {% if load.state == "checked" %}<button name="do" value="load" class="btn-primary">Load</button>{% endif %}
-    <button name="do" value="discard" class="btn-secondary">Discard</button>
+    {% if load.state == "checked" %}<button name="do" value="load" class="btn-primary hit-area">Load</button>{% endif %}
+    <button name="do" value="discard" class="btn-secondary hit-area">Discard</button>
   </form>
   {% elif load.state == "failed" or load.state == "discarded" %}
   <a href="{% url 'samples_data' %}#load" class="btn-secondary">Choose a file</a>
@@ -77,9 +77,9 @@
   {% endif %}
 
   {% if load.report.other_tables %}
-  <details class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600" data-testid="not-copied">
-    <summary class="cursor-pointer font-semibold text-gray-700 hover:text-gray-900">Also in the file, but not copied</summary>
-    <ul class="mt-3 space-y-1">
+  <details class="rounded-lg border border-gray-200 bg-gray-50 text-sm text-gray-600" data-testid="not-copied">
+    <summary class="cursor-pointer px-4 py-3 font-semibold text-gray-700 hover:text-gray-900">Also in the file, but not copied</summary>
+    <ul class="px-4 pb-3 space-y-1">
       {% for name, rows in load.report.other_tables %}<li class="break-words">{{ name }}: {{ rows|digit_groups }} row{{ rows|pluralize }}</li>{% endfor %}
     </ul>
   </details>
