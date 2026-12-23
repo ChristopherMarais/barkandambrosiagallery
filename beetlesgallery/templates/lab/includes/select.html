@@ -1,0 +1,6 @@
+{% comment %}A filter picked from a list. Needs name, label, value and options.{% endcomment %}<label class="block text-sm font-semibold text-gray-700">{{ label }}
+  <select name="{{ name }}" class="select-chevron mt-1 block h-11 w-full max-w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900">
+    <option value="">Any</option>
+    {% for option in options %}<option value="{{ option }}"{% if option == value %} selected{% endif %}>{{ option }}</option>{% endfor %}
+  </select>
+</label>

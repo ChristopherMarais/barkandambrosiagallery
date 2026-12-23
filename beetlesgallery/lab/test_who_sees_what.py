@@ -6,7 +6,7 @@ from beetlesgallery.beetles_app import access_switches, areas, site_sections
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_PRIVATE
 from beetlesgallery.beetles_app.models import AreaGrant
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
-from beetlesgallery.lab.testing import make_name, make_sample, person
+from beetlesgallery.lab.testing import make_sample, person
 from beetlesgallery.lab.visible import visible_samples
 
 
@@ -47,7 +47,7 @@ class PageTests(PageBehaviourCase):
 
     def numbers(self, user):
         counts = self.page(user).context["counts"]
-        return counts["samples"], counts["vials"], counts["names"]
+        return counts["samples"], counts["vials"]
 
     def test_who_may_open_it(self):
         self.assertRedirectsToLogin(self.client.get(self.url))
@@ -57,14 +57,13 @@ class PageTests(PageBehaviourCase):
             self.assertEqual(self.page(user).status_code, 200)
 
     def test_the_numbers_are_of_what_the_person_may_see(self):
-        one, two = make_name(), make_name("Madeupus alter")
-        make_sample(uffeVialID=1, taxonID=one.taxonID)
-        make_sample(uffeVialID=1, taxonID=two.taxonID)
-        make_sample(uffeVialID=2, taxonID=two.taxonID, uffeIsPublic=0)
+        make_sample(uffeVialID=1)
+        make_sample(uffeVialID=1)
+        make_sample(uffeVialID=2, uffeIsPublic=0)
         make_sample(uffeIsPublic=0)
         reader = person("reader", SAMPLES_BROWSE)
-        self.assertEqual(self.numbers(reader), (2, 1, 2))
-        self.assertEqual(self.numbers(person("lab", SAMPLES_PRIVATE)), (4, 2, 2))
+        self.assertEqual(self.numbers(reader), (2, 1))
+        self.assertEqual(self.numbers(person("lab", SAMPLES_PRIVATE)), (4, 2))
 
     def test_only_private_samples_look_like_no_samples(self):
         reader = person("reader", SAMPLES_BROWSE)
@@ -73,7 +72,7 @@ class PageTests(PageBehaviourCase):
         with_private = self.page(reader).content.decode()
         for page in (without_any, with_private):
             self.assertIn('data-testid="samples-empty"', page)
-            self.assertNotIn('data-testid="samples-counts"', page)
+            self.assertNotIn('data-testid="samples-found"', page)
 
     def test_nothing_on_the_way_keeps_a_copy(self):
         self.assertIn("no-store", self.page(self.superuser)["Cache-Control"])

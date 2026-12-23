@@ -64,6 +64,8 @@ PARAMS = {
     "fact_validate": lambda f, who: {"fact_id": f["fact"]},
     "fact_comment": lambda f, who: {"fact_id": f["fact"]},
     "fact_card": lambda f, who: {"fact_id": f["fact"]},
+    "samples_vial": lambda f, who: {"number": 999999},
+    "samples_record": lambda f, who: {"number": 999999},
     "group_page": lambda f, who: {"rank": "genus", "name": f["genus"]},
     "group_publications": lambda f, who: {"rank": "genus", "name": f["genus"]},
     "group_shared": lambda f, who: {"rank": "genus", "name": f["genus"]},
