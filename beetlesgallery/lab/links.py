@@ -24,6 +24,7 @@ VIAL, RECORD = "vial", "uffe"         # how a specimen ID with a number of the l
 BETWEEN = ("", " ", "_", ":", ": ")   # what can stand between that and the number
 DIGITS = 9                            # at most, with the zeros in front
 LAB_ID = re.compile(rf"({VIAL}|{RECORD})(?:{'|'.join(BETWEEN)})([0-9]{{1,{DIGITS}}})")
+SPECIMEN = Lower(Trim("depicts_specimen"))   # exactly what beetles_lower_specimen_idx holds, so that it is used
 
 
 def read(specimen_id):
@@ -46,10 +47,8 @@ def samples_with(numbers, user):
 
 def visible_images(user):
     """The image records this person may open in the gallery. `specimen` is the specimen ID in the way it is indexed."""
-    if not (has_area(user, BROWSE_IMAGES) and has_area(user, DETAILS)):
-        return Beetles.objects.none()
-    return (Beetles.objects.filter(is_deleted=False, image_asset__is_deleted=False)
-            .annotate(specimen=Lower(Trim("depicts_specimen"))))
+    images = Beetles.objects.filter(is_deleted=False, image_asset__is_deleted=False).annotate(specimen=SPECIMEN)
+    return images if has_area(user, BROWSE_IMAGES) and has_area(user, DETAILS) else images.none()
 
 
 def images_of(samples, user):
