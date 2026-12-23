@@ -29,4 +29,5 @@ $STAGING run --rm --no-deps -T web pixi run python manage.py staging_prepare
 $STAGING up -d --no-deps web worker
 $STAGING exec -T web pixi run python manage.py warm_taxonomy_cache --async || true
 $STAGING exec -T web pixi run python manage.py warm_key_cache --async || true
+$STAGING exec -T web pixi run python manage.py made_up_samples || true   # to try the Samples section with
 echo "Staging has a fresh copy of production's data from $(date -u +%Y-%m-%d\ %H:%M) UTC"

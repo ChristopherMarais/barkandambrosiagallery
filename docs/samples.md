@@ -41,7 +41,8 @@ old and the new value. `lab_load` says which file it came from, who loaded it an
 - The two steps run in the background, in the heavy queue (`tasks.py`). While one is busy its page says "Loading" and opens
   the result by itself. After 15 minutes it offers to discard it: then the server is busy, or the worker was stopped halfway.
   Stopped halfway means that nothing was loaded.
-- Nothing can be loaded on the staging site.
+- Nothing can be loaded on the staging site. It has made-up samples instead (`docs/staging.md`). To get the same ones on your
+  own computer: `python manage.py made_up_samples`, while there are no samples yet.
 - Tables and columns that we do not copy are listed under "Also in the file, but not copied", or as a warning. To copy one,
   add it to `models.py` with a migration. A column we leave out on purpose goes in `LAB_LEFT_OUT`.
 - `dateLastModified` is in UTC in the lab's own exports; its other times are local time.

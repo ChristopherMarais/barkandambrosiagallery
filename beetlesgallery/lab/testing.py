@@ -1,4 +1,4 @@
-"""Made-up samples for the tests of this app. (Not named test_*.py: it holds no tests.)"""
+"""Made-up samples, for the tests of this app and for the command made_up_samples. (Not named test_*.py: it holds no tests.)"""
 import itertools
 import sqlite3
 
