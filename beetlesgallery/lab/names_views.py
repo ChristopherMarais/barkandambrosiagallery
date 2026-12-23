@@ -10,7 +10,7 @@ from django.views.decorators.http import require_GET
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, area_required
 from beetlesgallery.beetles_app.models import Taxon
 
-from . import links, shown
+from . import links, models as lab, shown
 from .names import RANKS
 from .views import is_public
 
@@ -20,9 +20,6 @@ VIEWS = {   # {view: (its label, what is in it)}
     links.ONLY_LAB: ("Only at the lab", "Beetles that have a species at the lab, but not in the gallery."),
     links.ONLY_HERE: ("Only here", "Beetles that have a species in the gallery, but not at the lab."),
 }
-NEEDED = ("uffeID", "uffeVialID", "scientificName", "identifiedBy", "identificationByID", "dateIdentified", "public_from",
-          *(f"taxon__{field}" for field in ("scientificName", "taxonRank", "acceptedNameUsage", "originalNameUsage",
-                                            "taxonGenus", "taxonSubtribe", "taxonTribe", "taxonSubfamily")))
 
 
 def compare_all(user, comparison):
@@ -38,22 +35,22 @@ def compare_all(user, comparison):
             written[number].add(specimen_id.strip())
     taxa = Taxon.objects.only("scientific_name", *RANKS).in_bulk({taxon for names in here.values() for taxon in names if taxon})
 
-    at_lab = defaultdict(list)
-    for sample in links.samples_with(here, user).only(*NEEDED):
-        for number in ((links.VIAL, sample.uffeVialID), (links.RECORD, sample.uffeID)):
+    lab_list, at_lab = lab.Taxon.objects.in_bulk(), defaultdict(list)   # {number: the lab's names}
+    for vial, record, name, said in links.samples_with(here, user).values_list("uffeVialID", "uffeID", "taxon", "scientificName"):
+        for number in ((links.VIAL, vial), (links.RECORD, record)):
             if number in here:
-                at_lab[number].append(sample)
+                at_lab[number].append(lab_list.get(name) or lab.Taxon(scientificName=said))
 
     rows = {view: [] for view in VIEWS}
-    for number, samples in at_lab.items():
+    for number, names in at_lab.items():
         found = defaultdict(set)
         for taxon in here[number]:
-            found[comparison.compare(taxa.get(taxon), samples)].add(taxon)
+            found[comparison.compare(taxa.get(taxon), names)].add(taxon)
         for view in rows.keys() & found.keys():
             rows[view].append({
-                "number": number, "samples": samples, "written": sorted(written[number]),
+                "number": number, "written": sorted(written[number]),
                 "here": sorted(taxa[taxon].scientific_name if taxon else "" for taxon in found[view]),
-                "lab": sorted({" ".join(shown.species(sample)).strip() for sample in samples}),
+                "lab": sorted({shown.filled(name.scientificName) for name in names}),
                 "images": len(set().union(*(here[number][taxon] for taxon in found[view]))),
             })
     for view, found in rows.items():   # the same names together, by the side that has a species
@@ -62,16 +59,16 @@ def compare_all(user, comparison):
     return rows
 
 
-def line(row, comparison, people):
-    """A row as it is shown."""
+def line(row, samples, comparison, people):
+    """A row as it is shown, with the samples that have its number."""
     names = {}
-    for sample in row["samples"]:
-        answer, name = comparison.at_lab(sample), shown.species(sample)
+    for sample in samples:
+        answer, name = comparison.find(links.name_at_lab(sample)), shown.species(sample)
         by, on = shown.identifier(sample, people), shown.day(sample.dateIdentified)
         names[name, by, on] = {"name": name, "by": by, "on": on, "not_in_our_list": answer.is_species and not answer.species}
     kind, number = row["number"]
     return {"here": row["here"], "lab": names.values(), "images": row["images"], "is_vial": kind == links.VIAL, "number": number,
-            "private": not all(map(is_public, row["samples"])),
+            "private": not all(map(is_public, samples)),
             "search": " OR ".join(f'specimen:"{specimen_id}"' for specimen_id in row["written"])}
 
 
@@ -84,7 +81,11 @@ def names(request):
     view = request.GET.get("show")
     view = view if view in VIEWS else links.DIFFERENT
     page, people = Paginator(rows[view], PER_PAGE).get_page(request.GET.get("page")), shown.people()
+    samples = defaultdict(list)
+    for sample in links.samples_with([row["number"] for row in page], request.user):
+        samples[links.VIAL, sample.uffeVialID].append(sample)
+        samples[links.RECORD, sample.uffeID].append(sample)
     return render(request, "lab/names.html", {
         "views": [(key, label, len(rows[key])) for key, (label, _) in VIEWS.items()], "view": view, "about": VIEWS[view][1],
-        "page": page, "lines": [line(row, comparison, people) for row in page],
+        "page": page, "lines": [line(row, samples[row["number"]], comparison, people) for row in page],
     })

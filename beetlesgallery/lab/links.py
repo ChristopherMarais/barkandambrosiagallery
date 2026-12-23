@@ -69,31 +69,37 @@ SAME, DIFFERENT, ONLY_LAB, ONLY_HERE = "same", "different", "lab", "here"
 
 class Comparison:
     """
-    Compares our name of a beetle (a row of our species list, or None) with the samples it can be of. Make one for a page: it
-    reads our species list once, and only when the two sides do not write the same name.
+    Compares our name of a beetle (a row of our species list, or None) with the lab's names for it (name_at_lab, of each sample
+    it can be of). Make one for a page: it reads our species list once, and only when the two sides do not write the same name.
     """
+    def __init__(self):
+        self._found = {}   # {a name of the lab: the answer}, because many samples have the same one
+
     @cached_property
     def _ours(self):
         return OurNames()
 
-    def at_lab(self, sample):
-        """What the lab's name of a sample is in our list (names.Answer)."""
-        return self._ours.find(name_at_lab(sample))
+    def find(self, name):
+        """What a name of the lab is in our list (names.Answer)."""
+        key = name.pk or name.scientificName
+        if key not in self._found:
+            self._found[key] = self._ours.find(name)
+        return self._found[key]
 
-    def match(self, taxon, samples):
-        """The first of the samples that has our species, or None."""
+    def match(self, taxon, names):
+        """The first of the lab's names that is our species, or None."""
         here = species_here(taxon.scientific_name) if taxon else ""
         if not here:
             return None
-        same = (sample for sample in samples if as_species(name_at_lab(sample).scientificName) == here)
-        other_name = (sample for sample in samples if here in [as_species(one.name) for one in self.at_lab(sample).species])
+        same = (name for name in names if as_species(name.scientificName) == here)
+        other_name = (name for name in names if here in [as_species(one.name) for one in self.find(name).species])
         return next(same, None) or next(other_name, None)
 
-    def compare(self, taxon, samples):
+    def compare(self, taxon, names):
         """SAME, DIFFERENT, ONLY_LAB or ONLY_HERE (which side has a species), or None when neither has one."""
-        if self.match(taxon, samples):
+        if self.match(taxon, names):
             return SAME
-        at_lab = [self.at_lab(sample) for sample in samples]
+        at_lab = [self.find(name) for name in names]
         groups = [answer.group for answer in at_lab if not answer.is_species]
         if not (taxon and species_here(taxon.scientific_name)):
             return ONLY_LAB if len(groups) < len(at_lab) else None

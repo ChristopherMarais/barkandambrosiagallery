@@ -34,17 +34,19 @@ def sample_of_image(context, image):
     samples = list(links.samples_with([number], context["request"].user)) if number else []
     if not samples:
         return {}
-    names = links.Comparison()
-    sample = names.match(image.taxon, samples) or samples[0]
-    differs = image.taxon and names.compare(image.taxon, samples) == links.DIFFERENT
+    names, comparison = [links.name_at_lab(one) for one in samples], links.Comparison()
+    match = comparison.match(image.taxon, names)
+    sample = samples[names.index(match) if match else 0]
+    lab_has = []
+    if image.taxon and comparison.compare(image.taxon, names) == links.DIFFERENT:
+        lab_has = names_of(one for one, name in zip(samples, names) if comparison.find(name).is_species)
     said = (("Place", shown.place(sample)), ("Collected", shown.when(sample)),
             ("Collected by", shown.collector(sample, shown.people())),
             ("Host or other species", shown.filled(sample.associatedTaxa)))
     return {
         "sample": sample, "is_vial": number[0] == links.VIAL, "private": not is_public(sample), "here": image.taxon,
         "name": shown.species(sample), "others": [name for name in names_of(samples) if name != shown.species(sample)],
-        "lab_has": names_of(one for one in samples if names.at_lab(one).is_species) if differs else [],
-        "said": [row for row in said if row[1]],
+        "lab_has": lab_has, "said": [row for row in said if row[1]],
     }
 
 
