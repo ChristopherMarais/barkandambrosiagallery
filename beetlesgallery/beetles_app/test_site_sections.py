@@ -80,6 +80,7 @@ class ListTests(SimpleTestCase):
             "/my-uploads/facts/12/": ("taxonomy", "data"),
             "/taxonomy/data/": ("taxonomy", "data"),
             "/taxonomy/load/": ("taxonomy", "data"),
+            "/samples/names/": ("samples", "names"),
             "/samples/data/load/12/": ("samples", "data"),
             "/my-uploads/": ("account", "data"),
             "/beetles/data/": ("images", "data"),
