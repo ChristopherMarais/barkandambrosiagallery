@@ -186,7 +186,7 @@ class NamesPageTests(PageBehaviourCase):
         self.vial(4, self.minor, "Alius unus", ("Remotus sp_1", "morphospecies"))
         rows = self.all_rows(self.reader)
         self.assertEqual({view: [row[0] for row in found] for view, found in rows.items()}, {"different": ["Vial 4", "Vial 2"], "here": ["Vial 3"]})
-        self.assertEqual(rows["different"][1], ("Vial 2", "Fictus minor", "Alius unus Tertius novus Not in the gallery's species list", "1 image"))
+        self.assertEqual(rows["different"][1], ("Vial 2", "Fictus minor", "Alius unus Tertius novus (not in the gallery's species list)", "1 image"))
 
     def test_several_images_of_one_specimen_are_one_row(self):
         beetle = self.vial(1, self.minor, "Alius unus")
@@ -206,8 +206,13 @@ class NamesPageTests(PageBehaviourCase):
         Person.objects.create(number=1, userID="jdoe", userFullName="Doe, Jane")
         self.vial(1, self.minor, "Alius unus", identificationByID="jdoe", dateIdentified="2019-07-03")
         self.vial(2, self.minor, "Alius unus", dateIdentified="2019-07-00")
-        self.assertEqual([row[2] for row in self.rows(self.reader)],
-                         ["Alius unus Identified by Doe, Jane, 3 Jul 2019", "Alius unus Identified, July 2019"])
+        self.vial(3, self.minor, "Alius unus", "Alius duo", identifiedBy="Roe, Rick")
+        make_sample(uffeVialID=3, scientificName="Alius tres")
+        self.assertEqual([row[2] for row in self.rows(self.reader)], [
+            "Alius unus Alius duo (not in the gallery's species list) Identified by Roe, Rick Alius tres (not in the gallery's species list)",
+            "Alius unus Identified by Doe, Jane, 3 Jul 2019",
+            "Alius unus Identified, July 2019",
+        ])
 
     def test_private_samples_are_in_no_list_and_no_number(self):
         for number, taxon, name in ((1, self.minor, "Alius unus"), (2, None, "Alius unus"), (3, self.minor, None)):
@@ -224,7 +229,7 @@ class NamesPageTests(PageBehaviourCase):
         make_sample(uffeVialID=2, scientificName="Secretus occultus", uffeIsPublic=0)
         self.assertEqual(self.all_rows(self.reader), {"different": [(f"Vial {number}", "Fictus minor", "Alius unus", "1 image") for number in (1, 2)]})
         self.assertNotContains(self.page(self.reader), "not-public")
-        self.assertEqual([row[::2] for row in self.rows(self.insider)], [("Vial 2", "Alius unus Secretus occultus Not in the gallery's species list")])
+        self.assertEqual([row[::2] for row in self.rows(self.insider)], [("Vial 2", "Alius unus Secretus occultus (not in the gallery's species list)")])
 
     def test_only_images_this_person_may_see_and_samples_that_are_still_there(self):
         self.vial(1, self.minor, "Alius unus")

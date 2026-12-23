@@ -61,13 +61,14 @@ def compare_all(user, comparison):
 
 def line(row, samples, comparison, people):
     """A row as it is shown, with the samples that have its number."""
-    names = {}
+    at_lab = defaultdict(dict)   # {(who identified it, when): {name: whether it is a species that we do not have}}
     for sample in samples:
-        answer, name = comparison.find(links.name_at_lab(sample)), shown.species(sample)
-        by, on = shown.identifier(sample, people), shown.day(sample.dateIdentified)
-        names[name, by, on] = {"name": name, "by": by, "on": on, "not_in_our_list": answer.is_species and not answer.species}
+        answer = comparison.find(links.name_at_lab(sample))
+        names = at_lab[shown.identifier(sample, people), shown.day(sample.dateIdentified)]
+        names[shown.species(sample)] = answer.is_species and not answer.species
     kind, number = row["number"]
-    return {"here": row["here"], "lab": names.values(), "images": row["images"], "is_vial": kind == links.VIAL, "number": number,
+    return {"here": row["here"], "lab": [(by, on, names.items()) for (by, on), names in at_lab.items()],
+            "images": row["images"], "is_vial": kind == links.VIAL, "number": number,
             "private": not all(map(is_public, samples)),
             "search": " OR ".join(f'specimen:"{specimen_id}"' for specimen_id in row["written"])}
 
