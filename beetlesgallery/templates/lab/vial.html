@@ -48,8 +48,8 @@
         <div class="min-w-0"><dt class="card-label">{{ label }}</dt><dd class="whitespace-pre-line break-words text-gray-900">{{ value }}</dd></div>
         {% endfor %}
       </dl>
-      <details class="mt-3 border-t border-gray-100" data-testid="all-fields">
-        <summary class="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-gray-700">All fields</summary>
+      <details class="group mt-3 border-t border-gray-100" data-testid="all-fields">
+        <summary class="flex min-h-11 cursor-pointer items-center justify-between text-sm font-semibold text-gray-700">All fields <i class="fi fi-rr-angle-small-down text-gray-400 transition-transform group-open:rotate-180" aria-hidden="true"></i></summary>
         {% for group, fields in beetle.groups %}
         <h4 class="card-label mt-3">{{ group }}</h4>
         <dl class="mt-1 divide-y divide-gray-100 text-sm">
@@ -64,13 +64,13 @@
   </div>
 
   {% if updates %}
-  <details class="card mt-4" data-testid="updates">
-    <summary class="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-gray-700">Updates</summary>
+  <details class="card group mt-4" data-testid="updates">
+    <summary class="flex min-h-11 cursor-pointer items-center justify-between text-sm font-semibold text-gray-700">Updates <i class="fi fi-rr-angle-small-down text-gray-400 transition-transform group-open:rotate-180" aria-hidden="true"></i></summary>
     <ul class="divide-y divide-gray-100 text-sm">
       {% for update in updates %}
       <li class="py-2">
         <p class="text-gray-500">{{ update.when|date:"j M Y H:i" }}, record {{ update.record }}: {{ update.kind }}</p>
-        {% for label, was, became in update.changes %}
+        {% for label, was, became in update.values %}
         <p class="whitespace-pre-line break-words text-gray-900"><strong>{{ label }}</strong>: {{ was|default:"empty" }} <i class="fi fi-rr-arrow-right text-xs text-gray-400" aria-label="became" role="img"></i> {{ became|default:"empty" }}</p>
         {% endfor %}
       </li>

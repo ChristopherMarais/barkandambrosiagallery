@@ -372,6 +372,14 @@ request_access_sent,GET,page,page,page,page,page,page,page,page,page,page,page,p
 request_access_sent,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 samples,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
 samples,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_data,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+samples_data,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_load,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found
+samples_load,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to samples_load
+samples_load_file,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_load_file,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request
+samples_load_state,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found
+samples_load_state,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
 samples_record,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found
 samples_record,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
 samples_vial,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found

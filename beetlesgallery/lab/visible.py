@@ -16,3 +16,8 @@ def visible_samples(user):
     if has_area(user, SAMPLES_PRIVATE):
         return Sample.objects.all()
     return Sample.objects.filter(public_from__lte=timezone.now().date())
+
+
+def is_public(sample):
+    """The same rule, for one sample that is here already."""
+    return sample.public_from is not None and sample.public_from <= timezone.now().date()

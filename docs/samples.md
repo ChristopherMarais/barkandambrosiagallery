@@ -11,6 +11,7 @@ It is being built in small steps. This page says what is there now.
 |---|---|
 | Browse samples | The section, with the samples that are public |
 | See private samples | Also the samples that are not public, and the lab notes. Includes browsing |
+| Load samples | Load a copy of the lab's database. Includes seeing private samples, because the file has all of them |
 
 - Only a superuser can give these, one person at a time. They cannot be opened to every account, and an access request
   cannot give them.
@@ -27,21 +28,49 @@ In the code: whatever shows samples starts at `visible_samples(user)` in `beetle
 
 - **The search box.** A number finds the vial with that number and the record with that number, the vial first.
   `vial 12` means only the vial, `UFFE 12` only the record. Otherwise every word has to be found somewhere: species (also
-  its genus and tribe), country, state, county, place, collectors, host, project, field number. With "See private
-  samples" also the lab notes.
+  its genus and tribe), country, state, county, place, collectors, host, project, field number, and the year it was
+  collected. With "See private samples" also the lab notes.
 - **Filters.** Species or group, country, state, collector, host, project, how it was collected, kept in, collected from
   and until (a year or a date; a sample counts when its own period overlaps), and with "See private samples" only the
   ones that are not public. What they offer is only what the person may see.
 - The search and the filters are in the address, so a list can be bookmarked or sent to somebody.
 
 **The page of a vial** (`/samples/vial/<number>/`) shows on top what its beetles share, then each kind of beetle, with
-"All fields" and the "Updates" since it was first loaded. A value that is not the same for all of them is shown at each
-one instead. `/samples/record/<number>/` is the address of one record: it goes to the record on its vial's page, and
+"All fields". A value that is not the same for all of them is shown at each one instead. People with "See private samples"
+also get the "Updates" since it was first loaded. `/samples/record/<number>/` is the address of one record: it goes to the record on its vial's page, and
 shows it by itself when it has no vial.
 
 How values are written (dates, names of people, what counts as not filled in) is in one place, `lab/shown.py`; the
 search and the filters are in `lab/browse.py`. Lab notes, the public mark, the waiting days and "Related samples" (which
-names other records) are only for people with "See private samples", also in the updates.
+names other records) are only for people with "See private samples".
+
+## Loading a copy of the lab's database
+
+Samples, Data, "Load samples". It takes an SQLite file of the lab's database, up to 95 MB.
+
+1. **Choose the file.** Only our tables and columns are taken out of it. The lab's passwords and email addresses are not
+   copied, and the file itself is not kept.
+2. **Look at the check.** For every table: how many rows are new, updated, gone or back, and which fields are updated in
+   how many samples. Nothing is loaded yet. There is a warning when the file is older than the samples here, when more than
+   1 in 100 samples are missing from it, when more than 1 in 5 would be updated, and when the lab has a new column.
+3. **Load or discard it.** Loading does all of it or nothing. It compares again, in case something was updated in between.
+
+A file with nothing new in it is done at once. A new file takes the place of one that is still waiting for an answer.
+
+What every row was before is kept in `lab_update`: the table, the number of the row, what happened, and for each field the
+old and the new value. `lab_load` says which file it came from, who loaded it and when.
+
+- The two steps run in the background, in the heavy queue (`tasks.py`). While one is busy its page says "Loading" and opens
+  the result by itself. After 15 minutes it offers to discard it: then the server is busy, or the worker was stopped halfway.
+  Stopped halfway means that nothing was loaded.
+- Nothing can be loaded on the staging site. It has made-up samples instead (`docs/staging.md`). To get the same ones on your
+  own computer: `python manage.py made_up_samples`, while there are no samples yet.
+- Tables and columns that we do not copy are listed under "Also in the file, but not copied", or as a warning. To copy one,
+  add it to `models.py` with a migration. A column we leave out on purpose goes in `LAB_LEFT_OUT`.
+- `dateLastModified` is in UTC in the lab's own exports; its other times are local time.
+
+In the code: `beetlesgallery/lab/loading.py`. The check and the loading are the same walk through the rows, so what is loaded
+is what the check said.
 
 ## The tables
 
@@ -55,6 +84,7 @@ here (`models.py`):
 | `lab_project`, `lab_protocol`, `lab_country` | The lab's fixed lists |
 | `lab_person` | Who the user names in the samples are. Names only: no passwords, no email addresses |
 | `lab_photo` | What the lab knows about a photo. The picture itself is not here |
+| `lab_load`, `lab_update` | Ours, not the lab's: which files were loaded, and what every row was before |
 
 Rules for these tables:
 

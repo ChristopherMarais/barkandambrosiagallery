@@ -6,7 +6,7 @@ species names, and which values count as "nothing there".
 """
 import re
 
-from .models import LAB_DATE, Person, Sample, days_of
+from .models import LAB_DATE, Person, Sample, Update, days_of
 
 # Every field of a sample is in exactly one group (test_vial_page.py), in the order it is read: what was written on the
 # label ("verbatim...") next to the value made from it.
@@ -209,18 +209,17 @@ def all_fields(sample, names, private):
     return groups
 
 
-def history(updates, names, private):
+def history(rows, names):
     """
-    The updates of the records on a page, newest first, or nothing when they were only ever added. What only people with
-    "See private samples" may read is left out, and with it an update that was about nothing else.
+    The updates of these samples, newest first, or nothing when they were only ever added. Only for people with "See
+    private samples": a sample that is public now may have been private when it was updated.
     """
-    shown = []
-    for update in updates:
-        changes = [(label(field), value(field, was, names), value(field, became, names))
-                   for field, (was, became) in update.values.items()
-                   if field in Sample.lab_fields() and (private or field not in PRIVATE_FIELDS)]
-        if update.values and not changes:
-            continue
-        shown.append({"when": update.made_at, "kind": update.get_kind_display(), "record": update.number,
-                      "changes": changes})
-    return shown[::-1] if any(row["kind"] != "Added" for row in shown) else []
+    updates = list(Update.objects.filter(table=Sample.LAB_TABLE, number__in=[sample.uffeID for sample in rows])
+                   .order_by("-made_at", "-id"))
+    if all(update.kind == Update.Kind.ADDED for update in updates):
+        return []
+    fields = set(Sample.lab_fields())
+    return [{"when": update.made_at, "kind": update.get_kind_display(), "record": update.number,
+             "values": [(label(field), value(field, was, names), value(field, became, names))
+                        for field, (was, became) in update.values.items() if field in fields]}
+            for update in updates]

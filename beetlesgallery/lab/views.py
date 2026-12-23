@@ -4,21 +4,15 @@ from django.db.models import Count
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
-from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_PRIVATE, area_required, has_area
 
 from . import browse, shown
-from .models import Sample, Update
-from .visible import visible_samples
+from .visible import is_public, visible_samples
 
 PER_PAGE = 50
-
-
-def is_public(sample):
-    return sample.public_from is not None and sample.public_from <= timezone.now().date()
 
 
 @never_cache
@@ -99,10 +93,9 @@ def vial_page(request, rows, title):
             "differs": [(label, values[index]) for label, values in differing],
             "groups": shown.all_fields(sample, names, private),
         })
-    updates = Update.objects.filter(table=Sample.LAB_TABLE, number__in=[sample.uffeID for sample in rows])
     return render(request, "lab/vial.html", {
         "title": title, "vial": rows[0].uffeVialID, "shared": shared, "beetles": beetles,
-        "updates": shown.history(updates.order_by("made_at", "id"), names, private),
+        "updates": shown.history(rows, names) if private else [],
     })
 
 

@@ -124,25 +124,21 @@ class UpdatesTests(VialCase):
 
     def test_only_added_is_not_shown(self):
         self.add("added")
-        self.assertNotContains(self.vial(), 'data-testid="updates"')
+        self.assertNotContains(self.vial(self.insider), 'data-testid="updates"')
 
-    def test_what_it_was_and_became_without_what_is_private(self):
+    def test_what_it_was_and_became_for_people_who_may_see_private_samples(self):
         self.add("added")
         self.add("updated", {"eventDate": ["2019-00-00", "2019-06-00"], "uffeLabNotes": ["oldnote", "zebrawood"]})
         self.add("updated", {"uffeIsPublic": [0, 1], "associatedOccurrences": [None, "UFFE_2"]})
         self.add("updated", {"locality": [None, "Secret place"]}, number=2)
-        response = self.vial()
-        for text in ('data-testid="updates"', "June 2019", "Collected on"):
-            self.assertContains(response, text)
-        for text in ("oldnote", "UFFE_2", "Secret place", "record 2"):
-            self.assertNotContains(response, text)
-        self.assertEqual(len(response.context["updates"]), 2)
         response = self.vial(self.insider)
-        for text in ("oldnote", "UFFE_2", "Secret place", "record 2"):
+        for text in ('data-testid="updates"', "Collected on", "oldnote", "UFFE_2", "Secret place", "record 2"):
             self.assertContains(response, text)
+        self.assertEqual([update["record"] for update in response.context["updates"]], [2, 1, 1, 1])
 
-    def test_an_update_of_private_things_alone_leaves_no_trace(self):
-        self.add("added")
-        self.add("updated", {"uffeLabNotes": ["", "zebrawood"]})
-        self.assertNotContains(self.vial(), 'data-testid="updates"')
-        self.assertContains(self.vial(self.insider), 'data-testid="updates"')
+    def test_for_others_they_leave_no_trace(self):
+        """A sample that is public now may have been private then."""
+        self.add("updated", {"uffeIsPublic": [0, 1], "locality": ["Secret place", "Old Mill"]})
+        response = self.vial()
+        for text in ('data-testid="updates"', "Secret place"):
+            self.assertNotContains(response, text)

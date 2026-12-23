@@ -26,5 +26,6 @@ $STAGING run --rm --no-deps -T web pixi run python manage.py staging_prepare
 $STAGING up -d --no-deps web worker
 $STAGING exec -T web pixi run python manage.py warm_taxonomy_cache --async || true
 $STAGING exec -T web pixi run python manage.py warm_key_cache --async || true
+$STAGING exec -T web pixi run python manage.py made_up_samples || true   # to try the Samples section with
 docker image prune -f > /dev/null
 echo "Staging is on $(git rev-parse --short HEAD)"

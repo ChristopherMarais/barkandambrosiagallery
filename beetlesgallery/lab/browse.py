@@ -33,6 +33,7 @@ SORTS = {
                             "stateProvince", "-uffeID")),
 }
 A_NUMBER = re.compile(r"\s*(?:(vial|uffe)[\s_#:.\-]*)?(\d+)\s*", re.IGNORECASE)
+A_YEAR = re.compile(r"(1[89]|20)\d\d")
 A_DATE = re.compile(r"(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?")
 LARGEST = 2**31 - 1   # more than a number column can hold
 
@@ -52,7 +53,8 @@ def asked_number(text):
 def search(rows, text, private):
     """
     A number finds the vial and the record with that number ("vial 12" only the vial, "UFFE 12" only the record).
-    Otherwise every word has to be somewhere in the sample; in the lab notes only for who may read them.
+    Otherwise every word has to be somewhere in the sample ("georgia 2019": the year it was collected counts as well); in
+    the lab notes only for who may read them.
     """
     if number := asked_number(text):
         kind, number = number
@@ -65,6 +67,8 @@ def search(rows, text, private):
         found = Q()
         for field in fields:
             found |= Q(**{f"{field}__icontains": word})
+        if A_YEAR.fullmatch(word):
+            found |= Q(eventDate__startswith=word) | Q(latestDateCollected__startswith=word)
         rows = rows.filter(found | Q(recordedByID__in=user_names(word)))
     return rows
 

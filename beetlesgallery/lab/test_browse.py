@@ -75,6 +75,8 @@ class SearchTests(BrowseCase):
             self.assertEqual(self.found(q=text), [11], text)
         self.assertEqual(self.found(q="quimby pinus"), [12])
         self.assertEqual(self.found(q="acorn pinus"), [])
+        for text, expected in (("freedonia 2019", [11]), ("2018 pinus", [12]), ("freedonia 2018", [])):   # the year
+            self.assertEqual(self.found(q=text), expected, text)
 
     def test_a_huge_number_finds_nothing(self):
         for text in ("9" * 30, "vial " + "9" * 30):

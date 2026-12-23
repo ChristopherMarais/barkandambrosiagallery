@@ -89,6 +89,8 @@ PARAMS = {
     "ai_key_rule_delete": lambda f, who: {"rule_id": 999999},
     "scoped_revoke_taxon": lambda f, who: {"assignment_id": 999999},
     "scoped_user_images": lambda f, who: {"user_id": f["player"]},
+    "samples_load": lambda f, who: {"pk": 999999},
+    "samples_load_state": lambda f, who: {"pk": 999999},
     "game_play": lambda f, who: {"mode": "classify"},
     "game_profile": lambda f, who: {"user_id": f["player"]},
     "game_player_expertise": lambda f, who: {"user_id": f["player"]},

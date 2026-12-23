@@ -10,7 +10,7 @@ from beetlesgallery.beetles_app import areas, site_sections
 from beetlesgallery.beetles_app.areas import (
     ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, FACTS, FACTS_HOSTS,
     GAME_ADMIN, GAME_EXPERTISE, GAME_HISTORY, GAME_PLAY, GAME_STATISTICS, GAME_UNLOCKS, LOAD_DATA, MY_DATA,
-    NOTICE, PREDICTIONS, SAMPLES_BROWSE, SPECIES, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, UPDATE, UPLOAD,
+    NOTICE, PREDICTIONS, SAMPLES_BROWSE, SAMPLES_LOAD, SPECIES, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, UPDATE, UPLOAD,
 )
 from beetlesgallery.beetles_app.models import AreaGrant
 from beetlesgallery.beetles_app.site_sections import (
@@ -49,7 +49,7 @@ class ListTests(SimpleTestCase):
         known = {site_sections.EVERYONE, site_sections.ACCOUNT, site_sections.SUPERUSER,
                  BROWSE_IMAGES, BOXES, BULK_VALIDATE, TAXONOMY_BROWSE, FACTS, TAXONOMY_EDIT_AREAS, AI_IDENTIFY,
                  PREDICTIONS, GAME_ADMIN, GAME_PLAY, GAME_STATISTICS, GAME_UNLOCKS, GAME_EXPERTISE, GAME_HISTORY,
-                 SAMPLES_BROWSE, MY_DATA, ACCESS_REQUESTS, NOTICE, (UPLOAD, UPDATE), (BULK_FACTS, SPECIES, LOAD_DATA)}
+                 SAMPLES_BROWSE, SAMPLES_LOAD, MY_DATA, ACCESS_REQUESTS, NOTICE, (UPLOAD, UPDATE), (BULK_FACTS, SPECIES, LOAD_DATA)}
         for section in SECTIONS:
             self.assertIn(section.access, known)
             for tab in section.tabs:
@@ -80,6 +80,7 @@ class ListTests(SimpleTestCase):
             "/my-uploads/facts/12/": ("taxonomy", "data"),
             "/taxonomy/data/": ("taxonomy", "data"),
             "/taxonomy/load/": ("taxonomy", "data"),
+            "/samples/data/load/12/": ("samples", "data"),
             "/my-uploads/": ("account", "data"),
             "/beetles/data/": ("images", "data"),
             "/upload/": ("images", "data"),
