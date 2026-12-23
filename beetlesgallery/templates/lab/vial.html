@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+
+{% block title %}Samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+
+{% block content %}
+<section data-testid="vial-page">
+  <h1 class="page-title">{% if rows.0.uffeVialID %}Vial {{ rows.0.uffeVialID }}{% else %}Record {{ number }}{% endif %}</h1>
+  <ul>{% for row in rows %}<li id="record-{{ row.uffeID }}">{{ row.scientificName|default:"" }}</li>{% endfor %}</ul>
+</section>
+{% endblock %}
