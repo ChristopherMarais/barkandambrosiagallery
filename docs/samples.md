@@ -44,6 +44,54 @@ How values are written (dates, names of people, what counts as not filled in) is
 search and the filters are in `lab/browse.py`. Lab notes, the public mark, the waiting days and "Related samples" (which
 names other records) are only for people with "See private samples", also in the updates.
 
+## Samples and images
+
+The specimen ID of an image can be a number of the lab: `Vial_12` is what is in vial 12, `UFFE 345` is record 345. Only a
+whole match counts. Capitals and zeros in front make no difference, and between the word and the number can be a space, an
+underscore, a colon or nothing. `Vial_12a` is not a number of the lab. The two are put together when somebody opens a page,
+so nothing is stored.
+
+- **On the page of an image:** the block "Sample", with the vial, the species at the lab, where, when and by whom it was
+  collected, and the host. When a vial has several kinds of beetles, the one of the image comes first and the others are
+  under "Also in this vial". When the lab has another species, the block starts with that.
+- **On the page of a vial or a record:** its images, at most 24, and a link to all of them in the image browser.
+- **Samples, Names:** the beetles that have another name on the other side, one row for each specimen ID. "Different" has
+  those with a species on both sides, "Only at the lab" and "Only here" those with a species on one side: the other side
+  has nothing, or only a group such as a genus. Nothing can be changed there.
+
+Who sees it:
+
+- Only people with "Browse samples". For everybody else the page of an image is what it was, without a question to the
+  database. For the people who do see samples no cache on the way may keep that page (`Cache-Control: no-store`).
+- A private sample is not in a block, a row or a number for somebody without "See private samples". It is not compared
+  either: a row that is missing because a private sample has the same name as we do would say that it is there.
+- Only images that the person may open in the gallery are shown and counted.
+- A sample that is gone at the lab only shows on its own page.
+
+In the code: `lab/links.py`, `lab/templatetags/lab_links.py` and `lab/names_views.py`.
+
+## The lab's names and ours
+
+The lab has a species list of its own. `OurNames().find(name)` in `lab/names.py` says what a row of it is in our list, and
+how that was found:
+
+1. **Same name.** Genus and species are the same. Capitals, author, year and subgenus make no difference.
+2. **Older name.** It is a synonym in our list, or the accepted or the original name that the lab has for it is in our list.
+3. **Written another way.** In the same genus: another ending (*niger*, *nigra*) or a letter more or less. In another genus:
+   only in the same tribe, and only when the years are at most two apart.
+4. **Not found.** Then the answer is the smallest group of ours that it is in: genus, subtribe, tribe or subfamily. That is
+   also the answer for a name that is only a group, or a morphospecies.
+
+`confirm` says that the answer is only a suggestion, and that a person has to look at it. That is always so for "written
+another way", and for an answer with several species: an older name of two species, or a name in our list for which the lab
+gives another species of ours as the accepted name.
+
+How good the suggestions are was tried with names that are in both lists: hide one, and look for it again. 92 in 100 of the
+suggestions were right. Without the rule about the tribe and the years, most of the names of species that we do not have
+got a wrong one.
+
+The tab "Names" counts a suggestion as the same species, so that two names of one species are never listed as different.
+
 ## Loading a copy of the lab's database
 
 Samples, Data, "Load samples". It takes an SQLite file of the lab's database, up to 95 MB.
