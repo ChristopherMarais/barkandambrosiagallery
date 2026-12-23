@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% load beetle_tags %}
+
+{% block title %}Sample data | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+
+{% block content %}
+<section class="max-w-4xl space-y-6" data-testid="samples-data-page">
+  <div>
+    <h1 class="page-title">Sample data</h1>
+    <p class="page-intro max-w-2xl">Bring the samples here up to date with a copy of the lab's database.</p>
+  </div>
+
+  {% if open_load %}
+  <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3" data-testid="open-load">
+    <p class="min-w-0 text-sm text-amber-900 break-words"><strong>{{ open_load.file_name }}</strong>: {{ open_load.get_state_display|lower }}.</p>
+    <a href="{% url 'samples_load' open_load.pk %}" class="btn-secondary">Open</a>
+  </div>
+  {% endif %}
+
+  <div class="divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white overflow-hidden">
+    <button type="button" onclick="openModal('modal-load-samples')" data-testid="open-load-samples"
+      class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
+      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-database" aria-hidden="true"></i></span>
+      <span class="flex-1 min-w-0">
+        <span class="block text-sm font-semibold text-gray-900">Load samples</span>
+        <span class="block text-xs text-gray-500" data-testid="samples-here">{% if samples %}{{ samples|digit_groups }} sample{{ samples|pluralize }} here{% if as_of %}, last updated at the lab on {{ as_of|date:"j M Y" }}{% endif %}.{% else %}No samples here yet.{% endif %}</span>
+      </span>
+      <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0" aria-hidden="true"></i>
+    </button>
+  </div>
+</section>
+
+<div id="modal-load-samples" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="load-samples-heading" role="dialog" aria-modal="true" data-testid="load-samples-modal">
+  <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-load-samples')"></div>
+  <div class="flex min-h-screen items-center justify-center p-4">
+    <form id="form-load-samples" method="post" action="{% url 'samples_load_file' %}" enctype="multipart/form-data" data-max-bytes="{{ max_bytes }}"
+      class="relative w-full max-w-2xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90dvh]">
+      {% csrf_token %}
+      <div class="px-4 py-3 sm:px-6 sm:py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
+        <h2 id="load-samples-heading" class="text-lg font-bold text-gray-900 flex items-center gap-2">
+          <i class="fi fi-rr-database text-gray-500" aria-hidden="true"></i>
+          Load samples
+        </h2>
+        <button type="button" onclick="closeModal('modal-load-samples')" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition hit-area">
+          <i class="fi fi-rr-cross text-lg" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="p-4 sm:p-6 overflow-y-auto space-y-5">
+        {% if staging %}
+        <p class="text-sm text-gray-700" data-testid="not-on-staging">This is the staging site. The lab's samples are never loaded here.</p>
+        {% else %}
+        {% include "beetles/includes/drop_zone.html" with input_id="samples-file" name="file" label="Copy of the lab's database" type_label=".sqlite" max_mb=max_mb accept=".sqlite,.sqlite3,.db" required=True small=True %}
+        <p class="text-sm text-gray-600">The file is checked first. You see what would be updated, and nothing is loaded until you say so. Passwords and email addresses in it are not copied, and the file itself is not kept.</p>
+        <div id="progress-container-samples" class="hidden">
+          <div class="progress-bar h-1.5">
+            <div id="progress-bar-samples" class="progress-bar-fill transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <p id="progress-text-samples" class="text-sm text-gray-500 mt-2 text-center break-words" role="status">Loading</p>
+        </div>
+        {% endif %}
+
+        {% if loads %}
+        <div class="space-y-3 pt-2 border-t border-gray-200" data-testid="earlier-loads">
+          <h3 class="text-base font-semibold text-gray-900">Earlier files</h3>
+          <ul class="divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white overflow-hidden">
+            {% for load in loads %}
+            <li>
+              <a href="{% url 'samples_load' load.pk %}" class="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-gray-50 transition">
+                <span class="min-w-0">
+                  <span class="block font-medium text-gray-900 truncate">{{ load.file_name }}</span>
+                  <span class="block text-xs text-gray-500">{{ load.by|default:"" }}{% if load.by %}, {% endif %}{{ load.made_at|date:"j M Y" }}</span>
+                </span>
+                <span class="shrink-0 text-xs">{% if load.state == "checked" %}<span class="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">{{ load.get_state_display }}</span>{% else %}<span class="text-gray-500">{{ load.get_state_display }}</span>{% endif %}</span>
+              </a>
+            </li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+      </div>
+      <div class="px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50 flex flex-wrap justify-end gap-2 shrink-0">
+        <button type="button" onclick="closeModal('modal-load-samples')" class="btn-secondary">Close</button>
+        {% if not staging %}<button type="submit" id="btn-load-samples" class="btn-primary">Check the file</button>{% endif %}
+      </div>
+    </form>
+  </div>
+</div>
+
+{% include "beetles/includes/upload_handler_js.html" %}
+<script>
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeModal('modal-load-samples');
+  });
+  attachUploadHandler('form-load-samples', 'progress-container-samples', 'progress-bar-samples', 'progress-text-samples', 'btn-load-samples',
+    function (answer) { window.location.href = answer.url; });
+  if (window.location.hash === '#load') openModal('modal-load-samples');
+</script>
+{% endblock %}

@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% load beetle_tags %}
+
+{% block title %}Load samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+
+{% block content %}
+<section class="max-w-4xl space-y-6" data-testid="load-page" data-state="{{ load.state }}"{% if load.is_busy %} data-ask="{% url 'samples_load_state' load.pk %}"{% endif %}>
+  <div>
+    <h1 class="page-title">{% if load.state == "checked" %}Check before loading{% elif load.state == "loaded" %}Loaded{% elif load.is_busy %}{{ load.get_state_display }}{% else %}Not loaded{% endif %}</h1>
+    <p class="page-intro max-w-2xl break-words" data-testid="load-says">
+      {% if load.state == "checking" %}{{ load.file_name }} is compared with the samples here. You can leave this page.
+      {% elif load.state == "checked" %}{{ load.file_name }}{% if as_of %} was last updated at the lab on {{ as_of|date:"j M Y" }}{% else %} is ready{% endif %}. Nothing is loaded yet.
+      {% elif load.state == "loading" %}{{ load.file_name }} is being loaded. You can leave this page.
+      {% elif load.state == "loaded" %}{{ load.file_name }}{% if load.by %}, loaded by {{ load.by }}{% endif %} on {{ load.state_since|date:"j M Y" }}.
+      {% elif load.state == "discarded" %}{{ load.file_name }} was discarded on {{ load.state_since|date:"j M Y" }}. Nothing was updated.
+      {% else %}{{ load.file_name }} could not be used. Nothing was updated.{% endif %}
+    </p>
+  </div>
+
+  {% if load.problem %}
+  <p class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 break-words" role="alert" data-testid="load-problem">{{ load.problem }}</p>
+  {% endif %}
+
+  {% if load.is_busy %}
+  <p class="flex items-center gap-3 text-sm text-gray-700" role="status"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span>Loading</p>
+  {% if load.takes_long %}
+  <p class="text-sm text-gray-600" data-testid="takes-long">This takes longer than usual. The server may be busy with something else, or it stopped halfway. In that case nothing was updated: discard this and choose the file again.</p>
+  {% endif %}
+  {% endif %}
+
+  {% if load.state == "checked" and load.report.warnings %}
+  <ul class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 space-y-2 text-sm text-amber-900 break-words" data-testid="load-warnings">
+    {% for text in load.report.warnings %}<li>{{ text }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+
+  {% if load.state == "checked" or load.state == "checking" or load.takes_long %}
+  <form method="post" class="flex flex-wrap gap-2" data-testid="load-actions">{% csrf_token %}
+    {% if load.state == "checked" %}<button name="do" value="load" class="btn-primary">Load</button>{% endif %}
+    <button name="do" value="discard" class="btn-secondary">Discard</button>
+  </form>
+  {% elif load.state == "failed" or load.state == "discarded" %}
+  <a href="{% url 'samples_data' %}#load" class="btn-secondary">Choose a file</a>
+  {% elif load.state == "loaded" %}
+  <a href="{% url 'samples' %}" class="btn-secondary">Browse samples</a>
+  {% endif %}
+
+  {% if load.state == "checked" or load.state == "loaded" %}
+  <div class="rounded-lg border border-gray-200 bg-white overflow-hidden">
+    <table class="table-cards w-full text-sm text-left" data-testid="load-tables">
+      <thead class="bg-gray-50 text-xs text-gray-500 border-b border-gray-200">
+        <tr>
+          <th class="px-4 py-2 font-semibold"><span class="sr-only">What</span></th>
+          <th class="px-4 py-2 font-semibold sm:text-right">In the file</th>
+          {% for kind in kinds %}<th class="px-4 py-2 font-semibold sm:text-right">{{ kind }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-gray-200">
+        {% for table in tables %}
+        <tr data-table="{{ table.name }}">
+          <td class="px-4 py-2 font-medium text-gray-900" data-label="">{{ table.label|capfirst }}</td>
+          <td class="px-4 py-2 sm:text-right tabular-nums text-gray-700">{{ table.rows|digit_groups }}</td>
+          {# nothing to say is an empty cell, which a phone leaves out #}{% for n in table.counts %}<td class="px-4 py-2 sm:text-right tabular-nums font-semibold text-gray-900">{% if n %}{{ n|digit_groups }}{% endif %}</td>{% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if fields %}
+  <div data-testid="load-fields">
+    <h2 class="section-heading">What is updated in the samples</h2>
+    <ul class="flex flex-wrap gap-2 text-sm">
+      {% for label, n in fields %}<li class="rounded-full border border-gray-200 bg-white px-3 py-1 text-gray-700">{{ label }} <span class="tabular-nums text-gray-500">{{ n|digit_groups }}</span></li>{% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% if load.report.other_tables %}
+  <details class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600" data-testid="not-copied">
+    <summary class="cursor-pointer font-semibold text-gray-700 hover:text-gray-900">Also in the file, but not copied</summary>
+    <ul class="mt-3 space-y-1">
+      {% for name, rows in load.report.other_tables %}<li class="break-words">{{ name }}: {{ rows|digit_groups }} row{{ rows|pluralize }}</li>{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+  {% endif %}
+</section>
+
+{% if load.is_busy %}
+<script>
+  (function follow() {
+    const page = document.querySelector('[data-ask]');
+    function ask() {
+      fetch(page.dataset.ask, { headers: { 'X-Silent-Loading': '1' }, cache: 'no-store' })
+        .then(function (answer) { return answer.ok ? answer.json() : null; })
+        .then(function (load) {
+          if (load && load.state !== page.dataset.state) window.location.reload();
+          else setTimeout(ask, 2000);
+        })
+        .catch(function () { setTimeout(ask, 5000); });
+    }
+    setTimeout(ask, 1000);
+  })();
+</script>
+{% endif %}
+{% endblock %}

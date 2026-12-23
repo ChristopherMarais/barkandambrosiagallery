@@ -53,7 +53,7 @@ GAME_PLAY, GAME_FLAG, GAME_STATISTICS, GAME_UNLOCKS, GAME_EXPERTISE, GAME_HISTOR
     "game_play", "game_flag", "game_statistics", "game_unlocks", "game_expertise", "game_history", "game_admin",
 )
 MY_DATA, ACCESS_REQUESTS = "my_data", "access_requests"
-SAMPLES_BROWSE, SAMPLES_PRIVATE = "samples_browse", "samples_private"
+SAMPLES_BROWSE, SAMPLES_PRIVATE, SAMPLES_LOAD = "samples_browse", "samples_private", "samples_load"
 PATHOGENS_VIEW, PATHOGENS_DOWNLOAD, PATHOGENS_PROPOSALS = (
     "pathogens_view", "pathogens_download", "pathogens_proposals",
 )
@@ -83,7 +83,7 @@ SECTION_LABELS = {"images": "Images", "taxonomy": "Taxonomy", "samples": "Sample
 TAB_LABELS = {
     ("images", "browse"): "Image browser", ("images", "annotate"): "Annotate", ("images", "bulk_validate"): "Multi-validate",
     ("images", "data"): "Data", ("taxonomy", "browse"): "Taxonomy browser", ("taxonomy", "edit"): "Edit",
-    ("taxonomy", "data"): "Data", ("samples", "browse"): "Browse",
+    ("taxonomy", "data"): "Data", ("samples", "browse"): "Browse", ("samples", "data"): "Data",
     ("ai", "identify"): "Identify", ("ai", "predictions"): "Data",
     ("game", "play"): "Play", ("game", "statistics"): "Statistics", ("game", "unlocks"): "Unlocks",
     ("game", "history"): "History", ("game", "settings"): "Settings",
@@ -168,6 +168,8 @@ SWITCHES = (
            "samples", "browse", TICKED, SITE_TOOLS, site_tool=True),
     Switch(SAMPLES_PRIVATE, "See private samples", "Also see samples that are not public, and the lab notes (includes browsing samples).",
            "samples", "browse", TICKED, SITE_TOOLS, site_tool=True),
+    Switch(SAMPLES_LOAD, "Load samples", "Load a copy of the lab's database, after a check of what it updates (includes seeing private samples).",
+           "samples", "data", TICKED, SITE_TOOLS, site_tool=True),
     Switch(AI_IDENTIFY, "Identify with IBBI-AI", "Upload or choose a photo to identify beetles with IBBI-AI.",
            "ai", "identify", VISITORS, PUBLIC),
     Switch(AI_KEEP_PHOTO, "Keep uploaded AI photos", "Save submitted AI photos (unvalidated) when the person allows it.",
@@ -236,7 +238,8 @@ GROUP_OF = {key: group_of(key) for key in KEYS}
 # right now, which follows the defaults a superuser has changed.
 REQUESTABLE = [s.key for s in SWITCHES if s.default == TICKED and not s.site_tool]
 # Areas that come with another one: editing names and records includes boxes; bulk validation includes validating one at a time;
-# Facts from publications includes all seven per-category fact editing switches; seeing private samples includes browsing.
+# Facts from publications includes all seven per-category fact editing switches; seeing private samples includes browsing, and
+# loading samples includes both.
 INCLUDED = {
     BOXES: {ANNOTATE},
     VALIDATE: {BULK_VALIDATE},
@@ -247,7 +250,8 @@ INCLUDED = {
     FACTS_SIZE: {FACTS},
     FACTS_TRAITS: {FACTS},
     FACTS_DNA: {FACTS},
-    SAMPLES_BROWSE: {SAMPLES_PRIVATE},
+    SAMPLES_BROWSE: {SAMPLES_PRIVATE, SAMPLES_LOAD},
+    SAMPLES_PRIVATE: {SAMPLES_LOAD},
 }
 # The "Staff" preset on the account page (what a curator usually needs); every box can still be changed one by one.
 # Before areas were granted one by one, a curator ("staff") had these.

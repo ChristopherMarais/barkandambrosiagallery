@@ -29,7 +29,7 @@ MIGRATION = "0065_access_switches"   # renumber here too when it moves behind an
 TICKED_TODAY = ["boxes", "annotate", "validate", "ai_recommend", "upload", "update", "bulk_validate", "predictions",
                 "species_tables", "interactions", "site_notice", "facts",
                 "facts_hosts", "facts_fungi", "facts_organisms", "facts_places", "facts_size", "facts_traits", "facts_dna",
-                "bulk_facts", "load_data", "samples_browse", "samples_private",
+                "bulk_facts", "load_data", "samples_browse", "samples_private", "samples_load",
                 "game_admin", "access_requests", "pathogens_proposals"]
 EVERY_ACCOUNT_TODAY = ["details", "download", "flag_images", "taxonomy_browse", "taxonomy_download",
                        "facts_vote", "facts_comment", "game_play", "game_flag",
@@ -39,7 +39,7 @@ VISITORS_TODAY = ["browse_images", "ai_identify", "ai_keep_photo", "pathogens_vi
 REQUESTABLE_TODAY = ["boxes", "annotate", "validate", "ai_recommend", "upload", "update", "bulk_validate", "bulk_facts",
                      "interactions", "facts",
                      "facts_hosts", "facts_fungi", "facts_organisms", "facts_places", "facts_size", "facts_traits", "facts_dna"]
-SITE_TOOLS = ["site_notice", "species_tables", "predictions", "load_data", "samples_browse", "samples_private",
+SITE_TOOLS = ["site_notice", "species_tables", "predictions", "load_data", "samples_browse", "samples_private", "samples_load",
               "game_admin", "access_requests", "pathogens_proposals"]
 
 

@@ -63,6 +63,8 @@ def receive(name, data, user):
 
 def take(data):
     """What we keep of an SQLite file with the lab's database, packed, and what to know about the rest of it."""
+    if not data.startswith(b"SQLite format 3\0"):
+        raise Unusable("This is not an SQLite database.")
     copy = sqlite3.connect(":memory:")
     try:
         copy.deserialize(data)
@@ -71,7 +73,7 @@ def take(data):
             raise Unusable("The file is damaged. Please make the copy again.")
         return pack(copy), about(copy)
     except sqlite3.DatabaseError as error:
-        raise Unusable("This is not an SQLite database, or it is damaged.") from error
+        raise Unusable("The file is damaged. Please make the copy again.") from error
     finally:
         copy.close()
 
@@ -81,13 +83,12 @@ def pack(copy):
     def refuse(value):
         raise Unusable(f"The table {table} holds something that is not text or a number.")
 
-    packed = io.BytesIO()
+    packed, tables = io.BytesIO(), tables_in(copy)
     with gzip.open(packed, "wt", encoding="utf-8", compresslevel=6) as out:
         for table, model in TABLES.items():
-            names = [model.LAB_NAMES.get(name, name) for name in model.lab_fields()]
-            there = columns_in(copy, table)
-            if not there:
+            if table not in tables:
                 raise Unusable(f"The table {table} is not in the file.")
+            names, there = [model.LAB_NAMES.get(name, name) for name in model.lab_fields()], columns_in(copy, table)
             if missing := [name for name in names if name not in there]:
                 raise Unusable(f"The table {table} in the file has no {', '.join(missing)}.")
             rows = copy.execute(f'SELECT count(*) FROM "{table}"').fetchone()[0]
@@ -103,7 +104,7 @@ def about(copy):
     """When the samples were last updated at the lab, and what else is in the file: nothing new should go unnoticed."""
     newest = copy.execute(f'SELECT max("dateLastModified") FROM "{Sample.LAB_TABLE}"').fetchone()[0]
     new_columns, other_tables = [], []
-    for (name,) in copy.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").fetchall():
+    for name in tables_in(copy):
         if model := TABLES.get(name):
             known = {*(model.LAB_NAMES.get(field, field) for field in model.lab_fields()), *model.LAB_LEFT_OUT}
             new_columns += [f"{name}.{column}" for column in columns_in(copy, name) if column not in known]
@@ -112,6 +113,10 @@ def about(copy):
             if rows := copy.execute(f'SELECT count(*) FROM "{quoted}"').fetchone()[0]:
                 other_tables.append([name, rows])
     return {"newest": newest, "new_columns": new_columns, "other_tables": other_tables}
+
+
+def tables_in(copy):
+    return [name for (name,) in copy.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")]
 
 
 def columns_in(copy, table):
@@ -192,7 +197,7 @@ def compare(load, write=False):
             for kind, _, values in different:
                 counts[kind] += 1
                 if model is Sample:
-                    fields.update(values)
+                    fields.update(values.keys())
             if write and different:
                 save(load, model, different)
         gone = set(model.objects.filter(gone_since=None).values_list(model.LAB_KEY, flat=True)) - seen
