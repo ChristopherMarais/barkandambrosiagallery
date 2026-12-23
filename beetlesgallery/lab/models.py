@@ -8,6 +8,8 @@ So dates are text here: the lab writes 00 for a day or month it does not know, w
 
 OURS names the few columns of a table that are not the lab's. derive() works them out from the lab's values.
 
+How the rows get here is in loading.py, and Update keeps what they were before.
+
 The samples are not public. Every list, count, search and link starts at visible.visible_samples, and every table here
 starts with lab_, which keeps it off staging. No table outside this app may point to one of these.
 """
@@ -15,7 +17,10 @@ import re
 from calendar import monthrange
 from datetime import date, timedelta
 
+from django.conf import settings
+from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models
+from django.utils import timezone
 
 LAB_DATE = re.compile(r"(\d{4})-(\d\d)-(\d\d)")
 LONG_AGO = date(1900, 1, 1)
@@ -52,6 +57,7 @@ class LabTable(models.Model):
     LAB_TABLE = ""           # its name at the lab
     LAB_KEY = ""             # the lab's number for a row: never changes and is never used again
     LAB_NAMES = {}           # {our name: the lab's name}, for the one column that is called something else here
+    LAB_LEFT_OUT = ()        # columns the lab has and we leave there on purpose
     OURS = ("id", "gone_since")
 
     gone_since = models.DateTimeField("No longer at the lab since", null=True, blank=True, editable=False)
@@ -108,7 +114,7 @@ class Taxon(LabTable):
     taxonRemarks = text("Remarks on the name")
 
     class Meta:
-        verbose_name_plural = "taxa"
+        verbose_name_plural = "names in the species list"
 
     def __str__(self):
         return self.scientificName or f"Name {self.taxonID}"
@@ -134,6 +140,9 @@ class Protocol(LabTable):
     samplingProtocol = text("How it was collected")
     samplingProtocolDescription = text("Description")
     samplingProtocolReference = text("Reference")
+
+    class Meta:
+        verbose_name_plural = "ways of collecting"
 
     def __str__(self):
         return self.samplingProtocol or f"Protocol {self.protocolID}"
@@ -163,6 +172,7 @@ class Person(LabTable):
     """
     LAB_TABLE, LAB_KEY = "users", "number"
     LAB_NAMES = {"number": "id"}
+    LAB_LEFT_OUT = ("password", "email", "userAffiliations", "userNotes")
 
     number = models.PositiveIntegerField("Number of the account", unique=True)
     userID = text("User name")
@@ -348,3 +358,73 @@ class Sample(LabTable):
             return entered and entered[1] + timedelta(days=self.uffeDaysUntilPublic)
         except OverflowError:
             return None
+
+
+class Load(models.Model):
+    """
+    A copy of the lab's database that somebody uploaded: checked first, and loaded when they say so (loading.py).
+    `content` is what we take from the file. It is there only while the load waits; the file itself is never kept.
+    """
+    class State(models.TextChoices):
+        CHECKING = "checking", "Checking"
+        CHECKED = "checked", "Waiting for you"
+        LOADING = "loading", "Loading"
+        LOADED = "loaded", "Loaded"
+        DISCARDED = "discarded", "Discarded"
+        FAILED = "failed", "Failed"
+
+    OPEN = (State.CHECKING, State.CHECKED, State.LOADING)
+    LONG = timedelta(minutes=15)
+
+    file_name = models.CharField(max_length=255)
+    state = models.CharField(max_length=10, choices=State.choices, default=State.CHECKING)
+    state_since = models.DateTimeField(default=timezone.now)
+    report = models.JSONField(default=dict)    # what loading does or did, table by table (loading.compare)
+    problem = models.TextField(blank=True)     # why it failed
+    content = models.BinaryField(default=bytes)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, related_name="+")
+    made_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+
+    def __str__(self):
+        return f"{self.file_name} ({self.get_state_display()})"
+
+    @property
+    def is_busy(self):
+        return self.state in (self.State.CHECKING, self.State.LOADING)
+
+    @property
+    def takes_long(self):
+        """Busy for so long that the worker may have stopped halfway."""
+        return self.is_busy and timezone.now() - self.state_since > self.LONG
+
+    @classmethod
+    def move(cls, pk, before, after, **values):
+        """From one of the states `before` to the next. False when somebody or something else was first."""
+        if after not in cls.OPEN:
+            values["content"] = b""
+        return cls.objects.filter(pk=pk, state__in=before).update(state=after, state_since=timezone.now(), **values) == 1
+
+
+class Update(models.Model):
+    """One thing that happened to a row of the lab's tables. These are kept for good."""
+    class Kind(models.TextChoices):
+        ADDED = "added", "Added"
+        UPDATED = "updated", "Updated"
+        GONE = "gone", "No longer at the lab"
+        BACK = "back", "Back at the lab"
+
+    table = models.CharField(max_length=40)        # the lab's name of the table: Sample.LAB_TABLE
+    number = models.PositiveIntegerField()         # the lab's number of the row: Sample.uffeID
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    values = models.JSONField(default=dict, encoder=DjangoJSONEncoder)   # {field: [what it was, what it became]}
+    load = models.ForeignKey(Load, models.PROTECT, related_name="updates")
+    made_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        indexes = [models.Index(fields=["table", "number"], name="lab_update_of_a_row")]
+
+    def __str__(self):
+        return f"{self.table} {self.number}: {self.get_kind_display()}"
