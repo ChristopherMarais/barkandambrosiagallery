@@ -17,8 +17,7 @@ It is being built in small steps. This page says what is there now.
   cannot give them.
 - Somebody without "See private samples" gets no hint that there are more: a private sample is left out of lists,
   searches, links and numbers.
-- A sample is public when the lab marked it public, and its waiting time (some have one: a number of days after it was
-  entered) is over. When that cannot be worked out, it stays private.
+- A vial is public from a certain day, or not at all. The beetles in it are as public as the vial.
 
 In the code: whatever shows samples starts at `visible_samples(user)` in `beetlesgallery/lab/visible.py`.
 
@@ -46,7 +45,8 @@ names other records) are only for people with "See private samples".
 
 ## Loading a copy of the lab's database
 
-Samples, Data, "Load samples". It takes an SQLite file of the lab's database, up to 95 MB.
+Until the lab enters its samples here, they come from its own database. Samples, Data, "Load samples" takes an SQLite file of
+it, up to 95 MB.
 
 1. **Choose the file.** Only our tables and columns are taken out of it. The lab's passwords and email addresses are not
    copied, and the file itself is not kept.
@@ -55,53 +55,72 @@ Samples, Data, "Load samples". It takes an SQLite file of the lab's database, up
    1 in 100 samples are missing from it, when more than 1 in 5 would be updated, and when the lab has a new column.
 3. **Load or discard it.** Loading does all of it or nothing. It compares again, in case something was updated in between.
 
-A file with nothing new in it is done at once. A new file takes the place of one that is still waiting for an answer.
+A new file takes the place of one that is still waiting for an answer.
 
-What every row was before is kept in `lab_update`: the table, the number of the row, what happened, and for each field the
-old and the new value. `lab_load` says which file it came from, who loaded it and when.
-
-- The two steps run in the background, in the heavy queue (`tasks.py`). While one is busy its page says "Loading" and opens
-  the result by itself. After 15 minutes it offers to discard it: then the server is busy, or the worker was stopped halfway.
-  Stopped halfway means that nothing was loaded.
+- The two steps run in the background, in the heavy queue (`tasks.py`), and take less than half a minute each. While one is
+  busy its page says "Loading" and opens the result by itself. After 15 minutes it offers to discard it: then the server is busy,
+  or the worker was stopped halfway. Stopped halfway means that nothing was loaded.
 - Nothing can be loaded on the staging site. It has made-up samples instead (`docs/staging.md`). To get the same ones on your
   own computer: `python manage.py made_up_samples`, while there are no samples yet.
 - Tables and columns that we do not copy are listed under "Also in the file, but not copied", or as a warning. To copy one,
-  add it to `models.py` with a migration. A column we leave out on purpose goes in `LAB_LEFT_OUT`.
+  add it to `TABLES` in `at_the_lab.py`. A column we leave out on purpose goes in `left_out` there.
 - `dateLastModified` is in UTC in the lab's own exports; its other times are local time.
 
-In the code: `beetlesgallery/lab/loading.py`. The check and the loading are the same walk through the rows, so what is loaded
-is what the check said.
+### What becomes of a row of the lab
+
+Every row is kept in `lab_row` exactly as it came, and `lab_update` keeps what it was before, with the file it came from. The
+samples are made from those rows, all of them again with every load (`loading.py`). Their numbers stay the same.
+
+At the lab, a row is one kind of beetle in one vial, and all about the vial and the collecting is repeated in each row. So
+(`at_the_lab.py`):
+
+- The rows of a vial should say the same about it. Where they do not, the first one that says something counts, and the vial
+  is listed under "Worth a look".
+- Vials share a collecting event when everything about it is the same, and it is known where and when it was and who collected.
+- `2017-06-00` becomes `2017-06`. "Collected until" makes it a range. A range the wrong way round is turned round and listed.
+- "not recorded" and "unknown" become empty, but a remark stays as it is.
+- Values that differ only in capitals and spaces get the most common way of writing, or that of the lab's own list.
+- A name in place of a user name: "Collected by", "Identified by" and "Entered by" are always people.
+- A date that does not exist or a place that is not on Earth is left out and listed.
+- A vial is public when all its records are marked public and their waiting time after entering is over. When that cannot be
+  worked out, it stays private.
+- What only says something about the row at the lab, such as who edited it last, stays in `lab_row`.
+
+`lab_values()` turns a sample into a row of the lab again. That is how the tests make sure that nothing gets lost without
+being said.
 
 ## The tables
 
-The section is its own Django app, `beetlesgallery/lab/`. Each table of the lab's database that is in use there has one
-here (`models.py`):
+The section is its own Django app, `beetlesgallery/lab/` (`models.py`):
+
+    collecting event  1-n  vial  1-n  sample  1-n  identification  n-1  the gallery's species list
 
 | Table | What a row is |
 |---|---|
-| `lab_sample` | One kind of beetle in one vial. This is the main table |
-| `lab_taxon` | A name in the lab's species list |
-| `lab_project`, `lab_protocol`, `lab_country` | The lab's fixed lists |
-| `lab_person` | Who the user names in the samples are. Names only: no passwords, no email addresses |
-| `lab_photo` | What the lab knows about a photo. The picture itself is not here |
-| `lab_load`, `lab_update` | Ours, not the lab's: which files were loaded, and what every row was before |
+| `lab_event` | One time that somebody collected somewhere: where, when, who and how |
+| `lab_vial` | A vial with beetles from one event, with its host, project, owner and lab notes. A pin or a slide is one too, but has no number |
+| `lab_sample` | One kind of beetle in a vial: how many, sex, life stage |
+| `lab_identification` | What somebody says a sample is. One of them counts, the earlier ones stay |
+| `lab_project` | A project of the lab |
+| `lab_row` | A row of the lab's own database, exactly as it last came. The tables above are made from these |
+| `lab_load`, `lab_update` | Which files were loaded, and what every row of the lab was before |
+
+Two numbers matter. The **vial number** is written on the vial (`Vial_12` on an image). The **record number** belongs to one
+kind of beetle (`UFFE 34` on an image): it is the id of the sample, and part of its permanent ID. Neither is ever used again.
 
 Rules for these tables:
 
 1. **Every table starts with `lab_`, and no other table does.** That is what keeps the samples off the staging site
    (`docs/staging.md`). Tables outside this app never point to one of these.
-2. **The field names are the lab's own**, mostly from [Darwin Core](https://dwc.tdwg.org/terms/), the standard for
-   collections. So a field here is easy to find at the lab, and the other way round.
-3. **Every value stays exactly as the lab has it.** Dates are text, because the lab writes `2017-06-00` when it does not
-   know the day. "Not filled in" and "filled in with nothing" are kept apart.
-4. **Our own columns are worked out from the lab's values**, by `Sample.derive()`: the first and last day it can have been
-   collected, from when it is public, and the row in the species list.
-5. **Nothing is deleted because it is gone at the lab.** The row is marked with the day (`gone_since`).
-
-Two numbers matter: the **vial number** (`uffeVialID`) is written on the vial, and the **record number** (`uffeID`) belongs
-to one kind of beetle in it. Some samples have no vial.
-
-The numbers of the lab's species list have nothing to do with the gallery's species IDs.
+2. **The fields are called what [Darwin Core](https://dwc.tdwg.org/terms/) calls them**, the standard for collections, wherever
+   it has a word for it. A test knows the terms, and the few names that are our own.
+3. **There is one species list, the gallery's.** An identification holds the species ID, like the images do. When only the
+   genus is known, it is the row "Xyleborus sp. undetermined". `scientificName` is the name as it was given at the time.
+4. **Everything is written down once.** Two vials from the same event share its row, and the beetles of a vial share the vial.
+5. **One way of writing things.** A text that is not filled in is empty, never "not recorded". Dates are as precise as they are
+   known: `2017`, `2017-06`, `2017-06-14`, or from one to another, `2017-06-14/2017-06-28` (ISO 8601). For searching, an event
+   also has the first and the last day of that.
+6. **A whole vial is public or private**: `public_from` is the day from which it is public, and empty when it is not.
 
 ## Tests
 

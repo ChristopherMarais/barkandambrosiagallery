@@ -10,31 +10,34 @@ from django.db.models import Case, F, IntegerField, Q, Value, When
 from django.db.models.functions import Coalesce, NullIf
 from django.utils import timezone
 
-from .models import Person, days_of
-from .shown import NOTHING, filled
+from .models import days_in
 
-FILTERS = ("name", "country", "state", "collector", "host", "project", "protocol", "kept", "from", "until", "private")
-LABELS = {"name": "Species or group", "country": "Country", "state": "State or province", "collector": "Collector",
+FILTERS = ("event", "subfamily", "tribe", "genus", "species", "identification", "country", "state", "collector", "host",
+           "project", "protocol", "kept", "from", "until", "private")
+LABELS = {"event": "Collecting event", "subfamily": "Subfamily", "tribe": "Tribe", "genus": "Genus", "species": "Species",
+          "identification": "Identification", "country": "Country", "state": "State or province", "collector": "Collector",
           "host": "Host", "project": "Project", "protocol": "How it was collected", "kept": "Kept in",
           "from": "Collected from", "until": "Collected until", "private": "Only not public"}
-EXACT = {"country": "country", "state": "stateProvince", "project": "uffeProject", "protocol": "samplingProtocol",
-         "kept": "storageOrCultureMedium"}
-SEARCHED = ("scientificName", "taxon__scientificName", "taxon__taxonGenus", "taxon__taxonTribe", "country",
-            "stateProvince", "county", "locality", "recordedBy", "associatedCollectors", "associatedTaxa",
-            "uffeProject", "uffeFieldVial")
+EXACT = {"subfamily": "current__taxon__subfamily", "tribe": "current__taxon__tribe", "genus": "current__taxon__genus__iexact",
+         "country": "vial__event__country", "state": "vial__event__stateProvince",
+         "protocol": "vial__event__samplingProtocol", "kept": "vial__preparations"}
+IDENTIFICATION = {"unlisted": "Not in our species list", "none": "Not identified"}
+SEARCHED = ("current__scientificName", "current__verbatimIdentification", "current__taxon__scientific_name",
+            "current__taxon__tribe", "current__taxon__subfamily", "vial__event__country", "vial__event__stateProvince",
+            "vial__event__county", "vial__event__locality", "vial__event__recordedBy", "vial__event__associatedCollectors",
+            "vial__associatedTaxa", "vial__project__name", "vial__fieldNumber")
 SORTS = {
-    "newest": ("Newest vial", (F("uffeVialID").desc(nulls_last=True), "-uffeID")),
-    "oldest": ("Oldest vial", (F("uffeVialID").asc(nulls_last=True), "uffeID")),
-    "species": ("Species", (Coalesce(NullIf("scientificName", Value("")), "taxon__scientificName").asc(nulls_last=True),
-                            "-uffeVialID", "uffeID")),
-    "collected": ("Collected latest", (F("collected_from").desc(nulls_last=True), F("collected_to").desc(nulls_last=True),
-                                       "-uffeID")),
-    "country": ("Country", (NullIf(NullIf("country", Value("")), Value(NOTHING)).asc(nulls_last=True),
-                            "stateProvince", "-uffeID")),
+    "newest": ("Newest vial", (F("vial__number").desc(nulls_last=True), "-id")),
+    "oldest": ("Oldest vial", (F("vial__number").asc(nulls_last=True), "id")),
+    "species": ("Species", (Coalesce("current__taxon__scientific_name", NullIf("current__scientificName", Value("")))
+                            .asc(nulls_last=True), F("vial__number").desc(nulls_last=True), "id")),
+    "collected": ("Collected latest", (F("vial__event__first_day").desc(nulls_last=True),
+                                       F("vial__event__last_day").desc(nulls_last=True), "-id")),
+    "country": ("Country", (NullIf("vial__event__country", Value("")).asc(nulls_last=True), "vial__event__stateProvince",
+                            "-id")),
 }
 A_NUMBER = re.compile(r"\s*(?:(vial|uffe)[\s_#:.\-]*)?(\d+)\s*", re.IGNORECASE)
 A_YEAR = re.compile(r"(1[89]|20)\d\d")
-A_DATE = re.compile(r"(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?")
 LARGEST = 2**31 - 1   # more than a number column can hold
 
 
@@ -50,6 +53,11 @@ def asked_number(text):
     return found and ((found[1] or "").lower(), int(found[2]))
 
 
+def a_number(text):
+    """A number of an address that a column can hold, else one that nothing has."""
+    return int(text) if text.isascii() and text.isdigit() and int(text) <= LARGEST else -1
+
+
 def search(rows, text, private):
     """
     A number finds the vial and the record with that number ("vial 12" only the vial, "UFFE 12" only the record).
@@ -60,66 +68,62 @@ def search(rows, text, private):
         kind, number = number
         if number > LARGEST:
             return rows.none()
-        wanted = {"vial": Q(uffeVialID=number), "uffe": Q(uffeID=number)}
+        wanted = {"vial": Q(vial__number=number), "uffe": Q(pk=number)}
         return rows.filter(wanted.get(kind) or wanted["vial"] | wanted["uffe"])
-    fields = (*SEARCHED, "uffeLabNotes") if private else SEARCHED
+    fields = (*SEARCHED, "vial__labNotes") if private else SEARCHED
     for word in text.split():
         found = Q()
         for field in fields:
             found |= Q(**{f"{field}__icontains": word})
         if A_YEAR.fullmatch(word):
-            found |= Q(eventDate__startswith=word) | Q(latestDateCollected__startswith=word)
-        rows = rows.filter(found | Q(recordedByID__in=user_names(word)))
+            found |= Q(vial__event__first_day__year=word) | Q(vial__event__last_day__year=word)
+        rows = rows.filter(found)
     return rows
-
-
-def user_names(part):
-    """The user names of the people with this in their name."""
-    return Person.objects.filter(userFullName__icontains=part).values("userID")
 
 
 def a_date(text, last=False):
     """The first (or last) day of a year, month or date somebody typed; None when it is none."""
-    found = A_DATE.fullmatch(text.strip())
-    days = found and days_of("{}-{:02}-{:02}".format(found[1], int(found[2] or 0), int(found[3] or 0)))
+    days = days_in(text.strip())
     return days[last] if days else None
 
 
-def of_name(name):
-    """A species or a group: the name itself, the genus, tribe or subfamily, or the start of a name with its author."""
-    found = Q()
-    for field in ("scientificName", "taxon__scientificName"):
-        found |= Q(**{f"{field}__iexact": name}) | Q(**{f"{field}__istartswith": f"{name} "})
-    for field in ("taxonGenus", "taxonTribe", "taxonSubfamily"):
-        found |= Q(**{f"taxon__{field}__iexact": name})
-    return found
-
-
-def narrow(rows, asked, private):
-    """The rows that match the search and every filter, and what could not be understood: (rows, [messages])."""
+def narrow(rows, asked, visible, private):
+    """
+    The rows that match the search and every filter, and what could not be understood: (rows, [messages]). `visible` is
+    all the person may see: the collecting event of a record is only looked up there.
+    """
     problems = []
     if "q" in asked:
         rows = search(rows, asked["q"], private)
-    if "name" in asked:
-        rows = rows.filter(of_name(asked["name"].strip()))
+    if "event" in asked:   # by one of its records: the event's own number could be that of a private record
+        rows = rows.filter(vial__event__in=visible.filter(pk=a_number(asked["event"])).values("vial__event"))
     for name, field in EXACT.items():
         if name in asked:
             rows = rows.filter(**{field: asked[name]})
+    if "species" in asked:
+        rows = rows.filter(current__taxon__scientific_name__icontains=asked["species"].strip())
+    if asked.get("identification") == "unlisted":
+        rows = rows.filter(current__taxon__id=None).exclude(Q(current__id=None) | Q(
+            current__scientificName="", current__verbatimIdentification=""))
+    elif asked.get("identification") == "none":
+        rows = rows.filter(Q(current__id=None) | Q(current__taxon__id=None, current__scientificName="",
+                                                   current__verbatimIdentification=""))
+    if "project" in asked:
+        rows = rows.filter(vial__project_id=a_number(asked["project"]))
     if "collector" in asked:
         who = asked["collector"].strip()
-        rows = rows.filter(Q(recordedBy__icontains=who) | Q(associatedCollectors__icontains=who)
-                           | Q(recordedByID__in=user_names(who)))
+        rows = rows.filter(Q(vial__event__recordedBy__icontains=who) | Q(vial__event__associatedCollectors__icontains=who))
     if "host" in asked:
-        rows = rows.filter(associatedTaxa__icontains=asked["host"].strip())
+        rows = rows.filter(vial__associatedTaxa__icontains=asked["host"].strip())
     # A sample matches when its period overlaps the one asked for
-    for name, last, column in (("from", False, "collected_to__gte"), ("until", True, "collected_from__lte")):
+    for name, last, column in (("from", False, "vial__event__last_day__gte"), ("until", True, "vial__event__first_day__lte")):
         if name in asked:
             if found := a_date(asked[name], last):
                 rows = rows.filter(**{column: found})
             else:
                 problems.append(f"{LABELS[name]}: write a year (2019) or a date (2019-06-14).")
     if private and "private" in asked:
-        rows = rows.filter(Q(public_from=None) | Q(public_from__gt=timezone.now().date()))
+        rows = rows.filter(Q(vial__public_from=None) | Q(vial__public_from__gt=timezone.now().date()))
     return rows, problems
 
 
@@ -128,37 +132,59 @@ def ordered(rows, sort, asked):
     order = SORTS[sort][1]
     number = asked_number(asked.get("q", ""))
     if number and number[1] <= LARGEST:
-        vial_first = Case(When(uffeVialID=number[1], then=0), default=1, output_field=IntegerField())
+        vial_first = Case(When(vial__number=number[1], then=0), default=1, output_field=IntegerField())
         order = (vial_first, *order)
     return rows.order_by(*order)
 
 
-def different(rows, *fields):
-    """The values that these fields have in the rows, each once."""
-    found = set()
-    for values in rows.order_by().values_list(*fields).distinct():
-        found.update(value for value in values if filled(value))
-    return found
+def together(rows, *fields):
+    """The combinations of these fields that the rows have, each once, as dictionaries."""
+    return list(rows.order_by().values(*fields).distinct())
 
 
 def in_order(values):
-    return sorted(values, key=str.casefold)
+    return sorted((value for value in values if value), key=str.casefold)
 
 
 def choices(rows, asked):
-    """What the filters offer: only what the rows this person may see hold. The states are those of the country asked."""
-    found = {name: different(rows.filter(country=asked["country"]) if name == "state" and "country" in asked else rows,
-                             field)
-             for name, field in EXACT.items()}
+    """
+    What the filters offer: only what the rows this person may see hold. A choice narrows the lists below it: a subfamily
+    the tribes, a country the states. Three queries: the names, the places, the vials.
+    """
+    names = together(rows, "current__taxon__subfamily", "current__taxon__tribe", "current__taxon__genus",
+                     "current__taxon__scientific_name", "current__taxon__species")
+    places = together(rows, "vial__event__country", "vial__event__stateProvince", "vial__event__samplingProtocol",
+                      "vial__event__recordedBy", "vial__event__associatedCollectors")
+    vials = together(rows, "vial__associatedTaxa", "vial__preparations", "vial__project_id", "vial__project__name")
+
+    def of(found, field, *under):
+        """The values of a field, among those that agree with what is asked for the fields above it."""
+        return {row[field] for row in found
+                if all(name not in asked or (row[column] or "").casefold() == asked[name].casefold()
+                       for name, column in under)}
+
+    subfamily, tribe = ("subfamily", "current__taxon__subfamily"), ("tribe", "current__taxon__tribe")
+    genus = ("genus", "current__taxon__genus")
+    higher = {row[column] for row in names for _, column in (subfamily, tribe)}   # placeholder rows use them as genus
+    found = {
+        "subfamily": of(names, subfamily[1]),
+        "tribe": of(names, tribe[1], subfamily),
+        "genus": of(names, genus[1], subfamily, tribe) - higher,
+        "species": {name for name in of([row for row in names if not (row["current__taxon__species"] or "").startswith("sp.")],
+                                        "current__taxon__scientific_name", subfamily, tribe, genus)},
+        "country": of(places, "vial__event__country"),
+        "state": of(places, "vial__event__stateProvince", ("country", "vial__event__country")),
+        "protocol": of(places, "vial__event__samplingProtocol"),
+        "kept": of(vials, "vial__preparations"),
+        "host": of(vials, "vial__associatedTaxa"),
+        # Several collectors are written as "Name; Name": each is offered by itself
+        "collector": {one.strip() for row in places for field in ("vial__event__recordedBy", "vial__event__associatedCollectors")
+                      for one in row[field].split(";") if one.strip().lower() != "et al"},
+    }
     for name, value in asked.items():   # keep what is in the address in its list, also when nothing has it
-        if name in found:
+        if name in EXACT:
             found[name].add(value)
-    found["name"] = different(rows, "scientificName", "taxon__scientificName", "taxon__taxonGenus",
-                              "taxon__taxonTribe", "taxon__taxonSubfamily")
-    found["host"] = different(rows, "associatedTaxa")
-    # Several collectors are written as "Name; Name": each is offered by itself
-    who = {one.strip() for both in different(rows, "recordedBy", "associatedCollectors") for one in both.split(";")}
-    who.update(Person.objects.filter(userID__in=rows.filter(Q(recordedBy=None) | Q(recordedBy="")).values("recordedByID"))
-               .values_list("userFullName", flat=True))
-    found["collector"] = {one for one in who if filled(one) and one.lower() != "et al"}
-    return {name: in_order(values) for name, values in found.items()}
+    found = {name: in_order(values) for name, values in found.items()}
+    projects = {str(row["vial__project_id"]): row["vial__project__name"] for row in vials if row["vial__project_id"]}
+    return found | {"project": sorted(projects.items(), key=lambda pair: pair[1].casefold()),
+                    "identification": list(IDENTIFICATION.items())}

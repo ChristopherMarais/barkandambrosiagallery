@@ -9,6 +9,7 @@ They come in as two copies of the lab's database, through the same loader as rea
 """
 import random
 from datetime import date, datetime, timedelta
+from itertools import count
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
@@ -16,7 +17,7 @@ from django.core.management.base import BaseCommand, CommandError
 from beetlesgallery.beetles_app.models import Beetles
 from beetlesgallery.beetles_app.models import Taxon as Species
 from beetlesgallery.lab import loading
-from beetlesgallery.lab.models import LabTable, Load, Sample
+from beetlesgallery.lab.models import Load, Row, Sample
 from beetlesgallery.lab.testing import lab_file
 
 WITH_IMAGES, WITHOUT_IMAGES = 160, 140
@@ -47,7 +48,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         if not (settings.STAGING or settings.DEBUG):
             raise CommandError("Made-up samples are for the staging site or your own computer: nothing was changed.")
-        if any(model.objects.exists() for model in LabTable.__subclasses__()):
+        if Sample.objects.exists() or Row.objects.exists():
             raise CommandError("There are samples here already: nothing was changed.")
         tables = make_up(random.Random(898))   # the same ones every time
         for name, change in [("made-up samples 1.sqlite", None), ("made-up samples 2.sqlite", LATER)]:
@@ -66,7 +67,7 @@ def make_up(rng):
     species = list(Species.objects.filter(species__gt="", pk__in=[of for _, _, of in pictured])
                    or Species.objects.filter(species__gt="")[:50])
     with_pk = {one.pk: one for one in species}
-    own = iter(range(OWN_NUMBERS, OWN_NUMBERS * 2))
+    own = count(OWN_NUMBERS)
     names, samples = {}, []
 
     def named(one, only_genus=False):
@@ -85,9 +86,11 @@ def make_up(rng):
             beetles = [named(one, only_genus=n % 12 == 9)]
             if kind == "vial" and n % 6 == 0:
                 beetles.append(named(rng.choice(species)))
-        shared = collected(rng)
+        if n % 4 != 3:   # and else it is another vial from the same time
+            event = collected(rng)
+        vial = kept(rng)
         for beetle in beetles:
-            samples.append(shared | beetle | identified(rng) | {
+            samples.append(event | vial | beetle | identified(rng) | {
                 "uffeVialID": number if kind == "vial" else None, "uffeID": number if kind == "uffe" else next(own)})
     return {
         "resources": samples, "taxa": list(names.values()),
@@ -108,29 +111,36 @@ def specimens_with_images():
 
 
 def collected(rng):
-    """What all beetles of a vial share."""
+    """Where, when, by whom and how."""
     country, _, _, latitude, longitude = rng.choice(COUNTRIES)
     way = rng.choice(WAYS)
     user, person = rng.choice(PEOPLE)
-    first = date(2012, 1, 1) + timedelta(days=rng.randrange(3000))
-    entered = datetime.combine(first, datetime.min.time()) + timedelta(days=40, hours=10)
-    public, waiting = rng.choice([(1, 0)] * 7 + [(0, 0)] * 2 + [(1, 365)])
-    if waiting:
-        entered = datetime.now().replace(microsecond=0) - timedelta(days=30)   # so it is still waiting
+    first = date(2012, 1, 1) + timedelta(days=rng.randrange(2900))
     return {
-        "uffeFieldVial": f"EX-{rng.randrange(1000)}", "storageOrCultureMedium": rng.choice(KEPT_IN),
-        "uffeIsPublic": public, "uffeDaysUntilPublic": waiting,
-        "uffeLabNotes": rng.choice([None, None, "Made-up note, only for the lab"]),
-        "uffeProject": rng.choice([*PROJECTS, None]), "basisOfRecord": "PreservedSpecimen",
         "recordedBy": person, "recordedByID": user, "associatedCollectors": rng.choice([None, "Dora Example"]),
         # The lab writes 00 for a day or month that is not known
         "eventDate": rng.choice([str(first)] * 7 + [f"{first:%Y-%m}-00", f"{first:%Y}-00-00", "0000-00-00"]),
         "latestDateCollected": str(first + timedelta(days=14)) if way == "Trap" else None,
         "fieldNotes": rng.choice([None, None, "Made-up field note:\nunder the bark of a fallen branch"]),
-        "associatedTaxa": rng.choice(HOSTS), "samplingProtocol": way,
+        "samplingProtocol": way,
         "trapType": "Funnel trap" if way == "Trap" else None, "trapLure": "Ethanol" if way == "Trap" else None,
         "country": country, "stateProvince": f"Example State {rng.randint(1, 3)}", "locality": rng.choice(PLACES),
         "decimalLatitude": latitude, "decimalLongitude": longitude, "minimumElevationInMeters": rng.randrange(0, 1500, 50),
+    }
+
+
+def kept(rng):
+    """What all beetles of a vial share besides that."""
+    user, person = rng.choice(PEOPLE)
+    entered = datetime(2020, 1, 1, 10) + timedelta(days=rng.randrange(400))
+    public, waiting = rng.choice([(1, 0)] * 7 + [(0, 0)] * 2 + [(1, 365)])
+    if waiting:
+        entered = datetime.now().replace(microsecond=0) - timedelta(days=30)   # so it is still waiting
+    return {
+        "uffeFieldVial": f"EX-{rng.randrange(1000)}", "storageOrCultureMedium": rng.choice(KEPT_IN), "associatedTaxa": rng.choice(HOSTS),
+        "uffeIsPublic": public, "uffeDaysUntilPublic": waiting,
+        "uffeLabNotes": rng.choice([None, None, "Made-up note, only for the lab"]),
+        "uffeProject": rng.choice([*PROJECTS, None]), "basisOfRecord": "PreservedSpecimen",
         "storageLocation": f"Example freezer {rng.randint(1, 4)}",
         "enteredByUser": user, "recordEnteredBy": person, "dateEntered": str(entered), "dateLastModified": str(entered),
     }

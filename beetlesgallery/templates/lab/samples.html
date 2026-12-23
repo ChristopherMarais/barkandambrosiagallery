@@ -19,12 +19,16 @@
     <details class="group mt-3 rounded-xl border border-gray-200 bg-white" data-testid="sample-filters"{% if problems %} open{% endif %}>
       <summary class="flex min-h-11 cursor-pointer items-center justify-between px-4 text-sm font-semibold text-gray-700">Filters <i class="fi fi-rr-angle-small-down text-gray-400 transition-transform group-open:rotate-180" aria-hidden="true"></i></summary>
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 border-t border-gray-200 p-4">
-        {% include "lab/includes/suggest.html" with name="name" label="Species or group" value=asked.name options=choices.name %}
+        {% include "lab/includes/select.html" with name="subfamily" label="Subfamily" value=asked.subfamily options=choices.subfamily %}
+        {% include "lab/includes/select.html" with name="tribe" label="Tribe" value=asked.tribe options=choices.tribe %}
+        {% include "lab/includes/suggest.html" with name="genus" label="Genus" value=asked.genus options=choices.genus %}
+        {% include "lab/includes/suggest.html" with name="species" label="Species" value=asked.species options=choices.species %}
+        {% include "lab/includes/select.html" with name="identification" label="Identification" value=asked.identification options=choices.identification pairs=True %}
         {% include "lab/includes/select.html" with name="country" label="Country" value=asked.country options=choices.country %}
         {% include "lab/includes/select.html" with name="state" label="State or province" value=asked.state options=choices.state %}
         {% include "lab/includes/suggest.html" with name="collector" label="Collector" value=asked.collector options=choices.collector %}
         {% include "lab/includes/suggest.html" with name="host" label="Host" value=asked.host options=choices.host %}
-        {% include "lab/includes/select.html" with name="project" label="Project" value=asked.project options=choices.project %}
+        {% include "lab/includes/select.html" with name="project" label="Project" value=asked.project options=choices.project pairs=True %}
         {% include "lab/includes/select.html" with name="protocol" label="How it was collected" value=asked.protocol options=choices.protocol %}
         {% include "lab/includes/select.html" with name="kept" label="Kept in" value=asked.kept options=choices.kept %}
         <div class="grid grid-cols-2 gap-3">
@@ -41,6 +45,7 @@
         </label>
         {% endif %}
       </div>
+      {% if asked.event %}<input type="hidden" name="event" value="{{ asked.event }}">{% endif %}
       <div class="px-4 pb-4"><button type="submit" class="btn-primary min-h-11">Apply filters</button></div>
     </details>
   </form>
@@ -73,13 +78,13 @@
       </thead>
       <tbody class="divide-y divide-gray-100">
         {% for line in lines %}
-        <tr class="hover:bg-gray-50" data-record="{{ line.sample.uffeID }}">
-          <td class="px-4 py-2" data-label=""><a href="{% if line.sample.uffeVialID is not None %}{% url 'samples_vial' line.sample.uffeVialID %}#record-{{ line.sample.uffeID }}{% else %}{% url 'samples_record' line.sample.uffeID %}{% endif %}" class="inline-flex min-h-11 sm:min-h-0 items-center font-bold text-gray-900 underline whitespace-nowrap hit-area">{% if line.sample.uffeVialID is not None %}<span class="sm:hidden mr-1">Vial</span>{{ line.sample.uffeVialID }}{% else %}Record {{ line.sample.uffeID }}{% endif %}</a>{% if line.private %} <i class="fi fi-rr-lock text-gray-500" title="Not public" aria-label="Not public" role="img" data-testid="not-public"></i>{% endif %}{% if line.sample.gone_since %}<br>{% include "lab/includes/gone.html" %}{% endif %}</td>
-          <td class="px-4 py-2 text-gray-900" data-label="">{% if line.italic %}<i>{{ line.italic }}</i> {% endif %}{{ line.rest }}{% if not line.italic and not line.rest %}<span class="text-gray-500">No species</span>{% endif %}</td>
+        <tr class="hover:bg-gray-50" data-record="{{ line.sample.pk }}">
+          <td class="px-4 py-2" data-label="">{% with number=line.sample.vial.number %}<a href="{% if number is not None %}{% url 'samples_vial' number %}#record-{{ line.sample.pk }}{% else %}{% url 'samples_record' line.sample.pk %}{% endif %}" class="inline-flex min-h-11 sm:min-h-0 items-center font-bold text-gray-900 underline whitespace-nowrap hit-area">{% if number is not None %}<span class="sm:hidden mr-1">Vial</span>{{ number }}{% else %}Record {{ line.sample.pk }}{% endif %}</a>{% endwith %}{% if line.private %} <i class="fi fi-rr-lock text-gray-500" title="Not public" aria-label="Not public" role="img" data-testid="not-public"></i>{% endif %}{% if line.sample.gone_since %}<br>{% include "lab/includes/gone.html" %}{% endif %}</td>
+          <td class="px-4 py-2 text-gray-900" data-label="">{% include "lab/includes/name.html" with name=line.name %}</td>
           <td class="px-4 py-2 text-gray-700 break-words" data-label="">{{ line.place }}</td>
           <td class="px-4 py-2 text-gray-700 sm:whitespace-nowrap" data-label="">{{ line.when }}</td>
-          <td class="px-4 py-2 text-gray-700 break-words" data-label="">{% if line.collector %}<span class="sm:hidden text-gray-500">Collector:</span> {{ line.collector }}{% endif %}</td>
-          <td class="px-4 py-2 text-gray-700 break-words" data-label="">{% if line.host %}<span class="sm:hidden text-gray-500">Host:</span> {{ line.host }}{% endif %}</td>
+          <td class="px-4 py-2 text-gray-700 break-words" data-label="">{% with who=line.sample.vial.event.recordedBy %}{% if who %}<span class="sm:hidden text-gray-500">Collector:</span> {{ who }}{% endif %}{% endwith %}</td>
+          <td class="px-4 py-2 text-gray-700 break-words" data-label="">{% with host=line.sample.vial.associatedTaxa %}{% if host %}<span class="sm:hidden text-gray-500">Host:</span> {{ host }}{% endif %}{% endwith %}</td>
         </tr>
         {% endfor %}
       </tbody>

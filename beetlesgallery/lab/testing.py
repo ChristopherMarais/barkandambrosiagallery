@@ -1,44 +1,61 @@
 """Made-up samples, for the tests of this app and for the command made_up_samples. (Not named test_*.py: it holds no tests.)"""
-import itertools
 import sqlite3
 
 from django.contrib.auth import get_user_model
 
 from beetlesgallery.beetles_app.models import AreaGrant
+from beetlesgallery.beetles_app.models import Taxon as Species
 
-from .models import LabTable, Sample, Taxon
-
-_seq = itertools.count(1)
-
-
-def make_name(name="Madeupus exemplum", **fields):
-    """A name in the lab's species list."""
-    n = next(_seq)
-    fields.setdefault("taxonID", 900000 + n)
-    return Taxon.objects.create(scientificName=name, **fields)
+from .at_the_lab import RECORDS, TABLES
+from .models import LONG_AGO, Event, Identification, Project, Sample, Vial
 
 
-def make_sample(**fields):
-    """A sample; public, unless uffeIsPublic=0 is given."""
-    n = next(_seq)
-    fields.setdefault("uffeID", 900000 + n)
-    return Sample.objects.create(**fields)
+def make_species(name="Madeupus exemplum", **fields):
+    """A row in the gallery's species list."""
+    found = Species.objects.filter(scientific_name=name).first()
+    genus, _, species = name.partition(" ")
+    return found or Species.add_root(**{"valid_species_id": f"made-up {name}", "scientific_name": name, "genus": genus, "species": species,
+                                        "tribe": "Madeupini", "subfamily": "Madeupinae"} | fields)
+
+
+def make_sample(vial=None, species=None, public=True, **fields):
+    """
+    A sample with everything around it. Each field goes where it belongs: country to the collecting event, preparations to the
+    vial, sex to the sample, identifiedBy to the identification. `vial` is a vial number; when there is one with this number
+    already, the sample goes into it. `species` is a name in the gallery's species list, which is added if it is not there.
+    """
+    def of(model):
+        return {field.name: fields.pop(field.name) for field in model._meta.concrete_fields if field.name in fields}
+
+    own, said = of(Sample), of(Identification)   # this order: "id" is the record number
+    if species:
+        said = {"taxon": make_species(species), "scientificName": species} | said
+    found = Vial.objects.filter(number=vial).first() if vial else None
+    if found is None:
+        if isinstance(fields.get("project"), str):
+            fields["project"] = Project.objects.get_or_create(name=fields["project"])[0]
+        about = {"public_from": LONG_AGO if public else None} | of(Vial)
+        found = Vial.objects.create(number=vial, event=Event.objects.create(**of(Event)), **about)
+    assert not fields, f"no place for {', '.join(fields)}"
+    sample = Sample.objects.create(vial=found, **own)
+    if said:
+        Identification.objects.create(sample=sample, **said)
+    return sample
 
 
 def lab_file(tables, change=None):
     """
     A made-up copy of the lab's database, as the bytes of an SQLite file. `tables` is {the lab's name of a table: rows as
-    {column: value}}; the other tables are there, but empty. `change` is a last bit of SQL.
+    {column: value}}; the other tables are there, but empty. A sample is public unless uffeIsPublic says something else.
+    `change` is a last bit of SQL.
     """
-    columns = {model.LAB_TABLE: model.lab_fields() for model in LabTable.__subclasses__()}
-    columns["users"] = ["id", "userID", "password", "userFullName", "userAffiliations", "userNotes", "email"]
     copy = sqlite3.connect(":memory:")
-    for table, names in columns.items():
-        copy.execute(f"CREATE TABLE {table} ({', '.join(names)})")
-        for row in tables.get(table, ()):
-            if table == "resources":
+    for name, table in TABLES.items():
+        copy.execute(f"CREATE TABLE {name} ({', '.join((table.number, *table.columns, *table.left_out))})")
+        for row in tables.get(name, ()):
+            if name == RECORDS:
                 row = {"uffeIsPublic": 1, "uffeDaysUntilPublic": 0} | row
-            copy.execute(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
+            copy.execute(f"INSERT INTO {name} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
     if change:
         copy.executescript(change)
     copy.commit()

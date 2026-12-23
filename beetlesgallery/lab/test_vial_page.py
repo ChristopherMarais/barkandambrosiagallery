@@ -1,55 +1,46 @@
-"""The page of a vial and the address of a record, and how the lab's values are shown."""
+"""The page of a vial and the address of a record, and how values are written."""
 from django.contrib.auth import get_user_model
-from django.test import SimpleTestCase, TestCase
+from django.db import connection
+from django.test import SimpleTestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_PRIVATE
+from beetlesgallery.beetles_app.testing import PageBehaviourCase
 
 from . import shown
-from .models import Load, Person, Sample, Taxon, Update
+from .models import Event, Identification, Load, Row, Sample, Update, Vial
 from .testing import make_sample, person
 
 
 class ShownTests(SimpleTestCase):
-    def test_every_lab_field_is_in_exactly_one_group(self):
-        grouped = [field for _, fields in shown.GROUPS for field in fields]
-        self.assertEqual(sorted(grouped), sorted(Sample.lab_fields()))
-
     def test_dates(self):
-        for value, said in (("2017-06-14", "14 Jun 2017"), ("2017-06-00", "June 2017"), ("2017-00-00", "2017"),
-                            ("0000-00-00", ""), ("", ""), (None, ""), ("spring", "spring"), ("2017-02-30", "2017-02-30")):
+        for value, said in (("2017-06-14", "14 Jun 2017"), ("2017-06", "June 2017"), ("2017", "2017"), ("", ""),
+                            ("2017-06/2017-07-03", "June 2017 to 3 Jul 2017"), ("2017-06-14/2017-06-14", "14 Jun 2017"),
+                            ("spring", "spring"), ("2017-02-30", "2017-02-30")):
             self.assertEqual(shown.day(value), said, value)
-        self.assertEqual(shown.period("2017-06-00", "2017-07-03"), "June 2017 to 3 Jul 2017")
-        self.assertEqual(shown.period("2017-07-03", "2017-06-00"), "June 2017 to 3 Jul 2017")
-        self.assertEqual(shown.period("2017-06-14", "2017-06-14"), "14 Jun 2017")
-        self.assertEqual(shown.period("0000-00-00", None), "")
 
-    def test_only_genus_and_species_are_italic(self):
-        for name, rank, expected in (
-                ("Aus bus Smith, 1900", "species", ("Aus bus", "Smith, 1900")),
-                ("Aus bus cus", "subspecies", ("Aus bus cus", "")), ("Aus Smith", "genus", ("Aus", "Smith")),
-                ("Ausini Smith", "tribe", ("", "Ausini Smith")), ("Aus sp1", "morphospecies", ("", "Aus sp1")),
-                ("Aus bus", None, ("Aus bus", "")), ("Ausidae", None, ("", "Ausidae"))):
-            sample = Sample(scientificName=name, taxon=Taxon(taxonRank=rank) if rank else None)
-            self.assertEqual(shown.species(sample), expected, name)
+    def test_a_name_that_is_not_in_our_list(self):
+        for name, expected in (("Aus bus Smith, 1900", ("Aus bus", "Smith, 1900")), ("Aus sp1", ("", "Aus sp1")),
+                               ("Ausidae", ("", "Ausidae")), ("Aus bus cus", ("Aus bus cus", ""))):
+            said = shown.species(Identification(scientificName=name))
+            self.assertEqual((said["italic"], said["rest"], said["unlisted"]), (*expected, True), name)
 
 
-class VialCase(TestCase):
-    @classmethod
-    def setUpTestData(cls):
-        cls.outsider = person("outsider")
-        cls.browser = person("browser", SAMPLES_BROWSE)
-        cls.insider = person("insider", SAMPLES_PRIVATE)
-        cls.boss = get_user_model().objects.create_superuser("boss", "boss@example.org", "pw")
-        for number, user, name in ((1, "zq", "Quimby, Zed"), (2, "ab", "Ames, Bo"), (3, "ab", "Burke, Al"),
-                                   (4, "cd", "Dunn, Cy"), (5, "cd", "dunn,cy")):
-            Person.objects.create(number=number, userID=user, userFullName=name)
-        shared = dict(uffeVialID=10, country="Freedonia", eventDate="2019-06-00", recordedByID="zq")
-        cls.open = make_sample(uffeID=1, scientificName="Aus bus", associatedTaxa="Oak", identificationByID="ab",
-                               enteredByUser="cd", editedByUser="nobody", sex="2 f", uffeLabNotes="zebrawood",
-                               fieldNotes="first line\n<b>second</b>", verbatimEventDate="vi.2019", **shared)
-        cls.hidden = make_sample(uffeID=2, uffeIsPublic=0, scientificName="Occultus absconditus",
-                                 associatedTaxa="Secret host", **shared)
+class VialCase(PageBehaviourCase):
+    def setUp(self):
+        super().setUp()
+        self.browser = person("browser", SAMPLES_BROWSE)
+        self.insider = person("insider", SAMPLES_PRIVATE)
+        self.boss = get_user_model().objects.create_superuser("boss", "boss@example.org", "pw")
+        self.open = make_sample(id=1, vial=10, species="Aus bus", country="Freedonia", eventDate="2019-06",
+                                recordedBy="Quimby, Zed", labNotes="zebrawood", sex="2 f",
+                                fieldNotes="first line\n<b>second</b>", verbatimIdentification="A. bus")
+        self.open.identifications.create(scientificName="Antiquus prior", is_current=False, identifiedBy="Ames, Bo")
+        self.hidden = make_sample(id=2, vial=20, public=False, species="Occultus absconditus",
+                                  associatedTaxa="Secret host")
+        self.hidden.vial.event = self.open.vial.event
+        self.hidden.vial.save()
 
     def page(self, user, name, number):
         self.client.force_login(user)
@@ -64,42 +55,53 @@ class VialPageTests(VialCase):
         for name in ("samples_vial", "samples_record"):
             self.client.logout()
             self.assertEqual(self.client.get(reverse(name, args=[10])).status_code, 302)
-            self.assertEqual(self.page(self.outsider, name, 10).status_code, 403)
+            self.assertEqual(self.page(self.user, name, 10).status_code, 403)
         for user in (self.browser, self.insider, self.boss):
             self.assertEqual(self.vial(user).status_code, 200)
 
-    def test_a_half_private_vial(self):
+    def test_what_is_on_it(self):
         response = self.vial()
-        self.assertContains(response, "1 record in this vial")
-        for word in ("Occultus", "Secret", "zebrawood", "Lab notes", "Not public", "Days until", "record-2",
-                     "Not the same"):
+        for text in ("1 record in this vial", "<i>Aus bus</i>", "June 2019", "Quimby, Zed", "A. bus", "2 f",
+                     "first line\n&lt;b&gt;second&lt;/b&gt;", "Earlier identifications", "<i>Antiquus prior</i>",
+                     "Ames, Bo", "UFIFAS:UFFE:1", 'id="record-1"'):
+            self.assertContains(response, text)
+
+    def test_other_vials_of_the_event_that_may_be_seen(self):
+        response = self.vial()
+        for word in ("Other vials", "Occultus", "Secret host", "zebrawood", "Lab notes", "Vial 20", "?event="):
             self.assertNotContains(response, word)
         for user in (self.insider, self.boss):
             response = self.vial(user)
-            for word in ("2 records in this vial", "Occultus", "Secret host", "zebrawood", "Not public", "record-2"):
+            for word in ("Other vials", "Vial 20", "<i>Occultus absconditus</i>", "zebrawood", "?event=1",
+                         "1 other vial)"):
                 self.assertContains(response, word)
+        response = self.vial(self.insider, 20)
+        for word in ("Vial 10", "Not public", "Secret host"):
+            self.assertContains(response, word)
 
-    def test_a_value_that_differs_is_shown_at_each_beetle(self):
-        context = self.vial(self.insider).context
-        self.assertNotIn("Host or other species", dict(context["shared"]))
-        self.assertEqual(dict(context["shared"])["Collected"], "June 2019")
-        self.assertEqual([dict(b["differs"])["Host or other species"] for b in context["beetles"]], ["Oak", "Secret host"])
-        self.assertContains(self.vial(self.insider), "Not the same for all beetles in this vial")
-        self.assertEqual(dict(self.vial().context["shared"])["Host or other species"], "Oak")
-
-    def test_names_dates_and_text(self):
-        response = self.vial()
-        for text in ("Quimby, Zed", "Ames, Bo or Burke, Al", "Dunn, Cy", "nobody", "June 2019", "vi.2019",
-                     "first line\n&lt;b&gt;second&lt;/b&gt;"):
+    def test_every_field_is_somewhere_on_the_page(self):
+        """Whatever is filled in, the page says it: a field that is added to a table must be added to shown.py."""
+        fields, expected = {}, []
+        for model in (Event, Vial, Sample, Identification):
+            for field in model._meta.concrete_fields:
+                if field.get_internal_type() == "TextField" and field.name not in ("eventDate", "dateIdentified"):
+                    fields[field.name] = f"mark-{field.name}"
+                    expected.append(f"mark-{field.name}")
+        fields |= {"decimalLatitude": 12.5, "decimalLongitude": 34.5, "coordinateUncertaintyInMeters": 71,
+                   "minimumElevationInMeters": 1234, "maximumElevationInMeters": 1235, "individualCount": 73,
+                   "entered_on": "2001-02-03", "eventDate": "2002-03-04", "dateIdentified": "2003-04-05",
+                   "project": "mark-project"}
+        make_sample(id=9, vial=90, **fields)
+        response = self.vial(self.insider, 90)
+        for text in (*expected, "12.5, 34.5", "71", "1234", "1235", "73", "3 Feb 2001", "4 Mar 2002", "5 Apr 2003",
+                     "mark-project"):
             self.assertContains(response, text)
-        self.assertNotContains(response, "dunn,cy")
 
     def test_the_address_of_a_record_goes_to_its_vial(self):
         response = self.page(self.browser, "samples_record", 1)
         self.assertRedirects(response, "/samples/vial/10/#record-1", fetch_redirect_response=False)
 
     def test_a_private_record_answers_like_none(self):
-        make_sample(uffeID=900, uffeVialID=20, uffeIsPublic=0)   # a vial of private samples only
         for name, private, missing in (("samples_record", 2, 3), ("samples_vial", 20, 21)):
             a, b = self.page(self.browser, name, private), self.page(self.browser, name, missing)
             self.assertEqual((a.status_code, b.status_code), (404, 404))
@@ -111,34 +113,58 @@ class VialPageTests(VialCase):
             self.assertEqual(self.page(self.insider, name, int("9" * 30)).status_code, 404)
 
     def test_a_sample_without_a_vial_and_one_that_is_gone(self):
-        make_sample(uffeID=7, scientificName="Solus unus", gone_since="2026-01-01T00:00:00Z")
+        make_sample(id=7, species="Solus unus", gone_since="2026-01-01T00:00:00Z")
         response = self.page(self.browser, "samples_record", 7)
         for text in ("Record 7", "Not in a vial", "Solus unus", "No longer at the lab", 'id="record-7"'):
             self.assertContains(response, text)
 
+    def test_as_many_queries_for_a_full_vial_as_for_one_beetle(self):
+        def queries():
+            with CaptureQueriesContext(connection) as made:
+                self.vial(self.insider)
+            return len(made)
 
-class UpdatesTests(VialCase):
+        queries()
+        few = queries()
+        for number in range(10):
+            make_sample(id=100 + number, vial=10, species=f"Aus number{number}")
+            make_sample(id=200 + number, vial=300 + number).vial.__class__.objects.filter(number=300 + number).update(
+                event=self.open.vial.event)
+        queries()   # the first look after new species asks for the list again
+        self.assertEqual(queries(), few)
+
+
+class LabTests(VialCase):
+    """The updates and the lab's own row: only for people who see private samples."""
+
     def add(self, kind, values=None, number=1):
         load, _ = Load.objects.get_or_create(file_name="made-up")
-        Update.objects.create(load=load, table=Sample.LAB_TABLE, number=number, kind=kind, values=values or {})
+        Update.objects.create(load=load, table="resources", number=number, kind=kind, values=values or {})
 
     def test_only_added_is_not_shown(self):
         self.add("added")
         self.assertNotContains(self.vial(self.insider), 'data-testid="updates"')
 
-    def test_what_it_was_and_became_for_people_who_may_see_private_samples(self):
+    def test_what_it_was_and_became(self):
         self.add("added")
-        self.add("updated", {"eventDate": ["2019-00-00", "2019-06-00"], "uffeLabNotes": ["oldnote", "zebrawood"]})
-        self.add("updated", {"uffeIsPublic": [0, 1], "associatedOccurrences": [None, "UFFE_2"]})
-        self.add("updated", {"locality": [None, "Secret place"]}, number=2)
+        self.add("updated", {"eventDate": ["2019-00-00", "2019-06-00"], "uffeLabNotes": [None, "newnote"]})
+        self.add("updated", {"locality": ["Secret place", "Old Mill"]}, number=2)
         response = self.vial(self.insider)
-        for text in ('data-testid="updates"', "Collected on", "oldnote", "UFFE_2", "Secret place", "record 2"):
+        for text in ('data-testid="updates"', "Collected on", "2019-00-00", "Lab notes", "newnote", "empty"):
             self.assertContains(response, text)
-        self.assertEqual([update["record"] for update in response.context["updates"]], [2, 1, 1, 1])
+        self.assertNotContains(response, "Secret place")   # another vial's
+        self.assertEqual([update["record"] for update in response.context["updates"]], [1, 1])
+
+    def test_as_the_lab_wrote_it(self):
+        Row.objects.create(table="resources", number=1, values={"uffeLabNotes": "as written", "sex": " 2F "})
+        response = self.vial(self.insider)
+        for text in ("As the lab wrote it", "as written", " 2F "):
+            self.assertContains(response, text)
 
     def test_for_others_they_leave_no_trace(self):
         """A sample that is public now may have been private then."""
-        self.add("updated", {"uffeIsPublic": [0, 1], "locality": ["Secret place", "Old Mill"]})
+        self.add("updated", {"locality": ["Secret place", "Old Mill"]})
+        Row.objects.create(table="resources", number=1, values={"uffeLabNotes": "as written"})
         response = self.vial()
-        for text in ('data-testid="updates"', "Secret place"):
+        for text in ('data-testid="updates"', "Secret place", "As the lab wrote it", "as written"):
             self.assertNotContains(response, text)
