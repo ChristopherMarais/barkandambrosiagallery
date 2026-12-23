@@ -7,7 +7,7 @@
 <section class="max-w-4xl space-y-6" data-testid="samples-data-page">
   <div>
     <h1 class="page-title">Sample data</h1>
-    <p class="page-intro max-w-2xl">Bring the samples here up to date with a copy of the lab's database.</p>
+    <p class="page-intro max-w-2xl">Bring the samples here up to date with a copy of the lab's database, or take them out as a file.</p>
   </div>
 
   {% if open_load %}
@@ -24,6 +24,15 @@
       <span class="flex-1 min-w-0">
         <span class="block text-sm font-semibold text-gray-900">Load samples</span>
         <span class="block text-xs text-gray-500" data-testid="samples-here">{% if samples %}{{ samples|digit_groups }} sample{{ samples|pluralize }} here{% if as_of %}, last updated at the lab on {{ as_of|date:"j M Y" }}{% endif %}.{% else %}No samples here yet.{% endif %}</span>
+      </span>
+      <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0" aria-hidden="true"></i>
+    </button>
+    <button type="button" onclick="openModal('modal-darwin-core')" data-testid="open-darwin-core"
+      class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
+      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-download" aria-hidden="true"></i></span>
+      <span class="flex-1 min-w-0">
+        <span class="block text-sm font-semibold text-gray-900">Darwin Core Archive</span>
+        <span class="block text-xs text-gray-500">Download the samples in the standard form of collections.</span>
       </span>
       <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0" aria-hidden="true"></i>
     </button>
@@ -86,10 +95,54 @@
   </div>
 </div>
 
+<div id="modal-darwin-core" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="darwin-core-heading" role="dialog" aria-modal="true" data-testid="darwin-core-modal">
+  <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-darwin-core')"></div>
+  <div class="flex min-h-screen items-center justify-center p-4">
+    <form method="get" action="{% url 'samples_darwin_core' %}" data-no-nav-loading
+      class="relative w-full max-w-2xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90dvh]">
+      <div class="px-4 py-3 sm:px-6 sm:py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
+        <h2 id="darwin-core-heading" class="text-lg font-bold text-gray-900 flex items-center gap-2">
+          <i class="fi fi-rr-download text-gray-500" aria-hidden="true"></i>
+          Darwin Core Archive
+        </h2>
+        <button type="button" onclick="closeModal('modal-darwin-core')" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition hit-area">
+          <i class="fi fi-rr-cross text-lg" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="p-4 sm:p-6 overflow-y-auto space-y-5">
+        <fieldset>
+          <legend class="sr-only">Which samples</legend>
+          <div class="divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white overflow-hidden">
+            <label class="flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-gray-50">
+              <input type="radio" name="samples" value="public" checked class="h-4 w-4 shrink-0 accent-gray-600">
+              <span class="min-w-0">
+                <span class="block text-sm font-semibold text-gray-900">Public samples <span class="font-normal tabular-nums text-gray-500" data-testid="count-public">{{ take_out.public|digit_groups }}</span></span>
+                <span class="block text-xs text-gray-500">To share with others.</span>
+              </span>
+            </label>
+            <label class="flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-gray-50">
+              <input type="radio" name="samples" value="all" class="h-4 w-4 shrink-0 accent-gray-600">
+              <span class="min-w-0">
+                <span class="block text-sm font-semibold text-gray-900">All samples <span class="font-normal tabular-nums text-gray-500" data-testid="count-all">{{ take_out.all|digit_groups }}</span></span>
+                <span class="block text-xs text-gray-500">Private ones too, for the lab's own use.</span>
+              </span>
+            </label>
+          </div>
+        </fieldset>
+        <p class="text-sm text-gray-600">A zip file for GBIF, iDigBio and other collections. Lab notes are not in it. With all samples it can take ten seconds before the download starts.</p>
+      </div>
+      <div class="px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50 flex flex-wrap justify-end gap-2 shrink-0">
+        <button type="button" onclick="closeModal('modal-darwin-core')" class="btn-secondary hit-area">Close</button>
+        <button type="submit" class="btn-primary hit-area">Download</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 {% include "beetles/includes/upload_handler_js.html" %}
 <script>
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') closeModal('modal-load-samples');
+    if (e.key === 'Escape') { closeModal('modal-load-samples'); closeModal('modal-darwin-core'); }
   });
   attachUploadHandler('form-load-samples', 'progress-container-samples', 'progress-bar-samples', 'progress-text-samples', 'btn-load-samples',
     function (answer) { window.location.href = answer.url; });

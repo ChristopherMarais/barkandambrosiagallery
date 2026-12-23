@@ -1,4 +1,4 @@
-"""Samples, Data: load a copy of the lab's database (docs/samples.md). The work is done in loading.py."""
+"""Samples, Data: the page, and loading a copy of the lab's database from it (docs/samples.md). The work is done in loading.py."""
 from django.conf import settings
 from django.db import transaction
 from django.http import JsonResponse
@@ -12,6 +12,7 @@ from beetlesgallery.beetles_app.areas import SAMPLES_LOAD, area_required
 
 from . import loading
 from .at_the_lab import FIELDS, TABLES
+from .export_views import to_take_out
 from .models import Load, Update, days_in
 from .tasks import bring_in_task
 
@@ -27,6 +28,7 @@ def samples_data(request):
     return render(request, "lab/data.html", {
         "samples": here["count"], "as_of": day(here["newest"]),
         "loads": loads, "open_load": next((load for load in loads if load.state in Load.OPEN), None),
+        "take_out": {which: samples.count() for which, samples in to_take_out(request.user).items()},
         "staging": settings.STAGING, "max_bytes": settings.MAX_UPLOAD_SIZE_SAMPLES,
         "max_mb": settings.MAX_UPLOAD_SIZE_SAMPLES // MB, "chunk_bytes": chunked_upload.CHUNK_BYTES,
     })
