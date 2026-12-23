@@ -1,7 +1,6 @@
 """Samples, Data: load a copy of the lab's database (docs/samples.md). The work is done in loading.py."""
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Max
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -12,7 +11,8 @@ from beetlesgallery.beetles_app import chunked_upload
 from beetlesgallery.beetles_app.areas import SAMPLES_LOAD, area_required
 
 from . import loading
-from .models import Load, Sample, Update, days_of
+from .at_the_lab import FIELDS, TABLES
+from .models import Load, Update, days_in
 from .tasks import bring_in_task
 
 MB = 1024 * 1024
@@ -22,10 +22,10 @@ MB = 1024 * 1024
 @area_required(SAMPLES_LOAD)
 @require_GET
 def samples_data(request):
-    here = Sample.objects.filter(gone_since=None)
+    here = loading.samples_here()
     loads = list(Load.objects.defer("content").select_related("by")[:20])
     return render(request, "lab/data.html", {
-        "samples": here.count(), "as_of": day(here.aggregate(newest=Max("dateLastModified"))["newest"]),
+        "samples": here["count"], "as_of": day(here["newest"]),
         "loads": loads, "open_load": next((load for load in loads if load.state in Load.OPEN), None),
         "staging": settings.STAGING, "max_bytes": settings.MAX_UPLOAD_SIZE_SAMPLES,
         "max_mb": settings.MAX_UPLOAD_SIZE_SAMPLES // MB, "chunk_bytes": chunked_upload.CHUNK_BYTES,
@@ -60,12 +60,12 @@ def samples_load(request, pk):
             Load.move(pk, Load.OPEN, Load.State.DISCARDED)
         return redirect("samples_load", pk)
     load = get_object_or_404(Load.objects.defer("content").select_related("by"), pk=pk)
-    tables = [{"name": table["table"], "label": loading.TABLES[table["table"]]._meta.verbose_name_plural, "rows": table["rows"],
-               "counts": [table[kind] for kind in Update.Kind]}
-              for table in reversed(load.report.get("tables", []))]   # the samples first
+    tables = [{"name": table["table"], "label": TABLES[table["table"]].label, "rows": table["rows"],
+               "counts": [table[kind] for kind in Update.Kind]} for table in load.report.get("tables", [])]
     return render(request, "lab/load.html", {
         "load": load, "as_of": day(load.report.get("newest")), "tables": tables, "kinds": Update.Kind.labels,
-        "fields": [(Sample._meta.get_field(name).verbose_name, count) for name, count in load.report.get("fields", [])],
+        "nothing_new": not any(count for table in tables for count in table["counts"]),
+        "fields": [(FIELDS[name], count) for name, count in load.report.get("fields", [])],
     })
 
 
@@ -78,6 +78,6 @@ def samples_load_state(request, pk):
 
 
 def day(value):
-    """The day in one of the lab's dates, or None."""
-    days = days_of(value)
+    """The day in the lab's "2026-05-02 10:00:00", or None."""
+    days = days_in((value or "")[:10])
     return days and days[0]

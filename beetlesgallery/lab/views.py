@@ -14,5 +14,5 @@ from .visible import visible_samples
 @require_GET
 def samples(request):
     counts = visible_samples(request.user).aggregate(
-        samples=Count("id"), vials=Count("uffeVialID", distinct=True), names=Count("taxon", distinct=True))
+        samples=Count("id"), vials=Count("vial__number", distinct=True), names=Count("current__taxon", distinct=True))
     return render(request, "lab/samples.html", {"counts": counts})
