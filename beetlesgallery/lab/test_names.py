@@ -211,7 +211,7 @@ class NamesPageTests(PageBehaviourCase):
         self.assertEqual([row[2] for row in self.rows(self.reader)], [
             "Alius unus Alius duo (not in the gallery's species list) Identified by Roe, Rick Alius tres (not in the gallery's species list)",
             "Alius unus Identified by Doe, Jane, 3 Jul 2019",
-            "Alius unus Identified, July 2019",
+            "Alius unus Identified July 2019",
         ])
 
     def test_private_samples_are_in_no_list_and_no_number(self):
