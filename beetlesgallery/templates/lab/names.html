@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% load beetle_tags lab_links %}
+
+{% block title %}Names | Samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+
+{% block content %}
+<section data-testid="names-page">
+  <h1 class="page-title">Names</h1>
+  <p class="page-intro max-w-2xl" data-testid="names-about">{{ about }}</p>
+
+  <div class="page-tabs-scroll mt-5 max-w-full overflow-x-auto py-1" style="scrollbar-width: none">
+    <div class="tab-segmented-group min-w-full sm:min-w-0" role="tablist" id="names">
+      {% for key, label, count in views %}
+      <a href="?show={{ key }}" role="tab" aria-selected="{% if key == view %}true{% else %}false{% endif %}"{% if key == view %} aria-current="page"{% endif %} class="tab-segment hit-area whitespace-nowrap {% if key == view %}tab-segment-active{% else %}tab-segment-inactive{% endif %}" data-testid="names-{{ key }}">{{ label }} <span class="text-gray-500 font-normal">{{ count|digit_groups }}</span></a>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if lines %}
+  <div class="table-scroll mt-3 rounded-xl border border-gray-200 bg-white">
+    <table class="table-cards w-full text-sm" data-testid="names-list">
+      <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
+        <tr><th class="px-4 py-2">Sample</th><th class="px-4 py-2">In the gallery</th><th class="px-4 py-2">At the lab</th><th class="px-4 py-2">Images</th></tr>
+      </thead>
+      <tbody class="divide-y divide-gray-100">
+        {% for line in lines %}
+        <tr class="hover:bg-gray-50">
+          <td class="px-4 py-2" data-label=""><a href="{% if line.is_vial %}{% url 'samples_vial' line.number %}{% else %}{% url 'samples_record' line.number %}{% endif %}" class="inline-flex min-h-11 sm:min-h-0 items-center font-bold text-gray-900 underline whitespace-nowrap hit-area">{% if line.is_vial %}Vial{% else %}Record{% endif %} {{ line.number }}</a>{% if line.private %} <i class="fi fi-rr-lock text-gray-500" title="Not public" aria-label="Not public" role="img" data-testid="not-public"></i>{% endif %}</td>
+          <td class="px-4 py-2 text-gray-900" data-label="In the gallery">{% for name in line.here %}<div>{% if name %}<i>{{ name }}</i>{% else %}Unidentified{% endif %}</div>{% endfor %}</td>
+          <td class="px-4 py-2 text-gray-900" data-label="At the lab">{% for lab in line.lab %}<div{% if not forloop.first %} class="mt-1"{% endif %}>{{ lab.name|lab_name }}{% if lab.not_in_our_list %}<span class="block text-xs text-gray-500">Not in the gallery's species list</span>{% endif %}{% if lab.by or lab.on %}<span class="block text-xs text-gray-500">Identified{% if lab.by %} by {{ lab.by }}{% endif %}{% if lab.on %}, {{ lab.on }}{% endif %}</span>{% endif %}</div>{% endfor %}</td>
+          <td class="px-4 py-2" data-label=""><a href="{% url 'beetles_image_browser' %}?q={{ line.search|urlencode }}" class="inline-flex min-h-11 sm:min-h-0 items-center underline whitespace-nowrap hit-area">{{ line.images|digit_groups }} image{{ line.images|pluralize }}</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "beetles/includes/pager.html" with page=page param="page" anchor="names" %}
+  {% else %}
+  {% include "beetles/includes/empty_state.html" with icon="fi-rr-check" text="Nothing here now." testid="names-none" %}
+  {% endif %}
+</section>
+{% endblock %}

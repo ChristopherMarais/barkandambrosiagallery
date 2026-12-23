@@ -83,7 +83,7 @@ SECTION_LABELS = {"images": "Images", "taxonomy": "Taxonomy", "samples": "Sample
 TAB_LABELS = {
     ("images", "browse"): "Image browser", ("images", "annotate"): "Annotate", ("images", "bulk_validate"): "Multi-validate",
     ("images", "data"): "Data", ("taxonomy", "browse"): "Taxonomy browser", ("taxonomy", "edit"): "Edit",
-    ("taxonomy", "data"): "Data", ("samples", "browse"): "Browse", ("samples", "data"): "Data",
+    ("taxonomy", "data"): "Data", ("samples", "browse"): "Browse", ("samples", "names"): "Names", ("samples", "data"): "Data",
     ("ai", "identify"): "Identify", ("ai", "predictions"): "Data",
     ("game", "play"): "Play", ("game", "statistics"): "Statistics", ("game", "unlocks"): "Unlocks",
     ("game", "history"): "History", ("game", "settings"): "Settings",

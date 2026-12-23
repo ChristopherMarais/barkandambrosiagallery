@@ -101,6 +101,7 @@ SECTIONS = (
     # The lab's samples (docs/samples.md): selected people only, so nobody else sees the section in a menu either
     Section("samples", "Samples", "fi-rr-test-tube", "Look up the lab's vials and their beetles.", (
         Tab("browse", "Browse", "samples", ("/samples/",), SAMPLES_BROWSE),
+        Tab("names", "Names", "samples_names", ("/samples/names/",), SAMPLES_BROWSE),
         Tab("data", "Data", "samples_data", ("/samples/data/",), SAMPLES_LOAD),
     ), access=SAMPLES_BROWSE),
     Section("ai", "AI identification", "fi-rr-sparkles", "Identify a beetle from a photo with IBBI-AI.", (
