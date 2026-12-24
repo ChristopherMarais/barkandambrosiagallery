@@ -361,8 +361,8 @@ def our_list_updated(merged, **_):
         return   # no samples here, and none on their way whose names were looked up in the list as it was
     if merged:
         with updating(wait=True):
-            for old, new in merged.items():
-                for model in (Name, Identification):
+            for model in (Name, Identification):   # first all names, like everywhere: or two could wait for each other
+                for old, new in merged.items():
                     model.objects.filter(taxon=old).update(taxon=new)
     transaction.on_commit(look_again, robust=True)   # when this goes wrong, the list is still updated
 

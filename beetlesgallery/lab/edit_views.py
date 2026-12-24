@@ -19,27 +19,40 @@ from beetlesgallery.beetles_app.views import superuser_required
 from . import browse, editing, forms
 from .links import images_of_vial
 from .locking import BUSY, Busy
+from .models import Vial
 from .views import found, page_of
 
 CLOSED = "Samples are still entered at the lab's own site, so they cannot be edited here yet."
 
 
-def edit(request, number, form_class, title, about):
-    """The page with this form, for the sample with this record number. A new vial can do without one: None."""
+def edit(request, number, form_class, title, about, again=False):
+    """
+    The page with this form, for the sample with this record number. A new vial can do without one: None. When that sample is moved
+    or removed while somebody types, nothing is saved, but all that they typed is still there.
+    """
     sample = None if number is None else found(request, removed=True, pk=number)[0]
     back = page_of(sample) if sample else reverse("samples")
-    if not editing.is_open() or sample and sample.gone_since:
-        messages.error(request, f"Record {number} was removed. Put it back first." if editing.is_open() else CLOSED)
+    is_gone = f"Record {number} was removed. Put it back first." if sample and sample.gone_since else ""
+    is_sent = request.method == "POST"
+    if not editing.is_open() or is_gone and not (is_sent and form_class.can_wait):
+        messages.error(request, is_gone if editing.is_open() else CLOSED)
         return redirect(back)
+    form = form_class(sample, request.POST if is_sent else None)
     its = {"vial": sample and name_of(sample), "record": f"record {number}"}
-    form = form_class(sample, request.POST if request.method == "POST" else None)
+    vial = request.POST.get("vial") or sample and str(sample.vial_id)   # the one that it was in when they opened the page
+    if is_gone:
+        form.stopped = is_gone
+    elif sample and form_class.is_about_the_vial and vial != str(sample.vial_id):
+        was_in = Vial.objects.exclude(number=None).filter(pk=browse.a_number(vial)).first()
+        its["vial"] = f"vial {was_in.number}" if was_in else its["record"]
+        form.stopped = f"Record {number} was moved in the meantime. {forms.now_it_is_in(sample.vial)}{f' Open vial {was_in.number} again.' if was_in else ''}"
     if form.is_valid():
         try:
             said = form.save(request.user)
-        except editing.Clash:   # somebody saved in the moment since we looked: now the form sees it too
-            form = form_class(sample and found(request, pk=number)[0], request.POST)
-            if form.is_valid():
-                form.add_error(None, "Somebody else saved at the same moment. Please try again.")
+        except editing.Clash:   # somebody saved in the moment since we looked
+            if not again:
+                return edit(request, number, form_class, title, about, again=True)   # now we see that too
+            form.add_error(None, "Somebody else saved at the same moment. Please try again.")
         except editing.Again as before:
             form.once = uuid4()
             form.add_error(None, f"You have saved this already, as {name_of(before.sample)}. Save again to add one more.")
@@ -50,7 +63,7 @@ def edit(request, number, form_class, title, about):
         else:
             messages.success(request, said or "There was nothing to save.")
             return redirect(f"{reverse('samples_add_vial')}?like={form.sample.pk}" if form.then == "like" else page_of(form.sample))
-    return render(request, "lab/edit.html", {"form": form, "title": title.format(**its), "about": about.format(**its), "back": back})
+    return render(request, "lab/edit.html", {"form": form, "title": title.format(**its), "about": about.format(**its), "back": back, "vial": vial})
 
 
 def name_of(sample):
