@@ -127,6 +127,25 @@ People with "Edit samples" then have these buttons on the page of a vial:
 In the code: `forms.py` looks at what people type, `editing.py` saves it, and `shown.py` reads dates and coordinates. A new field
 of a table goes in one of the forms; a test fails when it is in none.
 
+### Adding samples
+
+The same people have "Add a vial" in Samples, Browse, and on the page of a vial "Add a beetle" (another kind in the same vial) and
+"Add a vial like this". The forms are the ones for editing, with the same questions about what looks like a mistake.
+
+- **One like this.** It is from the same collecting event, and what nearly all vials from one event have in common is filled in: the
+  project, the host, how and where it is kept, who it belongs to, whether it is public, and who identified it and when. The species,
+  the number of beetles, the field number, the remarks and the lab notes are not: nobody would notice a wrong one that came along by
+  itself. As soon as something about the collecting event is changed, the new vial is from another event. "Save, then one like it"
+  goes on with the next vial.
+- **Numbers.** A new vial gets the next free number, or the number that is on it already, or none: then it is a pin or a slide. No two
+  vials have the same number. The page asks about a number that is more than 100 above the highest one so far.
+- **Gaps.** Nothing has to be filled in, but the page asks once when the country, the day, the collector or the species is still
+  empty. This is the moment that somebody knows.
+- **Not public** until somebody says so, unless it is like a vial that is public.
+- **Sent twice, added once.** Every form has a key, and `lab_update.once` keeps it.
+
+In the code: `new_vial`, `new_beetle` and `add` in `editing.py`, and `NewForm` in `forms.py`.
+
 ## Loading a copy of the lab's database
 
 Until the switch day (see above) the samples come from the lab's own database. Samples, Data, "Load samples" takes an SQLite file
