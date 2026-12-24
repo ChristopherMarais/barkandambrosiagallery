@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load beetle_tags %}
+{% load beetle_tags lab_names %}
 
 {% block title %}Samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
@@ -67,6 +67,13 @@
     {% endfor %}
     <a href="{% url 'samples' %}" class="inline-flex min-h-11 sm:min-h-0 items-center text-sm text-gray-500 underline hover:text-gray-800 hit-area" data-testid="clear-search">Clear all</a>
   </div>
+  {% endif %}
+  {% if about.page or about.images.0 %}
+  <p class="mt-3 flex flex-wrap items-center gap-x-4 text-sm text-gray-700" data-testid="about-asked">
+    <span>More about {{ about.name|scientific:about.rank }}:</span>
+    {% if about.page %}<a href="{{ about.page }}" class="inline-flex min-h-11 sm:min-h-0 items-center underline hover:text-gray-900">Taxonomy browser</a>{% endif %}
+    {% with number=about.images.0 %}{% if number %}<a href="{{ about.images.1 }}" class="inline-flex min-h-11 sm:min-h-0 items-center underline hover:text-gray-900">{{ number|digit_groups_text }} image{{ number|pluralize }}</a>{% endif %}{% endwith %}
+  </p>
   {% endif %}
 
   {% if lines %}

@@ -41,6 +41,12 @@ def entry(taxon):
 
 
 @register.filter
+def short_name(said):
+    """The same as species(), without the author: for one line with several of them."""
+    return scientific(said.taxon.scientific_name, "species") if said and said.taxon else species(said)
+
+
+@register.filter
 def species(said):
     """What an identification says that a sample is: the entry of our list, or the name as it was given. "" for nothing."""
     if said is None:

@@ -14,11 +14,11 @@ from beetlesgallery.beetles_app.areas import SAMPLES_EDIT, area_required
 from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 from beetlesgallery.beetles_app.views import superuser_required
 
-from . import browse, editing, forms, shown
-from .links import images_of_vial
+from . import browse, editing, elsewhere, forms, shown
+from .links import images_of_vial, page_of
 from .locking import BUSY, Busy
 from .models import Vial
-from .views import found, page_of
+from .views import found
 
 CLOSED = "Samples are still entered at the lab's own site, so they cannot be edited here yet."
 
@@ -40,7 +40,9 @@ def edit(request, number, form_class, title, about):
             was_in = Vial.objects.exclude(number=None).filter(pk=browse.a_number(vial)).first()
             its["vial"] = f"vial {was_in.number}" if was_in else its["record"]
             form.stopped = f"Record {number} was moved in the meantime. {forms.now_it_is_in(sample.vial)}{f' Open vial {was_in.number} again.' if was_in else ''}"
+        this_beetle = sample if form_class in (forms.BeetleForm, forms.IdentificationForm) else None
         return {"form": form, "title": title.format(**its), "back": page_of(sample) if sample else reverse("samples"), "vial": vial,
+                "tools": elsewhere.tools(request.user, this_beetle) if "scientificName" in form.fields else [],
                 "about": about(sample) if callable(about) else about.format(**its)}
 
     try:

@@ -2,10 +2,11 @@
 <div class="mt-2 flex flex-wrap items-start gap-2">
   <form method="post" action="{% url 'samples_name' name.pk %}" class="contents">{% csrf_token %}
     <input type="hidden" name="stamp" value="{{ name.stamp }}">
-    {% for one, older in name.offers %}<button name="taxon" value="{{ one.valid_species_id }}" class="btn-secondary min-h-11 text-left"><span>{{ one|entry }}{% if older %}<span class="block text-xs font-normal text-gray-500">before: {{ older|scientific:"species" }}</span>{% endif %}</span></button>{% endfor %}
+    {% for one, older in name.offers %}<span class="inline-flex max-w-full items-start gap-1"><button name="taxon" value="{{ one.valid_species_id }}" class="btn-secondary min-h-11 min-w-0 text-left"><span>{{ one|entry }}{% if older %}<span class="block text-xs font-normal text-gray-500">before: {{ older|scientific:"species" }}</span>{% endif %}</span></button>{% include "lab/includes/look_first.html" %}</span>{% endfor %}
     {% if name.taxon_id or not name.decided_at %}<button name="taxon" value="" class="btn-secondary min-h-11">Not in our list</button>{% endif %}
     {% if name.decided_at %}<button name="undo" value="1" class="btn-secondary min-h-11">Undo</button>{% endif %}
   </form>
+  {% if name.entry %}{% include "lab/includes/look_first.html" with one=name.entry words="Taxonomy browser" %}{% endif %}
   <details class="min-w-0 max-w-full">
     <summary class="btn-secondary min-h-11 cursor-pointer list-none">Search our list <i class="fi fi-rr-search" aria-hidden="true"></i></summary>
     <input type="search" data-find placeholder="Species or genus" aria-label="Find it in our species list" autocomplete="off" class="mt-2 h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900">

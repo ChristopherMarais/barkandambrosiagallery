@@ -4,7 +4,8 @@
     {{ field }}
   </label>
   {% with written=field.field.widget.attrs.list %}{% if written %}<datalist id="{{ written }}"></datalist>{% endif %}{% endwith %}
-  {% if field.name == "scientificName" %}<div data-found role="status"></div>{% endif %}
+  {% if field.name == "scientificName" %}<div data-found role="status"></div>
+  {% if tools %}<p class="mt-1 flex flex-wrap items-center gap-x-4 text-sm text-gray-500" data-testid="tools">Not sure? {% for label, address in tools %}<a href="{{ address }}" target="_blank" rel="noopener" class="inline-flex min-h-11 sm:min-h-0 items-center underline decoration-gray-300 hover:text-gray-900">{{ label }}</a>{% endfor %}</p>{% endif %}{% endif %}
   {% if field.errors %}
   <div id="{{ field.auto_id }}_error" class="mt-1 text-sm {% if field.instead is None %}text-red-700{% else %}text-amber-800{% endif %}" data-testid="problem">
     {% for error in field.errors %}<p>{{ error }}</p>{% endfor %}

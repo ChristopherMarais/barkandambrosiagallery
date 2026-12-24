@@ -6,9 +6,11 @@ filters: a name, place or project that only private samples have is not offered 
 """
 import re
 
-from django.db.models import Case, F, IntegerField, Q, Value, When
+from django.db.models import Case, Count, F, IntegerField, Max, Min, Q, Value, When
 from django.db.models.functions import Coalesce, NullIf
 from django.utils import timezone
+
+from beetlesgallery.beetles_app.models import Taxon as Species
 
 from . import links
 from .models import days_in
@@ -86,6 +88,21 @@ def search(rows, text, private):
     return rows.filter(wanted)   # all in one filter: each filter would join the names of the samples again
 
 
+def of_species(text):
+    """
+    Which samples are of this species, to filter samples with. The name of one in our list is that one with its subspecies, and not
+    another that begins like it: "Fictus pini" is not "Fictus pinicola". Anything else can be a part of a name: "pini".
+    """
+    if Species.objects.filter(scientific_name__iexact=text).exists():
+        return of_entry(text)
+    return Q(current__taxon__scientific_name__icontains=text)
+
+
+def of_entry(name):
+    """The same for a name that is in our list."""
+    return Q(current__taxon__scientific_name__iexact=name) | Q(current__taxon__scientific_name__istartswith=f"{name} ")
+
+
 def a_date(text, last=False):
     """The first (or last) day of a year, month or date somebody typed; None when it is none."""
     days = days_in(text.strip())
@@ -108,7 +125,7 @@ def narrow(rows, asked, visible, private, user):
         if name in asked:
             rows = rows.filter(**{field: asked[name]})
     if "species" in asked:
-        rows = rows.filter(current__taxon__scientific_name__icontains=asked["species"].strip())
+        rows = rows.filter(of_species(" ".join(asked["species"].split())))
     if asked.get("identification") == "unlisted":   # (said positively: exclude() takes the database 13 seconds)
         rows = rows.filter(Q(current__scientificName__gt="") | Q(current__verbatimIdentification__gt=""),
                            current__taxon__id=None)
@@ -147,6 +164,15 @@ def ordered(rows, sort, asked):
         vial_first = Case(When(vial__number=number[1], then=0), default=1, output_field=IntegerField())
         order = (vial_first, *order)
     return rows.order_by(*order)
+
+
+def by_country(rows):
+    """
+    How many of these samples each country has, the most first: [{"country", "samples", "first_day", "last_day"}]. The country is "" for
+    those where nobody wrote it down.
+    """
+    return list(rows.order_by().values(country=F("vial__event__country")).annotate(
+        samples=Count("pk"), first_day=Min("vial__event__first_day"), last_day=Max("vial__event__last_day")).order_by("-samples", "country"))
 
 
 def together(rows, *fields):

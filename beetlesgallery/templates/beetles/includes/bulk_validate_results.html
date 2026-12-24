@@ -1,4 +1,4 @@
-{% load beetle_tags %}<div id="bulk-results-container" class="transition-opacity duration-150" data-total="{{ total|default:0 }}" data-clean-url="{{ clean_full_path }}" data-active-filter-count="{{ active_filter_count|default:0 }}" data-next-page-url="{{ next_page_url|default:'' }}">
+{% load beetle_tags lab_links %}{% samples_of_images page.object_list as at_lab %}<div id="bulk-results-container" class="transition-opacity duration-150" data-total="{{ total|default:0 }}" data-clean-url="{{ clean_full_path }}" data-active-filter-count="{{ active_filter_count|default:0 }}" data-next-page-url="{{ next_page_url|default:'' }}">
   {% if is_partial %}
   <template id="bulk-pills-template">{% include "beetles/includes/_bulk_validate_active_pills.html" %}</template>
   {% endif %}
@@ -85,7 +85,9 @@
           {% if image.specimen_summary %}
           <dt>Specimen ID</dt>
           <dd class="wrap-break-word">{{ image.specimen_summary }}</dd>
-          {% endif %}
+          {% endif %}{% lab_says image at_lab as said %}{% for one in said %}
+          <dt>At the lab</dt>
+          <dd data-testid="bulk-lab" class="wrap-break-word{% if one.is_different %} font-semibold text-amber-700{% endif %}"{% if one.is_different %} title="The lab has another species"{% endif %}>{% include "lab/includes/in_short.html" %}</dd>{% endfor %}
 
           {% if image.type_status_summary %}
           <dt>Type status</dt>

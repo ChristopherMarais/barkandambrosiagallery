@@ -13,10 +13,11 @@ from beetlesgallery.beetles_app.areas import SAMPLES_DOWNLOAD, SAMPLES_LOAD, are
 
 from . import browse, old_site
 from .darwin_core import write_archive
+from .links import page_of
 from .locking import one_moment
 from .models import SwitchDay
 from .table import in_order, write_table
-from .views import asked_for, page_of
+from .views import asked_for
 from .visible import public_samples, visible_samples
 
 

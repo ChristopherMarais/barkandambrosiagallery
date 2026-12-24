@@ -1,14 +1,19 @@
-"""The lab's sample on the page of an image, and the images on the page of a vial (lab/links.py)."""
+"""What the pages of the gallery say about the lab's samples, and those of the samples about its images (lab/links.py)."""
+from urllib.parse import urlencode
+
 from django import template
+from django.utils.html import format_html
 
-from beetlesgallery.beetles_app.areas import TAXONOMY_BROWSE, has_area
+from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, TAXONOMY_BROWSE, UPLOAD, has_area
 
-from .. import links, shown
+from .. import browse, links, shown
+from ..visible import visible_samples
 from .lab_names import species
 
 register = template.Library()
 
-MOST_IMAGES = 24   # as many as "Other images of this specimen" shows
+MOST_IMAGES = 24     # as many as "Other images of this specimen" shows
+MOST_COUNTRIES = 8   # of the samples of a taxon, before "Show all"
 
 
 @register.inclusion_tag("lab/includes/sample_of_image.html", takes_context=True)
@@ -35,14 +40,73 @@ def sample_of_image(context, image):
     }
 
 
+@register.simple_tag(takes_context=True)
+def samples_of_images(context, images):
+    """
+    On a page with many images: {specimen ID: its samples}, for to_sample and lab_says. `images` are the beetles on them, or images with
+    their beetles in active_rois. One query for all, and none for who may not browse samples.
+    """
+    beetles = [beetle for image in images or () for beetle in getattr(image, "active_rois", [image])]
+    return links.by_specimen([beetle.depicts_specimen for beetle in beetles], context["request"].user)
+
+
+@register.filter
+def to_sample(specimen_id, at_lab):
+    """A specimen ID, as a link when it is that of a sample in `at_lab` (samples_of_images)."""
+    if specimen_id not in at_lab:
+        return specimen_id
+    return format_html('<a href="{}" class="underline hover:text-gray-600 hit-area" title="The sample at the lab">{}</a>',
+                       links.page(links.read(specimen_id)), specimen_id)
+
+
+@register.simple_tag
+def lab_says(image, at_lab):
+    """
+    Of an image with its beetles in active_rois: [the sample in short, with `is_different` when the lab has another species], for each
+    specimen ID on it that has one.
+    """
+    found = {}
+    for beetle in image.active_rois:
+        if samples := at_lab.get(beetle.depicts_specimen):
+            number = links.read(beetle.depicts_specimen)
+            is_different = links.compare(beetle.taxon, [one.current and one.current.taxon for one in samples]) == links.DIFFERENT
+            found.setdefault(number, links.in_short(number, samples) | {"is_different": False})["is_different"] |= is_different
+    return list(found.values())
+
+
 @register.inclusion_tag("lab/includes/images_of_sample.html", takes_context=True)
 def images_of_samples(context, beetles):
     """
     On the page of a vial or a record (`beetles` in lab/vial.html): its images, as far as this person may see them. Also when
-    the vial is empty: the images that still have its number are to be corrected.
+    the vial is empty: the images that still have its number are to be corrected. Who may upload images reads how one gets here.
     """
-    request, samples = context["request"], [beetle["sample"] for beetle in beetles]
-    found = links.images_of(samples, request.user) if samples else links.images_of_vial(context["vial"].number, request.user)
+    request, samples, number = context["request"], [beetle["sample"] for beetle in beetles], context["vial"].number
+    found = links.images_of(samples, request.user) if samples else links.images_of_vial(number, request.user)
     images = list(found.select_related("image_asset", "taxon").order_by("image_asset", "id").distinct("image_asset"))   # one with two beetles once
     shown_here = len(images) if request.GET.get("images") == "all" else MOST_IMAGES
-    return {"images": images[:shown_here], "more": len(images) - shown_here}
+    return {"images": images[:shown_here], "more": len(images) - shown_here,
+            "specimen_id": has_area(request.user, UPLOAD) and context["count"] and links.for_a_photo(
+                (links.VIAL, number) if number else (links.RECORD, samples[0].pk))}
+
+
+@register.inclusion_tag("lab/includes/samples_of_taxon.html", takes_context=True)
+def samples_of_taxon(context):
+    """
+    In the Taxonomy Browser, on the page of a species (`taxon`) or of a group (`rank` and `title`): how many samples of it there are and
+    from which countries, each with a link to the list. Found as the list finds them, so that the numbers are the same there. Not
+    where facts are edited.
+    """
+    user, taxon, rank = context["request"].user, context.get("taxon"), context.get("rank")
+    if context.get("editing") or not has_area(user, SAMPLES_BROWSE):
+        return {}
+    asked = {"species": taxon.scientific_name} if taxon else {rank: context.get("title")}
+    if not taxon and rank not in browse.EXACT:   # a subtribe
+        return {}
+    visible = visible_samples(user)
+    countries = browse.by_country(browse.narrow(visible, asked, visible, False, user)[0])
+    years = sorted({day.year for row in countries for day in (row["first_day"], row["last_day"]) if day})
+    return {
+        "samples": sum(row["samples"] for row in countries), "asked": urlencode(asked), "most": MOST_COUNTRIES,
+        "years": " to ".join(dict.fromkeys(map(str, (years[0], years[-1])))) if years else "",
+        "countries": [(row["country"], row["samples"], urlencode(asked | {"country": row["country"]})) for row in countries],
+    }

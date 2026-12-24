@@ -13,7 +13,7 @@ from datetime import date, timedelta
 
 from django.db.models import Exists, F, OuterRef, Q
 from django.utils import dateformat, timezone
-from django.utils.cache import add_never_cache_headers, patch_vary_headers
+from django.utils.cache import patch_vary_headers
 from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
@@ -36,9 +36,10 @@ from django.core.management import CommandError, call_command
 
 from beetlesgallery.cache_policy import MEDIA_IMAGE_CACHE
 from . import chunked_upload, image_previews, knowledge_edits, scoped_access, taxonomy_cache
-from .areas import (CURATOR_AREAS, page_groups, AI_IDENTIFY, AI_KEEP_PHOTO, AI_RECOMMEND, ANNOTATE, BOXES, SAMPLES_BROWSE,
+from .areas import (CURATOR_AREAS, page_groups, AI_IDENTIFY, AI_KEEP_PHOTO, AI_RECOMMEND, ANNOTATE, BOXES,
                     BROWSE_IMAGES, BULK_FACTS, FACTS, FLAG_IMAGES, LOAD_DATA, MY_DATA, PATHOGENS_VIEW, PREDICTIONS, TAXONOMY_BROWSE,
-                    TAXONOMY_EDIT_AREAS, UPDATE, VALIDATE, DETAILS, DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area)
+                    TAXONOMY_EDIT_AREAS, UPDATE, VALIDATE, DETAILS, DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area,
+                    no_cache_with_samples)
 from .csv_columns import modern_columns
 from .models import (
     Beetles, UploadBatch, DownloadJob, UpdateBatch, ImageAsset, ImageLock,
@@ -1237,7 +1238,7 @@ def gallery(request):
 
     response = render(request, "beetles/image_browser.html", context)
     patch_vary_headers(response, ("X-Requested-With",))
-    return response
+    return no_cache_with_samples(request, response)
 
 
 @area_required(DETAILS)
@@ -1353,9 +1354,7 @@ def beetle_detail(request, beetle_id):
             TAB_CURRENT_KEY: "__none__",
         },
     )
-    if has_area(request.user, SAMPLES_BROWSE):   # then it can hold a sample of the lab, which no cache on the way may keep
-        add_never_cache_headers(response)
-    return response
+    return no_cache_with_samples(request, response)
 
 
 def _serve_asset_preview(request, asset_id, max_side):

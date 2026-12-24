@@ -6,6 +6,7 @@ urlpatterns = [
     path("", views.samples, name="samples"),
     path("vial/<int:number>/", views.vial, name="samples_vial"),
     path("download/", export_views.samples_table, name="samples_table"),
+    path("of/", views.samples_of, name="samples_of"),
     path("record/<int:number>/", views.record, name="samples_record"),
     path("add/", edit_views.samples_add_vial, name="samples_add_vial"),
     path("record/<int:number>/add/", edit_views.samples_add_beetle, name="samples_add_beetle"),

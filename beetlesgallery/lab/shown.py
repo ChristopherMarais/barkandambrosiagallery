@@ -7,6 +7,10 @@ readable.
 """
 import re
 from decimal import Decimal
+from urllib.parse import urlencode
+
+from django.urls import reverse
+from django.utils.html import format_html, format_html_join
 
 from .at_the_lab import FIELDS, letters
 from .models import Event, Identification, Sample, Vial, days_in
@@ -19,6 +23,8 @@ ROMAN = ("i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii
 MARKS = {ord(mark): ours for marks, ours in (("º˚◦", "°"), ("’‘′", "'"), ("”“″", '"'), ("−–", "-")) for mark in marks}
 LONGEST = 100   # characters: a date or a place on Earth is shorter
 HALF = r"""([-+]?\d+(?:\.\d+)?) ?(?:° ?(?:(\d+(?:\.\d+)?) ?'? ?(?:(\d+(?:\.\d+)?) ?" ?)?)?)?([NSEW])?"""   # 29.65 N, or 29°39'06"N
+
+LEADS = {"recordedBy": "collector", "associatedCollectors": "collector", "samplingProtocol": "protocol", "associatedTaxa": "host"}   # to a filter
 
 OURS = dict.fromkeys(("vial", "moved"))   # in the order in which an update shows them
 OURS |= {"coordinates" if field.name == "decimalLatitude" else field.name: str(field.verbose_name)
@@ -85,6 +91,22 @@ def place(event):
     return ", ".join(dict.fromkeys(filter(None, (event.locality, event.county, event.stateProvince, event.country))))
 
 
+def to_list(text, **asked):
+    """A value, as a link to the list of the samples with the same."""
+    return format_html('<a href="{}?{}" class="underline decoration-gray-300 hover:text-gray-600 hit-area">{}</a>',
+                       reverse("samples"), urlencode(asked), text)
+
+
+def place_to_list(event):
+    """The same as place(), and the state and the country lead to the samples from there."""
+    names = {name: name for name in (event.locality, event.county) if name}
+    if event.stateProvince:
+        names[event.stateProvince] = to_list(event.stateProvince, **{"country": event.country} if event.country else {}, state=event.stateProvince)
+    if event.country:
+        names[event.country] = to_list(event.country, country=event.country)
+    return format_html_join(", ", "{}", ((name,) for name in names.values()))
+
+
 def called(sample):
     """The vial that it is in, or else the sample itself: "vial 12" or "record 34"."""
     return f"vial {sample.vial.number}" if sample.vial.number else f"record {sample.pk}"
@@ -133,18 +155,21 @@ def _degrees(degrees, minutes, seconds, side):
 
 
 def filled(thing, *names):
-    """[(label, value)] of those of these fields of a table that are filled in."""
+    """[(label, value)] of those of these fields of a table that are filled in. Some values lead to the samples with the same."""
     said = []
     for name in names:
         value = getattr(thing, name)
         if value not in ("", None):
+            if name in LEADS:
+                parts = [part.strip() for part in value.split(";")] if LEADS[name] == "collector" else [value]   # each collector
+                value = format_html_join("; ", "{}", ((to_list(part, **{LEADS[name]: part}),) for part in parts if part))
             said.append((str(thing._meta.get_field(name).verbose_name), value))
     return said
 
 
 def of_event(event):
     """A collecting event: where, when, who and how."""
-    said = [("Place", place(event)), ("Coordinates", coordinates(event.coordinates)), ("Collected", day(event.eventDate)),
+    said = [("Place", place_to_list(event)), ("Coordinates", coordinates(event.coordinates)), ("Collected", day(event.eventDate)),
             *filled(event, "verbatimEventDate", "recordedBy", "associatedCollectors", "samplingProtocol", "samplingEffort",
                     "trapType", "trapLure", "trapSubstrate", "fieldNotes", "geodeticDatum", "coordinateUncertaintyInMeters",
                     "verbatimCoordinates", "verbatimCoordinateSystem", "georeferenceProtocol", "georeferenceSources",
@@ -156,7 +181,7 @@ def of_vial(vial, private):
     """The vial's own fields; the lab notes, and from when it is public, only for who may see private samples."""
     said = filled(vial, "fieldNumber", "associatedTaxa", "preparations", "storageLocation")
     if vial.project:
-        said.append(("Project", vial.project.name))
+        said.append(("Project", to_list(vial.project.name, project=vial.project_id)))
     said += filled(vial, "rightsHolder", "ownerInstitutionCode", "institutionCode", "collectionCode")
     if private:
         said += filled(vial, "labNotes")

@@ -12,7 +12,7 @@ from django.views.decorators.http import require_GET
 from beetlesgallery.beetles_app.areas import (
     SAMPLES_BROWSE, SAMPLES_EDIT, SAMPLES_PRIVATE, TAXONOMY_BROWSE, area_required, has_area)
 
-from . import browse, editing, links, shown
+from . import browse, editing, elsewhere, links, shown
 from .at_the_lab import RECORDS
 from .models import Identification, Row, Update, Vial
 from .visible import read, visible_samples, with_everything
@@ -105,7 +105,21 @@ def samples(request):
         "here": here.urlencode(), "among_removed": is_there and among_removed.urlencode(),
         "choices": offered, "private": private, "images": images, "link": link, "can_edit": can_edit,
         "sorts": [(key, label) for key, (label, _) in browse.SORTS.items()], "sort": sort,
+        "about": elsewhere.of_filters(asked, request.user),
     })
+
+
+@never_cache
+@area_required(SAMPLES_BROWSE, on_denied="json")
+@require_GET
+def samples_of(request):
+    """What has this specimen ID at the lab, in a line: for who types one in Annotate (static/js/lab_sample.js)."""
+    number = links.read(request.GET.get("specimen"))
+    samples = links.samples_with([number], request.user) if number else []
+    event = samples and samples[0].vial.event
+    return render(request, "lab/includes/sample_there.html", {
+        "one": samples and links.in_short(number, samples), "number": number and number[1], "is_vial": number and number[0] == links.VIAL,
+        "where": event and ", ".join(filter(None, (shown.place(event), shown.day(event.eventDate))))})
 
 
 def found(request, removed=False, **which):
@@ -116,12 +130,6 @@ def found(request, removed=False, **which):
     if not rows:
         raise Http404
     return rows
-
-
-def page_of(sample):
-    """The address of the page that a sample is on."""
-    number = sample.vial.number
-    return reverse("samples_record", args=[sample.pk]) if number is None else reverse("samples_vial", args=[number])
 
 
 def other_vials(request, vial):
@@ -142,8 +150,10 @@ def vial_page(request, vial, rows, title):
     numbers, there = [sample.pk for sample in rows], [sample.pk for sample in rows if not sample.gone_since]
     removals = {update.number: update for update in Update.objects.filter(
         table__in=(RECORDS, Update.BEETLE), number__in=numbers[len(there):], kind=Update.Kind.GONE).select_related("by").order_by("made_at", "id")}
-    beetles = [{"sample": sample, "said": shown.of_beetle(sample, private), "record": shown.of_record(sample), "removal": removals.get(sample.pk)}
-               for sample in rows]
+    entries = [sample.current.taxon for sample in rows if sample.current and sample.current.taxon]
+    known = elsewhere.of_entries(entries, request.user)
+    beetles = [{"sample": sample, "said": shown.of_beetle(sample, private), "record": shown.of_record(sample), "removal": removals.get(sample.pk),
+                "about": known.get(sample.current and sample.current.taxon_id)} for sample in rows]
     earlier = [{"said": said, "on": shown.day(said.dateIdentified)}
                for said in Identification.objects.filter(sample__in=numbers, is_current=False)
                .select_related("taxon").order_by("sample_id", "-id")]

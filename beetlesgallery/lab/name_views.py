@@ -12,7 +12,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
-from beetlesgallery.beetles_app.areas import SAMPLES_EDIT, area_required
+from beetlesgallery.beetles_app.areas import SAMPLES_EDIT, TAXONOMY_BROWSE, area_required, has_area
 from beetlesgallery.beetles_app.models import Synonym, Taxon
 
 from . import names
@@ -87,7 +87,7 @@ def samples_names(request):
     page = Paginator(found.filter(names.typed("name", said)) if said else found, PER_PAGE).get_page(request.GET.get("page"))
     return render(request, "lab/names.html", {
         "lists": [(key, LISTS[key][0], count) for key, count in counts().items()], "which": which, "about": LISTS[which][1],
-        "said": said, "page": page, "names": with_entries(page),
+        "said": said, "page": page, "names": with_entries(page), "link": has_area(request.user, TAXONOMY_BROWSE),
     })
 
 
@@ -114,7 +114,8 @@ def samples_name(request, pk):
             messages.error(request, problem)
         return redirect("samples_names")
     [name] = with_entries(Name.objects.select_related("decided_by").annotate(samples=SAMPLES).filter(pk=pk))
-    return render(request, "lab/includes/name.html", {"name": name, "problem": problem, "counts": json.dumps(counts())})
+    return render(request, "lab/includes/name.html", {
+        "name": name, "problem": problem, "counts": json.dumps(counts()), "link": has_area(request.user, TAXONOMY_BROWSE)})
 
 
 @area_required(SAMPLES_EDIT)

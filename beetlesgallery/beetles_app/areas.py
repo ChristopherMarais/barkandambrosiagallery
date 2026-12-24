@@ -40,6 +40,7 @@ from django.contrib.auth.views import redirect_to_login
 from django.core.cache import cache
 from django.http import Http404, JsonResponse
 from django.shortcuts import render
+from django.utils.cache import add_never_cache_headers
 
 logger = logging.getLogger(__name__)
 
@@ -428,6 +429,13 @@ def has_area(user, area):
             return True
     level = current_levels(user).get(area, TICKED)   # a key that is not in the list: only people it was given to
     return level == VISITORS or (level == ACCOUNTS and signed_in)
+
+
+def no_cache_with_samples(request, response):
+    """A page that can hold samples of the lab: then no cache on the way may keep it (Cloudflare is in front of the site)."""
+    if has_area(request.user, SAMPLES_BROWSE):
+        add_never_cache_headers(response)
+    return response
 
 
 def area_required(area, page="accounts/needs_access.html", on_denied="page"):

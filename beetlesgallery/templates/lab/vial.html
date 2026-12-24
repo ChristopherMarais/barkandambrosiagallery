@@ -22,6 +22,7 @@
           <span class="text-xs text-gray-500">Record {{ beetle.sample.pk }}</span>
         </span>
       </div>
+      {% if beetle.about %}{% include "lab/includes/about_species.html" with about=beetle.about %}{% endif %}
       {% if beetle.sample.gone_since %}
       <p class="mt-1 text-sm text-gray-700" data-testid="removal">Removed on {{ beetle.sample.gone_since|date:"j M Y" }}{% with update=beetle.removal %}{% if update.by %} by {{ update.by.username|player_name }}{% elif update.load_id %} at the lab{% endif %}{% if update.why %}: {{ update.why }}{% endif %}{% endwith %}</p>
       {% endif %}

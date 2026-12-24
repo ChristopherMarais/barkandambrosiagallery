@@ -10,12 +10,15 @@ from collections import defaultdict
 
 from django.db.models import Q
 from django.db.models.functions import Lower, Trim
+from django.urls import reverse
 
 from beetlesgallery.beetles_app.areas import BROWSE_IMAGES, DETAILS, has_area
 from beetlesgallery.beetles_app.models import Beetles
 
 from . import visible
 from .names import RANKS, species_here
+
+MOST_KINDS = 3   # of the beetles in a vial, in one line on a page about something else
 
 # --- Numbers ---
 
@@ -35,6 +38,23 @@ def spellings(numbers):
     """Every specimen ID that read() takes for one of these numbers, to look up in the index."""
     return [f"{kind}{between}{number:0{digits}}" for kind, number in numbers for between in BETWEEN
             for digits in range(len(str(number)), DIGITS + 1)]
+
+
+def for_a_photo(number):
+    """What to give a photo as its specimen ID, so that it belongs to what has this number: "Vial_12"."""
+    kind, number = number
+    return f"Vial_{number}" if kind == VIAL else f"UFFE {number}"
+
+
+def page(number):
+    """The address of the page about what has this number."""
+    kind, number = number
+    return reverse("samples_vial" if kind == VIAL else "samples_record", args=[number])
+
+
+def page_of(sample):
+    """The address of the page that a sample is on: that of its vial, or its own."""
+    return page((RECORD, sample.pk) if sample.vial.number is None else (VIAL, sample.vial.number))
 
 
 # --- Samples and their images ---
@@ -75,6 +95,29 @@ def samples_with(numbers, user):
     """The samples with these numbers that this person may see, with everything."""
     samples = visible.visible_samples(user).filter(with_numbers(numbers))
     return list(visible.read(visible.with_everything(samples).order_by("pk")))
+
+
+def by_specimen(specimen_ids, user):
+    """
+    {specimen ID: its samples}, for a page with many images: only of those with a sample that this person may see. One query for
+    all of them, and none when no specimen ID is a number of the lab.
+    """
+    numbers = {text: read(text) for text in specimen_ids}
+    wanted, found = set(numbers.values()) - {None}, defaultdict(list)
+    for sample in samples_with(wanted, user) if wanted else ():
+        for number in numbers_of(sample):
+            found[number].append(sample)
+    return {text: found[number] for text, number in numbers.items() if number in found}
+
+
+def in_short(number, samples):
+    """What has this number, for one line on a page about something else: these samples, each kind of beetle once."""
+    kinds = {}
+    for one in samples:
+        said = one.current
+        kinds.setdefault(said and (said.taxon_id or said.scientificName or said.verbatimIdentification), said)
+    return {"page": page(number), "called": f"{'Vial' if number[0] == VIAL else 'Record'} {number[1]}",
+            "kinds": list(kinds.values())[:MOST_KINDS], "more": len(kinds) - MOST_KINDS}
 
 
 def numbers_of(sample):
