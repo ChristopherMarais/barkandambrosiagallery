@@ -144,5 +144,5 @@ def vial(request, number):
 def record(request, number):
     rows = found(request, pk=number)
     if rows[0].vial.number is not None:
-        return redirect(f"{reverse('samples_vial', args=[rows[0].vial.number])}#record-{number}")
+        return redirect(f"{reverse('samples_vial', args=[rows[0].vial.number])}#record-{rows[0].pk}")
     return vial_page(request, found(request, vial=rows[0].vial_id), f"Record {number}")
