@@ -24,5 +24,6 @@ urlpatterns = [
     path("data/load/<int:pk>/", load_views.samples_load, name="samples_load"),
     path("data/load/<int:pk>/state/", load_views.samples_load_state, name="samples_load_state"),
     path("data/darwin-core/", export_views.samples_darwin_core, name="samples_darwin_core"),
+    path("data/old-site/", export_views.samples_old_site, name="samples_old_site"),
     path("data/switch-day/", edit_views.samples_switch_day, name="samples_switch_day"),
 ]

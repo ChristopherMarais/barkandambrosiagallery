@@ -1,14 +1,19 @@
-"""Samples, Data: take samples out, as a Darwin Core Archive (darwin_core.py, docs/samples.md)."""
+"""Samples, Data: take samples out, as a Darwin Core Archive (darwin_core.py) or for the lab's old site (old_site.py; docs/samples.md)."""
+import io
 import tempfile
 
+from django.contrib import messages
 from django.http import FileResponse, HttpResponseBadRequest
+from django.shortcuts import redirect
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from beetlesgallery.beetles_app.areas import SAMPLES_LOAD, area_required
 
+from . import old_site
 from .darwin_core import write_archive
+from .models import SwitchDay
 from .visible import public_samples, visible_samples
 
 
@@ -35,3 +40,18 @@ def samples_darwin_core(request):
     out.seek(0)
     return FileResponse(out, as_attachment=True, filename=f"samples_darwin_core_{which}_{day.isoformat()}.zip",
                         content_type="application/zip")
+
+
+@never_cache
+@area_required(SAMPLES_LOAD)
+@require_GET
+def samples_old_site(request):
+    switch_day, day = SwitchDay.objects.first(), timezone.localdate()
+    if switch_day is None:
+        messages.error(request, "Samples are still entered at the lab's own site, so it has all of them.")
+        return redirect("samples_data")
+    out = io.TextIOWrapper(tempfile.TemporaryFile(), encoding="utf-8", newline="\n")
+    old_site.write(out, visible_samples(request.user, removed=True), since=timezone.localdate(switch_day.since), day=day)
+    out.seek(0)
+    return FileResponse(out.detach(), as_attachment=True, filename=f"samples_for_the_old_site_{day.isoformat()}.sql",
+                        content_type="application/sql")

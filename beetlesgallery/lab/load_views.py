@@ -12,11 +12,12 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from beetlesgallery.beetles_app import chunked_upload
 from beetlesgallery.beetles_app.areas import SAMPLES_LOAD, area_required
 
-from . import editing, loading
+from . import editing, loading, old_site
 from .at_the_lab import FIELDS, TABLES
 from .export_views import to_take_out
 from .models import Load, Sample, SwitchDay, Update, days_in
 from .tasks import bring_in_task
+from .visible import visible_samples
 
 MB = 1024 * 1024
 
@@ -25,12 +26,13 @@ MB = 1024 * 1024
 @area_required(SAMPLES_LOAD)
 @require_GET
 def samples_data(request):
-    loads = list(Load.objects.defer("content").select_related("by")[:20])
+    loads, switch_day = list(Load.objects.defer("content").select_related("by")[:20]), SwitchDay.objects.select_related("by").first()
     return render(request, "lab/data.html", {
         "samples": Sample.objects.filter(gone_since=None).count(), "as_of": day(loading.samples_here()["newest"]),
         "loads": loads, "open_load": next((load for load in loads if load.state in Load.OPEN), None),
         "take_out": {which: samples.count() for which, samples in to_take_out(request.user).items()},
-        "switch_day": SwitchDay.objects.select_related("by").first(), "can_go_back": editing.can_go_back(),
+        "switch_day": switch_day, "can_go_back": editing.can_go_back(),
+        "touched": switch_day and old_site.touched(visible_samples(request.user, removed=True)).count(),
         "staging": settings.STAGING, "max_bytes": settings.MAX_UPLOAD_SIZE_SAMPLES,
         "max_mb": settings.MAX_UPLOAD_SIZE_SAMPLES // MB, "chunk_bytes": chunked_upload.CHUNK_BYTES,
     })

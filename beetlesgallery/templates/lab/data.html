@@ -36,6 +36,17 @@
       </span>
       <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0" aria-hidden="true"></i>
     </button>
+    {% if switch_day %}
+    <button type="button" onclick="openModal('modal-old-site')" data-testid="open-old-site"
+      class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
+      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-refresh" aria-hidden="true"></i></span>
+      <span class="flex-1 min-w-0">
+        <span class="block text-sm font-semibold text-gray-900">The lab's old site</span>
+        <span class="block text-xs text-gray-500">Download what was updated here, to bring the old site up to date.</span>
+      </span>
+      <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0" aria-hidden="true"></i>
+    </button>
+    {% endif %}
     {% if user.is_superuser %}
     <button type="button" onclick="openModal('modal-switch-day')" data-testid="open-switch-day"
       class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
@@ -152,6 +163,39 @@
   </div>
 </div>
 
+{% if switch_day %}
+<div id="modal-old-site" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="old-site-heading" role="dialog" aria-modal="true" data-testid="old-site-modal">
+  <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-old-site')"></div>
+  <div class="flex min-h-screen items-center justify-center p-4">
+    <form method="get" action="{% url 'samples_old_site' %}" data-no-nav-loading
+      class="relative w-full max-w-2xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90dvh]">
+      <div class="px-4 py-3 sm:px-6 sm:py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
+        <h2 id="old-site-heading" class="text-lg font-bold text-gray-900 flex items-center gap-2">
+          <i class="fi fi-rr-refresh text-gray-500" aria-hidden="true"></i>
+          The lab's old site
+        </h2>
+        <button type="button" onclick="closeModal('modal-old-site')" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition hit-area">
+          <i class="fi fi-rr-cross text-lg" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="p-4 sm:p-6 overflow-y-auto space-y-3 text-sm text-gray-700">
+        {% if touched %}
+        <p data-testid="touched"><strong>{{ touched|digit_groups }} sample{{ touched|pluralize }}</strong> {{ touched|pluralize:"was,were" }} added, updated or removed here since {{ switch_day.since|date:"j M Y" }}. The lab's old site does not know about that.</p>
+        <p>With this file it gets up to date. Somebody who looks after that site loads it into its database. How to do that is written at the top of the file.</p>
+        <p>Private samples and lab notes are in it: do not pass it on.</p>
+        {% else %}
+        <p data-testid="touched">Nothing was added, updated or removed here since {{ switch_day.since|date:"j M Y" }}, so the lab's old site is up to date.</p>
+        {% endif %}
+      </div>
+      <div class="px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50 flex flex-wrap justify-end gap-2 shrink-0">
+        <button type="button" onclick="closeModal('modal-old-site')" class="btn-secondary hit-area">Close</button>
+        {% if touched %}<button type="submit" class="btn-primary hit-area">Download</button>{% endif %}
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
 {% if user.is_superuser %}
 <div id="modal-switch-day" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="switch-day-heading" role="dialog" aria-modal="true" data-testid="switch-day-modal">
   <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-switch-day')"></div>
@@ -194,7 +238,7 @@
 {% include "beetles/includes/upload_handler_js.html" %}
 <script>
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') ['modal-load-samples', 'modal-darwin-core', 'modal-switch-day'].forEach(closeModal);
+    if (e.key === 'Escape') ['modal-load-samples', 'modal-darwin-core', 'modal-old-site', 'modal-switch-day'].forEach(closeModal);
   });
   attachUploadHandler('form-load-samples', 'progress-container-samples', 'progress-bar-samples', 'progress-text-samples', 'btn-load-samples',
     function (answer) { window.location.href = answer.url; });
