@@ -7,7 +7,8 @@ Account -> Access, and can give a switch to one person or take it away from them
 person's window on the Account page. The code asks one question, has_area(user, key):
 
 1. a superuser has everything, always;
-2. a switch given to the person, or taken away from them, decides;
+2. a switch given to the person, or taken away from them, decides (and where one needs another, NEEDED, taking that
+   other one away takes both);
 3. a switch they were given that includes this one gives it too (INCLUDED: editing names and records includes
    boxes; bulk validation includes validating one at a time);
 4. otherwise the switch's default: "Visitors too" is yes for everybody, signed in or not; "Every account" is yes for
@@ -249,6 +250,9 @@ INCLUDED = {
     FACTS_DNA: {FACTS},
     SAMPLES_BROWSE: {SAMPLES_PRIVATE},
 }
+# The switches for the lab's samples are layers: {a switch: the one it does nothing without}. When that one was taken away
+# from somebody, this one is gone too, even if it was given. (Elsewhere the two are apart: annotating works without boxes.)
+NEEDED = {SAMPLES_PRIVATE: SAMPLES_BROWSE}
 # The "Staff" preset on the account page (what a curator usually needs); every box can still be changed one by one.
 # Before areas were granted one by one, a curator ("staff") had these.
 CURATOR_AREAS = [BOXES, ANNOTATE, VALIDATE, AI_RECOMMEND, UPLOAD, UPDATE, INTERACTIONS]
@@ -394,14 +398,16 @@ def granted_areas(user):
 def has_area(user, area):
     """
     May this person (or visitor) use this switch? The rule at the top of this file: superusers have everything; a
-    switch given to or taken from the person decides; then a given switch that includes it (INCLUDED); then the
-    switch's default for the whole site. An account that is switched off counts as a visitor.
+    switch given to or taken from the person decides (never without the one it needs, NEEDED); then a given switch that
+    includes it (INCLUDED); then the switch's default for the whole site. An account that is switched off counts as a visitor.
     """
     signed_in = _signed_in(user)
     if signed_in:
         if user.is_superuser:
             return True
         given, taken = person_switches(user)
+        if area in NEEDED and not has_area(user, NEEDED[area]):
+            return False
         if area in given:
             return True
         if area in taken:
