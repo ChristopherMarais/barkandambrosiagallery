@@ -1,10 +1,12 @@
 """Samples, Data: the page, and loading a copy of the lab's database from it (docs/samples.md). The work is done in loading.py."""
 from django.conf import settings
+from django.core.files.uploadhandler import MemoryFileUploadHandler
 from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from beetlesgallery.beetles_app import chunked_upload
@@ -34,16 +36,32 @@ def samples_data(request):
     })
 
 
+class InMemory(MemoryFileUploadHandler):
+    """
+    Keeps the file off the disk while it comes in: it has the passwords and email addresses of the lab in it, and the folder for
+    uploads goes into the backups. One that is too big is not kept at all.
+    """
+    def handle_raw_input(self, input_data, META, content_length, *args, **kwargs):
+        self.activated = content_length <= settings.MAX_UPLOAD_SIZE_SAMPLES + MB   # the form around the file is a part of it
+
+
+@csrf_exempt   # that check reads the form, so it has to wait until it is said where the file goes: take_file() does it
 @area_required(SAMPLES_LOAD)
 @require_POST
 def samples_load_file(request):
     """A copy of the lab's database arrives. The answer is the page that says what is in it."""
-    file = request.FILES.get("file")
+    request.upload_handlers = [InMemory(request)]
+    return take_file(request)
+
+
+@csrf_protect
+def take_file(request):
+    file, limit = request.FILES.get("file"), settings.MAX_UPLOAD_SIZE_SAMPLES
+    size = file.size if file else int(request.META.get("CONTENT_LENGTH") or 0)
+    if size > limit:
+        return JsonResponse({"success": False, "error": f"The file must be under {limit // MB} MB."}, status=400)
     if file is None:
         return JsonResponse({"success": False, "error": "Choose a file first."}, status=400)
-    if file.size > settings.MAX_UPLOAD_SIZE_SAMPLES:
-        limit = settings.MAX_UPLOAD_SIZE_SAMPLES // MB
-        return JsonResponse({"success": False, "error": f"The file must be under {limit} MB."}, status=400)
     load = loading.receive(file.name, file.read(), request.user)
     return JsonResponse({"success": True, "url": reverse("samples_load", args=[load.pk])})
 
@@ -76,7 +94,8 @@ def samples_load(request, pk):
 @require_GET
 def samples_load_state(request, pk):
     """Asked every few seconds by the page of a load that is busy."""
-    return JsonResponse({"state": get_object_or_404(Load.objects.only("state"), pk=pk).state})
+    load = get_object_or_404(Load.objects.only("state", "state_since"), pk=pk)
+    return JsonResponse({"state": load.state, "takes_long": load.takes_long})
 
 
 def day(value):

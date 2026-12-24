@@ -1,14 +1,18 @@
 """Loading a copy of the lab's database (loading.py): what is taken from the file, what the check says, what loading does."""
 import gzip
+import json
 from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.test import TestCase, override_settings
 
+from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE
+from beetlesgallery.beetles_app.test_error_report_contents import KeepsReports
 from beetlesgallery.lab import loading
 from beetlesgallery.lab.models import Event, Identification, Load, Project, Row, Sample, Update, Vial
-from beetlesgallery.lab.testing import lab_file
+from beetlesgallery.lab.testing import lab_file, person
+from beetlesgallery.lab.visible import visible_samples
 
 State = Load.State
 
@@ -79,6 +83,8 @@ class ReadingTests(LoadingCase):
             "no samples": (lab_file({}), "There are no samples in the file."),
             "not text or a number": (lab_file(good, "UPDATE resources SET locality = x'ff00'"),
                                      "The table resources holds something that is not text or a number."),
+            "a value that is much too long": (lab_file({"resources": [{"uffeID": 1, "locality": "x" * (loading.LONGEST + 1)}]}),
+                                              "There is a value in the file that is too long."),
         }
         for label, (data, problem) in cases.items():
             with self.subTest(label):
@@ -86,6 +92,25 @@ class ReadingTests(LoadingCase):
                 self.assertEqual((load.state, bytes(load.content)), (State.FAILED, b""))
                 self.assertIn(problem, load.problem)
                 self.queued.assert_not_called()
+
+    def test_a_file_that_would_keep_new_values_next_to_it(self):
+        """SQLite can do that (WAL). Then the file says so, and SQLite does not open such a one in memory."""
+        data = lab_file({"resources": [{"uffeID": 1}]})
+        self.assertEqual(data[18:20], b"\1\1")
+        self.assertEqual(self.receive(data=data[:18] + b"\2\2" + data[20:]).state, State.CHECKING)
+
+    def test_a_file_that_keeps_the_server_busy(self):
+        rows = "CREATE TABLE other AS WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 100000) SELECT x FROM c"
+        data = lab_file({"resources": [{"uffeID": 1, "locality": "Here"}]}, rows)
+        self.assertEqual(self.receive(data=data).state, State.CHECKING)
+        for limit, value, problem in (("SECONDS", 0, "It takes too long to read the file."), ("MOST", 100, "There is more in the file than can be loaded.")):
+            with self.subTest(limit), mock.patch.object(loading, limit, value):
+                self.assertEqual(self.receive(data=data).problem, problem)
+
+    def test_nothing_in_the_file_gets_to_run(self):
+        """SQLite looks whether each row keeps to the rules of its table, and a rule can be made to take forever."""
+        rule = "CREATE TABLE other (x CHECK (length(replace(hex(zeroblob(900000)), '0', '11')) = x)); PRAGMA ignore_check_constraints = ON; INSERT INTO other VALUES (1)"
+        self.assertEqual(self.receive({"resources": [{"uffeID": 1}]}, rule).problem, "")
 
     def test_only_one_load_waits(self):
         first = self.check({"resources": [{"uffeID": 1}]})
@@ -158,12 +183,36 @@ class CheckTests(LoadingCase):
         self.assertEqual(said, ["The lab has columns that are not copied yet: resources.moonPhase."])
 
     def test_a_row_that_cannot_be_kept_stops_it(self):
-        for number in ("12a", 3_000_000_000, -1, 1.5, None):
+        for number in ("12a", 3_000_000_000, -1, 1.5, None, 0):
             with self.subTest(number=number):
                 load = self.check({"resources": [{"uffeID": 1}, {"uffeID": number}]})
                 self.assertEqual((load.state, load.problem), (State.FAILED, f"The table resources has a row with the number {number}."))
         load = self.check({"resources": [{"uffeID": 1}, {"uffeID": 22, "locality": "a\0b"}]})
         self.assertEqual((load.state, load.problem), (State.FAILED, "The table resources, row 22: the text in locality is damaged."))
+        load = self.check({"resources": [{"uffeID": "12\0a"}]})
+        self.assertEqual((load.state, load.problem), (State.FAILED, "The table resources has a row with the number 12 a."))
+        load = self.check({"resources": [{"uffeID": 1}, {"uffeID": 22, "uffeProject": "x" * 256}]})
+        self.assertEqual((load.state, load.problem), (State.FAILED, "The table resources, row 22: the text in uffeProject is longer than 255 letters."))
+
+    def test_a_number_can_be_written_in_other_ways(self):
+        """That depends on the program that made the file."""
+        ways = [{"uffeID": 1, "uffeVialID": 7}, {"uffeID": "2", "uffeVialID": "7"}, {"uffeID": 3.0, "uffeVialID": 7.0}, {"uffeID": 4, "uffeVialID": 7},
+                {"uffeID": 5, "uffeVialID": " 7.0 ", "uffeIsPublic": "1", "uffeDaysUntilPublic": "0", "taxonID": "6"}]
+        load = self.load(*ways, taxa=[{"taxonID": "6", "scientificName": "Madeupus exemplum"}])
+        self.assertEqual(load.report["odd"]["count"], 0)
+        self.assertEqual(Vial.objects.get().number, 7)
+        self.assertEqual(list(Vial.objects.get().samples.order_by("id").values_list("id", flat=True)), [1, 2, 3, 4, 5])
+        self.assertTrue(Vial.objects.get().is_public)
+        self.assertEqual(Identification.objects.get().scientificName, "Madeupus exemplum")
+        self.assertEqual(self.counts(self.check({"resources": [{"uffeID": n, "uffeVialID": 7, "uffeIsPublic": 1} for n in range(1, 5)] + ways[4:]})), {})
+
+    def test_when_the_lab_last_updated_it_can_be_anything(self):
+        for value, newest in ((20200101, "20200101"), ("2020\0-01-01", "2020 -01-01"), (None, None)):
+            with self.subTest(value=value):
+                load = self.receive({"resources": [{"uffeID": 1, "dateLastModified": value}]})
+                self.assertEqual(load.report["newest"], newest)
+        load = self.load({"uffeID": 1, "dateLastModified": 20200101})
+        self.assertIn("older than the samples here", self.warnings({"uffeID": 1, "dateLastModified": 20190101})[0])
 
     def test_the_same_number_twice_stops_it(self):
         for between in (0, loading.ROWS_AT_ONCE):   # next to each other, and too far apart to be compared together
@@ -225,6 +274,15 @@ class BringInTests(LoadingCase):
                                            ("updated", {"county": [None, "Alachua"]})])
         self.assertEqual(self.history(2), [("added", {}), ("gone", {}), ("back", {"locality": [None, "Found"]})])
 
+    def test_a_private_record_that_is_gone_stays_private(self):
+        """The rest of its vial is public without it. That says nothing about this one."""
+        reader = person("reader", SAMPLES_BROWSE)
+        private, public = {"uffeID": 1, "uffeVialID": 7, "uffeIsPublic": 0}, {"uffeID": 2, "uffeVialID": 7}
+        self.load(private, public)
+        self.assertFalse(visible_samples(reader).exists())   # one private record makes the whole vial private
+        self.load(public)
+        self.assertEqual([sample.pk for sample in visible_samples(reader)], [2])
+
     def test_the_file_is_gone_afterwards(self):
         self.assertEqual(bytes(self.load({"uffeID": 1}).content), b"")
 
@@ -264,3 +322,22 @@ class BringInTests(LoadingCase):
         self.assertEqual(self.counts(self.load(*many)), {"added": len(many)})
         self.assertEqual(self.counts(self.load(*many[:1])), {"gone": len(many) - 1})
         self.assertEqual(Sample.objects.filter(gone_since=None).count(), 1)
+
+
+class ErrorReportTests(KeepsReports, LoadingCase):
+    """An error in the work goes to Sentry (docs/sentry.md). What the lab wrote does not."""
+    def test_nothing_of_a_sample_is_in_it(self):
+        word = "terces"[::-1]   # not written out here: a report shows the lines of code around the error, and those are not private
+        private = {name: f"{word} {name}" for name in ("locality", "recordedBy", "uffeLabNotes", "scientificName", "uffeProject")}
+        tables = {"resources": [{"uffeID": 1, "uffeIsPublic": 0} | private]}
+        self.start_reports()
+        with self.assertLogs(loading.logger, "ERROR"):
+            with mock.patch("beetlesgallery.lab.at_the_lab.Reader.collected", side_effect=lambda number, said: int(said["locality"])):
+                self.check(tables)
+            with mock.patch.object(loading, "samples_here", side_effect=lambda: Row.objects.create(number=1, values=private, table=None)):
+                self.check(tables)
+        self.assertEqual([report["exception"]["values"][-1]["type"] for report in self.sent], ["ValueError", "IntegrityError"])
+        for report in self.sent:
+            self.assertNotIn(word, json.dumps(report))
+            self.assertEqual({error["value"] for error in report["exception"]["values"]}, {"not sent"})
+            self.assertEqual(report["logentry"]["message"], "Checking load %s stopped")

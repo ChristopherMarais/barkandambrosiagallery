@@ -4,7 +4,7 @@
 {% block title %}Load samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {% block content %}
-<section class="max-w-4xl space-y-6" data-testid="load-page" data-state="{{ load.state }}"{% if load.is_busy %} data-ask="{% url 'samples_load_state' load.pk %}"{% endif %}>
+<section class="max-w-4xl space-y-6" data-testid="load-page" data-state="{{ load.state }}"{% if load.is_busy %} data-ask="{% url 'samples_load_state' load.pk %}"{% endif %}{% if load.takes_long %} data-takes-long{% endif %}>
   <div>
     <h1 class="page-title">{% if load.state == "checked" %}Check before loading{% elif load.state == "loaded" %}Loaded{% elif load.is_busy %}{{ load.get_state_display }}{% else %}Not loaded{% endif %}</h1>
     <p class="page-intro max-w-2xl break-words" data-testid="load-says">
@@ -138,7 +138,7 @@
       fetch(page.dataset.ask, { headers: { 'X-Silent-Loading': '1' }, cache: 'no-store' })
         .then(function (answer) { return answer.ok ? answer.json() : null; })
         .then(function (load) {
-          if (load && load.state !== page.dataset.state) window.location.reload();
+          if (load && (load.state !== page.dataset.state || load.takes_long && !('takesLong' in page.dataset))) window.location.reload();
           else setTimeout(ask, 2000);
         })
         .catch(function () { setTimeout(ask, 5000); });

@@ -264,7 +264,7 @@ class SmallThingsTests(SimpleTestCase):
     def test_standard_words_for_sex_and_life_stage(self):
         for words, cases in ((SEXES, {
                 "1 f": "female", "7m": "male", "2 F, 4 M": "female | male", "1m12f": "female | male", "3 males": "male",
-                "female, 16 m": "female | male", "1 m and 2 f": "female | male",
+                "female, 16 m": "female | male", "1 m and 2 f": "female | male", "2 f, 0 m": "female", "10f 0m": "female", "0 f": "",
                 "": "", "1 m?": "1 m?", "1": "1", "worker": "worker", "f, unknown": "f, unknown"}), (STAGES, {
                 "Adult": "adult", "1adult1pupae2larvae": "adult | larva | pupa", "teneral adult": "adult",
                 "larvae and adults": "adult | larva", "2 dead adults, 10 larvae": "2 dead adults, 10 larvae",
