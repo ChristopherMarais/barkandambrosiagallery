@@ -166,6 +166,18 @@ class TypedNumbersTests(AddPageCase):
             self.assertSaved(f"Saved as vial {number}. {WRITE_IT}")
 
 
+    def test_one_that_does_not_fit_on_the_page_can_go(self):
+        """The lab has a vial with a number that is too long to type."""
+        for wanted, number in (("none", None), (NEXT, 31)):
+            make_sample(vial=30)
+            sample = make_sample(vial=2 ** 31 - 1)
+            self.open(NUMBER, sample)
+            self.send(numbered=wanted)
+            self.assertSaved()
+            self.assertEqual(Vial.objects.get(pk=sample.vial_id).number, number)
+            Update.objects.all().delete()
+
+
 class HandMadeTests(AddPageCase):
     def test_without_the_fields(self):
         """No page of ours sends this. It is no error."""
@@ -174,8 +186,11 @@ class HandMadeTests(AddPageCase):
             for _ in range(2):
                 self.assertIn(self.client.post(page, data).status_code, (200, 302), (page, data))
         self.add_page()
-        for left_out in ("numbered", "public", "number", "public_day"):
+        for left_out in ("numbered", "public", "number", "public_day", "seen"):
             values = {name: value for name, value in Form(self.page, "sample-form").values.items() if left_out not in name}
+            answer = self.client.post(ADD, values | ALL_OF_IT | {"country": ""})
+            self.assertContains(answer, "Not saved yet.")   # the country is empty
+            self.assertNotContains(answer, "in the meantime")
             self.assertIn(self.client.post(ADD, values | ALL_OF_IT).status_code, (200, 302), left_out)
 
 
