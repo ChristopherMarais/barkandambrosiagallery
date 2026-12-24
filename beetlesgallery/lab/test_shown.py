@@ -16,6 +16,8 @@ DAYS = {
     "2016-12-28/2017-01-02": ["28 Dec 2016 to 2 Jan 2017", "28.xii.2016-2.i.2017"],
     "2017-05/2017-10": ["May to October 2017", "May-Oct 2017"],
     "2016/2017": ["2016 to 2017", "2016-2017", "2016/2017"],
+    "2016/2017-06": ["2016 to June 2017"],
+    "2016-06/2017": ["June 2016 to 2017"],
     "2017-06/2017-07-14": ["June to 14 Jul 2017"],
 }
 NO_DAYS = ["", "unknown", "6/7/2017", "6-7-2017", "6.7.2017", "06/2017", "14 Jun", "June", "14 2017", "14 Jun 17", "30 Feb 2017", "14 Juin 2017",
@@ -82,9 +84,9 @@ class UpdateTests(TestCase):
             "coordinates": ["", "29.65, -82.32"], "preparations": ["pinned", ""]})
         [said] = shown.updates([update])
         self.assertEqual((said["at_the_lab"], said["record"], said["by"].username, said["kind"]), (False, None, "ann", "Updated"))
-        self.assertEqual(said["values"], [
-            ("Collected on", "June 2017", "14 Jun 2017 to 28 Jun 2017"), ("Public", "no", "yes"), ("Elevation (m)", "", "0"),
-            ("Coordinates", "", "29.65, -82.32"), ("Kept in", "pinned", "")])
+        self.assertEqual(said["values"], [   # in the order of the tables
+            ("Elevation (m)", "", "0"), ("Collected on", "June 2017", "14 Jun 2017 to 28 Jun 2017"), ("Kept in", "pinned", ""),
+            ("Public", "no", "yes"), ("Coordinates", "", "29.65, -82.32")])
         for days, text in (((None, "2027-01-31"), ("no", "from 31 Jan 2027")), (("2027-01-31", None), ("from 31 Jan 2027", "no"))):
             update.values = {"public_from": days}
             self.assertEqual(shown.updates([update])[0]["values"], [("Public", *text)])
@@ -94,4 +96,4 @@ class UpdateTests(TestCase):
             "eventDate": ["2017-06-14", "2017-06-00"], "uffeIsPublic": [None, 0], "sex": ["f", None], "newColumn": ["a", "b"]})
         [said] = shown.updates([update])
         self.assertEqual((said["at_the_lab"], said["record"], said["by"]), (True, 7, None))
-        self.assertEqual(said["values"], [("Collected on", "2017-06-14", "2017-06-00"), ("Public", "", "0"), ("Sex", "f", ""), ("newColumn", "a", "b")])
+        self.assertEqual(said["values"], [("Public", "", "0"), ("Collected on", "2017-06-14", "2017-06-00"), ("Sex", "f", ""), ("newColumn", "a", "b")])

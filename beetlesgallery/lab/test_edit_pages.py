@@ -293,6 +293,13 @@ class QuestionsTests(EditPageCase):
         self.send(county="Clay")   # and once answered nobody asks again
         self.assertSaved()
 
+    def test_its_own_place_is_not_one_of_the_others(self):
+        """Or a vial with a wrong place would show by itself that the place is right."""
+        self.places("Chile", (-33.5, -70.5))
+        self.open(VIAL, make_sample(vial=1, country="Chile", decimalLatitude=33.5, decimalLongitude=70.5))
+        self.send(coordinates="33.6, 70.6")
+        self.assertEqual((list(self.problems()), self.offers("coordinates")), (["coordinates"], ["-33.6, -70.6"]))
+
     def test_a_project_that_is_not_there_yet(self):
         make_sample(vial=1, project="Old survey")
         sample = make_sample(vial=2)
@@ -402,6 +409,15 @@ class PublicTests(EditPageCase):
         self.send(county="Clay")
         self.assertEqual(self.public_from(), date(2020, 5, 6))
         self.assertEqual(Update.objects.get().values, {"county": ["", "Clay"]})
+
+    def test_somebody_else_made_it_public_in_the_meantime(self):
+        """Then both want the same, and it stays public from the day that the first one gave it."""
+        sample = make_sample(vial=1, public=False)
+        self.open(VIAL, sample)
+        editing.save_vial(sample.vial_id, {"public_from": (None, date(2020, 5, 6))}, self.superuser)
+        self.send(public="yes")
+        self.assertSaved("There was nothing to save.")
+        self.assertEqual(self.public_from(), date(2020, 5, 6))
 
     def test_somebody_else_took_it_back_in_the_meantime(self):
         """An open page that says "Yes" does not make it public again, when all that somebody changed there is the county."""
