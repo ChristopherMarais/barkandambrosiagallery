@@ -52,7 +52,7 @@ def samples(request):
     by_number = {sample.pk: sample for sample in read(with_everything(visible.filter(pk__in=here)))}
     lines = [{"sample": sample, "place": shown.place(sample.vial.event),
               "when": shown.day(sample.vial.event.eventDate), "private": private and not sample.vial.is_public}
-             for sample in (by_number[pk] for pk in here)]
+             for sample in (by_number[pk] for pk in here if pk in by_number)]   # a load in between can have hidden one
 
     offered = browse.choices(visible, asked)
     chips = []
