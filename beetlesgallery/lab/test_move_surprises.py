@@ -73,20 +73,30 @@ class MovedTests(SurpriseCase):
             self.assertContains(self.page, f"{title}</h1>")
             pin = editing.move(4, None, self.superuser, seen=self.far.vial_id)
 
+    def test_from_a_slide_with_another_beetle_on_it(self):
+        """That one is still there, but it has no number to open it with."""
+        slide = make_sample(id=4).vial
+        Sample.objects.create(id=5, vial=slide)
+        self.open_it(VIAL, 4)
+        editing.move(4, 7, self.superuser, seen=slide.pk)
+        self.send(county="Clay")
+        self.assertEqual(self.problems(), {"": "Record 4 was moved in the meantime. Now it is in vial 7."})
+
     def test_in_the_moment_between_looking_and_saving(self):
         make_sample(id=4)
+        to = make_sample(id=8, vial=8, country="Chile", preparations="ethanol").vial   # like vial 5, but from another collecting event
         for number, name, form in ((1, ADD, forms.NewVialForm), (1, ADD_BEETLE, forms.NewBeetleForm), (4, VIAL, forms.VialForm),
                                    (4, ADD_BEETLE, forms.NewBeetleForm)):
             with self.subTest(number=number, form=form):
                 self.open_it(name, number)
                 before = Sample.objects.get(pk=number).vial
                 numbers = set(Sample.objects.values_list("pk", flat=True))
-                with self.somebody_is_faster(form, lambda: editing.move(number, 7, self.superuser, seen=before.pk)):
+                with self.somebody_is_faster(form, lambda: editing.move(number, 8, self.superuser, seen=before.pk)):
                     self.send(**TYPED[name])
-                self.assertIn(f"Record {number} was moved in the meantime. Now it is in vial 7.", self.problems()[""])
+                self.assertIn(f"Record {number} was moved in the meantime. Now it is in vial 8.", self.problems()[""])
                 self.assertEqual({*Sample.objects.values_list("pk", flat=True)}, numbers)
                 self.assertEqual({*Event.objects.values_list("county", flat=True)}, {""})
-                editing.move(number, before.number, self.superuser, seen=self.far.vial_id)
+                editing.move(number, before.number, self.superuser, seen=to.pk)
 
     def test_a_page_about_the_beetle(self):
         """That goes along."""
