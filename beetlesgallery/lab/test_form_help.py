@@ -26,6 +26,7 @@ class WhatIsMeantTests(EditPageCase):
                 self.open(page, sample)
                 self.send(**{field: typed})
                 self.assertEqual((self.problems(), self.offers(field)), ({field: said}, offers))
+                self.assertContains(self.page, "Did you mean:")
                 self.assertNotContains(self.page, "save again to keep what you wrote")   # that is no answer to this
                 self.take(field, take)
                 self.send()

@@ -12,7 +12,7 @@
   <div id="{{ field.auto_id }}_error" class="mt-1 text-sm {% if field.is_question %}text-amber-800{% else %}text-red-700{% endif %}" data-problem data-testid="problem">
     {% for error in field.errors %}<p>{{ error }}</p>{% endfor %}
     {% if field.instead %}
-    <p class="mt-1">Did you mean:</p>
+    {% if field.name != "sex" %}<p class="mt-1">Did you mean:</p>{% endif %}{# "Which ones?" is a question already #}
     <div class="mt-1 flex flex-wrap gap-2">
       {% for text in field.instead %}<button name="{{ field.html_name }}" value="{{ text }}" class="btn-secondary min-h-11 text-left" data-offer><span>{% if field.name == "scientificName" %}{{ text|scientific:"species" }}{% else %}{{ text }}{% endif %}</span></button>{% endfor %}
     </div>

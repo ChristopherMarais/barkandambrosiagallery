@@ -260,6 +260,7 @@ class SomeOfThemTests(MovePageCase):
             self.send(**typed)
             self.assertEqual(self.problems(), problem)
         self.assertEqual(self.offers("sex"), ["1 f", "1 m"])
+        self.assertNotContains(self.page, "Did you mean")
         self.take("sex", "1 m")
         self.assertContains(self.page, "Save again if all is right now.")
         self.send()
