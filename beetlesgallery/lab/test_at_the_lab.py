@@ -139,6 +139,12 @@ class OneWayOfWritingTests(AtTheLabCase):
         samples = self.samples(*({"locality": way} for way in ways))
         self.assertEqual([sample.vial.event.locality for sample in samples], ["Plot 1 1"] * 3 + ["Plot 11"] * 3 + ["Road 7, 2 km"] * 3)
 
+    def test_no_project(self):
+        samples = self.samples(*[{"uffeProject": said} for said in ("", "  ", "Not Recorded", "unknown", None)], projects=[
+            {"projectID": 3, "projectName": "not recorded"}, {"projectID": 4, "projectName": " "}])
+        self.assertEqual({sample.vial.project for sample in samples}, {None})
+        self.assertFalse(Project.objects.exists())
+
     def test_a_project_that_the_database_takes_for_the_same(self):
         """Python and PostgreSQL do not make small letters in the same way."""
         for one, other in (("Istanbul", "\u0130stanbul"), ("Strasse", "Stra\u00dfe"), ("\u039f\u0394\u039f\u03a3", "\u03bf\u03b4\u03bf\u03c2")):
