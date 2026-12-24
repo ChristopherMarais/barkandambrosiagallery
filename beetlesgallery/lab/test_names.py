@@ -5,17 +5,18 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.db import OperationalError, connection
+from django.db import OperationalError
 from django.test import TestCase
 
 from beetlesgallery.beetles_app import species_draft
 from beetlesgallery.beetles_app.models import Synonym, Taxon
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 from beetlesgallery.lab import names
-from beetlesgallery.lab.locking import Busy, updating
+from beetlesgallery.lab.locking import Busy
 from beetlesgallery.lab.models import Identification, Load, Name, Row
 from beetlesgallery.lab.names import OurNames
 from beetlesgallery.lab.test_loading import LoadingCase
+from beetlesgallery.lab.test_locking import SomebodyElse
 from beetlesgallery.lab.testing import make_sample, make_species
 
 SAME, OLDER, GROUP, OTHER_YEAR, OTHERWISE, NOT_FOUND = Name.Found
@@ -241,19 +242,16 @@ class WhileACopyIsLoadedTests(NamesCase):
     def test_nobody_decides_and_nothing_is_lost(self):
         """A load makes all samples again. What somebody decides in the meantime would only be with the old ones."""
         Name.objects.create(pk=1, name="Fictus minorr")
-        load = connection.copy()   # somebody else's connection
-        self.addCleanup(load.close)
-        load.set_autocommit(False)
-        with load.cursor() as cursor:
-            cursor.execute("LOCK TABLE lab_row IN SHARE ROW EXCLUSIVE MODE NOWAIT")
+        load = SomebodyElse(self)
+        load.locks(shared=False)
         with self.assertRaises(Busy):
             self.decide(1, "Fictus minor")
         self.assertIsNone(Name.objects.get(pk=1).taxon_id)
-        load.rollback()
+        load.is_done()
         self.decide(1, "Fictus minor")
         self.assertEqual(Name.objects.get(pk=1).taxon_id, ID + "Fictus minor")
-        with updating(), load.cursor() as cursor, self.assertRaisesMessage(Exception, "could not obtain lock"):
-            cursor.execute("LOCK TABLE lab_row IN SHARE ROW EXCLUSIVE MODE NOWAIT")   # and a load waits for a person who is quicker
+        with self.assertRaises(Busy):
+            load.locks(shared=False)   # and a load waits for a person who is quicker
 
 
 class LookAgainTests(NamesCase):
@@ -261,13 +259,11 @@ class LookAgainTests(NamesCase):
 
     def test_nobody_decides_in_the_meantime(self):
         """All names are read, looked up and written. A decision between the first and the last of those would be written over."""
-        somebody, tried = connection.copy(), []   # their own connection
-        self.addCleanup(somebody.close)
-        somebody.set_autocommit(False)
+        somebody, tried = SomebodyElse(self), []
 
         def they_try(ours):
-            with somebody.cursor() as cursor, self.assertRaisesMessage(OperationalError, "could not obtain lock"):
-                cursor.execute("LOCK TABLE lab_row IN ROW EXCLUSIVE MODE NOWAIT")   # what decide() begins with
+            with self.assertRaises(Busy):
+                somebody.locks(shared=True)   # what decide() begins with
             tried.append("decide")
             return {}, []
 
@@ -282,6 +278,13 @@ class LookAgainTests(NamesCase):
             with mock.patch.object(names, "look_again") as again, self.captureOnCommitCallbacks(execute=True):
                 names.our_list_updated({})
             self.assertEqual(again.call_count, times, state)
+
+    def test_our_list_is_updated_during_a_load(self):
+        """Two species became one. That waits for the load, and is not lost: nobody updates the list a second time."""
+        SomebodyElse(self).locks(shared=False)
+        Identification.objects.create(sample=make_sample(), scientificName="Fictus minor", taxon=Taxon.objects.get(scientific_name="Fictus minor"))
+        with self.assertRaisesMessage(OperationalError, "lock timeout"):
+            names.our_list_updated({ID + "Fictus minor": ID + "Fictus major"})
 
     def test_a_new_species_is_found(self):
         self.at_lab(1, "Fictus novus")
