@@ -49,6 +49,12 @@ class WhatIsMeantTests(EditPageCase):
                     self.send(**{field: typed})
                     self.assertEqual(([*self.problems()], self.offers(field)), ([field], []))
 
+    def test_a_number_is_not_offered_instead_of_itself(self):
+        for page, field, typed in ((BEETLE, "individualCount", "0"), (VIAL, "minimumElevationInMeters", " 99999"), (VIAL, "coordinateUncertaintyInMeters", "99999999999")):
+            self.open(page, make_sample(vial=None))
+            self.send(**{field: typed})
+            self.assertEqual(([*self.problems()], self.offers(field)), ([field], []))
+
     def test_a_text_that_is_too_long(self):
         """Each is compared with all that others wrote, and nobody else can save in the meantime."""
         sample = make_sample(vial=1, locality="Old " * 200, county="Clay")
@@ -190,11 +196,24 @@ class GoingOnTests(AddPageCase):
     def test_the_same_once_more_after_the_first_one_was_removed(self):
         for is_removed in (False, True):
             self.add_page()
-            self.send(**ALL_OF_IT)
+            self.send(**ALL_OF_IT, locality="Old Mill")
             self.assertNotIn("The same is in", str([*get_messages(self.page.wsgi_request)][0]))
             self.client.get(self.page["Location"])
             if not is_removed:
                 editing.remove(Sample.objects.get().pk, "Lost", self.ann)
+
+    def test_the_same_once_more_next_to_one_that_was_removed(self):
+        """Another beetle from the same event is still there."""
+        self.add_page()
+        self.send(**ALL_OF_IT, locality="Old Mill")
+        removed = Sample.objects.get()
+        make_sample(vial=removed.vial.number, sex="1 f")
+        editing.remove(removed.pk, "Lost", self.ann)
+        self.client.get(self.page["Location"])
+        self.add_page()
+        self.send(**ALL_OF_IT, locality="Old Mill")
+        self.assertIn("1 other vial has the same collecting event.", str([*get_messages(self.page.wsgi_request)][0]))
+        self.assertNotIn("The same is in", str([*get_messages(self.page.wsgi_request)][0]))
 
 
 class TitlesTests(EditPageCase):

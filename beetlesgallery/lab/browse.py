@@ -6,6 +6,8 @@ filters: a name, place or project that only private samples have is not offered 
 """
 import json
 import re
+from collections import Counter, defaultdict
+from difflib import get_close_matches
 
 from django.db.models import Case, Count, F, FloatField, Func, IntegerField, Max, Min, Q, TextField, Value, When
 from django.db.models.functions import Cast, Coalesce, NullIf
@@ -14,7 +16,9 @@ from django.utils import timezone
 from beetlesgallery.beetles_app.models import Taxon as Species
 
 from . import links, shown
-from .models import Sample, Update, days_in
+from .models import Event, Sample, Update, days_in
+from .names import ALMOST
+from .written import meaning
 
 FILTERS = ("event", "subfamily", "tribe", "genus", "species", "identification", "name", "country", "state", "collector", "host",
            "project", "protocol", "kept", "from", "until", "images", "private", "removed", "mine")
@@ -29,6 +33,7 @@ LABELS = {"event": "Collecting event", "subfamily": "Subfamily", "tribe": "Tribe
 EXACT = {"subfamily": "current__taxon__subfamily", "tribe": "current__taxon__tribe", "genus": "current__taxon__genus__iexact",
          "country": "vial__event__country", "state": "vial__event__stateProvince",
          "protocol": "vial__event__samplingProtocol", "kept": "vial__preparations"}
+PLACES = {"country": "country", "state": "stateProvince"}   # these have more than one name, and are found by all of them
 IDENTIFICATION = {"unlisted": "Not in our species list", "none": "Not identified"}
 IMAGES = {"yes": "Yes", "no": "No"}
 SEARCHED = ("current__scientificName", "current__verbatimIdentification", "current__taxon__scientific_name",
@@ -36,6 +41,8 @@ SEARCHED = ("current__scientificName", "current__verbatimIdentification", "curre
             "vial__event__county", "vial__event__locality", "vial__event__recordedBy", "vial__event__associatedCollectors",
             "vial__associatedTaxa", "vial__project__name", "vial__fieldNumber", "occurrenceRemarks",
             "current__identificationRemarks", "vial__event__fieldNotes")
+NAMES = SEARCHED[:3]
+IN_SHORT = re.compile(r"[^\W\d_]+\.")   # the "X." of "X. affinis"
 SORTS_FOR_INSIDERS = ("updated",)
 SORTS = {
     "newest": ("Newest vial", (F("vial__number").desc(nulls_last=True), "-id")),
@@ -48,7 +55,8 @@ SORTS = {
                             "-id")),
     "updated": ("Updated last", (F("vial__number").desc(nulls_last=True), "-id")),   # after updated_last()
 }
-A_NUMBER = re.compile(r"\s*(?:(vial|uffe)[\s_#:.\-]*)?(\d{1,19})\s*", re.IGNORECASE)   # Python does not read very long ones
+NUMBERS = re.compile(   # "8130", "Vial_12", "#8130", "vials 12, 13". Python does not read very long ones
+    r"\s*(?:(vial|uffe)s?[\s_#:.\-]*)?(#?\d{1,19}(?:[\s,;]+(?:\1s?[\s_#:.\-]*)?#?\d{1,19})*)[\s,;]*", re.IGNORECASE)
 MOST_WORDS = 20       # that a search looks for: each of them is compared with everything a sample says
 
 
@@ -58,10 +66,10 @@ def read(query):
     return {name: value for name, value in asked.items() if value.strip()}
 
 
-def asked_number(text):
-    """The number somebody typed, with what it was said to be: ("vial" | "uffe" | "", number), or None for words."""
-    found = A_NUMBER.fullmatch(text)
-    return found and ((found[1] or "").lower(), int(found[2]))
+def asked_numbers(text):
+    """The numbers somebody typed, with what they were said to be: ("vial" | "uffe" | "", [numbers]), or None for words."""
+    found = NUMBERS.fullmatch(text)
+    return found and ((found[1] or "").lower(), list(map(int, re.findall(r"\d+", found[2]))))
 
 
 def a_number(text):
@@ -71,21 +79,18 @@ def a_number(text):
 
 def search(rows, text, private):
     """
-    A number finds the vial and the record with that number ("vial 12" only the vial, "UFFE 12" only the record).
-    Otherwise every word has to be somewhere in the sample; in the lab notes only for who may read them. A year or a day among
-    the words ("georgia 2019", "georgia 7 Jun 2017") finds what was collected then.
+    A number finds the vial and the record with that number ("vial 12" only the vial, "UFFE 12" only the record), and more of them
+    all those. Otherwise every word has to be somewhere in the sample; in the lab notes only for who may read them. A year or a day
+    among the words ("georgia 2019", "georgia 7 Jun 2017") finds what was collected then.
     """
-    if number := asked_number(text):
-        kind, number = number
-        wanted = {"vial": Q(vial__number=number), "uffe": Q(pk=number)}
+    if some := asked_numbers(text):
+        kind, numbers = some
+        wanted = {"vial": Q(vial__number__in=numbers), "uffe": Q(pk__in=numbers)}
         return rows.filter(wanted.get(kind) or wanted["vial"] | wanted["uffe"])
     fields = (*SEARCHED, "vial__labNotes") if private else SEARCHED
 
     def somewhere(said):
-        found = Q()
-        for field in fields:
-            found |= Q(**{f"{field}__icontains": said})
-        return found
+        return any_of(fields, icontains=said)
 
     words, wanted = text.split()[:MOST_WORDS], Q()
     while day := day_in(words):
@@ -94,10 +99,19 @@ def search(rows, text, private):
         for when in meant:
             found |= collected(when)
         words, wanted = words[:start] + words[end:], wanted & found
-    for word in words:
-        if word := word.strip(",;"):   # "Old Mill, Freedonia"
-            wanted &= somewhere(word)
+    words = list(filter(None, (word.strip(",;") for word in words)))   # "Old Mill, Freedonia"
+    for word, after in zip(words, (*words[1:], "")):
+        in_short = IN_SHORT.fullmatch(word) and after.islower()
+        wanted &= somewhere(word) | (any_of(NAMES, istartswith=word[:-1], icontains=f" {after}") if in_short else Q())
     return rows.filter(wanted)   # all in one filter: each filter would join the names of the samples again
+
+
+def any_of(fields, **looks):
+    """That one of these fields looks like this: any_of(("country", "county"), icontains="land")."""
+    found = Q()
+    for field in fields:
+        found |= Q(**{f"{field}__{look}": said for look, said in looks.items()})
+    return found
 
 
 def collected(when):
@@ -133,8 +147,29 @@ def day_note(text):
 
 def as_a_year(text, visible):
     """A number alone is that of a vial or a record. The year that it can be too, when there are samples from then; else ""."""
-    years = shown.readings(text) if asked_number(text) else []
+    years = shown.readings(text) if asked_numbers(text) else []
     return next((year for year in years if visible.filter(collected(year)).exists()), "")
+
+
+def did_you_mean(text, offered):
+    """
+    The same search with a typing mistake put right: "xyleborus affinis" for "xyleborus afinis". A word that is nowhere in what the filters
+    offer (choices) becomes the one there that is almost the same. "" when there is none.
+    """
+    known = {}
+    for name in ("species", "genus", "country", "state", "host", "collector", "protocol"):
+        for word in re.findall(r"[^\W\d_]{3,}", " ".join(offered[name])):
+            known.setdefault(word.casefold(), word)
+
+    def put_right(word):
+        bare = word.strip(",;").casefold()
+        if not bare.isalpha() or any(bare in one for one in known):
+            return word
+        return next((known[one] for one in get_close_matches(bare, known, 1, ALMOST)), word)
+
+    said = text.split()[:MOST_WORDS]
+    meant = [put_right(word) for word in said]
+    return " ".join(meant) if meant != said else ""
 
 
 def of_species(text):
@@ -182,7 +217,7 @@ def narrow(rows, asked, visible, private, user):
         rows = rows.filter(vial__event__in=visible.filter(pk=a_number(asked["event"])).values("vial__event"))
     for name, field in EXACT.items():
         if name in asked:
-            rows = rows.filter(**{field: asked[name]})
+            rows = rows.filter(**{f"{field}__in": every_way(name, asked[name])} if name in PLACES else {field: asked[name]})
     if "species" in asked:
         rows = rows.filter(of_species(" ".join(asked["species"].split())))
     if asked.get("identification") == "unlisted":   # (said positively: exclude() takes the database 13 seconds)
@@ -219,6 +254,13 @@ def narrow(rows, asked, visible, private, user):
     return rows, problems
 
 
+def every_way(name, said):
+    """All that people wrote for the country or the state that somebody asks for: "Jiwaka" and "Jiwaka Province"."""
+    field = PLACES[name]
+    there = Event.objects.order_by().values_list(field, flat=True).distinct()
+    return [way for way in there if meaning(field, way) == meaning(field, said)]
+
+
 def updated_last():
     """
     When each sample was last saved here, the beetle or its vial, to order by: empty for one that never was. The times are read
@@ -235,14 +277,13 @@ def updated_last():
 
 
 def ordered(rows, sort, asked):
-    """In the chosen order; a number that was searched for shows its vial first."""
+    """In the chosen order; numbers that were searched for show their vials first."""
     order = SORTS[sort][1]
     if sort == "updated":
         order = (updated_last(), *order)
-    number = asked_number(asked.get("q", ""))
-    if number:
-        vial_first = Case(When(vial__number=number[1], then=0), default=1, output_field=IntegerField())
-        order = (vial_first, *order)
+    if some := asked_numbers(asked.get("q", "")):
+        vials_first = Case(When(vial__number__in=some[1], then=0), default=1, output_field=IntegerField())
+        order = (vials_first, *order)
     return rows.order_by(*order)
 
 
@@ -251,13 +292,34 @@ def by_country(rows):
     How many of these samples each country has, the most first: [{"country", "samples", "first_day", "last_day"}]. The country is "" for
     those where nobody wrote it down.
     """
-    return list(rows.order_by().values(country=F("vial__event__country")).annotate(
-        samples=Count("pk"), first_day=Min("vial__event__first_day"), last_day=Max("vial__event__last_day")).order_by("-samples", "country"))
+    found = {}
+    for row in rows.order_by().values(country=F("vial__event__country")).annotate(
+            samples=Count("pk"), first_day=Min("vial__event__first_day"), last_day=Max("vial__event__last_day")).order_by("-samples", "country"):
+        same = found.setdefault(meaning("country", row["country"]), row)
+        if same is not row:   # written another way
+            same["samples"] += row["samples"]
+            for one, name in ((min, "first_day"), (max, "last_day")):
+                same[name] = one(filter(None, (same[name], row[name])), default=None)
+    return sorted(found.values(), key=lambda row: (-row["samples"], row["country"]))
 
 
 def together(rows, *fields):
-    """The combinations of these fields that the rows have, each once, as dictionaries."""
-    return list(rows.order_by().values(*fields).distinct())
+    """The combinations of these fields that the rows have, each once, as dictionaries, with how many `times` it is there."""
+    return list(rows.order_by().values(*fields).annotate(times=Count("pk")))
+
+
+def written_one_way(places, asked):
+    """These rows, but each country and state the way that somebody asks for it, or else the way that most samples have it."""
+    for name, field in PLACES.items():
+        column, ways = EXACT[name], defaultdict(Counter)
+        for row in places:
+            ways[meaning(field, row[column])][row[column]] += row["times"]
+        usual = {means: counted.most_common(1)[0][0] for means, counted in ways.items()}
+        if name in asked:
+            usual[meaning(field, asked[name])] = asked[name]
+        for row in places:
+            row[column] = usual[meaning(field, row[column])]
+    return places
 
 
 def in_order(values):
@@ -271,8 +333,8 @@ def choices(rows, asked):
     """
     names = together(rows, "current__taxon__subfamily", "current__taxon__tribe", "current__taxon__genus",
                      "current__taxon__scientific_name", "current__taxon__species")
-    places = together(rows, "vial__event__country", "vial__event__stateProvince", "vial__event__samplingProtocol",
-                      "vial__event__recordedBy", "vial__event__associatedCollectors")
+    places = written_one_way(together(rows, "vial__event__country", "vial__event__stateProvince", "vial__event__samplingProtocol",
+                                      "vial__event__recordedBy", "vial__event__associatedCollectors"), asked)
     vials = together(rows, "vial__associatedTaxa", "vial__preparations", "vial__project_id", "vial__project__name")
 
     def of(found, field, *under):

@@ -34,9 +34,13 @@ list is shown as it was given, marked "not in our list".
 - **The search box.** A number finds the vial with that number and the record with that number, the vial first.
   `vial 12` means only the vial, `UFFE 12` only the record. When no vial that they may see has the number, the list says so
   first, and in which vial the record with it is. When the number can be a year too, a link leads to the samples of that year.
-  Otherwise every word has to be found somewhere: the name (ours, and as given or on the label), tribe, subfamily, country,
+  Several numbers (`12, 13` or `vials 12, 13`) find all of them, and the list says which ones are not there. A vial that was
+  looked for by its number opens at the top of its page, and the row of another list at its beetle.
+- **Words.** Otherwise every word has to be found somewhere: the name (ours, and as given or on the label), tribe, subfamily, country,
   state, county, place, collectors, host, project, field number, remarks, and field notes. With "See private samples" also
-  the lab notes. It looks for the first 20 words; commas between them do not matter.
+  the lab notes. It looks for the first 20 words; commas between them do not matter. `X. affinis` is every *affinis* of a genus
+  that begins with X. When nothing is found, a word that is nowhere in what the filters offer is most likely a typing mistake: the page
+  then asks "Did you mean ...?", when that does find something.
 - **A day in the search box.** A day, a month, a year or a time from one to another among the words ("7 Jun 2017",
   `6/14/2017`, `June 2017`, `2017`) finds what was collected then. It is the longest run of words that reads as one. When it
   can be two days (`6/7/2017`), both count, and the list says so. A sample of which only the month is known is found by the
@@ -48,6 +52,8 @@ list is shown as it was given, marked "not in our list".
   (`?private=1`, `?private=later`), and only the removed ones. With "Edit samples" "Only what I entered or updated"
   (`?mine=1`). What they offer is only what the person may see. The name of a species in our list finds that species with its
   subspecies, and not another one that begins the same; a part of a name finds everything with those letters.
+- **Countries and states** have more than one name: "Papua New Guinea" and "PNG", "Jiwaka" and "Jiwaka Province". Each is in its filter
+  once, the way that most samples have it, and finds all of them (`written.meaning`).
 - **One collecting event.** `?event=123` shows all samples of the event that record 123 is from. It goes by a record, not
   by the event's own number, because that number can be the one of a private record.
 - **One name of the lab.** `?name=12` shows all samples with that name of the lab's own list. The numbers of samples in
@@ -162,7 +168,8 @@ People with "Edit samples" then have these buttons on the page of a vial:
   same, and it is known where and when it was and who collected, they become one. The page asks about that first: from then on a
   change is for the vials of both, and a typing mistake can look like this too.
 - **Typing less.** Where people write the same things again and again, the page offers what was written before, and a text that
-  differs only in capitals, spaces and dots gets the way it was written before (`written.py`). A place that is here already fills in its
+  differs only in capitals, spaces and dots gets the way it was written before (`written.py`). What means the same is offered once, the
+  way that most people wrote it, and what is most likely a typing mistake, or a doubt ("Doe?"), is not offered. A place that is here already fills in its
   country, state, county and coordinates with one click; coordinates that are filled in stay. A state of the United States or Australia
   is written in full ("FL" becomes "Florida"), and "2 males & 1 female" becomes "1 f, 2 m".
 - **Dates, coordinates and numbers.** 14 Jun 2017, June 2017, 2017, 14-28 Jun 2017, 14.vi.2017 or 6/14/2017. "6/7/2017" is in June for
@@ -177,8 +184,9 @@ People with "Edit samples" then have these buttons on the page of a vial:
   only comes in the box when somebody takes it. To save again is the answer that all is right, so nothing else saves, and a question
   that was not in view yet is shown first. The questions are about:
   - a word that is almost the same as one that was written at least three times: "Stockhlom". Each of them is asked about once. With
-    another number in it ("Plot 2") it is another word;
-  - a person who is mostly written another way ("Jane Doe" or "J. Doe" for "Doe, Jane"), and several people without ";" in between;
+    another number ("Plot 2") or another point of the compass in it ("West Devon") it is another word;
+  - a person who is mostly written another way ("Jane Doe" or "J. Doe" for "Doe, Jane"), and several people without ";" in between
+    ("Jane Doe, Rick Roe" or "Doe, Jane / Roe, Rick");
   - a country that is written another way here, or that we do not know;
   - coordinates that would fit the other places in the country with another sign or the other way round, or that are more than 25
     degrees from the country. Where a country is, the time zone database says (`tzdata`, where the names of the countries come from

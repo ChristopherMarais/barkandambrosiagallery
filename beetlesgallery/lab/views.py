@@ -53,12 +53,18 @@ def sorts_for(private):
 def no_such_vial(user, asked, private):
     """
     What a search for a number says when there is no vial with it that the person may see: the record with that number is easily
-    taken for that vial. None else. For who may not see private samples, nothing here depends on them.
+    taken for that vial. Of several numbers it says which ones nothing has. None else. For who may not see private samples, nothing
+    here depends on them.
     """
-    kind, number = browse.asked_number(asked.get("q", "")) or ("uffe", 0)
+    kind, numbers = browse.asked_numbers(asked.get("q", "")) or ("uffe", [0])
+    here, number = visible_samples(user), numbers[0]
+    if len(numbers) > 1:
+        there = {one for vial, record in browse.search(here, asked["q"], private).values_list("vial__number", "pk")
+                 for one in {"vial": [vial], "uffe": [record]}.get(kind, [vial, record])}
+        missing = [str(one) for one in dict.fromkeys(numbers) if one not in there]
+        return {"vial": f"Not found: {', '.join(missing)}."} if missing else None
     if kind == "uffe":
         return None
-    here = visible_samples(user)
     if here.filter(vial__number=number).exists():
         return None
     said = {"vial": "No public vial has this number.", "url": "", "record": ""}
@@ -133,12 +139,19 @@ def samples(request):
 
     here = request.GET.copy()
     here.pop("page", None)
-    among_removed, removed = here.copy(), removed_samples(request.user)
-    among_removed["removed"] = "1"
-    is_there = not lines and browse.narrow(removed, asked, removed, private, request.user)[0].exists()
+
+    def instead(among, name, value):
+        """The same address with this in it, when that finds something among these samples. Only for a list that is empty."""
+        address, asked_too = here.copy(), asked | {name: value}
+        address[name] = value
+        return browse.narrow(among, asked_too, among, private, request.user)[0].exists() and address.urlencode()
+
+    meant = not lines and browse.did_you_mean(asked.get("q", ""), offered)
+    _, numbers = browse.asked_numbers(asked.get("q", "")) or ("", [])
     return render(request, "lab/samples.html", {
         "counts": counts, "page": page, "lines": lines, "asked": asked, "chips": chips, "problems": problems,
-        "here": here.urlencode(), "among_removed": is_there and among_removed.urlencode(),
+        "here": here.urlencode(), "among_removed": not lines and instead(removed_samples(request.user), "removed", "1"),
+        "meant": meant, "among_meant": meant and instead(visible, "q", meant), "numbers": numbers,
         "choices": offered, "private": private, "images": images, "link": link, "can_edit": can_edit,
         "sorts": [(key, label) for key, (label, _) in sorts_for(private).items()], "sort": sort,
         "about": elsewhere.of_filters(asked, request.user), "unread": unread, "day_note": browse.day_note(asked.get("q", "")),

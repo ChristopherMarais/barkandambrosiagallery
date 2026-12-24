@@ -23,6 +23,19 @@ class ToChooseFromTests(TestCase):
         make_sample(identifiedBy="Poe, Ann")
         self.assertEqual(to_choose_from("recordedBy"), ["Doe, Jane", "Roe, Rick; Ames, Bo", "Roe, Rick", "Ames, Bo", "Poe, Ann"])
 
+    def test_no_mistake_and_no_doubt(self):
+        """A mistake is what hardly anybody wrote, and almost the same as something that was often written."""
+        for text, times in (("Old Milltown", 3), ("Old Miltown", 2), ("Mudd", 3), ("Plot 1", 3), ("Plot 2", 1), ("Mill, east side", 3), ("Mill, west side", 1), ("Swamp?", 4)):
+            for _ in range(times):
+                make_sample(locality=text)
+        self.assertEqual(to_choose_from("locality"), ["Mill, east side", "Mudd", "Old Milltown", "Plot 1", "Mill, west side", "Plot 2"])
+        make_sample(locality="Old Miltown")   # by now it can be a place of its own
+        self.assertIn("Old Miltown", to_choose_from("locality"))
+        for collector, times in (("Doe, Jane", 3), ("Doe, Janne", 1), ("Doe, Jane?", 1), ("Roe, Rick?; Poe, Ann", 1)):
+            for _ in range(times):
+                make_sample(recordedBy=collector)
+        self.assertEqual(to_choose_from("identifiedBy"), ["Doe, Jane", "Poe, Ann"])
+
 
 class PeopleTests(TestCase):
     """One person under two names is two collectors in every list."""
@@ -51,6 +64,14 @@ class PeopleTests(TestCase):
                 ("Brandt and Sons", "Brandt and Sons", []), ("Sand and Gravel Ltd", "Sand and Gravel Ltd", [])):   # "and" can be a part of a name
             with self.subTest(text=text):
                 self.assertEqual(as_others_wrote("recordedBy", text, ""), (said, instead))
+
+    def test_more_than_one_with_something_else_between_them(self):
+        """It stays as they typed it until they say so: a comma is also in the name of one person."""
+        for text, instead in (("Jane Doe, Rick Roe", ["Doe, Jane; Roe, Rick"]), ("Doe, Jane, Roe, Rick", ["Doe, Jane; Roe, Rick"]), ("Doe, Jane Roe, Rick", ["Doe, Jane; Roe, Rick"]),
+                              ("Jane Doe / Rick Roe", ["Doe, Jane; Roe, Rick"]), ("New, Ann, Newer, Bo", ["New, Ann; Newer, Bo"]), ("Doe, Jane; Roe, Rick, New, Ann", ["Doe, Jane; Roe, Rick; New, Ann"]),
+                              ("van der Berg, Jo", []), ("New, J. R., Jr.", []), ("New, Ann, Bo", []), ("Doe, Jane,", ["Doe, Jane"])):
+            with self.subTest(text=text):
+                self.assertEqual(as_others_wrote("recordedBy", text, ""), (text, instead))
 
     def test_two_people_with_almost_the_same_name(self):
         for collector, times in (("Lundh, Eva", 4), ("Lundt, Eva", 3), ("Poe, Ann", 1)):
@@ -94,6 +115,23 @@ class OtherWordsTests(TestCase):
             make_sample(locality="Ft. Old Mill, 1.5 km N.")
         self.assertEqual(as_others_wrote("locality", "ft old mill, 1.5 km N", ""), ("Ft. Old Mill, 1.5 km N.", []))
         self.assertEqual(as_others_wrote("locality", "Ft. Old Mill, 15 km N.", ""), ("Ft. Old Mill, 15 km N.", []))
+
+    def test_two_that_only_look_alike(self):
+        for state in ("North Carolina", "East Devon", "Western Province"):
+            for _ in range(3):
+                make_sample(stateProvince=state)
+        for state, instead in (("South Carolina", []), ("West Devon", []), ("Noth Carolina", ["North Carolina"]), ("East Devvon", ["East Devon"]), ("Weston", []),
+                               ("Eastern Province", []), ("Wéstern", ["Western Province"])):
+            with self.subTest(state=state):
+                self.assertEqual(as_others_wrote("stateProvince", state, ""), (state, instead))
+        self.assertEqual(as_others_wrote("stateProvince", "NorthCarolina", ""), ("North Carolina", []))   # only a space: nothing to ask about
+
+    def test_the_way_that_most_people_wrote_it_is_offered(self):
+        for county, times in (("Clayton", 3), ("Clayton County", 5)):
+            for _ in range(times):
+                make_sample(county=county)
+        self.assertEqual(as_others_wrote("county", "Claytonn", ""), ("Claytonn", ["Clayton County"]))
+        self.assertEqual(as_others_wrote("county", "Clayton Co.", ""), ("Clayton Co.", ["Clayton County"]))
 
 
 class PlacesTests(TestCase):
