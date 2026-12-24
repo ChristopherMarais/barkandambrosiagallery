@@ -11,7 +11,7 @@ It is being built in small steps. This page says what is there now.
 |---|---|
 | Browse samples | The section, with the samples that are public |
 | See private samples | Also the samples that are not public, and the lab notes. Includes browsing |
-| Edit samples | Correct what is written about a sample, and say which of our species a name is. Includes seeing private samples |
+| Edit samples | Add samples, correct what is written about them, and say which of our species a name is. Includes seeing private samples |
 | Load samples | Load a copy of the lab's database. Includes seeing private samples, because the file has all of them |
 
 - Only a superuser can give these, one person at a time. They cannot be opened to every account, and an access request
