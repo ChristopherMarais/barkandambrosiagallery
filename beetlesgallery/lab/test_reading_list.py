@@ -99,6 +99,19 @@ class DayTests(BrowseCase):
         self.assertEqual(set(self.found(q="2015 mill 2016")), {6})
         self.assertEqual(set(self.found(q="2017-06-07 14 Jun 2017")), {2})
 
+    def test_a_number_that_can_be_a_year(self):
+        """It is looked for as a number, and the samples of that year are one click away."""
+        make_sample(id=6, vial=2017, eventDate="1999")
+        make_sample(id=7, vial=7, eventDate="2001", public=False)
+        page = self.get(self.browser, q="2017")
+        self.assertEqual([line["sample"].pk for line in page.context["lines"]], [6])
+        self.assertContains(page, '<a href="?from=2017&amp;until=2017"')
+        self.assertIn("Samples collected in 2017", said(page))
+        self.assertEqual(set(self.found(**{"from": "2017", "until": "2017"})), {1, 2, 3, 5})
+        for text in ("2018", "vial 2017", "7", "7 Jun 2017", "mill 2017", "2001"):   # from 2001 there is only a private one
+            self.assertNotContains(self.get(self.browser, q=text), "as-a-year")
+        self.assertContains(self.get(self.insider, q="2001"), "as-a-year")
+
     def test_commas_between_the_words(self):
         """The way a place, a person and a day are on the page."""
         for text in ("Mill, 7 Jun 2017", "Mill , 7 Jun 2017,", "7 Jun 2017, Mill;", "mill; June 7, 2017 ;"):

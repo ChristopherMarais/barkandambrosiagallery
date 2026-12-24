@@ -135,14 +135,14 @@ def samples(request):
     here.pop("page", None)
     among_removed, removed = here.copy(), removed_samples(request.user)
     among_removed["removed"] = "1"
-    is_there = not lines and not unread and browse.narrow(removed, asked, removed, private, request.user)[0].exists()
+    is_there = not lines and browse.narrow(removed, asked, removed, private, request.user)[0].exists()
     return render(request, "lab/samples.html", {
         "counts": counts, "page": page, "lines": lines, "asked": asked, "chips": chips, "problems": problems,
         "here": here.urlencode(), "among_removed": is_there and among_removed.urlencode(),
         "choices": offered, "private": private, "images": images, "link": link, "can_edit": can_edit,
         "sorts": [(key, label) for key, (label, _) in sorts_for(private).items()], "sort": sort,
         "about": elsewhere.of_filters(asked, request.user), "unread": unread, "day_note": browse.day_note(asked.get("q", "")),
-        "no_vial": no_such_vial(request.user, asked, private), "not_public_choices": list(browse.NOT_PUBLIC.items()),
+        "no_vial": no_such_vial(request.user, asked, private), "year": browse.as_a_year(asked.get("q", ""), visible), "not_public_choices": list(browse.NOT_PUBLIC.items()),
         "can_mine": has_area(request.user, SAMPLES_EDIT),
     })
 
@@ -197,9 +197,9 @@ def came_from(found):
     """
     before, of_record = {}, {}
     for update in found:
-        if update.table == Update.BEETLE and "vial" in update.values:
+        if "vial" in update.values:   # only a beetle that was moved here has these: a vial has "moved"
             before.setdefault(update.number, update.values["vial"][0])   # "Vial 5", or "Not in a vial"
-        if update.table == Update.BEETLE and "taken" in update.values:
+        if "taken" in update.values:
             of_record[update.number] = update.values["taken"][1]         # "Record 12"
     numbers = {number: int(said.split()[1]) for number, said in before.items() if said.startswith("Vial ")}
     there = set(Vial.objects.filter(number__in=numbers.values()).values_list("number", flat=True)) if numbers else set()

@@ -131,6 +131,12 @@ def day_note(text):
     return ""
 
 
+def as_a_year(text, visible):
+    """A number alone is that of a vial or a record. The year that it can be too, when there are samples from then; else ""."""
+    years = shown.readings(text) if asked_number(text) else []
+    return next((year for year in years if visible.filter(collected(year)).exists()), "")
+
+
 def of_species(text):
     """
     Which samples are of this species, to filter samples with. The name of one in our list is that one with its subspecies, and not
