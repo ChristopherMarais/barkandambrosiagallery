@@ -101,7 +101,7 @@ class ColumnTests(TestCase):
         self.assertEqual(row, expected)
         self.assertEqual(other, {"associatedCollectors": "Person, Two; Person, Three", "trapType": "Funnel",
                                  "trapLure": "Alcohol", "trapSubstrate": "Glycol", "project": "Project Nowhere",
-                                 "storageLocation": "Shelf 9"})
+                                 "storageLocation": "Shelf 9", "nameAsGiven": "Madeupus primus"})
         self.assertEqual(archive["identification"], [
             {"occurrenceID": expected["occurrenceID"], "identificationID": expected["identificationID"]} | name])
         for text in archive.values():

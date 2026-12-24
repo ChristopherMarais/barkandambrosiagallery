@@ -67,6 +67,34 @@ At the lab, a row is one kind of beetle in one vial, and all about the vial and 
 `lab_values()` turns a sample into a row of the lab again. That is how the tests make sure that nothing gets lost without
 being said.
 
+## Taking samples out
+
+Samples, Data, "Darwin Core Archive" downloads a zip in the form that GBIF, iDigBio and other collections read
+(<https://dwc.tdwg.org/text/>). It is for the people with "Load samples".
+
+- **Public samples**: what somebody without "See private samples" sees. This is the one to pass on.
+- **All samples**: the private ones too, with `accessRights` "Not public". For the lab's own use.
+
+A sample that is no longer at the lab is in neither. In the zip: `occurrence.txt` (one line per sample), `identification.txt`
+(every identification, the earlier ones too), `meta.xml` and `eml.xml`. Both files are tab-separated UTF-8; a tab or line break
+inside a value becomes a space. The file is made while you wait and is not kept.
+
+What goes in which column (`darwin_core.py`; a new field is not exported until it is listed there):
+
+- A field with a Darwin Core name keeps it.
+- `occurrenceID` is `UFIFAS:UFFE:<record number>`, `catalogNumber` the record number, `otherCatalogNumbers` "Vial 12", and
+  `eventID` `UFIFAS:UFFE:Event:<number>`. An event has the number of its first vial, so it can get another one when the lab
+  corrects where or when something was collected.
+- `scientificName` is the accepted name of our species list with its author, and the classification comes from there too. A
+  name that is not in the list is written as it was given, without a classification.
+- `verbatimIdentification` is the name on the label, or else the name as given. When both are there and the name as given is neither of
+  the two names written, it is in `dynamicProperties`.
+- `recordedBy` is the collector and then the others, with ` | ` between them.
+- `countryCode` is worked out from the country's name, and left empty when we do not know it (`country_code`).
+- Trap, lure, liquid, the others who collected (as the lab wrote them), project and where the vial is kept have no Darwin Core
+  term: they are in `dynamicProperties`.
+- Lab notes, who entered a sample and the day from which it is public are never in it.
+
 ## The tables
 
 The section is its own Django app, `beetlesgallery/lab/` (`models.py`):

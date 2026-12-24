@@ -163,6 +163,9 @@ def occurrence_of(sample):
     other = {"associatedCollectors": event.associatedCollectors, "trapType": event.trapType, "trapLure": event.trapLure,
              "trapSubstrate": event.trapSubstrate, "project": vial.project.name if vial.project else "",
              "storageLocation": vial.storageLocation}
+    # With a name on the label and a name from our list, the name as it was given would be gone
+    if current and current.scientificName not in (row["verbatimIdentification"], row["scientificName"]):
+        other["nameAsGiven"] = current.scientificName
     other = {key: value for key, value in other.items() if value}
     row["dynamicProperties"] = json.dumps(other, ensure_ascii=False) if other else ""
     return row
