@@ -173,6 +173,7 @@ class SampleForm(forms.Form):
     only_when = {}  # {a box that is not always asked for: (the field with a choice, the choices that need it)}
     subject = ""    # what else it is about, now. The page brings back what that was when they opened it (seen)
     then = ""       # what they want to do after this
+    stopped = ""    # why nothing can be saved now, whatever they typed
 
     def __init__(self, sample, data=None):
         super().__init__(data)
@@ -225,6 +226,9 @@ class SampleForm(forms.Form):
         return self.changed_data if self.edits else [*self.fields]
 
     def clean(self):
+        if self.stopped:   # nothing else matters until they know
+            self.errors.clear()
+            raise ValidationError(self.stopped)
         said, first = self.cleaned_data, self.add_initial_prefix
         self.theirs = {name for name in self.fields if self.edits
                        and self.read(name, self.data.get(first(name))) != self.read(name, self.as_typed(name))}
@@ -510,11 +514,9 @@ class NewForm(BeetleForm):
 
     def clean(self):
         before = Update.objects.filter(once=self.once).first()
-        if before:   # they pressed the button twice, or went back to the page. Nothing else on it matters until they know
-            self.once = uuid4()
-            self.errors.clear()
+        if before:   # they pressed the button twice, or went back to the page
             its_name = shown.called(Sample.objects.select_related("vial").get(pk=before.number))
-            raise ValidationError(f"You have saved this already, as {its_name}. Save again to add one more.")
+            self.once, self.stopped = uuid4(), f"You have saved this already, as {its_name}. Save again to add one more."
         super().clean()
 
     def look(self, said, changed):

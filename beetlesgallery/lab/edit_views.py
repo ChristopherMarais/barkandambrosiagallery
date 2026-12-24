@@ -20,32 +20,35 @@ CLOSED = "Samples are still entered at the lab's own site, so they cannot be edi
 
 
 def edit(request, number, form_class, title, about):
-    """The page with this form, for the sample with this record number. A new vial can do without one: None."""
-    def look_up(typed=None):
+    """
+    The page with this form, for the sample with this record number. A new vial can do without one: None. `about` is a text, or what
+    makes one of the sample.
+    """
+    def make_page(typed=None):
         sample = None if number is None else found(request, pk=number)[0]
-        return sample, page_of(sample) if sample else reverse("samples"), form_class(sample, typed)
+        its = {"vial": sample and shown.called(sample), "record": f"record {number}"}
+        return {"form": form_class(sample, typed), "title": title.format(**its), "back": page_of(sample) if sample else reverse("samples"),
+                "about": about(sample) if callable(about) else about.format(**its)}
 
     try:
         if request.method == "POST":
             with editing.saving():   # already while we look at what they typed, so that nobody else changes anything in between
-                sample, back, form = look_up(request.POST)
+                page = make_page(request.POST)
+                form = page["form"]
                 if form.is_valid():
                     messages.success(request, form.save(request.user) or "There was nothing to save.")
                     return redirect(f"{reverse('samples_add_vial')}?like={form.sample.pk}" if form.then == "like" else page_of(form.sample))
         elif editing.is_open():
-            sample, back, form = look_up()
+            page = make_page()
         else:
             raise editing.Closed
     except editing.Closed:
         messages.error(request, CLOSED)
-        return redirect(look_up()[1])
+        return redirect(make_page()["back"])
     except Busy:
-        sample, back, form = look_up(request.POST)
-        form.add_error(None, BUSY)
-    its = {"vial": sample and shown.called(sample), "record": f"record {number}", "public": ""}
-    if sample and sample.vial.public_from:
-        its["public"] = f" It will be {shown.how_public(sample.vial)}, like all of {its['vial']}."
-    return render(request, "lab/edit.html", {"form": form, "title": title.format(**its), "about": about.format(**its), "back": back})
+        page = make_page(request.POST)
+        page["form"].add_error(None, BUSY)
+    return render(request, "lab/edit.html", page)
 
 
 @never_cache
@@ -63,7 +66,10 @@ def samples_add_vial(request):
 @area_required(SAMPLES_EDIT)
 @require_http_methods(["GET", "POST"])
 def samples_add_beetle(request, number):
-    return edit(request, number, forms.NewBeetleForm, "Add a beetle to {vial}", "Another kind of beetle in the same vial.{public}")
+    def about(sample):
+        it_will_be = f" It will be {shown.how_public(sample.vial)}, like all of {shown.called(sample)}." if sample.vial.public_from else ""
+        return f"Another kind of beetle in the same vial.{it_will_be}"
+    return edit(request, number, forms.NewBeetleForm, "Add a beetle to {vial}", about)
 
 
 @never_cache
