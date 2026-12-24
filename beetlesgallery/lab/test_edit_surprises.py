@@ -262,6 +262,15 @@ class WhatIsThereNowTests(EditPageCase):
         self.assertSaved()
         self.assertEqual(Update.objects.latest("id").values, {"county": ["", "Clay"], "minimumElevationInMeters": [None, 30]})
 
+    def test_none_at_all_is_not_empty(self):
+        """The lab has many samples with 0 beetles."""
+        sample = make_sample(vial=1, individualCount=2)
+        for now, said in ((0, "changed this to \u201c0\u201d"), (None, "made this empty")):
+            self.open(BEETLE, sample)
+            editing.save_beetle(sample.pk, {"individualCount": (Sample.objects.get().individualCount, now)}, self.superuser)
+            self.send(individualCount="3")
+            self.assertEqual(self.problems(), {"individualCount": f"Somebody else {said} in the meantime."})
+
     def test_what_is_typed_goes_with_it(self):
         """120 is higher than what the page said when they opened it, but not than what somebody else wrote since."""
         sample = make_sample(vial=1, minimumElevationInMeters=100, maximumElevationInMeters=200)
