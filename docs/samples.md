@@ -35,11 +35,12 @@ list is shown as it was given, marked "not in our list".
   `vial 12` means only the vial, `UFFE 12` only the record. When no vial that they may see has the number, the list says so
   first, and in which vial the record with it is. Otherwise every word has to be found somewhere: the name (ours, and as
   given or on the label), tribe, subfamily, country, state, county, place, collectors, host, project, field number, remarks,
-  field notes, and the year it was collected. With "See private samples" also the lab notes. It looks for the first 20 words.
-- **A day in the search box.** A day, a month or a time from one to another among the words ("7 Jun 2017", `6/14/2017`,
-  `June 2017`) finds what was collected then. It is the longest run of words that reads as one. When it can be two days
-  (`6/7/2017`), both count, and the list says so. A sample of which only the month is known is found by the month and not by a
-  day (the filters below count it). A day in a note is found the way it is written there. A year alone is a word like any other.
+  and field notes. With "See private samples" also the lab notes. It looks for the first 20 words; commas between them do not
+  matter.
+- **A day in the search box.** A day, a month, a year or a time from one to another among the words ("7 Jun 2017",
+  `6/14/2017`, `June 2017`, `2017`) finds what was collected then. It is the longest run of words that reads as one. When it
+  can be two days (`6/7/2017`), both count, and the list says so. A sample of which only the month is known is found by the
+  month and not by a day (the filters below count it). A day in a note is found the way it is written there.
 - **Filters.** Subfamily, tribe, genus and species of our list, "Not in our species list" or "Not identified", country,
   state, collector, host, project, how it was collected, kept in, collected from and until (written like in the forms; a
   sample counts when its own period overlaps, and a day that cannot be read gives the reason, no list and no file), with

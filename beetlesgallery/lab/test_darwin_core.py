@@ -261,6 +261,7 @@ class SmallThingsTests(SimpleTestCase):
                 ("3 f", 3, 1, "", ("1 f", "2 f")), ("3 f", 3, 2, "1 f", None), ("3 f", 3, 1, "1 m", None), ("2 f, 1 m", 3, 1, "", None),
                 ("2 f, 1 m", 5, 1, "", ("", "2 f, 1 m")), ("2 f, 1 m", 5, 3, "", None), ("2 f, 1 m", 5, 3, "1 f", ("1 f", "1 f, 1 m")),   # of two it is not known
                 ("2 f, 1 m", 3, 2, "2 f, 1 m", None), ("2 f, 1 m", 3, 1, "one", None), ("4 f", 3, 1, "1 f", ("1 f", "3 f")),
+                ("3 f", 3, 1, "one", None), ("2 f", 3, 1, "", ("", "2 f")),   # it can be the one that nobody knows
                 ("", 3, 1, "", ("", "")), ("", 3, 1, "1 f", ("1 f", "")), ("f", 3, 1, "", ("f", "f")), ("f, m?", 3, 1, "", ("f, m?", "f, m?")), ("m, f", 3, 1, "1 f", ("1 f", "m, f"))):
             with self.subTest(text=text, count=count, taken=taken, theirs=theirs):
                 self.assertEqual(share(text, count, taken, theirs), shared)

@@ -2,6 +2,7 @@
 import html
 from datetime import timedelta
 
+from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
 
@@ -79,16 +80,15 @@ class TopTests(ReadingCase):
 
 class CardTests(ReadingCase):
     def test_earlier_identifications_are_in_the_card_of_their_beetle(self):
-        one = make_sample(id=1, vial=12, species="Fictus minor")
+        make_sample(id=1, vial=12, species="Alius unus")
+        one = make_sample(id=2, vial=12, species="Fictus minor")
+        one.identifications.create(scientificName="Vetus primus", is_current=False)
         one.identifications.create(scientificName="Antiquus prior", is_current=False, identifiedBy="Ames, Bo",
                                    dateIdentified="2001-02-03", identificationRemarks="seen by night")
-        make_sample(id=2, vial=12, species="Alius unus")
         page = self.vial(self.reader)
-        first, second = page.content.decode().split('data-testid="beetle"')[1:3]
-        self.assertIn("Before Antiquus prior", " ".join(words("<" + first.partition("</article>")[0]).split()))
-        for text in ("Ames, Bo", "3 Feb 2001", "seen by night"):
-            self.assertIn(text, first)
-        self.assertNotIn("Antiquus", second)
+        first, second = (" ".join(words("<" + card.partition("</article>")[0]).split()) for card in page.content.decode().split('data-testid="beetle"')[1:3])
+        self.assertIn("Before Antiquus prior not in our list Ames, Bo, 3 Feb 2001 seen by night Vetus primus not in our list", second)   # the latest first
+        self.assertNotIn("Before", first)
         self.assertNotContains(page, "Earlier identifications")
 
     def test_identify_as_long_as_nobody_has_said(self):
@@ -100,9 +100,9 @@ class CardTests(ReadingCase):
             self.assertIn(f"Edit {button} More", said(self.vial(self.editor, number)))
 
     def test_the_owner_is_one_line(self):
-        make_sample(id=1, vial=12, rightsHolder="UF", ownerInstitutionCode="UF", institutionCode="FSCA", collectionCode="Wood")
+        make_sample(id=1, vial=12, rightsHolder="UF", ownerInstitutionCode="UF", institutionCode="MUS", collectionCode="Beetles")
         page = self.vial(self.reader)
-        self.assertEqual([pair for pair in page.context["own"] if pair[0] == "Owner"], [("Owner", "UF, FSCA, Wood")])
+        self.assertEqual([pair for pair in page.context["own"] if pair[0] == "Owner"], [("Owner", "UF, MUS, Beetles")])
         for label in ("Institution", "Collection", "Owner of the data"):
             self.assertNotContains(page, f">{label}<")
 
@@ -210,6 +210,9 @@ class LinkTests(ReadingCase):
         make_species("Fictus minor", genus="", tribe="", subfamily="")
         sample = make_sample(id=1, vial=12, species="Fictus minor")
         self.assertTrue(elsewhere.tools(self.reader, Sample.objects.get(pk=sample.pk)))
+        Taxon.objects.filter(scientific_name="Fictus minor").update(species="")   # nor is it a species: the key begins at its first question
+        boss = get_user_model()(is_superuser=True)
+        self.assertIn(("Identification key", reverse("ai_key")), elsewhere.tools(boss, Sample.objects.get(pk=sample.pk)))
 
     def test_a_subtribe_is_not_shown_as_a_genus(self):
         entry = make_species("Fictina sp. undetermined", genus="Fictina", subtribe="Fictina", species="")
@@ -225,6 +228,7 @@ class LinkTests(ReadingCase):
         make_sample(id=1, vial=13, gone_since="2026-01-01T00:00:00Z")
         for specimen, told, others in (("Vial_13", "Vial 13 is empty.", "Samples has no vial 13."),
                                        ("UFFE 1", "Record 1 was removed.", "Samples has no record 1."),
+                                       ("UFFE 99", "Samples has no record 99.", "Samples has no record 99."),
                                        ("Vial_99", "Samples has no vial 99.", "Samples has no vial 99.")):
             self.assertEqual(said(self.get(self.insider, "samples_of", specimen=specimen)), told)
             self.assertEqual(said(self.get(self.reader, "samples_of", specimen=specimen)), others)

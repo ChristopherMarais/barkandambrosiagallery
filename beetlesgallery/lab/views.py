@@ -56,7 +56,7 @@ def no_such_vial(user, asked, private):
     taken for that vial. None else. For who may not see private samples, nothing here depends on them.
     """
     kind, number = browse.asked_number(asked.get("q", "")) or ("uffe", 0)
-    if kind == "uffe" or number > browse.LARGEST:
+    if kind == "uffe":
         return None
     here = visible_samples(user)
     if here.filter(vial__number=number).exists():
@@ -148,9 +148,9 @@ def samples(request):
 
 
 def how_many(sample):
-    """"3 beetles, 2 f, 1 m", as far as it is filled in: rows of one vial can look the same without it."""
+    """"3 beetles, 2 f, 1 m", as far as somebody counted them: rows of one vial can look the same without it."""
     number = sample.individualCount
-    beetles = "" if number is None else f"{digit_groups_text(number)} beetle{'' if number == 1 else 's'}"
+    beetles = number and f"{digit_groups_text(number)} beetle{'' if number == 1 else 's'}"
     return ", ".join(filter(None, (beetles, sample.sex)))
 
 
@@ -176,8 +176,6 @@ def samples_of(request):
 
 def found(request, removed=False, **which):
     """The visible samples with this number, or "not found": the same answer as for one this person may not see."""
-    if max(which.values()) > browse.LARGEST:
-        raise Http404
     rows = list(read(with_everything(visible_samples(request.user, removed).filter(**which)).order_by("id")))
     if not rows:
         raise Http404
@@ -199,11 +197,9 @@ def came_from(found):
     """
     before, of_record = {}, {}
     for update in found:
-        if update.table != Update.BEETLE or update.load_id is not None:
-            continue
-        if "vial" in update.values:
+        if update.table == Update.BEETLE and "vial" in update.values:
             before.setdefault(update.number, update.values["vial"][0])   # "Vial 5", or "Not in a vial"
-        if "taken" in update.values:
+        if update.table == Update.BEETLE and "taken" in update.values:
             of_record[update.number] = update.values["taken"][1]         # "Record 12"
     numbers = {number: int(said.split()[1]) for number, said in before.items() if said.startswith("Vial ")}
     there = set(Vial.objects.filter(number__in=numbers.values()).values_list("number", flat=True)) if numbers else set()

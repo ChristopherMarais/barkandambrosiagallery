@@ -57,14 +57,14 @@ class WhatIsMeantTests(EditPageCase):
             self.assertEqual(Event.objects.get(pk=sample.vial.event_id).stateProvince, kept)
 
     def test_two_kinds_in_one_box(self):
-        make_species("Fictus minor"), make_species("Fictus major")
+        make_species("Fictus minor"), make_species("Fictus major"), make_species("Another unus")
         sample = make_sample(vial=1)
-        for text in ("Fictus minor, Fictus major", "Fictus minor and major", "Fictus minor / F. major"):
+        for text in ("Fictus minor, Fictus major", "Fictus minor and major", "Fictus minor / F. major", "Fictus minor, Another unus"):
             self.open(BEETLE, sample)
             self.send(scientificName=text)
             self.assertIn("These look like two kinds of beetle.", self.problems()["scientificName"])
         self.open(BEETLE, sample)
-        self.send(scientificName="Fictus minor (Nobody and Another, 1900)")
+        self.send(scientificName="Fictus minor (Nobody and Another, 1900)")   # somebody can have the name of a genus
         self.assertNotIn("two kinds", self.page.content.decode() if self.page.status_code == 200 else "")
 
     def test_who_reads_what(self):
@@ -215,7 +215,7 @@ class LookUpTests(EditPageCase):
             make_species(name)
         fictus = ["Fictus sp. undetermined", "Fictus major", "Fictus minor"]
         for said, found in (("Fictus minnor", ["Fictus minor"]), ("Fictis minor", ["Fictus minor"]), ("fictis minnor", ["Fictus minor"]), ("Ficttus", fictus),
-                            ("Ficttus m", fictus[1:]), ("Fictis minor Nobody, 1900", ["Fictus minor"]), ("Aliuss uunus", ["Alius unus"])):
+                            ("Ficttus m", fictus[1:]), ("Fictis minor Nobody, 1900", ["Fictus minor"]), ("Fictus minnor Nobody, 1900", ["Fictus minor"]), ("Aliuss uunus", ["Alius unus"])):
             with self.subTest(said=said):
                 self.assertEqual(self.species(said), found)
                 self.assertContains(self.page, "Nothing found. Written almost like it:")
@@ -224,6 +224,8 @@ class LookUpTests(EditPageCase):
                 self.assertEqual(self.species(said), [])
         self.assertEqual(self.species("fict min"), ["Fictus minor"])
         self.assertNotContains(self.page, "almost like it")
+        make_species("Fictusa minor")
+        self.assertEqual(self.species("Fictusaa minnor"), ["Fictusa minor", "Fictus minor"])   # the genus that is most like it first
 
     def test_who_saves_it_is_offered_the_same(self):
         make_species("Fictus minor", scientific_name_authority="Nobody, 1900"), make_species("Fictus sp. undetermined"), make_species("Alius unus")

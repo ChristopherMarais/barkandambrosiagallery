@@ -49,8 +49,6 @@ SORTS = {
     "updated": ("Updated last", (F("vial__number").desc(nulls_last=True), "-id")),   # after updated_last()
 }
 A_NUMBER = re.compile(r"\s*(?:(vial|uffe)[\s_#:.\-]*)?(\d{1,19})\s*", re.IGNORECASE)   # Python does not read very long ones
-A_YEAR = re.compile(r"(1[89]|20)\d\d")
-LARGEST = 2**31 - 1   # more than a number column can hold
 MOST_WORDS = 20       # that a search looks for: each of them is compared with everything a sample says
 
 
@@ -74,13 +72,11 @@ def a_number(text):
 def search(rows, text, private):
     """
     A number finds the vial and the record with that number ("vial 12" only the vial, "UFFE 12" only the record).
-    Otherwise every word has to be somewhere in the sample ("georgia 2019": the year it was collected counts as well); in
-    the lab notes only for who may read them. A day among the words ("georgia 7 Jun 2017") finds what was collected then.
+    Otherwise every word has to be somewhere in the sample; in the lab notes only for who may read them. A year or a day among
+    the words ("georgia 2019", "georgia 7 Jun 2017") finds what was collected then.
     """
     if number := asked_number(text):
         kind, number = number
-        if number > LARGEST:
-            return rows.none()
         wanted = {"vial": Q(vial__number=number), "uffe": Q(pk=number)}
         return rows.filter(wanted.get(kind) or wanted["vial"] | wanted["uffe"])
     fields = (*SEARCHED, "vial__labNotes") if private else SEARCHED
@@ -92,23 +88,21 @@ def search(rows, text, private):
         return found
 
     words, wanted = text.split()[:MOST_WORDS], Q()
-    if day := day_in(words):
+    while day := day_in(words):
         start, end, typed, meant = day
-        wanted = somewhere(typed)   # a day can also stand in a note, the way it was typed
+        found = somewhere(typed)   # a day can also stand in a note, the way it was typed
         for when in meant:
-            wanted |= collected(when)
-        words = words[:start] + words[end:]
+            found |= collected(when)
+        words, wanted = words[:start] + words[end:], wanted & found
     for word in words:
-        found = somewhere(word)
-        if A_YEAR.fullmatch(word):
-            found |= Q(vial__event__first_day__year=word) | Q(vial__event__last_day__year=word)
-        wanted &= found
+        if word := word.strip(",;"):   # "Old Mill, Freedonia"
+            wanted &= somewhere(word)
     return rows.filter(wanted)   # all in one filter: each filter would join the names of the samples again
 
 
 def collected(when):
     """
-    Collected on this day or in this month (`when` is the way eventDate has it), or over a time that has it. Only where the day is
+    Collected on this day, or in this month or year (`when` is the way eventDate has it), or over a time that has it. Only where the day is
     known as exactly as that: every day of a year would find all the samples of which only the year is known.
     """
     first, last = days_in(when)
@@ -118,20 +112,20 @@ def collected(when):
 
 def day_in(words):
     """
-    The longest run of these words that is a day, a month or a time from one to another: (where it starts, where it ends, what
-    was typed, what it can mean), or None. A year alone is a word like any other.
+    The longest run of these words that is a day, a month, a year or a time from one to another: (where it starts, where it ends,
+    what was typed, what it can mean), or None.
     """
     for length in range(len(words), 0, -1):
         for start in range(len(words) - length + 1):
             typed = " ".join(words[start:start + length]).strip(" ,;.")
-            if meant := [when for when in shown.readings(typed) if not A_YEAR.fullmatch(when)]:
+            if meant := shown.readings(typed):
                 return start, start + length, typed, meant
     return None
 
 
 def day_note(text):
     """A line for a day in the search that can be two."""
-    found = not asked_number(text) and day_in(text.split()[:MOST_WORDS])
+    found = day_in(text.split()[:MOST_WORDS])
     if found and len(found[3]) > 1:
         return f"{found[2]} can be {' or '.join(map(shown.day, found[3]))}: both are here."
     return ""
@@ -224,7 +218,7 @@ def updated_last():
     When each sample was last saved here, the beetle or its vial, to order by: empty for one that never was. The times are read
     once and go along as one value, because asking for each sample in turn takes the database most of a second.
     """
-    saved = Update.objects.filter(load=None).order_by()
+    saved = Update.objects.order_by()   # what came with a load is about the lab's own tables
     last = {number: when.timestamp() for number, when in saved.filter(table=Update.BEETLE).values_list("number").annotate(Max("made_at"))}
     vials = dict(saved.filter(table=Update.VIAL).values_list("number").annotate(Max("made_at")))
     for number, vial in Sample.objects.filter(vial_id__in=vials).values_list("pk", "vial_id"):
@@ -240,7 +234,7 @@ def ordered(rows, sort, asked):
     if sort == "updated":
         order = (updated_last(), *order)
     number = asked_number(asked.get("q", ""))
-    if number and number[1] <= LARGEST:
+    if number:
         vial_first = Case(When(vial__number=number[1], then=0), default=1, output_field=IntegerField())
         order = (vial_first, *order)
     return rows.order_by(*order)

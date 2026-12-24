@@ -12,6 +12,9 @@ class ToChooseFromTests(TestCase):
         for number, county in enumerate(("Clay County", "Clay County", "Clay", "Clay Co.", "Mud", "Colorado"), 1):
             make_sample(vial=number, county=county)
         self.assertEqual(to_choose_from("county"), ["Clay County", "Colorado", "Mud"])
+        for place in ("Mill Creek", "Creek Mill"):
+            make_sample(locality=place)
+        self.assertEqual(to_choose_from("locality"), ["Creek Mill", "Mill Creek"])   # the order says something, unlike in a person's name
 
     def test_people_in_any_order(self):
         """Also those who only identified something, or were one of many."""
@@ -49,6 +52,14 @@ class PeopleTests(TestCase):
             with self.subTest(text=text):
                 self.assertEqual(as_others_wrote("recordedBy", text, ""), (said, instead))
 
+    def test_two_people_with_almost_the_same_name(self):
+        for collector, times in (("Lundh, Eva", 4), ("Lundt, Eva", 3), ("Poe, Ann", 1)):
+            for _ in range(times):
+                make_sample(recordedBy=collector)
+        self.assertEqual(as_others_wrote("recordedBy", "Lundt, Eva", ""), ("Lundt, Eva", []))   # used often enough to be right
+        self.assertEqual(as_others_wrote("recordedBy", "Lundhh, Eva", ""), ("Lundhh, Eva", ["Lundh, Eva"]))
+        self.assertEqual(as_others_wrote("recordedBy", "Ann Poe", ""), ("Ann Poe", ["Poe, Ann"]))   # once is enough for the other way round
+
     def test_a_dot_is_no_other_person(self):
         """No question about it either: it gets the way that most people wrote it."""
         for collector in ("Lane, P.; et al.", "Lane, P.", "Lane, P"):
@@ -60,7 +71,7 @@ class PeopleTests(TestCase):
         self.assertEqual(as_others_wrote("recordedBy", "Lane, P", "Lane, P."), ("Lane, P", []))   # who corrects the dot has the last word
 
     def test_the_same_person(self):
-        for one, other, are in (("Doe, Jane", "Jane Doe", True), ("J. A. Doe", "Doe, Jane", False), ("Doe, J.", "Doe, Jane A.", True), ("J. D.", "Doe, Jane", False),
+        for one, other, are in (("Doe, Jane", "Jane Doe", True), ("J. Jones", "Jones, Jim", True), ("K. Jones", "Jones, Jim", False), ("J. A. Doe", "Doe, Jane", False), ("Doe, J.", "Doe, Jane A.", True), ("J. D.", "Doe, Jane", False),
                                 ("", "Doe, Jane", False), ("Doe, Jane", "Doe, John", False), ("Åse Lund", "Lund, Ase", True)):
             with self.subTest(one=one, other=other):
                 self.assertEqual(is_the_same_person(one, other), are)
@@ -102,7 +113,8 @@ class PlacesTests(TestCase):
         for called in ("Old Mill", "  old   MILL "):
             self.assertEqual(places_called(called), [lier, {"country": "United States", "stateProvince": "Ohio"}])
         self.assertEqual(places_called("Old Mill", most=1), [lier])
-        for called in ("", "Old", "New Mill"):
+        make_sample(locality="Lone Mill")   # nothing else is known about it
+        for called in ("", "Old", "New Mill", "Lone Mill"):
             self.assertEqual(places_called(called), [])
 
     def test_only_a_few(self):
