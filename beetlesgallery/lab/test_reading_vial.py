@@ -210,8 +210,8 @@ class LinkTests(ReadingCase):
         make_species("Fictus minor", genus="", tribe="", subfamily="")
         sample = make_sample(id=1, vial=12, species="Fictus minor")
         self.assertTrue(elsewhere.tools(self.reader, Sample.objects.get(pk=sample.pk)))
-        Taxon.objects.filter(scientific_name="Fictus minor").update(species="")   # nor is it a species: the key begins at its first question
-        boss = get_user_model()(is_superuser=True)
+        make_species("Fictus sp. undetermined", genus="", tribe="", subfamily="")   # nor is it a species: the key begins at its first question
+        sample, boss = make_sample(id=2, vial=12, species="Fictus sp. undetermined"), get_user_model()(is_superuser=True)
         self.assertIn(("Identification key", reverse("ai_key")), elsewhere.tools(boss, Sample.objects.get(pk=sample.pk)))
 
     def test_a_subtribe_is_not_shown_as_a_genus(self):

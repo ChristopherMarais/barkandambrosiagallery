@@ -243,6 +243,7 @@ class MineTests(BrowseCase):
         Update.objects.filter(table=Update.BEETLE).update(made_at=timezone.now() + timedelta(days=1))
         self.assertEqual(self.found(self.insider, sort="updated"), [1, 2, 3])
         # The later one of the beetle and its vial counts
+        Update.objects.filter(table=Update.VIAL).update(made_at=timezone.now() + timedelta(hours=1))
         editing.save_vial(Vial.objects.get(number=1).pk, {"preparations": ("", "pin")}, self.editor)
         self.assertEqual(self.found(self.insider, sort="updated"), [1, 2, 3])
         editing.save_beetle(3, {"sex": ("", "f")}, self.editor)

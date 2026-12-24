@@ -142,11 +142,18 @@ def degrees_away(country, place):
 def sexes(text):
     """
     {"f": "2", "m": "1"} for "1m 2 females"; "" for a number that is not said. None when there is anything else in it: a doubt, a word
-    that we do not know, or the same sex twice.
+    that we do not know, the same sex twice, or a number that cannot be one.
     """
     found = re.findall(r"(\d*)\s*([^\W\d_]+)|([^\s,;.&+])", text.casefold())
     said = sorted((SEXES.get(word, "")[:1], count) for count, word, _ in found if word != "and")
-    return dict(said) if all(dict(said)) and len(dict(said)) == len(said) else None
+    can_be = all(dict(said)) and len(dict(said)) == len(said) and max((len(count) for _, count in said), default=0) < 10
+    return dict(said) if can_be else None
+
+
+def how_many_of_each(text):
+    """{"f": 2, "m": 1} for "2 f, 1 m". None when it does not say how many of each sex there are."""
+    there = sexes(text)
+    return {sex: int(count) for sex, count in there.items()} if there and "" not in there.values() else None
 
 
 def tidy_sex(text):
@@ -157,14 +164,13 @@ def tidy_sex(text):
 def share(text, count, taken, theirs=""):
     """
     When `taken` of these `count` beetles go somewhere else: (their sex, the sex of those that stay). `theirs` is what somebody says about
-    the ones that go. None when that cannot be, or when somebody has to say it. What we cannot read goes for both.
+    the ones that go. None when that cannot be, or when somebody has to say it. What cannot be divided goes for both.
     """
-    there, going = sexes(text), sexes(theirs)
-    if not there or "" in there.values():
+    there, going = how_many_of_each(text), sexes(theirs)
+    if there is None:
         return theirs or text, text
     if going is None:
         return None
-    there = {sex: int(number) for sex, number in there.items()}
     going = {sex: int(number or taken) for sex, number in going.items()}
     if not going and list(there.values()) == [count]:   # all are of one sex
         going = {sex: taken for sex in there}
@@ -185,7 +191,7 @@ def ways_to_share(text, count, taken):
 
 def with_a_sex(text):
     """How many beetles "2 f, 1 m" is about."""
-    return sum(int(count) for count, word in re.findall(r"(\d+)\s*([^\W\d_]+)", text.casefold()) if word in SEXES)
+    return sum(int(count) for count, word in re.findall(r"(\d+)\s*([^\W\d_]+)", text.casefold()) if word in SEXES and len(count) < 10)
 
 
 def in_standard_words(text, words):

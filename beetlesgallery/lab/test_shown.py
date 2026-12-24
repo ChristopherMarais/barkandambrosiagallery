@@ -35,6 +35,8 @@ MEANT = {   # {what somebody types: what it can be, and what the page says about
     "7-Jun-17": (["7 Jun 2017"], "Write the whole year."), "7 Jun '17 ": (["7 Jun 2017"], "Write the whole year."),
     "6/14/17": (["14 Jun 2017"], "Write the whole year."), "6/7/17": (["7 Jun 2017", "6 Jul 2017"], "Write the whole year."),
     "7 Jun 99": (["7 Jun 1999"], "Write the whole year."), "28 to 14 Jun 2017": ([], "The last day is before the first."),
+    "17-06-14": (["17 Jun 2014", "14 Jun 2017"], "Write the whole year."), "99-06-14": (["14 Jun 1999"], "Write the whole year."),
+    "14-06-14": (["14 Jun 2014"], "Write the whole year."), "17/06/14": (["17 Jun 2014"], "Write the whole year."),
     "2017-06-28 to 2017-06-14": ([], "The last day is before the first."), "Jul to Jun 2017": ([], "The last day is before the first."),
     "2018/2017": ([], "The last day is before the first."), "3 Mar 1985 to 28 Apr 1983": ([], "The last day is before the first."),
     "31 Jun 2017": ([], "There is no such day."), "30 Feb 2017 to 1 Jan 2016": ([], "There is no such day."), "13/14/2017": ([], "There is no such day."),

@@ -118,20 +118,25 @@ TOO_HIGH = 2 ** 31   # for a number of the lab: our tables hold those below it
 
 
 def one_line(value):
-    return "" if value is None else " ".join(str(value).split())
+    return "" if value is None else " ".join(repaired(str(value)).split())
 
 
 def repaired(text):
-    """The letters that some program took for others: "Müller", when it is written "MÃ¼ller"."""
+    """
+    The letters that some program took for others: "Müller", when it is written "MÃ¼ller". Before anything is cut off, because one of
+    them can look like a space.
+    """
     try:
-        return text.encode("cp1252").decode() if re.search("[ÂÃâ]", text) else text
+        while not text.isascii() and re.search("[ÂÃâ]", text):   # it can have happened twice
+            text = text.encode("cp1252").decode()
     except UnicodeError:   # these letters are meant
-        return text
+        pass
+    return text
 
 
 def tidy(value, is_words):
     """A value as a text, "" when it says nothing. `is_words`: line breaks and double spaces mean nothing in it either."""
-    value = "" if value is None else repaired(re.sub(r"\r\n?", "\n", str(value)).strip())
+    value = "" if value is None else repaired(re.sub(r"\r\n?", "\n", str(value))).strip()
     if is_words:
         value = one_line(value)
         return "" if value.casefold() in NOTHING else value

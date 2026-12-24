@@ -163,10 +163,11 @@ People with "Edit samples" then have these buttons on the page of a vial:
   change is for the vials of both, and a typing mistake can look like this too.
 - **Typing less.** Where people write the same things again and again, the page offers what was written before, and a text that
   differs only in capitals, spaces and dots gets the way it was written before (`written.py`). A place that is here already fills in its
-  country, state, county and coordinates with one click. A state of the United States or Australia is written in full ("FL" becomes
-  "Florida"), and "2 males & 1 female" becomes "1 f, 2 m".
-- **Dates and coordinates.** 14 Jun 2017, June 2017, 2017, 14-28 Jun 2017, 14.vi.2017 or 6/14/2017. "6/7/2017" is in June for some
-  and in July for others, so the page offers both. Coordinates are 29.6516, -82.3248, or N 29.65 W 82.32, or 29°39'06"N 82°19'29"W.
+  country, state, county and coordinates with one click; coordinates that are filled in stay. A state of the United States or Australia
+  is written in full ("FL" becomes "Florida"), and "2 males & 1 female" becomes "1 f, 2 m".
+- **Dates, coordinates and numbers.** 14 Jun 2017, June 2017, 2017, 14-28 Jun 2017, 14.vi.2017 or 6/14/2017. "6/7/2017" is in June for
+  some and in July for others, so the page offers both. Coordinates are 29.6516, -82.3248, or N 29.65 W 82.32, or
+  29°39'06"N 82°19'29"W. For "about 20" the page offers 20, and for an elevation of "650 ft" 198, in metres.
 - **A species with a typing error** is found too, also when it is only half typed ("Xylborus aff"). The page says that nothing was
   found, and what is written almost like it. That was tried with one typing error in 800 of our names: 99 in 100 were found.
 - **Nothing gets lost.** Enter goes to the next box, and Ctrl and Enter saves. The bar with the buttons is always in view, and lists
@@ -200,7 +201,7 @@ People with "Edit samples" then have these buttons on the page of a vial:
   identified the beetle again, when other vials are from the event by now, or when another beetle came into a vial that is made
   public, and what is typed is about that. All other fields say what is there now when the page comes back, and who changes their mind
   then changes that. To look at what somebody typed and to save it is one step, and nobody else saves anything in between.
-- **How many** is at least 1, or empty when nobody counted them. The lab has many samples with 0. Those stay as they are.
+- **How many** is at least 1, or empty when nobody counted them. A 0 that came from the lab stays, and says the same.
 - **Back in the browser** shows what is there now, and not what somebody chose before (`autocomplete="off"` on the form). A page that
   the browser kept as it was when they saved is fetched again.
 - **Names.** What somebody types is looked up in the same way as a name of the lab (see below). A name that is not in our list stays
@@ -251,9 +252,10 @@ The same people have "Move to another vial" and "Remove" on the page of a vial, 
   pin or a slide that starts empty: it is not in ethanol any more.
 - **Some of them.** One record can be about several beetles. When not all of them go, the page asks how many, and of which sex. Those get
   a record of their own with all that is known about them, also what they were said to be before. The old record has fewer beetles then,
-  and the updates of both say what happened. The page names what can be wrong for one of the two now: a life stage with numbers in it, or a
-  type status.
-- **Images.** The beetle keeps its record number, so images with that number go along. Images with the number of the vial do not,
+  and the updates of both say what happened. The page names what can be wrong for one of the two now: a sex or a life stage with numbers
+  in it that nobody can divide ("2 f, 1 m?"), or a type status. Sent twice, they go once: the page then says which record they are.
+- **Images.** The beetle keeps its record number, so images with that number go along. When only some of them go, those images stay with
+  the ones that keep the number. Images with the number of the vial do not go along,
   and the page says how many those are.
 - **An empty vial** keeps its number, and its updates say where the beetles went. Its page is for people with "See private samples".
   Of a pin or a slide without a beetle nothing is left: what was written about it is with the beetle.
@@ -285,7 +287,7 @@ of it, up to 95 MB.
 
 A new file takes the place of one that is still waiting for an answer.
 
-- The two steps run in the background, in the heavy queue (`tasks.py`), and take less than half a minute each. While one is
+- The two steps run in the background, in the heavy queue (`tasks.py`), and take about half a minute each. While one is
   busy its page says "Loading" and opens the result by itself. After 15 minutes it offers to discard it: then the server is busy,
   or the worker was stopped halfway. Stopped halfway means that nothing was loaded.
 - Every load makes all samples again, and Postgres keeps the room that the old ones took. So right after it the tables are made

@@ -363,6 +363,11 @@ def keep(name):
     return _known(name.name, Name.objects.select_for_update())
 
 
+def hold(identifications):
+    """The Names of these stay as they are for the transaction we are in: who decides about one of them waits until we are ready."""
+    list(Name.objects.select_for_update().filter(pk__in=identifications.values("name")).order_by("pk"))
+
+
 def _known(written, among=Name.objects):
     return among.filter(name__iexact=written).order_by("id").first()
 

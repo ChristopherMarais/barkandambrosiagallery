@@ -10,11 +10,14 @@ from contextlib import contextmanager
 from django.db import connection, transaction
 
 LOCK_KEY = 0x6C616273   # any number that no other lock has (game_scoring.py)
-BUSY = "All samples are being updated at the moment. Please try again in half a minute."
+BUSY = "All samples are being updated at the moment. Please try again in a minute."
 
 
 class Busy(Exception):
-    """A copy of the lab's database is being checked or loaded, or all names are looked up again. That takes less than half a minute."""
+    """
+    A copy of the lab's database is being checked or loaded, or all names are looked up again. For 30 000 samples that takes half a
+    minute, and up to two when the computer has much else to do.
+    """
 
 
 def _lock(shared, wait):

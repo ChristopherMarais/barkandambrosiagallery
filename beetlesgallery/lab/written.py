@@ -6,6 +6,7 @@ import re
 import unicodedata
 from collections import Counter
 from difflib import get_close_matches
+from functools import lru_cache
 
 from django.db.models import Count
 from django.db.models.functions import Lower
@@ -59,18 +60,16 @@ def as_others_wrote(name, text, now):
         return text, []
     if name in PEOPLE:
         return _as_others_called(text)
-    before = written_before(name)
-    known = next((written for written in before if _bare(written) == _bare(text)), "")
+    before, bare = written_before(name), _bare(text)
+    known = next((written for written in before if _bare(written) == bare), "")
     often = (written for written, times in before.items() if times >= OFTEN)
     return known or text, [] if before.get(known, 0) >= OFTEN else almost(text, often)
 
 
 def almost(text, others, alike=ALIKE):
     """The one of the others that is written almost like this, in a list; or an empty one. "Plot 1" and "Plot 2" are not alike."""
-    def numbers(of):
-        return re.findall(r"\d+", of)
-
-    usual = {letters(other): other for other in others if numbers(other) == numbers(text)}
+    its_numbers = re.findall(r"\d+", text)
+    usual = {letters(other): other for other in others if re.findall(r"\d+", other) == its_numbers}
     return [usual[found] for found in get_close_matches(letters(text), usual, 1, alike)]
 
 
@@ -90,7 +89,7 @@ def is_the_same_person(one, other):
     Whether all words of the one name are in the other, in any order. For a word its first letter is enough: "J. Doe" can be
     "Doe, Jane".
     """
-    words, left = _words(one), _words(other)
+    words, left = _words(one), [*_words(other)]
     for word in sorted(words, key=len, reverse=True):
         found = next((its for its in left if its == word), None) or next(
             (its for its in left if its[0] == word[0] and 1 in (len(its), len(word))), None)
@@ -100,17 +99,18 @@ def is_the_same_person(one, other):
     return any(len(word) > 1 for word in {*words} & {*_words(other)})
 
 
+@lru_cache(maxsize=10_000)   # each person somebody types is compared with everybody who is there
 def _words(name):
     """Without capitals, dots and accents."""
     plain = "".join(letter for letter in unicodedata.normalize("NFKD", name.casefold()) if not unicodedata.combining(letter))
-    return re.findall(r"[^\W\d_]+", plain)
+    return tuple(re.findall(r"[^\W\d_]+", plain))
 
 
 def _as_usual(person, before):
     """What this person is called most of the time, when that is not this, in a list. More than one when it can be several people."""
-    mine = before.get(person, 0)
+    mine, words = before.get(person, 0), sorted(_words(person))
     others = [other for other, times in before.items() if times > mine]
-    turned = [other for other in others if sorted(_words(other)) == sorted(_words(person))]   # "Jane Doe"
+    turned = [other for other in others if sorted(_words(other)) == words]   # "Jane Doe"
     if turned or mine >= OFTEN:
         return turned[:1]
     often = [other for other in others if before[other] >= OFTEN]
@@ -126,6 +126,8 @@ def _as_others_called(text):
         persons = [known.get(_bare(person), person) for person in persons]
         return persons, [_as_usual(person, before) for person in persons]
 
+    if not re.search(r"\w", text):   # "&"
+        return text, []
     persons, usual = read(r"(?i);|&|\band\b")
     if not all(person in before or instead for person, instead in zip(persons, usual)):   # "and" can be a part of a name
         persons, usual = read(";")

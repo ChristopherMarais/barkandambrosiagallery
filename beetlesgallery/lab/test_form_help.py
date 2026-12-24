@@ -21,6 +21,11 @@ class WhatIsMeantTests(EditPageCase):
                 (VIAL, "eventDate", "14 Jun 17", "Write the whole year.", ["14 Jun 2017"], "14 Jun 2017", "2017-06-14"),
                 (VIAL, "coordinates", "103.715, 30.257", "The latitude comes first.", ["30.257, 103.715"], "30.257, 103.715", (30.257, 103.715)),
                 (VIAL, "minimumElevationInMeters", "about 200 m", "Write a whole number.", ["200"], "200", 200),
+                (VIAL, "minimumElevationInMeters", "1 200m a.s.l.", "Write a whole number.", ["1200"], "1200", 1200),
+                (VIAL, "minimumElevationInMeters", "650 ft", "Write it in metres: 650 ft is 198 m.", ["198"], "198", 198),
+                (VIAL, "minimumElevationInMeters", "1,200’", "Write it in metres: 1200 ft is 366 m.", ["366"], "366", 366),
+                (VIAL, "coordinateUncertaintyInMeters", "30 feet", "Write it in metres: 30 ft is 9 m.", ["9"], "9", 9),
+                (BEETLE, "individualCount", "1200 beetles", "Write a whole number here. “About” can go in the remarks.", ["1200"], "1200", 1200),
                 (BEETLE, "individualCount", "ca. 20", "Write a whole number here. “About” can go in the remarks.", ["20"], "20", 20)):
             with self.subTest(field=field, typed=typed):
                 self.open(page, sample)
@@ -33,6 +38,34 @@ class WhatIsMeantTests(EditPageCase):
                 self.assertSaved()
                 now = Sample.objects.select_related("vial__event").get()
                 self.assertEqual(getattr(now.vial.event if page == VIAL else now, field), is_now)
+
+    def test_nobody_guesses_a_number(self):
+        for page, field, texts in ((BEETLE, "individualCount", ("-3", "2 or 3", "5 dozen", "10-12", "1/2", "2.5", "7 x 12", "1 " * 5000)),
+                                   (VIAL, "minimumElevationInMeters", ("5 km", "100-200 m", "2 or 3", "650 ft or 700", "12345678901 ft"))):
+            sample = make_sample(vial=None)
+            for typed in texts:
+                with self.subTest(typed=typed[:20]):
+                    self.open(page, sample)
+                    self.send(**{field: typed})
+                    self.assertEqual(([*self.problems()], self.offers(field)), ([field], []))
+
+    def test_a_text_that_is_too_long(self):
+        """Each is compared with all that others wrote, and nobody else can save in the meantime."""
+        sample = make_sample(vial=1, locality="Old " * 200, county="Clay")
+        self.open(VIAL, sample)
+        self.send(county="C" * 501, fieldNotes="note " * 1000)
+        self.assertEqual(self.problems(), {"county": "That is too long: this can have 500 letters."})
+        self.send(county="C" * 500)
+        self.assertSaved()
+        event = Event.objects.get()
+        self.assertEqual((len(event.locality), len(event.county), len(event.fieldNotes)), (800, 500, 4999))   # what is there already stays
+
+    def test_a_person_without_a_letter(self):
+        for number in (1, 2, 3):
+            make_sample(vial=number, recordedBy="Doe, Jane")
+        self.open(VIAL, make_sample(vial=4))
+        self.send(recordedBy="&")
+        self.assertSaved()   # and nobody is offered nothing
 
     def test_ways_to_write_the_same(self):
         for typed, kept in (({"eventDate": "6/14/2017"}, "2017-06-14"), ({"eventDate": "14.6.2017"}, "2017-06-14"), ({"eventDate": "14 to 28 June 2017"}, "2017-06-14/2017-06-28")):
@@ -55,6 +88,17 @@ class WhatIsMeantTests(EditPageCase):
             self.send(stateProvince=state)
             self.assertSaved()
             self.assertEqual(Event.objects.get(pk=sample.vial.event_id).stateProvince, kept)
+
+    def test_a_state_that_was_there_before_the_country(self):
+        sample = make_sample(vial=1, stateProvince="FL")
+        self.open(VIAL, sample)
+        self.send(country="United States")
+        self.assertEqual((self.problems(), self.offers("stateProvince")), ({"stateProvince": "Write the whole name."}, ["Florida"]))
+        self.take("stateProvince", "Florida")
+        self.send()
+        self.assertSaved()
+        event = Event.objects.get()
+        self.assertEqual((event.country, event.stateProvince), ("United States", "Florida"))
 
     def test_two_kinds_in_one_box(self):
         make_species("Fictus minor"), make_species("Fictus major"), make_species("Another unus")
@@ -143,6 +187,15 @@ class GoingOnTests(AddPageCase):
             self.assertNotIn("The same is in", str([*get_messages(self.page.wsgi_request)][0]), typed)
             self.client.get(self.page["Location"])
 
+    def test_the_same_once_more_after_the_first_one_was_removed(self):
+        for is_removed in (False, True):
+            self.add_page()
+            self.send(**ALL_OF_IT)
+            self.assertNotIn("The same is in", str([*get_messages(self.page.wsgi_request)][0]))
+            self.client.get(self.page["Location"])
+            if not is_removed:
+                editing.remove(Sample.objects.get().pk, "Lost", self.ann)
+
 
 class TitlesTests(EditPageCase):
     def test_what_the_page_is_about(self):
@@ -166,6 +219,9 @@ class TitlesTests(EditPageCase):
         self.assertNotContains(self.page, 'data-testid="not-public"')
         self.open("samples_add_beetle", sample)
         self.assertNotContains(self.page, 'data-testid="this-beetle"')
+        self.assertContains(self.page, 'data-testid="not-public"')   # like the vial that it is in
+        self.page = self.client.get(ADD, {"like": sample.pk})
+        self.assertNotContains(self.page, 'data-testid="not-public"')   # of a new vial they say themselves how public it is
 
     def group(self):
         from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text

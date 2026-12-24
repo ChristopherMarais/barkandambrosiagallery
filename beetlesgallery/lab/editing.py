@@ -305,8 +305,9 @@ def add(sample, changes, by, name=None, once=None):
 
 # To another vial, out, and back
 
-def _taken_from(sample, count, theirs, by):
+def _taken_from(sample, count, theirs, by, once):
     """A new sample with this many beetles of this one, for now in the same vial. All that is said about them is still said."""
+    names.hold(sample.identifications)   # before we read them: a species that somebody decides in between would never reach the new one
     new, said = copy(sample), list(sample.identifications.order_by("pk"))
     theirs, others = share(sample.sex, sample.individualCount, count, theirs)
     values = _set({"individualCount": (sample.individualCount, sample.individualCount - count), "sex": (sample.sex, others)}, sample)
@@ -318,21 +319,21 @@ def _taken_from(sample, count, theirs, by):
         one.pk, one.sample = None, new
     Identification.objects.bulk_create(said)
     Update.objects.create(table=Update.BEETLE, number=sample.pk, kind=Update.Kind.UPDATED, by=by, values=values)
-    Update.objects.create(table=Update.BEETLE, number=new.pk, kind=Update.Kind.ADDED, by=by, values={"taken": [None, f"Record {sample.pk}"]})
+    Update.objects.create(table=Update.BEETLE, number=new.pk, kind=Update.Kind.ADDED, by=by, once=once, values={"taken": [None, f"Record {sample.pk}"]})
     return Sample.objects.select_related("vial__event", "vial__project").get(pk=new.pk)
 
 
-def move(pk, to, by, preparations="", some=None):
+def move(pk, to, by, preparations="", some=None, once=None):
     """
     Put a beetle in another vial. `to` is the number of one that is there, or NEXT for a new one, or None for a pin or a slide.
     What is new comes from the same collecting event, and has all that was said about the vial, but `preparations`: how it is
     kept now. With `some`, (how many, their sex), only that many go: they get a record number of their own, and the others stay where
-    they are. Returns the sample that went.
+    they are; `once` is the key of the form then, as in add(). Returns the sample that went.
     """
     with saving():
         sample = Sample.objects.select_related("vial__event", "vial__project").get(pk=pk)
         if some:
-            sample = _taken_from(sample, *some, by)
+            sample = _taken_from(sample, *some, by, once)
             pk = sample.pk
         before = sample.vial
         if to in (NEXT, None):

@@ -48,7 +48,7 @@ def edit(request, number, form_class, title, about):
         this_beetle = None if form.is_about_the_vial else sample
         return {"form": form, "title": words(title, form, its), "back": links.page_of(sample) if sample else reverse("samples"), "vial": vial,
                 "tools": elsewhere.tools(request.user, this_beetle),   # beside the species, if the form asks for that
-                "this_beetle": this_beetle, "not_public": sample and not isinstance(form, forms.NewForm) and shown.not_public(sample.vial),
+                "this_beetle": this_beetle, "not_public": sample and not isinstance(form, forms.NewVialForm) and shown.not_public(sample.vial),
                 "about": "" if form.stopped else words(about, form, its)}
 
     def next_page(form):

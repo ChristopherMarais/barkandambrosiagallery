@@ -567,10 +567,11 @@ class WhoIsFirstTests(TestCase):
 
     def test_first_the_name_and_then_what_has_it(self):
         """Who decides about a name does it in this order too, and so does an update of our species list."""
-        sample = make_sample(vial=1, species="Alius unus")
+        sample = make_sample(vial=1, species="Alius unus", individualCount=2)
         one, two = (Name.objects.create(name=f"Fictus {name}", taxon=self.minor) for name in ("unus", "duo"))
         for save in (lambda: editing.identify_again(sample.pk, {"scientificName": one.name}, self.ann, name=one),
                      lambda: editing.save_beetle(sample.pk, {"scientificName": (one.name, two.name)}, self.ann, name=two),
+                     lambda: editing.move(sample.pk, None, self.ann, some=(1, "")),
                      lambda: names.decide(two.pk, None, self.ann, two.stamp),
                      lambda: names.our_list_updated({self.minor.valid_species_id: self.unus.valid_species_id, "made-up x": "made-up y"})):
             order = self.order(save)
@@ -591,3 +592,17 @@ class WhoIsFirstTests(TestCase):
             editing.save_beetle(sample.pk, {"scientificName": ("Fictus vetus", "Fictus novus")}, self.ann, name=new)
         said = Identification.objects.get()
         self.assertEqual((said.name, said.taxon), (new, None))
+
+    def test_somebody_decides_about_the_name_while_some_of_them_go(self):
+        """Then those are of that species too: the page of the names does not know a record that is not there yet."""
+        name = Name.objects.create(name="Fictus novus")
+        sample = make_sample(vial=1, scientificName="Fictus novus", name=name, individualCount=2)
+        hold = names.hold
+
+        def somebody_decides(identifications):
+            Identification.objects.filter(name=name).update(taxon=self.minor)
+            return hold(identifications)
+
+        with mock.patch.object(names, "hold", somebody_decides):
+            editing.move(sample.pk, None, self.ann, some=(1, ""))
+        self.assertEqual([said.taxon for said in Identification.objects.all()], [self.minor, self.minor])

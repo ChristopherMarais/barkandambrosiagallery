@@ -28,18 +28,20 @@ from django.db.models import Min
 from django.utils import timezone
 from django.utils.functional import cached_property
 from django.utils.html import format_html, format_html_join
+from django.utils.text import get_text_list
 
 from beetlesgallery.beetles_app.models import Taxon
 
 from . import editing, links, names, shown
 from .at_the_lab import tidy
-from .darwin_core import country_code, degrees_away, full_state, share, tidy_sex, ways_to_share, with_a_sex
+from .darwin_core import country_code, degrees_away, full_state, how_many_of_each, share, tidy_sex, ways_to_share, with_a_sex
 from .models import Event, Identification, Project, Sample, Update, Vial, days_in
 from .templatetags.lab_names import species
 from .written import AGAIN, COLUMNS, almost, as_others_wrote, written_before
 
 LARGEST = 2 ** 31 - 1   # that a number column can hold
 LONGEST = Project._meta.get_field("name").max_length
+LONGEST_LINE = 500   # letters. In the lab's records the longest one has 178, and each is compared with all that others wrote
 LIMITS = {"minimumElevationInMeters": (-500, 9000), "maximumElevationInMeters": (-500, 9000), "individualCount": (1, LARGEST)}
 NOT_A_COUNT = {"min_value": "Leave this empty when nobody counted them.",   # with 0 there would be no beetle
                "invalid": "Write a whole number here. “About” can go in the remarks."}
@@ -67,7 +69,10 @@ class Text(forms.CharField):
         super().__init__(**options)
 
     def to_python(self, value):
-        return tidy(value, self.is_words)
+        text = tidy(value, self.is_words)
+        if self.is_words and len(text) > LONGEST_LINE:
+            raise ValidationError(f"That is too long: this can have {LONGEST_LINE} letters.")
+        return text
 
 
 class Sexes(Text):
@@ -81,11 +86,38 @@ class Sexes(Text):
 class WholeNumber(forms.IntegerField):
     """Not type="number": a browser sends nothing for a typing error in one, and then the field would be empty without a word."""
     default_error_messages = {"invalid": "Write a whole number."}
+    counted = "beetles?|specimens?|individuals?|adults?|larvae|females?|males?|f|m|or so"   # what can come after the number
 
     def meant(self, text):
         """20, for "about 20"."""
-        numbers = re.findall(r"\d+", text)
-        return numbers if len(numbers) == 1 and not text.strip().lstrip("+-").isdigit() else []
+        number = self.only_number(text, self.counted)
+        return [str(number)] if number is not None and not text.strip().isdigit() else []
+
+    @staticmethod
+    def only_number(text, *after):
+        """The number in "about 1 200 beetles", when only that can come after it. Nothing for "-3", "2 or 3" or "5 dozen"."""
+        text = " ".join(text.translate(shown.MARKS).casefold().split())
+        text = re.sub(r"(?<![\d.])\d{1,3}(?:[ ,]\d{3})+(?!\d)", lambda found: re.sub("[ ,]", "", found[0]), text)
+        found = re.fullmatch(rf"[^\d-]*(\d{{1,9}})(?: ?(?:{'|'.join(after)}))?[^\w-]*", text)
+        return int(found[1]) if found else None
+
+
+class Metres(WholeNumber):
+    """An elevation. On a label it can be in feet."""
+    counted = r"(?:m|met(?:er|re)s?)(?: a\.?s\.?l)?"
+    IN_FEET = r"(?i)\d ?(?:ft|feet|foot|')"
+
+    def feet(self, text):
+        return self.only_number(text, "ft", "feet", "foot", "'") if re.search(self.IN_FEET, text.translate(shown.MARKS)) else None
+
+    def to_python(self, value):
+        if feet := self.feet(str(value)):
+            raise ValidationError(f"Write it in metres: {feet} ft is {round(feet * 0.3048)} m.")
+        return super().to_python(value)
+
+    def meant(self, text):
+        feet = self.feet(text)
+        return [str(round(feet * 0.3048))] if feet else super().meant(text)
 
 
 class Day(Text):
@@ -195,7 +227,7 @@ def field_for(name):
     lowest, highest = LIMITS.get(name, (0, LARGEST))
     if name == "individualCount":
         options["error_messages"] = NOT_A_COUNT
-    return WholeNumber(widget=forms.TextInput(attrs), min_value=lowest, max_value=highest, **options)
+    return (Metres if name.endswith("InMeters") else WholeNumber)(widget=forms.TextInput(attrs), min_value=lowest, max_value=highest, **options)
 
 
 def choice(label, choices):
@@ -537,7 +569,9 @@ class VialForm(SampleForm):
             self.ask("number", f"The highest number so far is {highest}.")
 
     def look_at_country(self, country):
-        code, used = country_code(country), written_before("country")
+        code, used, state = country_code(country), written_before("country"), self.cleaned_data.get("stateProvince", "")
+        if (whole := full_state(country, state)) != state:   # "FL", that was there before the country
+            self.ask("stateProvince", "Write the whole name.", whole)
         if code:
             usual = next((one for one in used if country_code(one) == code), country)
             if usual != country:
@@ -663,7 +697,26 @@ class BeetleForm(IdentifyingForm):
         return "Saved." if editing.save_beetle(self.sample.pk, self.changes(), by, name=self.its_name) else ""
 
 
-class NewForm(BeetleForm):
+class WithAKey:
+    """What a form can make only once, also when it is sent twice: it has a key, and the update that says what was made keeps it."""
+
+    @cached_property
+    def once(self):
+        try:
+            return UUID(self.data.get("once", ""))
+        except ValueError:
+            return uuid4()
+
+    def made_already(self):
+        """The sample that this form has made: they pressed the button twice, or went back to the page. What it makes next has another key."""
+        before = Update.objects.filter(once=self.once).first()
+        if before is None:
+            return None
+        self.once = uuid4()
+        return Sample.objects.select_related("vial").get(pk=before.number)
+
+
+class NewForm(WithAKey, BeetleForm):
     """
     A beetle that is not here yet. It starts as what `start` of editing.py makes of the sample `of`, and what people fill in are
     changes to that. The two share only the collecting event: what somebody corrects there in the meantime is right here too. All the
@@ -680,24 +733,14 @@ class NewForm(BeetleForm):
         self.of = of
         super().__init__(self.start(of and of.pk), data)
 
-    @cached_property
-    def once(self):
-        """The key of this form, for when it is sent twice."""
-        try:
-            return UUID(self.data.get("once", ""))
-        except ValueError:
-            return uuid4()
-
     @property
     def then(self):
         """What they want to do after this. A button of the page says so, and the page keeps it while there are questions."""
         return self.data.get("then", "")
 
     def clean(self):
-        before = Update.objects.filter(once=self.once).first()
-        if before:   # they pressed the button twice, or went back to the page
-            its_name = shown.called(Sample.objects.select_related("vial").get(pk=before.number))
-            self.once, self.stopped = uuid4(), f"You have saved this already, as {its_name}. Save again to add one more."
+        if before := self.made_already():
+            self.stopped = f"You have saved this already, as {shown.called(before)}. Save again to add one more."
         elif not self.changed_data and not self.can_be_blank:
             self.stopped = "There is nothing to save yet."
         super().clean()
@@ -813,15 +856,19 @@ def now_it_is_in(vial):
     return f"Now it is {f'in vial {vial.number}' if vial.number else 'not in a vial'}."
 
 
-class MoveForm(SampleForm):
-    """Which vial a beetle goes to. When there are more of its kind, some of them can go."""
+class MoveForm(WithAKey, SampleForm):
+    """Which vial a beetle goes to. When there are more of its kind, some of them can go, to a record of their own."""
     edits = False
     button, done = "Move", "moved"
     if_right = "If that is the right one, press Move again."
     only_when = {"individualCount": ("which", "some"), "sex": ("which", "some"),
                  "number": ("numbered", "this"), "preparations": ("numbered", f"{editing.NEXT} none")}
-    empty_when = {"preparations": "none"}   # what was kept in ethanol is not any more
-    WHERE = (("this", "To another vial"), (editing.NEXT, "To a new vial, with the next free number"), ("none", "Out of the vial, to a pin or a slide"))
+    WHERE = {"this": "To another vial", editing.NEXT: "To a new vial, with the next free number"}
+
+    @property
+    def empty_when(self):
+        """What was kept in ethanol is not any more. But what is on a pin already stays on one."""
+        return {"preparations": "none"} if self.vial.number else {}
 
     @property
     def count(self):
@@ -836,7 +883,8 @@ class MoveForm(SampleForm):
         if name == "which":
             return choice("Move", (("all", f"All {self.count}"), ("some", "Some of them")))
         if name == "numbered":
-            return choice("Move it" if self.count < 2 else "Where to", self.WHERE if self.vial.number else self.WHERE[:2])
+            out = "Out of the vial, to a pin or a slide" if self.vial.number else "To a pin or a slide of their own" if self.count > 1 else ""
+            return choice("Move it" if self.count < 2 else "Where to", [*self.WHERE.items(), *([("none", out)] if out else [])])
         if name in ("number", "individualCount"):
             return from_one("Number on the vial" if name == "number" else "How many")
         field = super().field_for(name)
@@ -868,17 +916,37 @@ class MoveForm(SampleForm):
         return "By now this record does not say that there are several. Press Move again to move all of it."
 
     def meant(self, name):
-        return ways_to_share(self.sample.sex, self.count, self.some[0]) if name == "sex" else super().meant(name)
+        if name != "sex":
+            return super().meant(name)
+        many = self.cleaned_data.get("individualCount")   # it is not there when we cannot read it
+        return ways_to_share(self.sample.sex, self.count, many) if many else []
+
+    def clean(self):
+        if before := self.made_already():
+            many, left = before.individualCount, self.count
+            self.stopped = " ".join(filter(None, (
+                f"You have moved {many} of them already: now {'it is' if many == 1 else 'they are'} record {before.pk}"
+                f"{f', in vial {before.vial.number}' if before.vial.number else ''}.",
+                left and f"{left} {'is' if left == 1 else 'are'} left{self.sample.sex and f': {self.sample.sex}'}.",
+                f"Press Move again to move {'it' if left == 1 else 'more of them'} too.")))
+            self.seen["many"] = self.subject["many"]   # they know that now
+        super().clean()
 
     def look(self, said, changed):
         super().look(said, changed)
-        if said.get("which") == "some" and "individualCount" in said:
+        if said.get("which") != "some":
+            if said.get("numbered") == "none" and not self.vial.number:
+                self.add_error("numbered", "It is not in a vial now.")
+        elif "individualCount" in said:
+            together = with_a_sex(said.get("sex", ""))
             if not said["individualCount"]:
                 self.add_error("individualCount", "Type how many.")
             elif said["individualCount"] >= self.count:
                 self.add_error("individualCount", f"There are {self.count} in all.")
             elif "sex" in said and not share(self.sample.sex, self.count, *self.some):
                 self.add_error("sex", f"Which ones? There are {self.sample.sex}.")
+            elif together > said["individualCount"]:
+                self.add_error("sex", f"“{said['sex']}” makes {together}.")
         if said.get("numbered") != "this" or "number" not in said:
             return
         to = Vial.objects.select_related("event").filter(number=said["number"]).first()
@@ -903,16 +971,17 @@ class MoveForm(SampleForm):
     def save(self, by):
         said, before = self.cleaned_data, self.sample
         to = {"this": said["number"], editing.NEXT: editing.NEXT, "none": None}[said["numbered"]]
-        self.sample = editing.move(before.pk, to, by, preparations=said["preparations"], some=self.some)
+        self.sample = editing.move(before.pk, to, by, preparations=said["preparations"], some=self.some, once=self.once)
         moved = f"Moved to vial {self.sample.vial.number}." if to else f"Moved. {write_on(self.sample)}"
         if to == editing.NEXT:
             moved += " Write this number on it."
         if self.some:
             left = before.individualCount - self.some[0]
             moved += f" {left} {'is' if left == 1 else 'are'} still in {shown.called(before)}."
-            if check := [label for label, text in (("life stage", re.search(r"\d", before.lifeStage)),
+            is_with_both = before.sex if how_many_of_each(before.sex) is None else ""   # "2 f, 1 m?"
+            if check := [label for label, text in (("sex", re.search(r"\d", is_with_both)), ("life stage", re.search(r"\d", before.lifeStage)),
                                                    ("type status", before.current and before.current.typeStatus)) if text]:
-                moved += f" Please look whether the {' and '.join(check)} is right for both."
+                moved += f" Please look whether the {get_text_list(check, 'and')} {'is' if len(check) == 1 else 'are'} right for both."
         return moved
 
 

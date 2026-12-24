@@ -16,7 +16,7 @@ from .locking import BUSY, Busy
 from .models import Load, Name, Sample, Update, Vial
 from .shown import day
 from .test_edit_pages import EditPageCase
-from .testing import make_sample, person
+from .testing import Form, make_sample, person
 
 MOVE, REMOVE, BACK = "samples_move", "samples_remove", "samples_put_back"
 
@@ -193,6 +193,15 @@ class MovePageTests(MovePageCase):
         self.assertContains(self.page, "It is not in a vial now.")
         self.assertNotContains(self.page, 'value="none"')
 
+    def test_what_the_page_filled_in(self):
+        """Its script takes that out for a pin. It has to know it also after the page came back with what somebody typed instead."""
+        self.open(MOVE, self.one)
+        for typed in ({}, {"numbered": "this", "number": "99", "preparations": "pinned"}):
+            if typed:
+                self.send(**typed)
+                self.assertEqual(list(self.problems()), ["number"])
+            self.assertContains(self.page, 'data-empty-when="none" data-usual="ethanol"', count=1)
+
     def test_somebody_else_moves_it_in_the_meantime(self):
         self.open(MOVE, self.one)
         editing.move(1, 7, self.superuser)
@@ -314,7 +323,86 @@ class SomeOfThemTests(MovePageCase):
         self.open(MOVE, self.one)
         self.send(which="some", individualCount="2", numbered="next")
         self.assertSaved("Moved to vial 8. Write this number on it. 1 is still in vial 5. Please look whether the life stage and type status "
-                         "is right for both.")
+                         "are right for both.")
+
+    def test_a_sex_that_nobody_can_divide(self):
+        """Then it goes for both of them, and the page says so. Without a number it can be right for both."""
+        for sex, look in (("2 f, 1 m?", " Please look whether the sex is right for both."), ("f?", "")):
+            Sample.objects.filter(pk=1).update(sex=sex, individualCount=3)
+            self.open(MOVE, self.one)
+            self.send(which="some", individualCount="1", numbered="none")
+            new = Sample.objects.latest("pk")
+            self.assertSaved(f"Moved. Write UFFE {new.pk} on its label. 2 are still in vial 5.{look}")
+            self.assertEqual({new.sex, Sample.objects.get(pk=1).sex}, {sex})
+
+    def test_more_of_a_sex_than_there_go(self):
+        Sample.objects.filter(pk=1).update(sex="f")
+        self.open(MOVE, self.one)
+        self.send(which="some", individualCount="1", sex="2 f", numbered="none")
+        self.assertEqual(self.problems(), {"sex": "“2 f” makes 2."})
+        self.send(individualCount="2")
+        self.assertEqual(self.page.status_code, 302)
+        self.assertEqual([Sample.objects.latest("pk").sex, Sample.objects.get(pk=1).sex], ["2 f", "f"])
+
+    def test_sent_twice(self):
+        """A second click, or Back and once more: nobody moves the others too without knowing it."""
+        for many, numbered, sex, said in (
+                ("1", "none", "", "1 of them already: now it is record {}. 5 are left. Press Move again to move more of them too."),
+                ("2", "next", "6 f", "2 of them already: now they are record {}, in vial 8. 4 are left: 4 f. Press Move again to move more of them too.")):
+            with self.subTest(numbered=numbered):
+                sample = make_sample(vial=5, individualCount=6, sex=sex)
+                self.open(MOVE, sample)
+                form = Form(self.page, "sample-form").values | {"which": "some", "individualCount": many, "numbered": numbered}
+                for _ in range(2):
+                    self.page = self.client.post(reverse(MOVE, args=[sample.pk]), form)
+                went = Sample.objects.latest("pk").pk
+                self.assertEqual(self.problems(), {"": f"You have moved {said.format(went)}"})
+                self.assertEqual(Sample.objects.get(pk=sample.pk).individualCount, 6 - int(many))
+                self.send()   # that is what they want
+                self.assertEqual(self.page.status_code, 302)
+                self.assertEqual(Sample.objects.get(pk=sample.pk).individualCount, 6 - 2 * int(many))
+
+    def test_sent_twice_when_there_were_two(self):
+        """The second time there is only one left, so that is all of it."""
+        sample = make_sample(vial=5, individualCount=2, sex="1 f, 1 m")
+        self.open(MOVE, sample)
+        form = Form(self.page, "sample-form").values | {"which": "some", "individualCount": "1", "sex": "1 f", "numbered": "none"}
+        for _ in range(2):
+            self.page = self.client.post(reverse(MOVE, args=[sample.pk]), form)
+        went = Sample.objects.latest("pk").pk
+        self.assertEqual(self.problems(), {"": f"You have moved 1 of them already: now it is record {went}. 1 is left: 1 m. Press Move again to move it too."})
+        self.send()
+        self.assertSaved(f"Moved. Write UFFE {sample.pk} on its label.")
+        self.assertEqual(Sample.objects.latest("pk").pk, went)
+
+    def test_several_on_one_pin(self):
+        """One of them can get a pin of its own. Together they have one already."""
+        card = make_sample(vial=None, individualCount=2, preparations="card mounted")
+        self.open(MOVE, card)
+        self.assertContains(self.page, "To a pin or a slide of their own</option>")
+        self.assertNotContains(self.page, "data-empty-when")   # how they are kept can stay the same
+        self.send(which="all", numbered="none")
+        self.assertEqual(self.problems(), {"numbered": "It is not in a vial now."})
+        self.send(which="some", individualCount="1")
+        new = Sample.objects.latest("pk")
+        self.assertSaved(f"Moved. Write UFFE {new.pk} on its label. 1 is still in record {card.pk}.")
+        self.assertNotEqual(new.vial_id, card.vial_id)
+        self.assertEqual({new.vial.preparations, Sample.objects.get(pk=card.pk).vial.preparations}, {"card mounted"})
+
+    def test_what_no_page_sends(self):
+        for many in ("", "x", "1", "9"):
+            for sex in ("a\0b", f"{'9' * 5000} f", f"{'9' * 90} f"):
+                with self.subTest(many=many, sex=sex[:9]):
+                    self.open(MOVE, self.one)
+                    self.send(which="some", individualCount=many, sex=sex, numbered="next")
+                    self.assertTrue(self.problems())
+        self.assertEqual(Sample.objects.count(), 3)
+
+    def test_a_life_stage_without_a_number_goes_for_all_of_them(self):
+        Sample.objects.filter(pk=1).update(lifeStage="adult", sex="")
+        self.open(MOVE, self.one)
+        self.send(which="some", individualCount="2", numbered="next")
+        self.assertSaved("Moved to vial 8. Write this number on it. 1 is still in vial 5.")
 
 
 class RemovePageTests(MovePageCase):

@@ -7,6 +7,7 @@ import re
 import sqlite3
 from datetime import UTC, date, datetime, timedelta
 from functools import partial
+from unittest import mock
 
 from django.contrib.messages import get_messages
 from django.urls import reverse
@@ -135,6 +136,24 @@ class OldSiteCase(LoadingCase):
         return {number: {column: (was, now) for column in (*TABLES[RECORDS].columns,) if column not in ("editedByUser", "dateLastModified")
                          and (was := before.get(number, {}).get(column)) != (now := self.before.get(number, {}).get(column))}
                 for number in sorted(before.keys() | self.before.keys()) if before.get(number) != self.before.get(number)}
+
+
+class WrongLettersTests(OldSiteCase):
+    """Some program at the lab took the letters of another one for others. They are right here, and there they stay as they are."""
+    def setUp(self):
+        self.enterContext(mock.patch.dict(LAB, resources=[
+            {"uffeID": 1, "uffeVialID": 5, "uffeProject": "MÃ¼ller survey", "locality": "MÃ¼ller Ridge", "recordedByID": "mÃ¼", "uffeLabNotes": "CittÃ\u00a0", **BEFORE}],
+            projects=[{"projectID": 3, "projectName": "MÃ¼ller survey"}], users=[{"id": 1, "userID": "mÃ¼", "userFullName": "MÃ¼ller, Max"}]))
+        super().setUp()
+
+    def test_only_what_somebody_updates_is_new_there(self):
+        vial = Vial.objects.get()
+        self.assertEqual((vial.event.locality, vial.event.recordedBy, vial.project.name, vial.labNotes), ("Müller Ridge", "Müller, Max", "Müller survey", "Città"))
+        self.assertEqual((self.bring_up_to_date(), self.count), ({}, 0))
+        self.save(1, county="Clay", labNotes="Città, top")
+        self.assertEqual(self.bring_up_to_date(), {1: {"county": (None, "Clay"), "uffeLabNotes": ("CittÃ\u00a0", "Città, top")}})
+        self.save(1, locality="Müller Hill")
+        self.assertEqual(self.bring_up_to_date(), {1: {"locality": ("MÃ¼ller Ridge", "Müller Hill")}})
 
 
 class UpdateTests(OldSiteCase):

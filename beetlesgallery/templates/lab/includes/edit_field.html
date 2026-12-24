@@ -1,5 +1,5 @@
 {% load lab_names %}{# One field of the form to edit a sample (SampleForm.parts). What is amber is a question: to save again is an answer to it. #}
-<div class="min-w-0{% if field.widget_type == "textarea" or field.name == "scientificName" %} sm:col-span-2{% endif %}" data-field="{{ field.name }}"{% if field.only_when %} data-when="{{ field.only_when.0 }}" data-is="{{ field.only_when.1 }}"{% endif %}{% if field.empty_when %} data-empty-when="{{ field.empty_when }}"{% endif %}>
+<div class="min-w-0{% if field.widget_type == "textarea" or field.name == "scientificName" %} sm:col-span-2{% endif %}" data-field="{{ field.name }}"{% if field.only_when %} data-when="{{ field.only_when.0 }}" data-is="{{ field.only_when.1 }}"{% endif %}{% if field.empty_when %} data-empty-when="{{ field.empty_when }}" data-usual="{{ field.initial }}"{% endif %}>
   <label class="block text-sm font-semibold text-gray-700">{{ field.label }}
     {{ field }}
   </label>

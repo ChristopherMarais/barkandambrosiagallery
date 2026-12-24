@@ -204,7 +204,7 @@ class PublicByNowTests(AddPageCase):
         """All that is said about the event is on the page of that one too."""
         self.open(VIAL, self.sample)
         self.assertNotContains(self.page, "so will this be")
-        other = make_sample(vial=9)
+        make_sample(vial=9)
         Vial.objects.filter(number=9).update(event=self.sample.vial.event)
         self.send(county="Clay")
         self.assertEqual(self.problems(), {"": "2 vials are from this event now. Vial 9 is public, and so is what you write about the event. "
@@ -219,11 +219,17 @@ class PublicByNowTests(AddPageCase):
         Vial.objects.filter(number=9).update(public_from=SOON)   # and when that is so by now
         self.send(county="Lake")
         self.assertIn(f"Vial 9 is public from {shown.day(SOON.isoformat())}, and so is what you write about the event.", self.problems()[""])
-        for public_from in (LONG_AGO, SOON):   # nothing to say when this one is public before that, or on the same day
-            Vial.objects.filter(number=8).update(public_from=public_from)
+        # Nothing to say when this one is public by now, before that, or on the same day
+        for mine, theirs, told in ((LONG_AGO, SOON, ""), (TODAY, LONG_AGO, ""), (SOON, LATER, ""), (SOON, SOON, ""),
+                                   (LATER, SOON, f" (Vial 9 is public from {shown.day(SOON.isoformat())}, and so will this be)")):
+            for number, public_from in ((8, mine), (9, theirs)):
+                Vial.objects.filter(number=number).update(public_from=public_from)
             self.open(VIAL, self.sample)
-            self.assertContains(self.page, "All of them</label>")
-        self.assertEqual(other.vial.number, 9)
+            self.assertContains(self.page, f"All of them{told}</label>")
+        for number, public_from in ((10, None), (11, TODAY), (12, TODAY)):   # what counts is which of them is public first
+            Vial.objects.create(number=number, event=Vial.objects.get(number=8).event, public_from=public_from)
+        self.open(VIAL, self.sample)
+        self.assertContains(self.page, "All of them (Vial 11 is public, and so will this be)</label>")
 
 
 class WhatIsInTheVialTests(AddPageCase):

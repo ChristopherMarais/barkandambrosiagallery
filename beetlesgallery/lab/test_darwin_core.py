@@ -16,7 +16,7 @@ from django.utils import timezone
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_LOAD, SAMPLES_PRIVATE
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 from beetlesgallery.lab.darwin_core import (IDENTIFICATION, OCCURRENCE, SEXES, STAGES, _country_codes, _time_zones, country_code, degrees_away,
-                                            everybody, full_state, in_standard_words, share, tidy_sex, ways_to_share, when_parts, with_a_sex,
+                                            everybody, full_state, how_many_of_each, in_standard_words, share, tidy_sex, ways_to_share, when_parts, with_a_sex,
                                             write_archive)
 from beetlesgallery.lab.test_tables import DARWIN_CORE
 from beetlesgallery.lab.testing import make_sample, make_species, person
@@ -304,9 +304,12 @@ class SmallThingsTests(SimpleTestCase):
                 self.assertEqual(tidy_sex(text), tidy)
 
     def test_how_many_females_and_males(self):
-        for text, count in {"2 f, 1 m": 3, "1f 1m": 2, "10 females": 10, "f": 0, "2?": 0, "": 0, "3 F and 2 larvae": 3}.items():
-            with self.subTest(text=text):
+        for text, count in {"2 f, 1 m": 3, "1f 1m": 2, "10 females": 10, "f": 0, "2?": 0, "": 0, "3 F and 2 larvae": 3, f"{'1' * 5000} f, 2 m": 2}.items():
+            with self.subTest(text=text[:20]):
                 self.assertEqual(with_a_sex(text), count)
+        for text, each in {"2 f, 1 m": {"f": 2, "m": 1}, "3 males": {"m": 3}, "f": None, "2 f, m": None, "": None, "2 f, 1 m?": None, f"{'1' * 5000} f": None}.items():
+            with self.subTest(text=text[:20]):
+                self.assertEqual(how_many_of_each(text), each)
 
     def test_year_month_and_day_only_when_known(self):
         cases = {"": {}, "2017": {"year": 2017}, "2017-06": {"year": 2017, "month": 6},

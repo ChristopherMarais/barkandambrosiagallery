@@ -135,6 +135,13 @@ class OneWayOfWritingTests(AtTheLabCase):
         self.assertEqual([sample.vial.labNotes for sample in samples], [way.strip() for way in ways])   # notes stay as they are
         self.assertEqual([row.values["locality"] for row in all_rows("resources")], ways)
 
+    def test_sexes_and_states(self):
+        """What people type here is written like this too. What we cannot read stays as it is."""
+        samples = self.samples({"sex": "1 male & 2 females", "country": "USA", "stateProvince": "FL"}, {"sex": "2 f, 1 m?", "country": "Australia", "stateProvince": "Qld."},
+                               {"sex": "M", "stateProvince": "FL"}, {"sex": "worker", "country": "Atlantis", "stateProvince": "FL"})
+        self.assertEqual([(sample.sex, sample.vial.event.stateProvince) for sample in samples],
+                         [("2 f, 1 m", "Florida"), ("2 f, 1 m?", "Queensland"), ("m", "FL"), ("worker", "FL")])
+
     def test_a_space_between_two_digits_says_something(self):
         ways = ["Plot 1 1", "Plot 1 1", "Plot 1  1", "plot 11", "Plot 11", "Plot 11", "Road 7, 2 km", "Road 7, 2 km", "road7,2km"]
         samples = self.samples(*({"locality": way} for way in ways))
@@ -167,6 +174,30 @@ class OneWayOfWritingTests(AtTheLabCase):
         self.assertEqual({(s.vial.event.samplingProtocol, s.vial.event.country) for s in samples[:3]}, {("By hand", "Atlantis")})
         self.assertEqual(list(Project.objects.order_by("name").values_list("name", "people", "notes")),
                          [("Nobody uses it", "", ""), ("Not in the list", "", ""), ("Old Mill", "Made Up", "a note")])
+
+
+class WrongLettersTests(AtTheLabCase):
+    """Some program at the lab took the letters of another one for others: "MÃ¼ller" is Müller."""
+    def test_they_are_right_here(self):
+        ways = {"MÃ¼ller Ridge": "Müller Ridge", "MÃƒÂ¼ller Ridge": "Müller Ridge",   # that one went wrong twice
+                "Ã…rhus": "Århus", "CittÃ\u00a0": "Città", "CittÃ\u00a0 Alta": "Città Alta",   # what looks like a space is a part of the letter
+                "SÃO PAULO": "SÃO PAULO", "Château": "Château", "Âge": "Âge", "Plain Hill": "Plain Hill", "\u6797": "\u6797"}   # these are meant
+        samples = self.samples(*({"locality": way, "uffeLabNotes": f"near {way}", "occurrenceRemarks": way} for way in ways))
+        self.assertEqual([(sample.vial.event.locality, sample.vial.labNotes, sample.occurrenceRemarks) for sample in samples],
+                         [(right, f"near {right}", right) for right in ways.values()])
+        self.assertEqual([row.values["locality"] for row in all_rows("resources")], [*ways])   # the lab's own row stays as it is
+
+    def test_what_belongs_together_stays_together(self):
+        """A project, a person and a name are found by the way they are written."""
+        one, two, three = self.samples(
+            {"uffeProject": "MÃ¼ller survey", "recordedByID": "MÃ¼"}, {"uffeProject": "mÃ¼ller Survey", "identificationByID": "mÃ¼", "taxonID": 5},
+            {"uffeProject": "Côte dâ€™Or"}, {"uffeProject": "GÃ¶ta"}, {"uffeProject": "Göta"},
+            projects=[{"projectID": 3, "projectName": "MÃ¼ller survey", "projectContributors": "MÃ¼ller, Max"}],
+            users=[{"id": 1, "userID": "MÃ¼", "userFullName": "MÃ¼ller, Max"}], taxa=[{"taxonID": 5, "scientificName": "Fictus mÃ¼lleri"}])[:3]
+        self.assertEqual({one.vial.project, two.vial.project}, {Project.objects.get(name="Müller survey", people="Müller, Max")})
+        self.assertEqual((one.vial.event.recordedBy, two.current.identifiedBy, two.current.scientificName), ("Müller, Max", "Müller, Max", "Fictus mülleri"))
+        self.assertEqual(three.vial.project.name, "Côte dâ€™Or")   # half of it is right, so nobody can say what is meant
+        self.assertEqual(Project.objects.get(name="Göta").vials.count(), 2)
 
 
 class NumbersThatCannotBeTests(AtTheLabCase):

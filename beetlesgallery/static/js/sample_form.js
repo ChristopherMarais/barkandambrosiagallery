@@ -115,14 +115,18 @@
     found.addEventListener('keydown', walk);
   }
 
-  // Where a place is, when somebody was there before: then the rest of it comes along with one click
+  // Where a place is, when somebody was there before: then the rest of it comes along with one click. But not the coordinates when
+  // some are there: those are of this very spot.
   const place = document.getElementById('id_locality'), there = form.querySelector('[data-there]');
   if (place && there) {
+    const toFill = function (one) {   // [the box, what comes in it]
+      return Object.entries(one.says).map(function (said) { return [document.getElementById('id_' + said[0]), said[1]]; })
+        .filter(function (pair) { return pair[0].value !== pair[1] && !(pair[0].name === 'coordinates' && pair[0].value); });
+    };
+    place.addEventListener('input', function () { there.replaceChildren(); });   // what is there is about another place
     whileTyping(place, form.dataset.places, 'called', function (answer) {
       answer.json().then(function (places) {
-        const others = places.filter(function (one) {
-          return Object.entries(one.says).some(function (said) { return form.elements[said[0]].value !== said[1]; });
-        });
+        const others = places.filter(function (one) { return toFill(one).length; });
         const about = document.createElement('p');
         about.className = 'mt-2 text-xs text-gray-500';
         about.textContent = 'Written before. Choose one to fill in the rest:';
@@ -132,7 +136,7 @@
           button.className = 'btn-secondary mt-1 min-h-11 text-left';
           button.textContent = one.text;
           button.addEventListener('click', function () {
-            Object.entries(one.says).forEach(function (said) { put(form.elements[said[0]], said[1]); });
+            toFill(one).forEach(function (pair) { put(pair[0], pair[1]); });
             there.replaceChildren();
             const empty = boxes().find(function (box) { return !box.value && box.compareDocumentPosition(place) & Node.DOCUMENT_POSITION_PRECEDING; });
             (empty || place).focus();
@@ -156,7 +160,7 @@
 
   // Some fields are only asked for with a certain choice in another one: a vial number when it is not the next free one
   form.querySelectorAll('[data-when]').forEach(function (field) {
-    const choice = form.elements[field.dataset.when], choices = field.dataset.is.split(' ');
+    const choice = document.getElementById('id_' + field.dataset.when), choices = field.dataset.is.split(' ');
     const box = field.querySelector(ANY);
     const look = function () {
       field.hidden = !choices.includes(choice.value);
@@ -164,8 +168,8 @@
     };
     choice.addEventListener('change', function () {
       look();
-      if (field.dataset.emptyWhen === choice.value && box.value === box.defaultValue) box.value = '';   // what the page filled in is not right now
-      else if (field.dataset.emptyWhen && !box.value) box.value = box.defaultValue;
+      if (field.dataset.emptyWhen === choice.value && box.value === field.dataset.usual) box.value = '';   // what the page filled in is not right now
+      else if (field.dataset.emptyWhen && !box.value) box.value = field.dataset.usual;
     });
     look();
   });

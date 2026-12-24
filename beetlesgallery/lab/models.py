@@ -387,7 +387,7 @@ class Update(models.Model):
     why = models.TextField(blank=True, default="") # it was removed here
     load = models.ForeignKey(Load, models.PROTECT, null=True, related_name="updates", db_index=False)   # empty: it happened here
     by = a_person()   # who saved it here
-    once = models.UUIDField(null=True)             # the key of the form that a beetle was added with: it adds one, not two
+    once = models.UUIDField(null=True)             # the key of the form that a record was made with: it makes one, not two
     made_at = models.DateTimeField(default=timezone.now)
 
     class Meta:

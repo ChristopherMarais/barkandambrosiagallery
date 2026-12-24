@@ -23,7 +23,8 @@ ROMAN = ("i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii
 
 MARKS = {ord(mark): ours for marks, ours in (("º˚◦", "°"), ("’‘′", "'"), ("”“″", '"'), ("−–", "-")) for mark in marks}
 LONGEST = 100   # characters: a date or a place on Earth is shorter
-SHORT_YEAR = r"(?i)^(\d\d?[ ./-]+(?:[a-z]+\.?|\d\d?)[ ./-]+)'?(\d\d)$"   # 7-Jun-17, the way Excel writes it
+SHORT_YEAR = r"(?i)(\d\d?[ ./-]+(?:[a-z]+\.?|\d\d?)[ ./-]+)'?(\d\d)"   # 7-Jun-17, the way Excel writes it
+YEAR_FIRST = r"(\d\d)(-\d\d-\d\d)"
 HALF = r"""([-+]?\d+(?:\.\d+)?) ?(?:° ?(?:(\d+(?:\.\d+)?) ?'? ?(?:(\d+(?:\.\d+)?) ?" ?)?)?)?([NSEW])?"""   # 29.65 N, or 29°39'06"N
 
 LEADS = {"recordedBy": "collector", "associatedCollectors": "collector", "samplingProtocol": "protocol", "associatedTaxa": "host"}   # to a filter
@@ -59,8 +60,14 @@ def read_day(text):
 
 
 def days_meant(text):
-    """What somebody can mean who has to say it more clearly: both days of 6/7/2017, and "7-Jun-17" with the whole year."""
-    return readings(text) or readings(re.sub(SHORT_YEAR, lambda found: found[1] + _whole_year(found[2]), text.strip()))
+    """What somebody can mean who has to say it more clearly: both days of 6/7/2017, and those of 7-Jun-17 or 17-06-14 with the whole year."""
+    if found := readings(text):
+        return found
+    if year_last := re.fullmatch(SHORT_YEAR, text.strip()):
+        found = readings(year_last[1] + _whole_year(year_last[2]))
+    if year_first := re.fullmatch(YEAR_FIRST, text.strip()):
+        found += readings(_whole_year(year_first[1]) + year_first[2])
+    return list(dict.fromkeys(found))
 
 
 def why_no_day(text):
