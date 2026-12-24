@@ -36,7 +36,7 @@ def samples(request):
     sort = request.GET.get("sort", "")
     sort = sort if sort in browse.SORTS else "newest"
 
-    rows, problems = browse.narrow(visible, asked, visible, private, links.has_images(request.user))
+    rows, problems = browse.narrow(visible, asked, visible, private, request.user)
     if asked:   # searching and filtering is the slow part: do it once, then count and page what it found
         found_here = list(rows.values_list("pk", "vial__number"))
         rows = visible.filter(pk__in=[pk for pk, _ in found_here])

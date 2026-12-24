@@ -8,8 +8,8 @@ images are not of the lab's samples. The two are put together when somebody look
 import re
 from collections import defaultdict
 
-from django.db.models import Func, IntegerField, Q, Value
-from django.db.models.functions import Cast, Lower, Trim
+from django.db.models import Q
+from django.db.models.functions import Lower, Trim
 
 from beetlesgallery.beetles_app.areas import BROWSE_IMAGES, DETAILS, has_area
 from beetlesgallery.beetles_app.models import Beetles
@@ -22,37 +22,24 @@ from .names import RANKS, species_here
 VIAL, RECORD = "vial", "uffe"         # how a specimen ID with a number of the lab starts
 BETWEEN = ("", " ", "_", ":", ": ")   # what can stand between that and the number
 DIGITS = 9                            # at most, with the zeros in front
-LAB_ID = {kind: rf"{kind}(?:{'|'.join(BETWEEN)})([0-9]{{1,{DIGITS}}})" for kind in (VIAL, RECORD)}
-SPECIMEN = Lower(Trim("depicts_specimen"))   # exactly what beetles_lower_specimen_idx holds, so that it is used
+LAB_ID = re.compile(rf"({VIAL}|{RECORD})(?:{'|'.join(BETWEEN)})([0-9]{{1,{DIGITS}}})")
 
 
 def read(specimen_id):
     """(VIAL or RECORD, the number), or None for a specimen ID that is not a number of the lab. Only a whole match counts."""
-    for kind, written in LAB_ID.items():
-        found = re.fullmatch(written, (specimen_id or "").strip(" ").lower())
-        if found and int(found[1]):
-            return kind, int(found[1])
-    return None
-
-
-def number_in(kind):
-    """What read() says, worked out by the database: the way to ask about all images at once. 0 or None is no number."""
-    return Cast(Func(SPECIMEN, Value(f"^{LAB_ID[kind]}$"), function="substring"), IntegerField())
+    found = LAB_ID.fullmatch((specimen_id or "").strip(" ").lower())
+    return (found[1], int(found[2])) if found and int(found[2]) else None
 
 
 def spellings(numbers):
-    """Every specimen ID that read() takes for one of these numbers. The way to find the images of a few: this uses the index."""
+    """Every specimen ID that read() takes for one of these numbers, to look up in the index."""
     return [f"{kind}{between}{number:0{digits}}" for kind, number in numbers for between in BETWEEN
             for digits in range(len(str(number)), DIGITS + 1)]
 
 
 # --- Samples and their images ---
 
-def samples_with(numbers, user):
-    """The samples with these numbers (from read) that this person may see and that are still at the lab, with everything."""
-    vials, records = ([number for kind, number in numbers if kind == wanted] for wanted in (VIAL, RECORD))
-    samples = visible.visible_samples(user).filter(Q(vial__number__in=vials) | Q(pk__in=records), gone_since=None)
-    return list(visible.read(visible.with_everything(samples).order_by("pk")))
+SPECIMEN = Lower(Trim("depicts_specimen"))   # exactly what beetles_lower_specimen_idx holds, so that it is used
 
 
 def sees_images(user):
@@ -60,13 +47,34 @@ def sees_images(user):
 
 
 def visible_images(user):
-    """
-    The image records this person may open in the gallery. `specimen` is the specimen ID in the way it is indexed, `vial` and
-    `record` are the number in it.
-    """
-    images = Beetles.objects.filter(is_deleted=False, image_asset__is_deleted=False).annotate(
-        specimen=SPECIMEN, vial=number_in(VIAL), record=number_in(RECORD))
+    """The image records this person may open in the gallery. `specimen` is the specimen ID in the way it is indexed."""
+    images = Beetles.objects.filter(is_deleted=False, image_asset__is_deleted=False).annotate(specimen=SPECIMEN)
     return images if sees_images(user) else images.none()
+
+
+def lab_images(user):
+    """
+    Those with a specimen ID that starts like a number of the lab. What starts with "vial" is between "vial" and "viam" in the
+    alphabet: asked like this, the index is used too.
+    """
+    return visible_images(user).filter(Q(specimen__gte=VIAL, specimen__lt="viam") | Q(specimen__gte=RECORD, specimen__lt="ufff"))
+
+
+def with_numbers(numbers):
+    """Which samples have one of these numbers, to filter samples with."""
+    vials, records = ([number for kind, number in numbers if kind == wanted] for wanted in (VIAL, RECORD))
+    return Q(vial__number__in=vials) | Q(pk__in=records)
+
+
+def has_images(user):
+    """Which samples have an image that this person may see, to filter samples with."""
+    return with_numbers(set(map(read, lab_images(user).values_list("depicts_specimen", flat=True))) - {None})
+
+
+def samples_with(numbers, user):
+    """The samples with these numbers that this person may see and that are still at the lab, with everything."""
+    samples = visible.visible_samples(user).filter(with_numbers(numbers), gone_since=None)
+    return list(visible.read(visible.with_everything(samples).order_by("pk")))
 
 
 def numbers_of(sample):
@@ -85,13 +93,6 @@ def count_images(samples, user):
     for specimen_id, image in images_of(samples, user).values_list("depicts_specimen", "image_asset"):
         found[read(specimen_id)].add(image)
     return {sample.pk: len(set().union(*(found[number] for number in numbers_of(sample)))) for sample in samples}
-
-
-def has_images(user):
-    """Which samples have an image that this person may see: to filter samples with, or exclude them."""
-    images = visible_images(user)
-    return (Q(vial__number__in=images.filter(vial__gt=0).values("vial"))
-            | Q(pk__in=images.filter(record__gt=0).values("record")))
 
 
 # --- What both sides say ---

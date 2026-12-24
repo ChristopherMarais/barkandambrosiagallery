@@ -318,9 +318,9 @@ class ImagesInTheListTests(LinksCase):
 
         self.assertEqual(queries(self.reader) - queries(self.without(DETAILS)), 1)
 
-    def test_the_database_reads_the_same_numbers(self):
+    def test_every_spelling_is_found(self):
         Beetles.objects.all().delete()
         for specimen_id in (*LAB_IDS, *OTHER_IDS):
             make_beetle(depicts_specimen=specimen_id)
-        for written, vial, record in links.visible_images(self.reader).values_list("depicts_specimen", "vial", "record"):
-            self.assertEqual({VIAL: vial or None, RECORD: record or None}, {VIAL: None, RECORD: None} | dict([links.read(written)] if links.read(written) else []), written)
+        found = links.lab_images(self.reader).values_list("depicts_specimen", flat=True)
+        self.assertCountEqual(filter(None, map(links.read, found)), LAB_IDS.values())

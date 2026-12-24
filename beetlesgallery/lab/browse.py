@@ -10,6 +10,7 @@ from django.db.models import Case, F, IntegerField, Q, Value, When
 from django.db.models.functions import Coalesce, NullIf
 from django.utils import timezone
 
+from . import links
 from .models import days_in
 
 FILTERS = ("event", "subfamily", "tribe", "genus", "species", "identification", "name", "country", "state", "collector", "host",
@@ -88,10 +89,10 @@ def a_date(text, last=False):
     return days[last] if days else None
 
 
-def narrow(rows, asked, visible, private, has_images):
+def narrow(rows, asked, visible, private, user):
     """
     The rows that match the search and every filter, and what could not be understood: (rows, [messages]). `visible` is
-    all the person may see: the collecting event of a record is only looked up there. `has_images` is links.has_images().
+    all the person may see: the collecting event of a record is only looked up there.
     """
     problems = []
     if "q" in asked:
@@ -125,10 +126,9 @@ def narrow(rows, asked, visible, private, has_images):
                 rows = rows.filter(**{column: found})
             else:
                 problems.append(f"{LABELS[name]}: write a year (2019) or a date (2019-06-14).")
-    if asked.get("images") == "yes":
-        rows = rows.filter(has_images)
-    elif asked.get("images") == "no":
-        rows = rows.exclude(has_images)
+    if asked.get("images") in IMAGES:
+        has_images = links.has_images(user)
+        rows = rows.filter(has_images) if asked["images"] == "yes" else rows.exclude(has_images)
     if private and "private" in asked:
         rows = rows.filter(Q(vial__public_from=None) | Q(vial__public_from__gt=timezone.now().date()))
     return rows, problems
