@@ -25,7 +25,7 @@ class SurpriseCase(MovePageCase):
         self.page = self.client.get(self.address)
         self.assertEqual(self.page.status_code, 200)
 
-    def send(self, offer=None, **typed):
+    def send(self, **typed):
         self.page = self.client.post(self.address, Form(self.page, "sample-form").values | typed)
 
     def everything(self):

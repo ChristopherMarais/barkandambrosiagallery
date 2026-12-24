@@ -29,11 +29,11 @@ class AddPageCase(EditPageCase):
         self.assertEqual(self.page.status_code, 200)
         return self.page.context["form"]
 
-    def send(self, offer=None, **typed):
+    def send(self, **typed):
         """The page is sent to its own address, with ?like= and all."""
         if self.page.request["QUERY_STRING"] and "?" not in self.page.request["PATH_INFO"]:
             self.page.request["PATH_INFO"] += f"?{self.page.request['QUERY_STRING']}"
-        return super().send(offer, **typed)
+        return super().send(**typed)
 
 
 class AccessTests(AddPageCase):
@@ -234,7 +234,8 @@ class OneLikeItTests(AddPageCase):
         self.assertContains(self.page, "Save, then one like it</button>")
         self.send(scientificName="Fictus minorr", then="like")
         self.assertEqual(Form(self.page, "sample-form").values["then"], "like")
-        self.send(offer=("scientificName", "Fictus minor"))   # the page still knows what they wanted to do next
+        self.take("scientificName", "Fictus minor")   # the page still knows what they wanted to do next
+        self.send()
         new = Sample.objects.get(vial__number=6)
         self.assertRedirects(self.page, f"{ADD}?like={new.pk}")
         self.assertEqual([str(message) for message in get_messages(self.page.wsgi_request)], ["Saved as vial 6. Write this number on it."])

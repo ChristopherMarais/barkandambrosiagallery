@@ -150,8 +150,9 @@ People with "Edit samples" then have these buttons on the page of a vial:
   only in capitals and spaces gets the way it was written before. A date is 14 Jun 2017, June 2017, 2017, 14-28 Jun 2017 or
   14.vi.2017, but not 6/7/2017: that is in June for some and in July for others. Coordinates are 29.6516, -82.3248, or
   N 29.65 W 82.32, or 29°39'06"N 82°19'29"W.
-- **Questions.** What looks like a mistake is not saved yet. The page says what it is, and what it could be instead. To save again
-  is the answer that it is right. The questions are about:
+- **Questions.** What looks like a mistake is not saved yet. The page says what it is, and what it could be instead. What it offers
+  only comes in the box when somebody takes it. To save again is the answer that all is right, so nothing else saves. The questions
+  are about:
   - a word that is almost the same as one that was written at least three times: "Stockhlom". Each of them is asked about once. With
     another number in it ("Plot 2") it is another word;
   - a country that is written another way here, or that we do not know;

@@ -2,7 +2,8 @@
 The forms to edit samples with (edit_views.py; docs/samples.md, "Editing samples").
 
 What people type becomes as tidy as what came from the lab (at_the_lab.tidy), and what was written before is spelled the same way
-again. A form is ready for three surprises. Each time nothing is saved yet, and to save again is an answer:
+again. A form is ready for three surprises. Each time nothing is saved yet, and to save again is the answer to all that the page says (what
+a question offers only comes in the box):
 
   - something looks like a mistake: ask() says so, and what it could be instead.
   - somebody else changed the same field since the page was opened: then it says what is there now.
@@ -280,10 +281,11 @@ class SampleForm(forms.Form):
             self.errors.clear()
             raise ValidationError(self.stopped)
         said, first = self.cleaned_data, self.add_initial_prefix
+        took_an_offer = any(len(self.data.getlist(name)) > 1 for name in self.fields)   # what they typed, and the button of a question
         self.theirs = {name for name in self.fields if self.edits
                        and self.read(name, self.data.get(first(name))) != self.read(name, self.as_typed(name))}
         self.data = self.data.copy()
-        self.answered, self.sure = self.sure, []
+        self.answered, self.sure = [] if took_an_offer else self.sure, []   # it says nothing about the other questions
         for name in self.fields.keys() - {*self.to_save}:   # it says what is there now, also when nobody could type that here
             self.errors.pop(name, None)
             said[name] = self.initial[name]
@@ -298,6 +300,8 @@ class SampleForm(forms.Form):
             if self.seen[what] != now and (news := self.news(what, changed | {*self.errors})):
                 self.add_error(None, news)
                 self.seen[what] = now   # only when they know: until then this has to be told
+        if took_an_offer and not self.errors:
+            raise ValidationError("Save again if all is right now.")
 
     def look(self, said, changed):
         """Look for mistakes in what will say something else than it does now."""

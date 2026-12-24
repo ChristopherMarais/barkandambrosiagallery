@@ -52,17 +52,22 @@ class EditPageCase(PageBehaviourCase):
         self.assertEqual(self.page.status_code, 200)
         return self.page.context["form"]
 
-    def send(self, offer=None, **typed):
-        """Type this in the form that is open now and press Save, or press a button with an offer: offer=(field, text)."""
-        data = Form(self.page, "sample-form").values | typed
-        if offer:   # a browser sends the field, and then the button that has the same name
-            self.assertIn(offer[1], self.offers(offer[0]))
-            data[offer[0]] = [data[offer[0]], offer[1]]
-        self.page = self.client.post(self.page.request["PATH_INFO"], data)
+    def send(self, **typed):
+        """Type this in the form that is open now and press Save."""
+        self.page = self.client.post(self.page.request["PATH_INFO"], Form(self.page, "sample-form").values | typed)
         return self.page.status_code
 
     def offers(self, field):
         return Form(self.page, "sample-form").offers.get(field, [])
+
+    def take(self, field, text):
+        """
+        Take what a question offers. The script of the page puts it in the box; without it, a browser sends the field and then the
+        button with the same name. Only "Save" saves.
+        """
+        self.assertIn(text, self.offers(field))
+        self.send(**{field: [Form(self.page, "sample-form").values[field], text]})
+        self.assertEqual((self.page.status_code, Form(self.page, "sample-form").values[field]), (200, text))
 
     def problems(self):
         """{a field: what the page says about it}; "" for what is about all of it."""
@@ -249,6 +254,38 @@ class MistakesTests(EditPageCase):
 
 class QuestionsTests(EditPageCase):
     """What looks like a mistake is asked about once. To save again is the answer that it is right."""
+    def test_an_offer_is_no_answer_to_the_other_questions(self):
+        for number in (1, 2, 3):
+            make_sample(vial=number, locality="Old Milltown", stateProvince="Clayton")
+        sample = make_sample(vial=4, minimumElevationInMeters=5)
+        self.open(VIAL, sample)
+        self.send(locality="Old Miltown", stateProvince="Claytonn", minimumElevationInMeters="high")
+        self.take("locality", "Old Milltown")
+        self.assertEqual(self.problems(), {"stateProvince": "Nobody wrote it like this before.", "minimumElevationInMeters": "Enter a whole number."})
+        self.send(minimumElevationInMeters="6")   # that is one
+        self.assertSaved()
+        event = Vial.objects.get(number=4).event
+        self.assertEqual((event.locality, event.stateProvince, event.minimumElevationInMeters), ("Old Milltown", "Claytonn", 6))
+        self.open(VIAL, sample)
+        self.send(locality="Old Miltown", stateProvince="Claytom")
+        self.take("locality", "Old Milltown")
+        self.take("stateProvince", "Clayton")
+        self.assertEqual(self.problems(), {"": "Save again if all is right now."})
+        self.send()
+        self.assertSaved()
+        event.refresh_from_db()
+        self.assertEqual((event.locality, event.stateProvince), ("Old Milltown", "Clayton"))
+
+    def test_nor_to_what_happened_in_the_meantime(self):
+        make_sample(vial=1, country="Norway")
+        sample = make_sample(vial=2, county="Clay")
+        self.open(VIAL, sample)
+        editing.save_vial(sample.vial_id, {"county": ("Clay", "Lake")}, self.superuser)
+        self.send(country="Norwya", county="Levy")
+        self.assertEqual(self.problems(), {"country": "We do not know this country.", "county": "This was changed to \u201cLake\u201d in the meantime."})
+        self.take("country", "Norway")
+        self.assertFalse(Update.objects.filter(values__has_key="country").exists())
+
     def places(self, country, *coordinates):
         for number, (latitude, longitude) in enumerate(coordinates, 1000):
             make_sample(vial=number, country=country, decimalLatitude=latitude, decimalLongitude=longitude)
@@ -259,7 +296,8 @@ class QuestionsTests(EditPageCase):
         self.open(VIAL, sample)
         self.send(country="USA", county="Clay")
         self.assertEqual((self.problems(), self.offers("country")), ({"country": "Here it is written another way."}, ["United States"]))
-        self.send(offer=("country", "United States"))
+        self.take("country", "United States")
+        self.send()
         self.assertSaved()
         event = Vial.objects.get(number=2).event
         self.assertEqual((event.country, event.county), ("United States", "Clay"))
@@ -302,7 +340,8 @@ class QuestionsTests(EditPageCase):
         self.send(locality="Old Miltown", recordedBy="Doe, Janne")
         self.assertEqual(self.problems(), dict.fromkeys(("locality", "recordedBy"), "Nobody wrote it like this before."))
         self.assertEqual((self.offers("locality"), self.offers("recordedBy")), (["Old Milltown"], ["Doe, Jane"]))
-        self.send(offer=("locality", "Old Milltown"))   # the one is a mistake, and the other is somebody else
+        self.take("locality", "Old Milltown")   # the one is a mistake, and the other is somebody else
+        self.send()
         self.assertSaved()
         event = Vial.objects.get(number=6).event
         self.assertEqual((event.locality, event.recordedBy), ("Old Milltown", "Doe, Janne"))
@@ -359,7 +398,8 @@ class QuestionsTests(EditPageCase):
                 self.send(country="Chile", coordinates=typed)
                 self.assertEqual((self.problems(), self.offers("coordinates")),
                                  ({"coordinates": "That does not look like a place in Chile."}, ["-33.5, -70.5"]))
-        self.send(offer=("coordinates", "-33.5, -70.5"))
+        self.take("coordinates", "-33.5, -70.5")
+        self.send()
         self.assertSaved()
         self.assertEqual(Vial.objects.get(number=1).event.coordinates, (-33.5, -70.5))
 
@@ -419,7 +459,8 @@ class QuestionsTests(EditPageCase):
                          ({"scientificName": "This name is not in our species list."}, ["Fictus minor Nobody, 1900"]))
         self.assertContains(self.page, "<i>Fictus minor</i>")
         self.assertFalse(Name.objects.exists())
-        self.send(offer=("scientificName", "Fictus minor Nobody, 1900"))
+        self.take("scientificName", "Fictus minor Nobody, 1900")
+        self.send()
         self.assertSaved()
         said = Identification.objects.get()
         self.assertEqual((said.taxon, said.scientificName, said.identifiedBy), (minor, "Fictus minor Nobody, 1900", "Doe, Jane"))

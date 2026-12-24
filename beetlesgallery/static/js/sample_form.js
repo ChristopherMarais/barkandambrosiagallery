@@ -40,6 +40,18 @@
     });
   }
 
+  // What a question offers comes in the box as well. It is not saved yet: that would be an answer to the other questions too.
+  form.addEventListener('click', function (event) {
+    const offer = event.target.closest('[data-offer]');
+    if (!offer) return;
+    event.preventDefault();
+    const box = offer.closest('[data-field]').querySelector('label :is(input:not([type="hidden"]), textarea)');
+    box.value = offer.value;
+    box.removeAttribute('aria-invalid');
+    offer.closest('[data-problem]').remove();
+    (form.querySelector('[aria-invalid="true"]') || box).focus();
+  });
+
   // Some fields are only asked for with a certain choice in another one: a vial number when it is not the next free one
   form.querySelectorAll('[data-when]').forEach(function (field) {
     const choice = form.elements[field.dataset.when], choices = field.dataset.is.split(' ');

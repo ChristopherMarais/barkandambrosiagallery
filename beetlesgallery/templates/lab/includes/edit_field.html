@@ -7,12 +7,12 @@
   {% if field.name == "scientificName" %}<div data-found role="status"></div>
   {% if tools %}<p class="mt-1 flex flex-wrap items-center gap-x-4 text-sm text-gray-500" data-testid="tools">Not sure? {% for label, address in tools %}<a href="{{ address }}" target="_blank" rel="noopener" class="inline-flex min-h-11 sm:min-h-0 items-center underline decoration-gray-300 hover:text-gray-900">{{ label }}</a>{% endfor %}</p>{% endif %}{% endif %}
   {% if field.errors %}
-  <div id="{{ field.auto_id }}_error" class="mt-1 text-sm {% if field.instead is None %}text-red-700{% else %}text-amber-800{% endif %}" data-testid="problem">
+  <div id="{{ field.auto_id }}_error" class="mt-1 text-sm {% if field.instead is None %}text-red-700{% else %}text-amber-800{% endif %}" data-problem data-testid="problem">
     {% for error in field.errors %}<p>{{ error }}</p>{% endfor %}
     {% if field.instead %}
     <p class="mt-1">Did you mean:</p>
     <div class="mt-1 flex flex-wrap gap-2">
-      {% for text in field.instead %}<button name="{{ field.html_name }}" value="{{ text }}" class="btn-secondary min-h-11 text-left"><span>{% if field.name == "scientificName" %}{{ text|scientific:"species" }}{% else %}{{ text }}{% endif %}</span></button>{% endfor %}
+      {% for text in field.instead %}<button name="{{ field.html_name }}" value="{{ text }}" class="btn-secondary min-h-11 text-left" data-offer><span>{% if field.name == "scientificName" %}{{ text|scientific:"species" }}{% else %}{{ text }}{% endif %}</span></button>{% endfor %}
     </div>
     {% endif %}
     {% if field.instead is not None %}<p class="mt-1">{% if field.value %}{{ form.if_right }}{% else %}Save again to leave it empty.{% endif %}</p>{% endif %}

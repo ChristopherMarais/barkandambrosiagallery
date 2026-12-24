@@ -10,6 +10,7 @@ from unittest import mock
 from django.db import transaction
 from django.http import HttpResponse
 from django.utils import timezone
+from django.utils.datastructures import MultiValueDict
 
 from . import editing, forms, names, shown
 from .models import LONG_AGO, Event, Identification, Name, Sample, Update, Vial
@@ -126,7 +127,7 @@ class ChangeOfMindTests(EditPageCase):
         fields = "".join(str(form[name]) for name in ("public", "public_day", "eventDate"))
         hidden = {f"seen-{what}": then for what, then in form.seen.items()} | {"touched": " ".join(form.changed_data) if form.is_bound else ""}
         sent = Form(HttpResponse(f'<form id="sample-form">{fields}</form>'), "sample-form").values
-        return forms.VialForm(Sample.objects.get(), sent | hidden | typed)
+        return forms.VialForm(Sample.objects.get(), MultiValueDict({name: [value] for name, value in (sent | hidden | typed).items()}))
 
     def test_whatever_happens(self):
         """All ways in which this can go. What the vial is in the end is what they chose last."""
