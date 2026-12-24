@@ -81,6 +81,12 @@ class VialPageTests(VialCase):
         for word in ("Vial 10", "Not public", "Secret host"):
             self.assertContains(response, word)
 
+    def test_what_names_other_samples_is_only_for_who_sees_all(self):
+        """They may be private ones."""
+        Sample.objects.filter(pk=1).update(associatedOccurrences="from the same tree as UFFE 2")
+        self.assertNotContains(self.vial(), "the same tree")
+        self.assertContains(self.vial(self.insider), "the same tree")
+
     def test_every_field_is_somewhere_on_the_page(self):
         """Whatever is filled in, the page says it: a field that is added to a table must be added to shown.py."""
         fields, expected = {}, []
