@@ -106,11 +106,13 @@ WORDS = set("""
     typeStatus recordedBy associatedCollectors associatedTaxa lifeStage sex samplingProtocol samplingEffort country stateProvince
     county locality verbatimCoordinateSystem georeferenceProtocol georeferenceSources storageLocation recordEnteredBy trapType
     trapLure trapSubstrate""".split())
+WHOLE_NUMBERS = {"uffeVialID", "uffeIsPublic", "uffeDaysUntilPublic", "taxonID"}   # columns of the lab, in any of its tables
+PROJECT_NAMES = {"uffeProject", "projectName"}
 LISTS = (("projects", "projectName", "uffeProject"), ("samplingProtocols", "samplingProtocol", "samplingProtocol"),
          ("countries", "countryName", "country"))   # for these, the lab has a list that says how it is written
 NOT_RECORDED = {"not recorded", "not recroded", "not recored"}
 NOTHING = {*NOT_RECORDED, "unknown", "n/a", "na", "?"}   # as a word; in a remark, "unknown" is a remark
-LAB_DATE = re.compile(r"(\d{4})-(\d\d)-(\d\d)(?: [\d:.]+)?")
+LAB_DATE = re.compile(r"(\d{4})-(\d\d)-(\d\d)( [\d:.]+)?")
 
 
 def one_line(value):
@@ -118,8 +120,18 @@ def one_line(value):
 
 
 def letters(value):
-    """What is left of a text without capitals and spaces."""
-    return "".join(value.split()).casefold()
+    """
+    What is left of a text without capitals and spaces. Only a space between two digits says something: "Plot 1 1" is not
+    "Plot 11". The dot that casefold() leaves of a Turkish capital goes too: Istanbul with and without it is one place.
+    """
+    return re.sub(r"(?<!\d) | (?!\d)", "", one_line(value)).casefold().replace("\u0307", "")
+
+
+def whole(value):
+    """7, 7.0 and "7" are the same number: it depends on the program that made the file. What is no whole number stays as it is."""
+    if isinstance(value, str) and (found := re.fullmatch(r"\s*(-?\d{1,18})(?:\.0*)?\s*", value)):
+        return int(found[1])
+    return int(value) if isinstance(value, float) and value.is_integer() else value
 
 
 def vial_number(row):
@@ -140,7 +152,7 @@ def public_from(row):
     entered = days_in(str(row.get("dateEntered"))[:10])
     try:
         return entered and entered[1] + timedelta(days=wait)
-    except OverflowError:
+    except (TypeError, OverflowError):   # a word, or further away than the calendar goes
         return None
 
 
@@ -183,7 +195,7 @@ class Reader:
                 self.projects.setdefault(name, {"name": value, "people": "", "notes": ""})
 
     def look(self, number, field, what):
-        self.odd.append([number, FIELDS[field], what])
+        self.odd.append([number, FIELDS[field], what if len(what) <= 300 else f"{what[:300]}..."])
 
     # One record
 
@@ -195,6 +207,11 @@ class Reader:
                 self.no_place[FIELDS[field]] += 1
         if row.get("uffeDaysUntilPublic") and row.get("uffeIsPublic") != 1:
             self.no_place[f"{FIELDS['uffeDaysUntilPublic']} (not marked public, so it stays private)"] += 1
+        public = public_from(row)
+        if public is None and row.get("uffeIsPublic") not in (None, 0):
+            self.look(number, "uffeIsPublic", "it cannot be said from which day, so it stays private")
+        if row.get("taxonID") and row["taxonID"] not in self.names:
+            self.look(number, "taxonID", f"{row['taxonID']} is not in that list")
         if letters(said["basisOfRecord"]) not in ("", "preservedspecimen"):
             self.look(number, "basisOfRecord", f"{said['basisOfRecord']}: here everything is a preserved specimen")
         if said["occurrenceID"] not in ("", Sample(pk=number).occurrenceID):
@@ -212,7 +229,7 @@ class Reader:
         return ours | {
             "number": vial_number(row),
             "project": letters(said["uffeProject"]),
-            "public_from": public_from(row),
+            "public_from": public,
             "eventDate": self.collected(number, said),
             "recordedBy": said["recordedBy"] or self.person(said["recordedByID"]),
             "scientificName": said["scientificName"] or self.names.get(row.get("taxonID"), ""),
@@ -252,12 +269,14 @@ class Reader:
         if not value:
             return ""
         found = LAB_DATE.fullmatch(value)
-        when = "-".join(takewhile(int, found.groups())) if found else ""
+        when = "-".join(takewhile(int, found.groups()[:3])) if found else ""
         if not (days := days_in(when)):
             self.look(number, field, f"{value} is not a date, so it is left out")
             return ""
         if days[0] > timezone.now().date():
             self.look(number, field, f"{value} is in the future")
+        if field != "dateEntered" and (found[4] or "").strip(" 0:."):
+            self.look(number, field, f"{value}: only the day is kept")
         return when
 
     def collected(self, number, said):

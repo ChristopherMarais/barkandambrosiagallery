@@ -8,7 +8,8 @@ switch. Superusers themselves always have everything, and only superusers manage
 The code asks one question, `has_area(user, key)` (`beetles_app/areas.py`):
 
 1. A superuser: yes, always.
-2. The switch was **given** to this person, or **taken away** from them: that decides.
+2. The switch was **given** to this person, or **taken away** from them: that decides. For the lab's samples one switch
+   needs another: taking "Browse samples" away takes "See private samples" away too, even if that one was given (`NEEDED`).
 3. The person was given a switch that includes this one: yes. (Editing names and records includes boxes; bulk
    validation includes validating one at a time; seeing private samples includes browsing them, and loading
    samples includes both.)

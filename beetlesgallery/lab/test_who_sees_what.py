@@ -1,6 +1,7 @@
 """Who sees which samples (docs/samples.md): selected people only, and a private sample never shows, not even as a number."""
 from django.contrib.auth.models import AnonymousUser
 from django.urls import reverse
+from django.utils import timezone
 
 from beetlesgallery.beetles_app import access_switches, areas, site_sections
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_PRIVATE
@@ -36,6 +37,13 @@ class VisibleSamplesTests(PageBehaviourCase):
         make_sample(vial=7, public=False)
         also = make_sample(vial=7)
         self.assertNotIn(also, self.seen_by(person("reader", SAMPLES_BROWSE)))
+
+    def test_one_that_is_no_longer_at_the_lab_is_not_public(self):
+        """Its vial may have become public after it was taken out: that says nothing about this one."""
+        make_sample(vial=7)
+        gone = make_sample(vial=7, gone_since=timezone.now())
+        self.assertNotIn(gone, self.seen_by(person("reader", SAMPLES_BROWSE)))
+        self.assertIn(gone, self.seen_by(person("lab", SAMPLES_PRIVATE)))
 
     def test_what_a_sample_is_now_comes_with_it(self):
         make_sample(species="Madeupus primus", is_current=False).identifications.create(scientificName="Madeupus alter")
@@ -98,6 +106,14 @@ class SwitchesAndMenusTests(PageBehaviourCase):
             self.assertNotIn(key, areas.CURATOR_AREAS)                                          # nor with "Staff"
         with self.assertRaises(access_switches.Refused):
             access_switches.set_default(SAMPLES_BROWSE, areas.ACCOUNTS, self.superuser)
+
+    def test_a_switch_does_nothing_without_what_it_includes(self):
+        pairs = [(key, part) for part, bigger in areas.INCLUDED.items() if part.startswith("samples_") for key in bigger]
+        self.assertIn((SAMPLES_PRIVATE, SAMPLES_BROWSE), pairs)
+        for key, part in pairs:
+            user = person(f"{key} without {part}", key)
+            AreaGrant.objects.create(user=user, area=part, allowed=False)
+            self.assertFalse(areas.has_area(user, key), user)
 
     def test_the_section_is_in_the_menus_of_people_who_have_it(self):
         home = reverse("image_browser")
