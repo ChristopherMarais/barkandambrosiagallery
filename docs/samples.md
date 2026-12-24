@@ -318,8 +318,9 @@ all samples.
 3. When it lists numbers at the end, look those samples up: see "Somebody goes on working there".
 
 All of it is loaded or nothing (`START TRANSACTION`, `COMMIT`), when its tables are of the usual kind (InnoDB). It can be loaded more
-than once, and every new file has all that the earlier ones had, so only the newest one matters. An older one after it does no harm:
-what is newer there stays. Only a sample that was added here and removed again comes back with it, until the next file is loaded.
+than once, and every new file has all that the earlier ones had, so only the newest one matters. Should an older one be loaded after
+it, then what was updated here since stays. But it can bring back a sample that was added here and removed again, a species name from
+before somebody decided about it, and a vial that was not public yet. Load the newest one once more, and all is right again.
 
 **What is in it.** It has private samples and lab notes, so it is not to be passed on.
 
@@ -335,10 +336,13 @@ what is newer there stays. Only a sample that was added here and removed again c
 - A vial that is public from a later day is private there until a file is loaded that was made after that day.
 
 **Somebody goes on working there.** Then both sites can use the same number for something else, or have another value for the same
-sample. Nothing of theirs is overwritten or deleted, and what they have deleted does not come back: the file goes by who edited a
-sample last, and when. At the end it lists the numbers that it has left alone. What was entered there has to be entered here too,
-because no copy of the lab's database is loaded any more after the switch day. When they gave the number of a species of ours to
-another one, our samples of it have its name there, but no number in the species list.
+sample. No sample that they added or edited is overwritten or deleted, and a sample of theirs that they have deleted does not come
+back: the file goes by who edited a sample last, and when. At the end it lists the numbers that it has left alone. What was entered
+there has to be entered here too, because no copy of the lab's database is loaded any more after the switch day. When they gave the
+number of a species of ours to another one, our samples of it have its name there, but no number in the species list.
+
+What was added here belongs to the gallery. A sample comes back with the next file, also when they have deleted it. A species says
+what the gallery says again, as long as it has the remark "Added in the gallery".
 
 **What does not fit.** The lab's columns have a certain width, and a longer text is cut off there: 32, 64, 100 or 255 letters. When
 its tables have the older kind of text (`utf8mb3`), an emoji becomes a question mark. The tables that the lab's site has made from

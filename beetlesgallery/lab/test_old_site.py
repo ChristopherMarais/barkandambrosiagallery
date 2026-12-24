@@ -350,6 +350,12 @@ class LaterTests(OldSiteCase):
         editing.put_back(3, self.ann)
         self.assertEqual((list(self.bring_up_to_date()), self.others), ([3], []))
 
+    def test_they_deleted_one_that_was_added_here(self):
+        added = self.add(editing.new_vial, "Alius unus", number=editing.NEXT, country="Sylvania")
+        self.bring_up_to_date()
+        self.there_is(f"DELETE FROM resources WHERE uffeID = {added.pk}")
+        self.assertEqual((list(self.bring_up_to_date()), self.others), ([added.pk], []))
+
 
 class MoveTests(OldSiteCase):
     def test_to_another_vial(self):
