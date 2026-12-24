@@ -5,7 +5,7 @@ file like MariaDB does, but for three words that it has other ones for.
 import io
 import re
 import sqlite3
-from datetime import UTC, date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from functools import partial
 
 from django.contrib.messages import get_messages
@@ -35,15 +35,16 @@ LAB = {
     "resources": [
         {"uffeID": 1, "uffeVialID": 5, **AT_OLD_MILL, "taxonID": 5, "scientificName": "Fictus  minor", "sex": "unknown", "uffeLabNotes": "zebrawood",
          "decimalLatitude": 95, "decimalLongitude": 10, "recordedByID": "jd", "identifiedBy": "Roe, Rick", "identificationByID": "rr", "dateIdentified": "2018-03-00",
-         "editedByUser": "jd", "dateEntered": "2018-02-03 10:11:12"},
-        {"uffeID": 2, "uffeVialID": 5, **AT_OLD_MILL, "taxonID": 6, "scientificName": "Fictus sp_12", "typeStatus": "holotype"},
+         "editedByUser": "jd", "dateEntered": "2018-02-03 10:11:12", "previousIdentifications": "Fictus vetus"},
+        {"uffeID": 2, "uffeVialID": 5, **AT_OLD_MILL, "taxonID": 3, "scientificName": "Fictus sp_12", "typeStatus": "holotype"},
         {"uffeID": 3, "uffeVialID": 6, **AT_OLD_MILL},
-        {"uffeID": 4, "uffeVialID": 7, "country": "Sylvania", "uffeIsPublic": 0, "uffeProject": "Survey", **BEFORE},
+        {"uffeID": 4, "uffeVialID": 7, "country": "Sylvania", "uffeIsPublic": 0, "uffeProject": "SURVEY", **BEFORE},
         {"uffeID": 9, "country": "Sylvania", "storageOrCultureMedium": "pinned", "uffeProject": "Not in the list", **BEFORE},
     ],
-    "taxa": [{"taxonID": 4, "scientificName": "Fictus Nobody, 1900", "taxonRank": "genus"},
+    "taxa": [{"taxonID": 3, "scientificName": "Fictus sp_12", "taxonRank": "morphospecies"},
+             {"taxonID": 4, "scientificName": "Fictus Nobody, 1900", "taxonRank": "genus"},
              {"taxonID": 5, "scientificName": "Fictus minor", "taxonRank": "species"},
-             {"taxonID": 6, "scientificName": "Fictus sp_12", "taxonRank": "morphospecies"}],
+             {"taxonID": 6, "scientificName": "Fictus", "taxonRank": "genus"}],
     "projects": [{"projectID": 3, "projectName": "Survey"}],
     "users": [{"id": 1, "userID": "jd", "userFullName": "Doe, Jane", "password": "secret-hash"}],
 }
@@ -147,6 +148,13 @@ class UpdateTests(OldSiteCase):
         self.assertEqual({column: there[column] for column in LAB["resources"][0] if column in there and column not in ("editedByUser", "dateLastModified")},
                          {column: value for column, value in LAB["resources"][0].items() if column not in ("uffeID", "editedByUser", "dateLastModified")})
 
+    def test_when_it_was_updated_last(self):
+        for hour, values in ((10, {"sex": "1 m"}), (12, {"sex": "2 f"}), (11, {"labNotes": ""})):   # the last one is about the vial
+            self.save(1, **values)
+            Update.objects.filter(pk=Update.objects.latest("pk").pk).update(made_at=datetime(2027, 1, 2, hour, tzinfo=UTC))
+        self.bring_up_to_date()
+        self.assertEqual([self.before[number]["dateLastModified"] for number in (1, 2)], ["2027-01-02 12:00:00", "2027-01-02 11:00:00"])
+
     def test_a_value_that_is_taken_away(self):
         self.save(1, labNotes="", locality="")
         self.assertEqual(self.bring_up_to_date(), {number: {"locality": ("Old Mill", None)} | ({"uffeLabNotes": ("zebrawood", None)} if number == 1 else {})
@@ -167,7 +175,7 @@ class UpdateTests(OldSiteCase):
     def test_a_vial(self):
         self.save(4, number=70, preparations="ethanol", project=Project(name="Another's survey"), fieldNumber="17-3")
         self.assertEqual(self.bring_up_to_date(), {4: {
-            "uffeVialID": (7, 70), "storageOrCultureMedium": (None, "ethanol"), "uffeProject": ("Survey", "Another's survey"), "uffeFieldVial": (None, "17-3")}})
+            "uffeVialID": (7, 70), "storageOrCultureMedium": (None, "ethanol"), "uffeProject": ("SURVEY", "Another's survey"), "uffeFieldVial": (None, "17-3")}})
         self.assertEqual(self.there.rows("projects"), {3: {"projectName": "Survey"}, 4: {"projectName": "Another's survey"}})
         self.save(4, project=Project(name="x" * 70))   # longer than what fits there
         self.save(9, sex="1 m")   # the lab has not put the project of this one in its list
@@ -197,10 +205,10 @@ class UpdateTests(OldSiteCase):
             "taxonRemarks": "Added in the gallery"})
 
     def test_a_species_that_the_lab_writes_another_way(self):
-        for number, name, at_the_lab in ((2, "Fictus minor Nobody, 1900", 5), (3, "Fictus sp. undetermined", 4)):   # not 6, "Fictus sp_12"
+        for number, name, at_the_lab in ((2, "Fictus minor Nobody, 1900", 5), (3, "Fictus sp. undetermined", 4)):   # not 3, "Fictus sp_12"
             self.save(number, scientificName=name)
             self.assertEqual(self.bring_up_to_date()[number]["taxonID"][1], at_the_lab)
-        self.assertEqual(list(self.there.rows(NAMES)), [4, 5, 6])
+        self.assertEqual(list(self.there.rows(NAMES)), [3, 4, 5, 6])
 
     def test_a_genus_that_the_lab_does_not_have(self):
         self.save(3, scientificName="Alius unus")
@@ -221,8 +229,8 @@ class UpdateTests(OldSiteCase):
             editing.identify_again(1, said, self.ann, names.typed_here(name), Sample.objects.get(pk=1).current.pk)
         there = self.bring_up_to_date()[1]
         self.assertEqual((there["scientificName"][1], there["previousIdentifications"]),
-                         ("Alius unus", (None, "Fictus minor, Roe, Rick, 2018-03 | Fictus novus, Poe, Pat, 2027")))
-        self.assertEqual(list(self.there.rows(NAMES)), [4, 5, 6, 8])   # not the one in between
+                         ("Alius unus", ("Fictus vetus", "Fictus vetus | Fictus minor, Roe, Rick, 2018-03 | Fictus novus, Poe, Pat, 2027")))
+        self.assertEqual(list(self.there.rows(NAMES)), [3, 4, 5, 6, 8])   # not the one in between
 
 
 class AddTests(OldSiteCase):
@@ -367,6 +375,8 @@ class PageTests(PageBehaviourCase):
 
     def test_the_file(self):
         editing.start()
+        started = timezone.now() - timedelta(days=9)
+        SwitchDay.objects.update(since=started)
         page = self.client.get(reverse("samples_data"))
         self.assertContains(page, "Nothing was added, updated or removed here since")
         self.assertContains(page, "Download</button>", 1)   # only the other one
@@ -384,6 +394,11 @@ class PageTests(PageBehaviourCase):
         text = b"".join(file.streaming_content).decode("utf-8")
         self.assertIn("country = 'Sylvan\u00eda'", text)
         self.assertIn("COMMIT;\nSELECT uffeID", text)
+        self.assertIn(f"since {timezone.localdate(started).isoformat()}, for the lab's old site.\n-- Made on {timezone.localdate().isoformat()}.", text)
+
+        editing.remove(1, "Lost", self.loader)
+        self.assertContains(self.client.get(reverse("samples_data")), "1</span> sample</strong> was added, updated or removed here since")
+        self.assertIn("DELETE FROM resources WHERE uffeID = 1 ", b"".join(self.client.get(self.address).streaming_content).decode())
 
     def test_only_for_people_who_load_samples(self):
         editing.start()
