@@ -121,7 +121,7 @@ def one_line(value):
 
 def tidy(value, is_words):
     """A value as a text, "" when it says nothing. `is_words`: line breaks and double spaces mean nothing in it either."""
-    value = "" if value is None else str(value).replace("\r\n", "\n").strip()
+    value = "" if value is None else re.sub(r"\r\n?", "\n", str(value)).strip()
     if is_words:
         value = one_line(value)
         return "" if value.casefold() in NOTHING else value

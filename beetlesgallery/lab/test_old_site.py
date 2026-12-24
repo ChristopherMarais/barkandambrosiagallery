@@ -1,6 +1,6 @@
 """
 The file for the lab's old site (old_site.py). A made-up copy of the lab's database in SQLite stands for that site. It reads the
-file like MariaDB does, but for three words that it has other ones for.
+file like MariaDB does, but for a few words that it has other ones for.
 """
 import io
 import re
@@ -23,7 +23,8 @@ from .test_loading import LoadingCase
 from .testing import lab_file, make_species, person
 from .visible import read, visible_samples, with_everything
 
-DEFAULTS = {"uffeIsPublic": 1, "uffeDaysUntilPublic": 0, "dataOwner": "'UFFE'"}   # what the lab's database fills in by itself
+DEFAULTS = {   # what the lab's database fills in by itself
+    "uffeIsPublic": 1, "uffeDaysUntilPublic": 0, "dataOwner": "'UFFE'", "dateLastModified": "CURRENT_TIMESTAMP"}
 AS_THERE = "".join(   # with the numbers as keys, as they are there
     f"ALTER TABLE {name} RENAME TO old; CREATE TABLE {name} ({table.number} INTEGER PRIMARY KEY, "
     + ", ".join(f"{column} DEFAULT {DEFAULTS.get(column, 'NULL')}" for column in (*table.columns, *table.left_out))
@@ -59,7 +60,10 @@ class OldSite:
 
     def load(self, file):
         """Load a file. Returns what its last lines list."""
-        file = re.sub(r"^SET .*;$", "", file, flags=re.M).replace("START TRANSACTION;", "BEGIN;").replace("INSERT IGNORE", "INSERT OR IGNORE")
+        file = re.sub(r"^SET .*;$", "", file, flags=re.M)
+        for word, another in (("START TRANSACTION;", "BEGIN;"), ("INSERT IGNORE", "INSERT OR IGNORE"), ("CHAR(92 USING utf8mb4)", "CHAR(92)"),
+                              (" IN ((", " IN (VALUES (")):
+            file = file.replace(word, another)
         work, end, lists = file.rpartition("COMMIT;\n")
         self.database.executescript(work + end)
         return [row[0] for line in lists.splitlines() for row in self.database.execute(line)]
@@ -268,23 +272,83 @@ class AddTests(OldSiteCase):
 
     def test_somebody_goes_on_working_there(self):
         """
-        They add samples, with numbers that are used here too, and edit one. All of that stays as it is, and the file says which
-        ones it has left alone.
+        They add a sample and a species, with numbers that are used here too, and edit a sample. All of that stays as it is, and the
+        file says which ones it has left alone.
         """
-        self.assertEqual([self.add(editing.new_vial, name, number=editing.NEXT, country="Sylvania").pk for name in ("Alius unus", "Fictus novus")], [10, 11])
+        self.assertEqual([self.add(editing.new_vial, name, number=editing.NEXT, country="Sylvania").pk for name in ("Alius unus", "Fictus novus", "Fictus novus")],
+                         [10, 11, 12])
         self.save(1, country="Sylvania")
         self.there.database.executescript("""
-            INSERT INTO resources (uffeID, country, dateLastModified) VALUES (10, 'Atlantis', '2019-01-01 00:00:00');
             INSERT INTO taxa (taxonID, scientificName) VALUES (8, 'Mine');
+            INSERT INTO resources (uffeID, country, taxonID, dateLastModified) VALUES (12, 'Atlantis', 8, '2019-01-01 00:00:00');
             UPDATE resources SET country = 'Atlantis', editedByUser = 'jd', dateLastModified = '2019-01-02 03:04:06' WHERE uffeID = 2;""")
         self.before = self.there.rows()
-        self.assertEqual(list(self.bring_up_to_date()), [1, 3, 11])
-        self.assertEqual((self.others, self.there.rows(NAMES)[8]), ([8, 2, 10], {"scientificName": "Mine"}))
-        for number in (1, 2, 10, 11):
+        self.assertEqual(list(self.bring_up_to_date()), [1, 3, 10, 11])
+        self.assertEqual((self.others, self.there.rows(NAMES)[8]), ([8, 2, 12], {"scientificName": "Mine"}))
+        self.assertEqual({number: (self.before[number].get("scientificName"), self.before[number].get("taxonID")) for number in (10, 11, 12)},
+                         {10: ("Alius unus", 7), 11: ("Fictus novus", None), 12: (None, 8)})   # here "Fictus novus" is number 8
+        for number in (1, 2, 11, 12):
             editing.remove(number, "Lost", self.ann)
-        self.assertEqual((list(self.bring_up_to_date()), self.others), ([1, 11], [2, 10]))
+        self.assertEqual((list(self.bring_up_to_date()), self.others), ([1, 11], [2, 12]))
         self.assertEqual({number: row["country"] for number, row in self.before.items()},
-                         {2: "Atlantis", 3: "Sylvania", 4: "Sylvania", 9: "Sylvania", 10: "Atlantis"})
+                         {2: "Atlantis", 3: "Sylvania", 4: "Sylvania", 9: "Sylvania", 10: "Sylvania", 12: "Atlantis"})
+
+
+class LaterTests(OldSiteCase):
+    """What is newer there than the file stays the way it is."""
+    def at(self, hour, do, *args, **values):
+        """Somebody does this here at that time."""
+        before = list(Update.objects.values_list("pk", flat=True))
+        done = do(*args, **values)
+        Update.objects.exclude(pk__in=before).update(made_at=datetime(2020, 1, 2, hour, tzinfo=UTC))
+        return done
+
+    def there_is(self, what):
+        """Somebody does this right in the lab's database."""
+        self.there.database.execute(what)
+        self.before = self.there.rows()
+
+    def test_an_older_file(self):
+        added = self.at(9, self.add, editing.new_vial, "Alius unus", number=editing.NEXT, country="Sylvania")
+        self.at(9, self.save, 1, sex="2 f")
+        older = self.file()
+        for number in (1, 4, added.pk):
+            self.at(10, self.save, number, sex="3 f")
+        self.at(10, editing.remove, 2, "Lost", self.ann)
+        self.at(9, self.save, 3, sex="4 f")
+        self.there.load(self.file())
+        newer = self.there.rows()
+        self.assertEqual(self.there.load(older), [1, added.pk])
+        self.assertEqual(self.there.rows(), newer)
+
+    def test_somebody_works_right_in_the_database(self):
+        """Then it still says that it comes from here, but its time is a later one."""
+        for hour, number in ((9, 1), (11, 4)):
+            self.at(hour, self.save, number, sex="2 f")
+        self.bring_up_to_date()
+        self.there_is("UPDATE resources SET sex = 'mine', dateLastModified = '2020-01-02 10:00:00' WHERE uffeID = 1")
+        self.assertEqual((self.bring_up_to_date(), self.others), ({}, [1]))
+        self.at(9, editing.remove, 1, "Lost", self.ann)
+        self.assertEqual((self.bring_up_to_date(), self.others), ({}, [1]))
+        self.at(12, editing.put_back, 1, self.ann)
+        self.assertEqual((self.bring_up_to_date(), self.others), ({1: {"sex": ("mine", "2 f")}}, []))
+
+    def test_a_sample_without_a_time(self):
+        """The lab has thousands of them, from before it kept the time."""
+        self.there_is("UPDATE resources SET dateLastModified = '0000-00-00 00:00:00' WHERE uffeID = 1")
+        self.save(1, sex="2 f")
+        self.assertEqual((self.bring_up_to_date(), self.others), ({1: {"sex": ("unknown", "2 f")}}, []))
+
+    def test_the_lab_deleted_it(self):
+        """It does not come back because of something that somebody says about its collecting event here."""
+        Update.objects.create(table=RECORDS, number=3, kind=Update.Kind.BACK, load=Load.objects.latest("pk"))   # they did so before, and undid it
+        self.there_is("DELETE FROM resources WHERE uffeID = 3")
+        self.save(1, country="Sylvania")
+        self.assertEqual((list(self.bring_up_to_date()), self.others), ([1, 2], [3]))
+        editing.remove(3, "Lost", self.ann)
+        self.assertEqual((self.bring_up_to_date(), self.others), ({}, []))
+        editing.put_back(3, self.ann)
+        self.assertEqual((list(self.bring_up_to_date()), self.others), ([3], []))
 
 
 class MoveTests(OldSiteCase):
@@ -323,6 +387,10 @@ class TextTests(OldSiteCase):
                 self.assertNotIn("\\", self.file())
                 self.bring_up_to_date()
                 self.assertEqual(self.before[1]["occurrenceRemarks"], text)
+
+    def test_a_backslash(self):
+        """Without the character set MariaDB takes all of the text for bytes, and an accent in it becomes two other letters."""
+        self.assertEqual(old_site.sql("\u00c5s\\"), "REPLACE('\u00c5s\ue000', '\ue000', CHAR(92 USING utf8mb4))")
 
     def test_numbers(self):
         self.assertEqual([old_site.sql(value) for value in (0, 3, -7.25, 1e-05, None, "", "0")], ["0", "3", "-7.25", "1e-05", "NULL", "NULL", "'0'"])

@@ -6,7 +6,8 @@ What nobody has touched here is not in it. Of a sample that is in it, what the l
 as it says the same as what is here. The file can be loaded more than once, and a new one has all that the earlier ones had.
 
 Should somebody go on working there, nothing of that is overwritten. What comes from here is marked there, and the lab's
-database knows when each sample was edited last. The file lists what it left alone at its end.
+database knows when each sample was edited last. What is newer there than what this file has stays as it is, also when that came
+from a newer file. At its end the file lists what it left alone.
 """
 from itertools import islice
 
@@ -39,7 +40,7 @@ HEAD = """\
 -- Made on {day}. It has private samples and lab notes in it: do not pass it on.
 -- Make a backup of the lab's database first. Then: mysql --default-character-set=utf8mb4 <its name> < <this file>
 -- It can be loaded more than once, and a new file has all that the earlier ones had.
--- Samples that somebody has added or edited there in the meantime stay as they are. It lists their numbers when it is done.
+-- What somebody has added, edited or deleted there in the meantime stays that way. It lists the numbers when it is done.
 SET NAMES utf8mb4;
 SET SESSION time_zone = '+00:00';
 SET SESSION sql_mode = '';
@@ -57,7 +58,7 @@ def touched(samples):
 # What the lab's tables should say
 
 class SpeciesList:
-    """The lab's species list, to say which row of it a sample belongs to. `added` is what has to be put there first."""
+    """The lab's species list, to say which row of it a sample belongs to. `added` is what is not in it yet, and who is one."""
 
     def __init__(self):
         self.rows = dict(Row.objects.filter(table=NAMES, gone_since=None).values_list("number", "values"))
@@ -76,7 +77,7 @@ class SpeciesList:
             return said.name_id
         if said.taxon_id in self.of_ours:   # the lab has it too, written another way
             return self.of_ours[said.taxon_id]
-        self.added[said.name_id] = said
+        self.added.setdefault(said.name_id, []).append(said)
         return said.name_id
 
     def new_row(self, said):
@@ -119,31 +120,57 @@ def sql(value):
     if "\\" not in text:
         return f"'{text}'"
     other = next(letter for letter in map(chr, range(0xe000, 0xf900)) if letter not in text)   # these letters mean nothing
-    return f"REPLACE('{text.replace(chr(92), other)}', '{other}', CHAR(92))"
+    return f"REPLACE('{text.replace(chr(92), other)}', '{other}', CHAR(92 USING utf8mb4))"
 
 
-def untouched(table, as_of=None):
-    """
-    Whether nobody else has touched a row there: it comes from here. One that is the lab's own can also be the way it was in the
-    last copy of the lab's database, which goes up to `as_of`.
-    """
+def is_ours(table, when=None):
+    """Whether a row there comes from here, and nobody has touched it since `when`."""
     _, mark, ours = MARKS[table]
-    return f"({mark} = '{ours}' OR dateLastModified <= {sql(as_of)})" if as_of else f"{mark} = '{ours}'"
+    return f"{mark} = '{ours}'" + (f" AND dateLastModified <= '{when}'" if when else "")
 
 
-def put(table, number, values, as_of=None):
-    """What a row says. The columns that are not among the values stay as they are."""
+def add(table, number, when=None):
+    """An empty row, when it is not there yet."""
     key, mark, ours = MARKS[table]
+    return (f"INSERT IGNORE INTO {table} ({key}, {mark}, dateLastModified) VALUES ({number}, '{ours}', '{when}');\n" if when else
+            f"INSERT IGNORE INTO {table} ({key}, {mark}) VALUES ({number}, '{ours}');\n")
+
+
+def put(table, number, values, untouched):
+    """What a row says, as long as it is still `untouched`. The columns that are not among the values stay as they are."""
     said = ", ".join(f"{column} = {sql(value)}" for column, value in values.items())
-    return (f"INSERT IGNORE INTO {table} ({key}, {mark}) VALUES ({number}, '{ours}');\n"   # when it is not there (any more)
-            f"UPDATE {table} SET {said} WHERE {key} = {number} AND {untouched(table, as_of)};\n")
+    return f"UPDATE {table} SET {said} WHERE {MARKS[table][0]} = {number} AND ({untouched});\n"
 
 
-def list_the_others(table, numbers, what):
-    """For the end of the file: which ones it has left alone, because somebody has added or edited them there."""
-    key, mark, ours = MARKS[table]
-    return (f"SELECT {key} AS `Not loaded, somebody has added or edited this {what} there` FROM {table} "
-            f"WHERE {key} IN ({', '.join(map(str, numbers))}) AND COALESCE({mark}, '') <> '{ours}';\n") if numbers else ""
+def in_pieces(some):
+    return (some[start:start + AT_ONCE] for start in range(0, len(some), AT_ONCE))
+
+
+def listed(numbers):
+    return ", ".join(map(str, numbers))
+
+
+def written(loaded, numbers, are="IN"):
+    """That these samples are there as this file has written them, each with its own time. With `NOT IN`: that they are not."""
+    with_its_time = ", ".join(f"({number}, '{loaded[number]}')" for number in numbers)
+    return f"uffeID IN ({listed(numbers)}) AND (uffeID, dateLastModified) {are} ({with_its_time})"
+
+
+def left_alone(loaded, expected, species):
+    """
+    For the end of the file: what it has not loaded. `loaded` is {the number of a sample: the time that the file gives it},
+    `expected` are the samples that it does not add when they are not there, and `species` the ones that it adds to the lab's list.
+    """
+    if species:
+        yield (f"SELECT taxonID AS `Not loaded, somebody has added or edited this species there` FROM {NAMES} "
+               f"WHERE taxonID IN ({listed(species)}) AND COALESCE(taxonRemarks, '') <> '{MARKS[NAMES][2]}';\n")
+    for some in in_pieces(sorted(loaded)):
+        yield (f"SELECT uffeID AS `Not loaded, somebody has added or edited this sample there, or a newer file was loaded` FROM {RECORDS} "
+               f"WHERE {written(loaded, some, 'NOT IN')};\n")
+    for some in in_pieces(expected):
+        those = " UNION ALL ".join(f"SELECT {number} AS number" for number in some)
+        yield (f"SELECT number AS `Not loaded, somebody has deleted this sample there` FROM ({those}) AS expected "
+               f"WHERE NOT EXISTS (SELECT 1 FROM {RECORDS} WHERE uffeID = number);\n")
 
 
 def write(out, samples, *, since, day):
@@ -152,26 +179,31 @@ def write(out, samples, *, since, day):
     of them somebody has touched here since the switch day.
     """
     with one_moment():
-        as_of, species_list, numbers, projects = samples_here()["newest"], SpeciesList(), [], set()
+        as_of, species_list, loaded, expected, projects = samples_here()["newest"], SpeciesList(), {}, [], set()
         reader = Reader(lambda table: () if table == RECORDS else Row.objects.filter(table=table).values_list("number", "values"))
         last = {(table, number): at for table, number, at in   # when each beetle and each vial was updated last
                 Update.objects.filter(load=None).values_list("table", "number").annotate(at=Max("made_at"))}
+        put_back = set(Update.objects.filter(table=Update.BEETLE, kind=Update.Kind.BACK).values_list("number", flat=True))
         found = read(with_everything(touched(samples)).select_related("current__name").prefetch_related("identifications")
                      .order_by("pk").iterator(chunk_size=AT_ONCE))
         out.write(HEAD.format(since=since.isoformat(), day=day.isoformat()))
         while some := list(islice(found, AT_ONCE)):
             theirs = dict(Row.objects.filter(table=RECORDS, number__in=[sample.pk for sample in some]).values_list("number", "values"))
             for sample in some:
-                numbers.append(sample.pk)
-                row = theirs.get(sample.pk)
-                unless_since = row and as_of
-                if sample.gone_since:
-                    out.write(f"DELETE FROM {RECORDS} WHERE uffeID = {sample.pk} AND {untouched(RECORDS, unless_since)};\n")
-                    continue
                 when = max(last[thing] for thing in ((Update.BEETLE, sample.pk), (Update.VIAL, sample.vial_id)) if thing in last)
-                record = record_of(sample, row, reader, species_list) | {
-                    "editedByUser": MARKS[RECORDS][2], "dateLastModified": f"{when:%Y-%m-%d %H:%M:%S}"}   # in UTC, like in the lab's copies
-                out.write(put(RECORDS, sample.pk, {column: record.get(column) for column in FIELDS if column != "uffeID"}, unless_since))
+                when = loaded[sample.pk] = f"{when:%Y-%m-%d %H:%M:%S}"   # in UTC, like in the lab's copies
+                row, untouched = theirs.get(sample.pk), is_ours(RECORDS, when)
+                if row and as_of:   # or it is the way it was in the last copy of the lab's database
+                    untouched += f" OR dateLastModified <= {sql(as_of)}"
+                if sample.gone_since:
+                    out.write(f"DELETE FROM {RECORDS} WHERE uffeID = {sample.pk} AND ({untouched});\n")
+                    continue
+                if row is None or sample.pk in put_back:
+                    out.write(add(RECORDS, sample.pk, when))
+                else:   # one of theirs is there, unless somebody has deleted it
+                    expected.append(sample.pk)
+                record = record_of(sample, row, reader, species_list) | {"editedByUser": MARKS[RECORDS][2], "dateLastModified": when}
+                out.write(put(RECORDS, sample.pk, {column: record.get(column) for column in FIELDS if column != "uffeID"}, untouched))
                 project = record.get("uffeProject")
                 if project and project != (row or {}).get("uffeProject"):   # somebody has chosen it here
                     projects.add(project[:64])   # there is no more room for it there
@@ -180,8 +212,11 @@ def write(out, samples, *, since, day):
         out.write(f"INSERT INTO projects (projectName) SELECT {sql(name)} FROM (SELECT 1) AS one "
                   f"WHERE NOT EXISTS (SELECT 1 FROM projects WHERE projectName = {sql(name)});\n")
     for number, said in sorted(species_list.added.items()):
-        out.write(put(NAMES, number, species_list.new_row(said)))
+        out.write(add(NAMES, number) + put(NAMES, number, species_list.new_row(said[0]), is_ours(NAMES)))
+        # When this number is another species there, the samples have the name, but not that number
+        out.write(f"UPDATE {RECORDS} SET taxonID = NULL, dateLastModified = dateLastModified "
+                  f"WHERE {written(loaded, sorted(one.sample_id for one in said))} "
+                  f"AND NOT EXISTS (SELECT 1 FROM {NAMES} WHERE {NAMES}.taxonID = {number} AND {is_ours(NAMES)});\n")
     out.write("COMMIT;\n")
-    out.write(list_the_others(NAMES, sorted(species_list.added), "species"))
-    out.write(list_the_others(RECORDS, numbers, "sample"))
-    return len(numbers)
+    out.writelines(left_alone(loaded, expected, sorted(species_list.added)))
+    return len(loaded)
