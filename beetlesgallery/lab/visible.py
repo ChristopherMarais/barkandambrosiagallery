@@ -21,6 +21,11 @@ def visible_samples(user):
         return samples.none()
     if has_area(user, SAMPLES_PRIVATE):
         return samples
+    return public_samples(samples)
+
+
+def public_samples(samples):
+    """Of these, the ones that somebody without "See private samples" sees: for what is made to be passed on."""
     return samples.filter(vial__public_from__lte=timezone.now().date())
 
 

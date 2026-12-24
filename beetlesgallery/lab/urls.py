@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import compare_views, load_views, name_views, views
+from . import compare_views, export_views, load_views, name_views, views
 
 urlpatterns = [
     path("", views.samples, name="samples"),
@@ -14,4 +14,5 @@ urlpatterns = [
     path("data/load/", load_views.samples_load_file, name="samples_load_file"),
     path("data/load/<int:pk>/", load_views.samples_load, name="samples_load"),
     path("data/load/<int:pk>/state/", load_views.samples_load_state, name="samples_load_state"),
+    path("data/darwin-core/", export_views.samples_darwin_core, name="samples_darwin_core"),
 ]
