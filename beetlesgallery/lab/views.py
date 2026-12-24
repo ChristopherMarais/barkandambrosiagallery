@@ -2,16 +2,17 @@
 from itertools import groupby
 
 from django.core.paginator import Paginator
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
-from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_PRIVATE, TAXONOMY_BROWSE, area_required, has_area
+from beetlesgallery.beetles_app.areas import (
+    SAMPLES_BROWSE, SAMPLES_EDIT, SAMPLES_PRIVATE, TAXONOMY_BROWSE, area_required, has_area)
 
-from . import browse, links, shown
+from . import browse, editing, links, shown
 from .at_the_lab import RECORDS
 from .models import Identification, Row, Update
 from .visible import read, visible_samples, with_everything
@@ -94,6 +95,12 @@ def found(request, **which):
     return rows
 
 
+def page_of(sample):
+    """The address of the page that a sample is on."""
+    number = sample.vial.number
+    return reverse("samples_record", args=[sample.pk]) if number is None else reverse("samples_vial", args=[number])
+
+
 def other_vials(request, vial):
     """How many other vials of the same collecting event this person may see, and the samples in each of the first few."""
     rows = read(with_everything(visible_samples(request.user).filter(vial__event=vial.event_id).exclude(vial=vial.pk))
@@ -114,10 +121,11 @@ def vial_page(request, rows, title):
     context = {"title": title, "vial": vial, "private": private and not vial.is_public, "beetles": beetles,
                "event": shown.of_event(vial.event), "own": shown.of_vial(vial, private), "earlier": earlier,
                "others": listed, "other_count": others, "event_record": numbers[0],
-               "link": has_area(request.user, TAXONOMY_BROWSE)}
+               "link": has_area(request.user, TAXONOMY_BROWSE), "can_edit": has_area(request.user, SAMPLES_EDIT) and editing.is_open()}
     if private:
         context["updates"] = shown.updates(list(
-            Update.objects.filter(table=RECORDS, number__in=numbers).order_by("-made_at", "-id")))
+            Update.objects.filter(Q(table__in=(RECORDS, Update.BEETLE), number__in=numbers) | Q(table=Update.VIAL, number=vial.pk))
+            .select_related("by").order_by("-made_at", "-id")))
         context["at_the_lab"] = [{"record": row.number, "values": shown.of_row(row.values)} for row in
                                  Row.objects.filter(table=RECORDS, number__in=numbers).order_by("number")]
     return render(request, "lab/vial.html", context)

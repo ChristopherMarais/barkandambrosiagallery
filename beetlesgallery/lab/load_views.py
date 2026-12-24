@@ -10,10 +10,10 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from beetlesgallery.beetles_app import chunked_upload
 from beetlesgallery.beetles_app.areas import SAMPLES_LOAD, area_required
 
-from . import loading
+from . import editing, loading
 from .at_the_lab import FIELDS, TABLES
 from .export_views import to_take_out
-from .models import Load, Update, days_in
+from .models import Load, SwitchDay, Update, days_in
 from .tasks import bring_in_task
 
 MB = 1024 * 1024
@@ -29,6 +29,7 @@ def samples_data(request):
         "samples": here["count"], "as_of": day(here["newest"]),
         "loads": loads, "open_load": next((load for load in loads if load.state in Load.OPEN), None),
         "take_out": {which: samples.count() for which, samples in to_take_out(request.user).items()},
+        "switch_day": SwitchDay.objects.select_related("by").first(), "can_go_back": editing.can_go_back(),
         "staging": settings.STAGING, "max_bytes": settings.MAX_UPLOAD_SIZE_SAMPLES,
         "max_mb": settings.MAX_UPLOAD_SIZE_SAMPLES // MB, "chunk_bytes": chunked_upload.CHUNK_BYTES,
     })
@@ -39,6 +40,8 @@ def samples_data(request):
 def samples_load_file(request):
     """A copy of the lab's database arrives. The answer is the page that says what is in it."""
     file = request.FILES.get("file")
+    if editing.is_open():
+        return JsonResponse({"success": False, "error": loading.ENDED}, status=400)
     if file is None:
         return JsonResponse({"success": False, "error": "Choose a file first."}, status=400)
     if file.size > settings.MAX_UPLOAD_SIZE_SAMPLES:

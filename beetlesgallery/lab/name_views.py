@@ -1,4 +1,4 @@
-"""Samples, Names: which entry of our species list a name of the lab is (docs/samples.md). The work is done in names.py."""
+"""Samples, Names: which entry of our species list a name on a sample is (docs/samples.md). The work is done in names.py."""
 import json
 from collections import defaultdict
 
@@ -20,9 +20,9 @@ from .models import Name, Row
 
 PER_PAGE = 50
 LISTS = {   # {which: (its label, the sentence above it)}
-    "decide": ("To decide", "Say once what each of these names of the lab is in our species list, and all its samples follow."),
-    "decided": ("Decided", "The names of the lab that somebody decided about, the latest first."),
-    "found": ("Found", "The names of the lab that were found in our species list for sure."),
+    "decide": ("To decide", "Say once what each of these names is in our species list, and all its samples follow."),
+    "decided": ("Decided", "The names that somebody decided about, the latest first."),
+    "found": ("Found", "The names that were found in our species list for sure."),
 }
 
 

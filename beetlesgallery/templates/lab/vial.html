@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load lab_links lab_names %}
+{% load beetle_tags lab_links lab_names %}
 
 {% block title %}{{ title }} | Samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
@@ -23,6 +23,12 @@
         </span>
       </div>
       {% if beetle.said %}<div class="mt-3 text-sm">{% include "lab/includes/fields.html" with fields=beetle.said %}</div>{% endif %}
+      {% if can_edit %}
+      <div class="mt-3 flex flex-wrap gap-2" data-testid="edit-beetle">
+        <a href="{% url 'samples_edit_beetle' beetle.sample.pk %}" class="btn-secondary h-11">Edit</a>
+        <a href="{% url 'samples_identify' beetle.sample.pk %}" class="btn-secondary h-11">Identify again</a>
+      </div>
+      {% endif %}
       <details class="group mt-3 border-t border-gray-100" data-testid="more">
         <summary class="flex min-h-11 cursor-pointer items-center justify-between text-sm font-semibold text-gray-700">More <i class="fi fi-rr-angle-small-down text-gray-400 transition-transform group-open:rotate-180" aria-hidden="true"></i></summary>
         <div class="text-sm">{% include "lab/includes/fields.html" with fields=beetle.record %}</div>
@@ -34,7 +40,8 @@
 
   <h2 class="section-heading mt-8">Collecting event</h2>
   <div class="card" data-testid="event">
-    {% if event %}{% include "lab/includes/fields.html" with fields=event %}{% else %}<p class="text-sm text-gray-500">Nothing is written down about where and when.</p>{% endif %}
+    {% if event %}<div class="text-sm">{% include "lab/includes/fields.html" with fields=event %}</div>{% else %}<p class="text-sm text-gray-500">Nothing is written down about where and when.</p>{% endif %}
+    {% if can_edit %}<a href="{% url 'samples_edit_vial' event_record %}" class="btn-secondary mt-3 h-11" data-testid="edit-event">Edit</a>{% endif %}
   </div>
 
   {% if others %}
@@ -52,9 +59,12 @@
   </div>
   {% endif %}
 
-  {% if own %}
+  {% if own or can_edit %}
   <h2 class="section-heading mt-8">This vial</h2>
-  <div class="card" data-testid="own">{% include "lab/includes/fields.html" with fields=own %}</div>
+  <div class="card" data-testid="own">
+    {% if own %}<div class="text-sm">{% include "lab/includes/fields.html" with fields=own %}</div>{% else %}<p class="text-sm text-gray-500">Nothing is written down about how it is kept.</p>{% endif %}
+    {% if can_edit %}<a href="{% url 'samples_edit_vial' event_record %}#this-vial" class="btn-secondary mt-3 h-11" data-testid="edit-vial">Edit</a>{% endif %}
+  </div>
   {% endif %}
 
   {% if earlier %}
@@ -78,9 +88,9 @@
     <ul class="divide-y divide-gray-100 text-sm">
       {% for update in updates %}
       <li class="py-2">
-        <p class="text-gray-500">{{ update.when|date:"j M Y H:i" }}, record {{ update.record }}: {{ update.kind }}</p>
+        <p class="text-gray-500">{{ update.when|date:"j M Y H:i" }}{% if update.by %}, {{ update.by.username|player_name }}{% endif %}{% if update.record %}, record {{ update.record }}{% endif %}: {{ update.kind }}</p>
         {% for label, was, became in update.values %}
-        <p class="whitespace-pre-line break-words text-gray-900"><strong>{{ label }}</strong>: {{ was|default_if_none:"empty" }} <i class="fi fi-rr-arrow-right text-xs text-gray-400" aria-label="became" role="img"></i> {{ became|default_if_none:"empty" }}</p>
+        <p class="whitespace-pre-line break-words text-gray-900"><strong>{{ label }}</strong>: {{ was|default:"empty" }} <i class="fi fi-rr-arrow-right text-xs text-gray-400" aria-label="became" role="img"></i> {{ became|default:"empty" }}</p>
         {% endfor %}
       </li>
       {% endfor %}

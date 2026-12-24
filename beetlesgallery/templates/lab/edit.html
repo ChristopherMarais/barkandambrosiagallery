@@ -22,7 +22,7 @@
     {% endif %}
 
     {% for part in form.parts %}
-    <h2 class="section-heading mt-8">{{ part.title }}</h2>
+    <h2 class="section-heading mt-8 scroll-mt-32" id="{{ part.title|slugify }}">{{ part.title }}</h2>
     <div class="card">
       {% if forloop.first and form.vials_of_the_event > 1 %}
       <fieldset class="mb-4 border-b border-gray-100 pb-3 text-sm text-gray-900" data-testid="which-vials">

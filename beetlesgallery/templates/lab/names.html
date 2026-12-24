@@ -31,7 +31,7 @@
   {% elif said %}
   {% include "beetles/includes/empty_state.html" with icon="fi-rr-search" text="No name in this list has these letters." testid="names-none" %}
   {% elif which == "decide" %}
-  {% include "beetles/includes/empty_state.html" with icon="fi-rr-check" text="Nothing to decide. When the lab uses a new name that is not in our species list, it appears here." testid="names-none" %}
+  {% include "beetles/includes/empty_state.html" with icon="fi-rr-check" text="Nothing to decide. A new name that is not in our species list appears here." testid="names-none" %}
   {% else %}
   {% include "beetles/includes/empty_state.html" with icon="fi-rr-test-tube" text="No names here yet." testid="names-none" %}
   {% endif %}

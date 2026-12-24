@@ -7,7 +7,7 @@
 <section class="max-w-4xl space-y-6" data-testid="samples-data-page">
   <div>
     <h1 class="page-title">Sample data</h1>
-    <p class="page-intro max-w-2xl">Bring the samples here up to date with a copy of the lab's database, or take them out as a file.</p>
+    <p class="page-intro max-w-2xl">{% if switch_day %}Take the samples out as a file.{% else %}Bring the samples here up to date with a copy of the lab's database, or take them out as a file.{% endif %}</p>
   </div>
 
   {% if open_load %}
@@ -36,6 +36,17 @@
       </span>
       <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0" aria-hidden="true"></i>
     </button>
+    {% if user.is_superuser %}
+    <button type="button" onclick="openModal('modal-switch-day')" data-testid="open-switch-day"
+      class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
+      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-calendar" aria-hidden="true"></i></span>
+      <span class="flex-1 min-w-0">
+        <span class="block text-sm font-semibold text-gray-900">Switch day</span>
+        <span class="block text-xs text-gray-500">{% if switch_day %}Samples are entered here since {{ switch_day.since|date:"j M Y" }}.{% else %}Samples are still entered at the lab's own site.{% endif %}</span>
+      </span>
+      <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0" aria-hidden="true"></i>
+    </button>
+    {% endif %}
   </div>
 </section>
 
@@ -57,6 +68,8 @@
       <div class="p-4 sm:p-6 overflow-y-auto space-y-5">
         {% if staging %}
         <p class="text-sm text-gray-700" data-testid="not-on-staging">This is the staging site. The samples here are made up, and the lab's own are never loaded here.</p>
+        {% elif switch_day %}
+        <p class="text-sm text-gray-700" data-testid="loading-ended">Samples are entered here since {{ switch_day.since|date:"j M Y" }}, so copies of the lab's database are not loaded any more.</p>
         {% else %}
         {% include "beetles/includes/drop_zone.html" with input_id="samples-file" name="file" label="Copy of the lab's database" type_label=".sqlite" max_mb=max_mb accept=".sqlite,.sqlite3,.db" required=True small=True %}
         <p class="text-sm text-gray-600">The file is checked first. You see what would be updated, and nothing is loaded until you say so. Passwords and email addresses in it are not copied, and the file itself is not kept.</p>
@@ -89,7 +102,7 @@
       </div>
       <div class="px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50 flex flex-wrap justify-end gap-2 shrink-0">
         <button type="button" onclick="closeModal('modal-load-samples')" class="btn-secondary">Close</button>
-        {% if not staging %}<button type="submit" id="btn-load-samples" class="btn-primary">Check the file</button>{% endif %}
+        {% if not staging and not switch_day %}<button type="submit" id="btn-load-samples" class="btn-primary">Check the file</button>{% endif %}
       </div>
     </form>
   </div>
@@ -139,10 +152,49 @@
   </div>
 </div>
 
+{% if user.is_superuser %}
+<div id="modal-switch-day" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="switch-day-heading" role="dialog" aria-modal="true" data-testid="switch-day-modal">
+  <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-switch-day')"></div>
+  <div class="flex min-h-screen items-center justify-center p-4">
+    <form method="post" action="{% url 'samples_switch_day' %}"
+      class="relative w-full max-w-2xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90dvh]">
+      {% csrf_token %}
+      <div class="px-4 py-3 sm:px-6 sm:py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
+        <h2 id="switch-day-heading" class="text-lg font-bold text-gray-900 flex items-center gap-2">
+          <i class="fi fi-rr-calendar text-gray-500" aria-hidden="true"></i>
+          Switch day
+        </h2>
+        <button type="button" onclick="closeModal('modal-switch-day')" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition hit-area">
+          <i class="fi fi-rr-cross text-lg" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="p-4 sm:p-6 overflow-y-auto space-y-3 text-sm text-gray-700">
+        {% if switch_day %}
+        <p>Samples are entered here since {{ switch_day.since|date:"j M Y" }}{% if switch_day.by %} ({{ switch_day.by.username|player_name }}){% endif %}.</p>
+        <p data-testid="can-go-back">{% if can_go_back %}Nobody has saved anything yet, so this can still be undone.{% else %}Somebody has saved something here, so this cannot be undone any more.{% endif %}</p>
+        {% else %}
+        <p>Until the switch day, samples are entered at the lab's own site, and copies of its database are loaded here. After it, samples are edited here, and no copies are loaded any more.</p>
+        <ol class="list-decimal space-y-1 pl-5">
+          <li>Everybody at the lab stops entering samples at the lab's own site.</li>
+          <li>You load the last copy of its database.</li>
+          <li>You start here.</li>
+        </ol>
+        <p>This can be undone until somebody saves something here.</p>
+        {% endif %}
+      </div>
+      <div class="px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50 flex flex-wrap justify-end gap-2 shrink-0">
+        <button type="button" onclick="closeModal('modal-switch-day')" class="btn-secondary hit-area">Close</button>
+        {% if not switch_day %}<button class="btn-primary hit-area">Start now</button>{% elif can_go_back %}<button name="undo" value="yes" class="btn-primary hit-area">Undo</button>{% endif %}
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
 {% include "beetles/includes/upload_handler_js.html" %}
 <script>
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') { closeModal('modal-load-samples'); closeModal('modal-darwin-core'); }
+    if (e.key === 'Escape') ['modal-load-samples', 'modal-darwin-core', 'modal-switch-day'].forEach(closeModal);
   });
   attachUploadHandler('form-load-samples', 'progress-container-samples', 'progress-bar-samples', 'progress-text-samples', 'btn-load-samples',
     function (answer) { window.location.href = answer.url; });

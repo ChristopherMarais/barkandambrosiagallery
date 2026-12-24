@@ -4,9 +4,10 @@ import re
 from django import template
 from django.utils.html import format_html
 
-from ..names import EPITHET, NO_EPITHET
+from ..names import EPITHET, NO_EPITHET, full_name
 
 register = template.Library()
+register.filter("full_name", full_name)
 
 HIGHER = re.compile(r"[A-Z][a-z]+(?:idae|inae|ini|ina)")   # a family, subfamily, tribe or subtribe: not in italics
 ITALIC_RANKS = ("genus", "species", "morphospecies", "subspecies")

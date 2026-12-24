@@ -6,7 +6,8 @@ Some have the number of a specimen that has images here, so that there is someth
 Most of these are the species of the image, a few are another species or only a genus. A few names have a typing error, or are
 of a species that does not exist, so that there is something to decide in Samples, Names. Everything else is invented.
 
-They come in as two copies of the lab's database, through the same loader as real ones, so they have a history too.
+They come in as two copies of the lab's database, through the same loader as real ones, so they have a history too. After that
+the switch day is there (editing.py), so that editing them can be tried as well.
 """
 import random
 from datetime import date, datetime, timedelta
@@ -17,7 +18,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from beetlesgallery.beetles_app.models import Beetles
 from beetlesgallery.beetles_app.models import Taxon as Species
-from beetlesgallery.lab import loading
+from beetlesgallery.lab import editing, loading
 from beetlesgallery.lab.models import Load, Row, Sample
 from beetlesgallery.lab.testing import lab_file
 
@@ -59,6 +60,7 @@ class Command(BaseCommand):
             load.refresh_from_db()
             if load.state != Load.State.LOADED:
                 raise CommandError(load.problem)
+        editing.start()
         self.stdout.write(self.style.SUCCESS(f"{Sample.objects.count()} made-up samples."))
 
 
