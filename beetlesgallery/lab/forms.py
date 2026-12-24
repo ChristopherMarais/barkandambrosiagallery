@@ -409,8 +409,7 @@ class VialForm(SampleForm):
 
     def changes(self):
         changes, said, now = super().changes(), self.cleaned_data, self.vial.public_from
-        for box in self.only_when:   # it goes with its choice
-            changes.pop(box, None)
+        changes.pop("public_day", None)
         if changes.pop("numbered", None):
             changes["number"] = (self.vial.number, {editing.NEXT: editing.NEXT, "this": said["number"], "none": None}[said["numbered"]])
         if changes.pop("public", None):
