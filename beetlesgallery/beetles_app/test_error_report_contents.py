@@ -43,10 +43,11 @@ def broken_job(word):
 urlpatterns = [path("broken/", broken), *pages]
 
 
-@override_settings(ROOT_URLCONF=__name__, STORAGES=PLAIN_STATIC, MIDDLEWARE=[m for m in NO_WHITENOISE if "csrf" not in m])
-class WhatIsSentTests(TestCase):
-    def start(self, **options):
-        """Start it the way the server does, but keep what it would send in self.sent."""
+class KeepsReports:
+    """For tests that look at error reports."""
+
+    def start_reports(self, **options):
+        """Start Sentry the way the server does, but keep what it would send in self.sent."""
         self.sent = sent = []
 
         class Keep(sentry_sdk.transport.Transport):
@@ -60,6 +61,9 @@ class WhatIsSentTests(TestCase):
         with mock.patch.object(sentry_sdk, "init", lambda **given: real(transport=Keep, **given)):
             sentry_setup.init("https://public@sentry.example.invalid/1", "production", "v1", **options)
 
+
+@override_settings(ROOT_URLCONF=__name__, STORAGES=PLAIN_STATIC, MIDDLEWARE=[m for m in NO_WHITENOISE if "csrf" not in m])
+class WhatIsSentTests(KeepsReports, TestCase):
     def open_the_broken_page(self):
         """All the way through the server's own entrance, because that is where Sentry looks at the request."""
         for signal in (request_started, request_finished):   # Django's own test client does this too: they close the database
@@ -81,7 +85,7 @@ class WhatIsSentTests(TestCase):
             self.assertNotIn(private, whole)
 
     def test_a_page_that_breaks(self):
-        self.start()
+        self.start_reports()
         self.open_the_broken_page()
         report, = self.sent
         self.assertNobodyIn(report)
@@ -99,7 +103,7 @@ class WhatIsSentTests(TestCase):
         self.assertIn('"auth_user"."first_name" = %s', steps[-2])   # and the queries
 
     def test_a_job_in_the_background_that_breaks(self):
-        self.start()
+        self.start_reports()
         broken_job.apply(args=[TYPED])
         report, = self.sent
         self.assertNobodyIn(report)
@@ -107,7 +111,7 @@ class WhatIsSentTests(TestCase):
         self.assertEqual(report["exception"]["values"][-1]["type"], "IntegrityError")
 
     def test_an_error_that_is_only_logged(self):
-        self.start()
+        self.start_reports()
         with self.assertLogs(logger):
             logger.error("Could not mail %s about request %s", EMAIL, 12)
         report, = self.sent
@@ -116,14 +120,14 @@ class WhatIsSentTests(TestCase):
 
     def test_whatever_sentry_starts_to_send(self):
         """These are switched off already. A new version may think differently about it."""
-        self.start()
+        self.start_reports()
         self.assertEqual(sentry_sdk.get_client().options["max_request_body_size"], "never")   # it does not even read the form
         report = {"user": {"email": EMAIL}, "request": {"url": "https://testserver/", "data": {"remark": TYPED}, "cookies": {"a": "b"}}}
         self.assertEqual(sentry_setup.only_the_error(report), {"request": {"url": "https://testserver/"}, "extra": {}})
 
     def test_how_long_a_page_took(self):
         """Only with SENTRY_TRACES_SAMPLE_RATE, which the server can set."""
-        self.start(traces_sample_rate=1.0)
+        self.start_reports(traces_sample_rate=1.0)
         self.open_the_broken_page()
         timing, = [report for report in self.sent if report.get("type") == "transaction"]
         self.assertNobodyIn(timing)
