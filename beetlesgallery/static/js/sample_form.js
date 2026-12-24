@@ -48,10 +48,13 @@
     showDay();
   }
 
-  // Nobody loses what they typed by a click next to it
+  // Nobody loses what they typed by a click next to it. Who is still here some seconds after they pressed Save, stopped that.
   let unsaved = 'unsaved' in form.dataset;
   form.addEventListener('input', function () { unsaved = true; });
-  form.addEventListener('submit', function () { unsaved = false; });
+  form.addEventListener('submit', function () {
+    unsaved = false;
+    setTimeout(function () { unsaved = true; }, 5000);
+  });
   window.addEventListener('beforeunload', function (event) { if (unsaved) event.preventDefault(); });
 
   const problem = form.querySelector('[aria-invalid="true"]');

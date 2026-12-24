@@ -2,12 +2,15 @@
 The forms to edit samples with (edit_views.py; docs/samples.md, "Editing samples").
 
 What people type becomes as tidy as what came from the lab (at_the_lab.tidy), and what was written before is spelled the same way
-again. A form is ready for two surprises. Both times nothing is saved yet, and to save again is an answer:
+again. A form is ready for three surprises. Each time nothing is saved yet, and to save again is an answer:
 
   - something looks like a mistake: ask() says so, and what it could be instead.
   - somebody else changed the same field since the page was opened: then it says what is there now.
+  - it is about something else by now: another identification counts, or the event has more vials (`subject` and news()).
 """
+from copy import copy
 from datetime import timedelta
+from hashlib import sha256
 
 from django import forms
 from django.core.exceptions import ValidationError
@@ -15,6 +18,7 @@ from django.db import models
 from django.db.models import Count
 from django.db.models.functions import Lower
 from django.utils import timezone
+from django.utils.functional import cached_property
 
 from beetlesgallery.beetles_app.models import Taxon
 
@@ -112,10 +116,15 @@ class InProject(Text):
         name = super().to_python(value)
         if len(name) > LONGEST:
             raise ValidationError("That is too long for a name.")
-        return (Project.objects.filter(name__iexact=name).first() or Project(name=name)) if name else None
+        self.run_validators(name)   # before the database sees it
+        return (Project.called(name) or Project(name=name)) if name else None
 
     def prepare_value(self, value):
         return value.name if isinstance(value, Project) else value
+
+
+def notes():
+    return forms.Textarea({"class": INPUT, "rows": 3})
 
 
 def field_for(name):
@@ -133,7 +142,7 @@ def field_for(name):
     if name == "project":
         return InProject(widget=forms.TextInput(attrs), is_words=True, **options)
     if name.endswith(("Notes", "Remarks")):
-        return Text(widget=forms.Textarea({"class": INPUT, "rows": 3}), **options)
+        return Text(widget=notes(), **options)
     if isinstance(COLUMNS[name], models.TextField):
         return Text(widget=forms.TextInput(attrs), is_words=name in AGAIN or name == "scientificName", **options)
     lowest, highest = LIMITS.get(name, (0, LARGEST))
@@ -150,17 +159,20 @@ class SampleForm(forms.Form):
     """
     edits = True
     sections = ()   # (the title, the fields, and the ones that are rarely filled in)
+    subject = ""    # what else it is about, now. The page brings back what that was when they opened it (seen)
 
     def __init__(self, sample, data=None):
         super().__init__(data)
         self.sample = sample
         self.questions = {}   # {a field that is not saved yet: what it could be instead}
-        self.sure = {}        # {a field we asked about: what they had written}, to ask only once
+        self.sure = []        # the questions we asked, to ask each only once
         for _, *some in self.sections:
             for name in " ".join(some).split():
                 self.fields[name] = self.field_for(name)
                 self.fields[name].show_hidden_initial = self.edits
                 self.initial[name] = self.now(name)
+                if "\n" in f"{self.initial[name]}{self.data.get(name)}":   # a browser takes the line breaks out of a box for one line
+                    self.fields[name].widget = notes()
 
     def field_for(self, name):
         return field_for(name)
@@ -177,6 +189,12 @@ class SampleForm(forms.Form):
                 field.instead = self.questions.get(field.name)
             yield {"title": title, "fields": fields, "more": more, "is_open": any(field.errors for field in more)}
 
+    @cached_property
+    def changed_data(self):
+        """What comes back the way it was is not changed, also when it is something that we cannot read."""
+        return [name for name in super().changed_data
+                if not self.edits or self.data.get(name) != self.data.get(self.add_initial_prefix(name))]
+
     def clean(self):
         said = self.cleaned_data
         if self.edits:
@@ -189,14 +207,26 @@ class SampleForm(forms.Form):
         if self.edits:
             for name in changed:
                 self.look_who_was_first(name)
+        if self.seen != self.subject and (news := self.news({*self.changed_data})):
+            self.add_error(None, news)
+            self.seen = self.subject   # only when they know: until then this has to be told
 
     def look(self, said, changed):
         """Look for mistakes in what they changed."""
 
+    @cached_property
+    def seen(self):
+        """The subject when they opened the page."""
+        return self.data.get("seen", "") if self.is_bound else self.subject
+
+    def news(self, changed):
+        """What to tell before this is saved, when it is about something else by now. Nothing when that makes no difference to it."""
+
     def ask(self, name, question, *instead):
-        """This looks like a mistake. When they save the same again it is not."""
-        self.sure[name] = written = self.data.get(name, "")
-        if self.data.get(f"sure-{name}") != written:
+        """This looks like a mistake. When they save the same again, and it is still the same question, it is not."""
+        this = sha256(repr((name, self.data.get(name), question, instead)).encode()).hexdigest()[:16]
+        self.sure.append(this)
+        if this not in self.data.get("sure", "").split():
             self.questions[name] = instead
             self.add_error(name, question)
 
@@ -255,6 +285,14 @@ class VialForm(SampleForm):
         """Whether what they say about the collecting event is only about this vial, and not about the others from it."""
         return self.data.get("only") == "this"
 
+    @property
+    def subject(self):
+        return str(self.vials_of_the_event)
+
+    def news(self, changed):
+        if changed & editing.OF_AN_EVENT and self.vials_of_the_event > 1:
+            return f"{self.vials_of_the_event} vials are from this event now. Choose for which of them this is, and save again."
+
     def look(self, said, changed):
         if "country" in changed:
             self.look_at_country(said["country"])
@@ -266,8 +304,26 @@ class VialForm(SampleForm):
         lowest, highest = said.get("minimumElevationInMeters"), said.get("maximumElevationInMeters")
         if {"minimumElevationInMeters", "maximumElevationInMeters"} & changed and None not in (lowest, highest) and lowest > highest:
             self.add_error("maximumElevationInMeters", "This is lower than the elevation.")
-        if said.get("public") == "later" and "public_day" in said and not said["public_day"]:
-            self.add_error("public_day", "Choose the day.")
+        if said.get("public") == "later" and "public_day" in said:
+            if not said["public_day"]:
+                self.add_error("public_day", "Choose the day.")
+            elif {"public", "public_day"} & changed and said["public_day"] <= timezone.now().date():   # "2026" for 2027
+                self.add_error("public_day", "Choose a day after today, or “Yes” to make it public now.")
+        if changed & editing.OF_AN_EVENT and not self.errors:
+            self.look_at_event(said, changed & editing.OF_AN_EVENT)
+
+    def look_at_event(self, said, changed):
+        """When another event says the same, the two become one. After a typing mistake that is not what somebody wants."""
+        event = copy(self.event)
+        for name in changed:
+            setattr(event, name, said[name])
+        if twin := editing.twin_of(event):
+            numbers = sorted(twin.vials.values_list("number", flat=True), key=lambda number: number or LARGEST)
+            others = len(numbers) - 1
+            who = (f"Vial {numbers[0]}" + (f" and {others} other{'s' if others > 1 else ''}" if others else "") if numbers[0]
+                   else f"{others + 1} pins or slides" if others else "A pin or a slide")
+            self.ask(next(name for name in self.fields if name in changed),
+                     f"{who} {'have' if others else 'has'} exactly the same collecting event. They will share it from now on.")
 
     def look_at_country(self, country):
         code, used = country_code(country), written_before("country")
@@ -279,11 +335,11 @@ class VialForm(SampleForm):
             self.ask("country", "We do not know this country.")
 
     def changes(self):
-        changes, public, now = super().changes(), self.cleaned_data["public"], self.vial.public_from
+        changes, public, now = super().changes(), self.cleaned_data.get("public"), self.vial.public_from
         is_other, other_day = changes.pop("public", None), changes.pop("public_day", None)
         if is_other or public == "later" and other_day:   # the day says nothing when it is public, or not at all
             changes["public_from"] = (now, {"no": None, "yes": now if self.vial.is_public else timezone.now().date(),
-                                            "later": self.cleaned_data["public_day"]}[public])
+                                            "later": self.cleaned_data.get("public_day")}[public])
         return changes
 
     def save(self, by):
@@ -316,6 +372,18 @@ WHAT_IT_IS = ("What it is", "scientificName identifiedBy dateIdentified identifi
 class IdentifyingForm(SampleForm):
     """What a beetle is, and who says so."""
     its_name = None   # the Name of what they wrote (names.typed_here); None when it is not identified
+    if_again = "Save again to change that one."
+
+    @property
+    def subject(self):
+        """The identification that counts."""
+        return str(self.sample.current.pk) if self.sample.current else ""
+
+    def news(self, changed):
+        now = self.sample.current
+        if now and changed & {*editing.OF_AN_IDENTIFICATION}:
+            return (f"Somebody else identified it in the meantime: {now.scientificName}{now.identifiedBy and ', '}{now.identifiedBy}. "
+                    f"{self.if_again}")
 
     def field_for(self, name):
         field = super().field_for(name)
@@ -355,6 +423,7 @@ class IdentificationForm(IdentifyingForm):
     """What somebody says that it is, who has looked at the beetle again."""
     edits = False
     sections = (WHAT_IT_IS,)
+    if_again = "Save again if yours should count."
 
     def field_for(self, name):
         field = super().field_for(name)
@@ -364,19 +433,7 @@ class IdentificationForm(IdentifyingForm):
     def now(self, name):
         return timezone.localdate().isoformat() if name == "dateIdentified" else ""
 
-    @property
-    def seen(self):
-        """The identification that counted when they opened the page. After a question about it: the one that counts now."""
-        return str(self.sample.current.pk) if self.sample.current else ""
-
-    def clean(self):
-        super().clean()
-        if self.data.get("seen", "") != self.seen:
-            now = self.sample.current
-            self.add_error(None, f"Somebody else identified it in the meantime: {now.scientificName}{now.identifiedBy and ', '}{now.identifiedBy}. "
-                                 "Save again if yours should count.")
-
     def save(self, by):
         said = {name: self.cleaned_data[name] for name in self.fields}
-        editing.identify_again(self.sample.pk, said, by, name=self.its_name, seen=int(self.seen) if self.seen else None)
-        return "Saved. What it was said to be before is under “Earlier identifications”." if self.seen else "Saved."
+        editing.identify_again(self.sample.pk, said, by, name=self.its_name, seen=self.sample.current and self.sample.current.pk)
+        return "Saved. What it was said to be before is under “Earlier identifications”." if self.sample.current else "Saved."

@@ -114,7 +114,7 @@ def save_vial(pk, changes, by, only_this=False):
                 event.pk, event._state.adding, others = None, True, []   # a copy of it, with what is different
             vial.event = _save_event(event)
         if vial.project and vial.project._state.adding:
-            vial.project, _ = Project.objects.get_or_create(name__iexact=vial.project.name, defaults={"name": vial.project.name})
+            vial.project = Project.called(vial.project.name) or Project.objects.create(name=vial.project.name)
         vial.save()
         Update.objects.bulk_create(
             [Update(table=Update.VIAL, number=vial.pk, kind=Update.Kind.UPDATED, values=values, by=by)]
@@ -122,16 +122,22 @@ def save_vial(pk, changes, by, only_this=False):
         return 1 + len(others)
 
 
-def _save_event(event):
-    """Save it. When another event says exactly the same, and enough to be sure, the vials belong to that one from now on."""
+def twin_of(event):
+    """Another event that says exactly the same, and enough to be sure that it is the same one. Else None."""
     event.derive()
-    if event.is_known:
-        same = {field.name: getattr(event, field.name) for field in Event._meta.concrete_fields if not field.primary_key}
-        if twin := Event.objects.filter(**same).exclude(pk=event.pk).order_by("pk").first():
-            if event.pk:
-                event.vials.update(event=twin)
-                event.delete()
-            return twin
+    if not event.is_known:
+        return None
+    same = {field.name: getattr(event, field.name) for field in Event._meta.concrete_fields if not field.primary_key}
+    return Event.objects.filter(**same).exclude(pk=event.pk).order_by("pk").first()
+
+
+def _save_event(event):
+    """Save it. When it has a twin, the vials belong to that one from now on."""
+    if twin := twin_of(event):
+        if event.pk:
+            event.vials.update(event=twin)
+            event.delete()
+        return twin
     event.save()
     return event
 
@@ -147,15 +153,16 @@ def save_beetle(pk, changes, by, name=None):
         things, values = _set(changes, lambda field: said if field in OF_AN_IDENTIFICATION else sample)
         if not values:
             return False
+        # Of an identification only what is changed here: somebody can decide about its name at the same time
+        about_it = [field for field in values if field in OF_AN_IDENTIFICATION]
         if "scientificName" in values:
             was, said.name = said.taxon, name and names.keep(name)
             said.taxon = said.name and said.name.taxon
+            about_it += ["name", "taxon"]   # also when the species stays the same: what somebody decides now is about the old name
             if said.taxon != was:
                 values["taxon"] = [readable(was), readable(said.taxon)]
         for thing in things:
-            # Of an identification only what is changed here: somebody can decide about its name at the same time
-            only = thing is said and not said._state.adding
-            thing.save(update_fields=[field for field in (*values, "name") if field in ("name", *OF_AN_IDENTIFICATION)] if only else None)
+            thing.save(update_fields=about_it if thing is said and not said._state.adding else None)
         Update.objects.create(table=Update.BEETLE, number=pk, kind=Update.Kind.UPDATED, by=by, values=values)
         return True
 
@@ -170,9 +177,9 @@ def identify_again(pk, said, by, name, seen):
         before = sample.current
         if (before and before.pk) != seen:
             raise Clash("scientificName")
+        name = names.keep(name)   # before anything about an identification: who decides about a name does it in that order too
         if before:
             Identification.objects.filter(pk=before.pk).update(is_current=False)
-        name = names.keep(name)
         now = Identification.objects.create(sample=sample, name=name, taxon=name.taxon, **said)
         both = {field: [readable(getattr(one, field)) for one in (before or Identification(), now)] for field in OF_AN_IDENTIFICATION}
         Update.objects.create(table=Update.BEETLE, number=pk, kind=Update.Kind.UPDATED, by=by,

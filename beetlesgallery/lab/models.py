@@ -84,6 +84,11 @@ class Project(models.Model):
     def __str__(self):
         return self.name
 
+    @classmethod
+    def called(cls, name):
+        """The project with this name, by the rule of the constraint: capitals mean nothing. None when there is none."""
+        return cls.objects.alias(lower=Lower("name")).filter(lower=Lower(models.Value(name))).first()
+
 
 class Event(models.Model):
     """One time that somebody collected somewhere."""
