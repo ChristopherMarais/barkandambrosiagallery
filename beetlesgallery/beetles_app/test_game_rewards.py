@@ -200,7 +200,9 @@ class RecapTests(RewardsCase):
         recap = rewards.recap(self.user, timezone.now() - timedelta(hours=1))
         self.assertEqual((recap["labelled"], recap["skipped"], recap["scored"], recap["right"]), (6, 1, 4, 3))
 
-    def test_it_lists_the_badges_earned_in_the_sitting_only(self):
+    # A fixed afternoon: playing on a night of the full moon earns a badge too, so with today's date this fails then
+    @mock.patch("django.utils.timezone.now", return_value=datetime(2026, 10, 6, 16, 0, tzinfo=dt_timezone.utc))
+    def test_it_lists_the_badges_earned_in_the_sitting_only(self, _now):
         self.answers(5, days_ago=3)
         self.answers(5)
         recap = rewards.recap(self.user, timezone.now() - timedelta(hours=1))
