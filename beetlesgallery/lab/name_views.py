@@ -1,12 +1,14 @@
 """Samples, Names: which entry of our species list a name of the lab is (docs/samples.md). The work is done in names.py."""
 import json
 from collections import defaultdict
+from datetime import UTC, datetime
 
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import redirect, render
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
@@ -26,12 +28,17 @@ LISTS = {   # {which: (its label, the sentence above it)}
 }
 
 
-def in_list(which):
+def in_list(which, since=None):
+    """
+    The names in one of the lists. What somebody decides goes to "Decided". For a person who opened a list and is still in it,
+    `since` keeps what was decided after that in its place, or the next page would skip as many names as they decided.
+    """
     found = Name.objects.select_related("decided_by").annotate(samples=Count("identifications"))
     if which == "decided":
         return found.exclude(decided_at=None).order_by("-decided_at", "id")
-    found = found.filter(decided_at=None, samples__gt=0)   # a name that nobody used has nothing to decide
-    return found.exclude(taxon=None).order_by("name", "id") if which == "found" else found.filter(taxon=None).order_by("-samples", "name", "id")
+    here = Q(decided_at=None, taxon__isnull=which == "decide")
+    found = found.filter(here | Q(decided_at__gte=since) if since else here, samples__gt=0)   # nobody used it: nothing to decide
+    return found.order_by("name", "id") if which == "found" else found.order_by("-samples", "name", "id")
 
 
 def counts():
@@ -58,13 +65,22 @@ def with_entries(found):
     return found
 
 
+def opened_at(request):
+    """When somebody opened this list. The links to its other pages say it: ?since=, in seconds."""
+    try:
+        return datetime.fromtimestamp(int(request.GET["since"]), UTC)
+    except (KeyError, ValueError, OverflowError, OSError):
+        return timezone.now()
+
+
 @never_cache
 @area_required(SAMPLES_EDIT)
 @require_GET
 def samples_names(request):
     which, said = request.GET.get("show"), " ".join(request.GET.get("q", "").replace("\0", "").split())
-    which = which if which in LISTS else "decide"
-    found = in_list(which)
+    which, since, request.GET = which if which in LISTS else "decide", opened_at(request), request.GET.copy()
+    request.GET["since"] = int(since.timestamp())   # the links to the other pages are made from this
+    found = in_list(which, since)
     page = Paginator(found.filter(names.typed("name", said)) if said else found, PER_PAGE).get_page(request.GET.get("page"))
     return render(request, "lab/names.html", {
         "lists": [(key, LISTS[key][0], count) for key, count in counts().items()], "which": which, "about": LISTS[which][1],
