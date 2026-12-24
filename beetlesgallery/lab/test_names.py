@@ -5,7 +5,7 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.db import connection
+from django.db import OperationalError, connection
 from django.test import TestCase
 
 from beetlesgallery.beetles_app import species_draft
@@ -13,7 +13,7 @@ from beetlesgallery.beetles_app.models import Synonym, Taxon
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 from beetlesgallery.lab import names
 from beetlesgallery.lab.locking import Busy, updating
-from beetlesgallery.lab.models import Identification, Name, Row
+from beetlesgallery.lab.models import Identification, Load, Name, Row
 from beetlesgallery.lab.names import OurNames
 from beetlesgallery.lab.test_loading import LoadingCase
 from beetlesgallery.lab.testing import make_sample, make_species
@@ -258,6 +258,30 @@ class WhileACopyIsLoadedTests(NamesCase):
 
 class LookAgainTests(NamesCase):
     """Our own list was updated, or the lab's."""
+
+    def test_nobody_decides_in_the_meantime(self):
+        """All names are read, looked up and written. A decision between the first and the last of those would be written over."""
+        somebody, tried = connection.copy(), []   # their own connection
+        self.addCleanup(somebody.close)
+        somebody.set_autocommit(False)
+
+        def they_try(ours):
+            with somebody.cursor() as cursor, self.assertRaisesMessage(OperationalError, "could not obtain lock"):
+                cursor.execute("LOCK TABLE lab_row IN ROW EXCLUSIVE MODE NOWAIT")   # what decide() begins with
+            tried.append("decide")
+            return {}, []
+
+        with mock.patch.object(names, "look_up_all", side_effect=they_try):
+            names.look_again()
+        self.assertEqual(tried, ["decide"])
+
+    def test_our_list_is_updated_during_the_first_load(self):
+        """There are no samples yet. But the ones on their way have their names looked up in the list as it was."""
+        for state, times in ((Load.State.CHECKED, 0), (Load.State.LOADING, 1)):
+            Load.objects.create(file_name="lab.sqlite", state=state)
+            with mock.patch.object(names, "look_again") as again, self.captureOnCommitCallbacks(execute=True):
+                names.our_list_updated({})
+            self.assertEqual(again.call_count, times, state)
 
     def test_a_new_species_is_found(self):
         self.at_lab(1, "Fictus novus")

@@ -61,7 +61,7 @@ def samples(request):
     pictures = links.count_images(by_number.values(), request.user)
     lines = [{"sample": sample, "images": pictures[sample.pk], "place": shown.place(sample.vial.event),
               "when": shown.day(sample.vial.event.eventDate), "private": private and not sample.vial.is_public}
-             for sample in (by_number[pk] for pk in here)]
+             for sample in (by_number[pk] for pk in here if pk in by_number)]   # a load in between can have hidden one
 
     offered = browse.choices(visible, asked)
     chips = []

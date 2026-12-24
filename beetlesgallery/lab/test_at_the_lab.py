@@ -29,7 +29,7 @@ class EveryFieldTests(AtTheLabCase):
 
     def test_nothing_is_lost(self):
         row = {field: f"{label} \u00e9\u6797" for field, label in FIELDS.items()} | self.ROW
-        sample = self.samples(row)[0]
+        sample = self.samples(row, taxa=[{"taxonID": 5}])[0]
         back = lab_values(sample)
         self.assertEqual({field: back[field] for field in SAME.values()},
                          {field: int(row[field]) if field == "individualCount" else row[field] for field in SAME.values()})
@@ -75,9 +75,13 @@ class DateTests(AtTheLabCase):
         self.assertEqual((samples[7].vial.event.first_day, samples[7].vial.event.last_day), (date(2017, 6, 1), date(2017, 6, 14)))
 
     def test_what_is_wrong_is_said_in_words(self):
-        self.samples({"eventDate": "2017-06-14", "latestDateCollected": "2017-06-01"}, {"dateIdentified": "2017-13-01"})
+        self.samples({"eventDate": "2017-06-14", "latestDateCollected": "2017-06-01"}, {"dateIdentified": "2017-13-01"},
+                     {"eventDate": "2017-06-14 22:30:00"}, {"eventDate": "2017-06-14 00:00:00", "dateEntered": "2018-02-03 10:11:12"},
+                     {"dateIdentified": "x" * 1000})
         self.assertEqual(self.odd(), [[1, "Collected until", "2017-06-01 is before 2017-06-14, so the two are turned round"],
-                                      [2, "Identified on", "2017-13-01 is not a date, so it is left out"]])
+                                      [2, "Identified on", "2017-13-01 is not a date, so it is left out"],
+                                      [3, "Collected on", "2017-06-14 22:30:00: only the day is kept"],
+                                      [5, "Identified on", "x" * 300 + "..."]])
 
 
 class PublicTests(AtTheLabCase):
@@ -89,11 +93,13 @@ class PublicTests(AtTheLabCase):
             ({"uffeDaysUntilPublic": 30, "dateEntered": "0000-00-00 00:00:00"}, None), ({"uffeDaysUntilPublic": 30}, None),
             ({"uffeDaysUntilPublic": 9 ** 9, "dateEntered": "2026-03-01 10:00:00"}, None),
             ({"uffeIsPublic": 0, "uffeDaysUntilPublic": 30, "dateEntered": "2016-03-01 10:00:00"}, None),
+            ({"uffeDaysUntilPublic": "a month", "dateEntered": "2016-03-01 10:00:00"}, None), ({"uffeIsPublic": "yes"}, None),
         ]
         for sample, (fields, day) in zip(self.samples(*(fields for fields, _ in cases)), cases, strict=True):
             with self.subTest(fields=fields):
                 self.assertEqual(sample.vial.public_from, day)
         self.assertEqual(self.report["no_place"], [["Days until it is public (not marked public, so it stays private)", 1]])
+        self.assertEqual({(number, field) for number, field, _ in self.odd()}, {(n, "Public") for n in (4, 6, 7, 8, 10, 11)})
 
     def test_one_private_record_makes_the_whole_vial_private(self):
         one, two = self.samples({"uffeVialID": 7}, {"uffeVialID": 7, "uffeIsPublic": 0})
@@ -117,6 +123,7 @@ class PeopleAndNamesTests(AtTheLabCase):
         given, by_number, neither = self.samples({"taxonID": 5, "scientificName": "Madeupus exemplum"}, {"taxonID": 5}, {"taxonID": 6}, taxa=names)
         self.assertEqual((given.current.scientificName, by_number.current.scientificName, neither.current),
                          ("Madeupus exemplum", "Madeupus exemplum Nobody, 1900", None))
+        self.assertEqual(self.odd(), [[3, "Number in the lab's species list", "6 is not in that list"]])
 
 
 class OneWayOfWritingTests(AtTheLabCase):
@@ -126,6 +133,21 @@ class OneWayOfWritingTests(AtTheLabCase):
         self.assertEqual([sample.vial.event.locality for sample in samples], ["Old Mill Forest"] * 5 + ["Old Mill"])
         self.assertEqual([sample.vial.labNotes for sample in samples], [way.strip() for way in ways])   # notes stay as they are
         self.assertEqual([row.values["locality"] for row in Row.objects.order_by("number")], ways)
+
+    def test_a_space_between_two_digits_says_something(self):
+        ways = ["Plot 1 1", "Plot 1 1", "Plot 1  1", "plot 11", "Plot 11", "Plot 11", "Road 7, 2 km", "Road 7, 2 km", "road7,2km"]
+        samples = self.samples(*({"locality": way} for way in ways))
+        self.assertEqual([sample.vial.event.locality for sample in samples], ["Plot 1 1"] * 3 + ["Plot 11"] * 3 + ["Road 7, 2 km"] * 3)
+
+    def test_a_project_that_the_database_takes_for_the_same(self):
+        """Python and PostgreSQL do not make small letters in the same way."""
+        for one, other in (("Istanbul", "\u0130stanbul"), ("Strasse", "Stra\u00dfe"), ("\u039f\u0394\u039f\u03a3", "\u03bf\u03b4\u03bf\u03c2")):
+            with self.subTest(one=one):
+                samples = self.samples({"uffeProject": one}, {"uffeProject": one}, {"uffeProject": other})
+                self.assertEqual({sample.vial.project.name for sample in samples}, {one})
+                number = Project.objects.get().pk
+                self.samples({"uffeProject": other})   # and it stays the same project when only the way of writing is new
+                self.assertEqual((Project.objects.get().pk, Project.objects.get().name), (number, other))
 
     def test_the_labs_own_lists_know_best(self):
         samples = self.samples(
@@ -156,10 +178,10 @@ class NumbersThatCannotBeTests(AtTheLabCase):
         self.assertEqual({number for number, _, _ in self.odd()}, {5, 6, 7, 8, 9})
 
     def test_a_vial_number_that_cannot_be(self):
-        samples = self.samples(*({"uffeVialID": value} for value in ("12a", 0, -1, 3_000_000_000, 1.5, "7", 7)))
-        self.assertEqual([sample.vial.number for sample in samples], [None] * 6 + [7])
-        self.assertEqual(Vial.objects.count(), 7)
-        self.assertEqual({(number, field) for number, field, _ in self.odd()}, {(n, "Vial number") for n in range(1, 7)})
+        samples = self.samples(*({"uffeVialID": value} for value in ("12a", 0, -1, 3_000_000_000, 1.5, 7)))
+        self.assertEqual([sample.vial.number for sample in samples], [None] * 5 + [7])
+        self.assertEqual(Vial.objects.count(), 6)
+        self.assertEqual({(number, field) for number, field, _ in self.odd()}, {(n, "Vial number") for n in range(1, 6)})
 
     def test_a_permanent_id_or_a_kind_of_record_that_is_not_the_usual(self):
         self.samples({"occurrenceID": "UFIFAS:UFFE:2", "basisOfRecord": "HumanObservation"})

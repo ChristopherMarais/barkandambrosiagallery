@@ -1,5 +1,6 @@
 """The tab "Compare": the beetles that are something else at the lab than in the gallery."""
 import re
+from unittest import mock
 
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -8,6 +9,9 @@ from beetlesgallery.beetles_app.areas import BROWSE_IMAGES, SAMPLES_BROWSE, SAMP
 from beetlesgallery.beetles_app.models import AreaGrant
 from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_image
 
+from . import links
+from .links import samples_with
+from .models import Vial
 from .test_links import words
 from .testing import make_sample, make_species, person
 
@@ -126,6 +130,18 @@ class ComparePageTests(PageBehaviourCase):
         self.assertEqual(self.all_rows(self.reader), {"different": [("Vial 1", "Fictus minor", "Alius unus", "1 image")]})
         AreaGrant.objects.create(user=self.reader, area=BROWSE_IMAGES, allowed=False)
         self.assertEqual(self.all_rows(self.reader), {})
+
+    def test_a_copy_is_loaded_in_between(self):
+        """The page is made with several queries. A vial that is not public any more after the first ones is left out."""
+        for number in (1, 2):
+            self.vial(number, self.minor, "Alius unus")
+
+        def hide_one(numbers, user):
+            Vial.objects.filter(number=1).update(public_from=None)
+            return samples_with(numbers, user)
+
+        with mock.patch.object(links, "samples_with", hide_one):
+            self.assertEqual([row[0] for row in self.rows(self.reader)], ["Vial 2"])
 
     def test_fifty_on_a_page_in_the_same_number_of_queries(self):
         self.vial(1, self.minor, "Alius unus")

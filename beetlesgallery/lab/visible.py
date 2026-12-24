@@ -1,6 +1,7 @@
 """
 Who sees which samples (docs/samples.md). Whatever lists, counts, finds, links or sends samples starts here, so that a
-private sample does not show up anywhere for somebody without "See private samples": not even as a number.
+private sample does not show up anywhere for somebody without "See private samples": not even as a number. Nor does one that
+is no longer at the lab, because nobody can say any more whether it is public.
 """
 from django.db.models import FilteredRelation, Q
 from django.utils import timezone
@@ -26,7 +27,7 @@ def visible_samples(user):
 
 def public_samples(samples):
     """Of these, the ones that somebody without "See private samples" sees: for what is made to be passed on."""
-    return samples.filter(vial__public_from__lte=timezone.now().date())
+    return samples.filter(vial__public_from__lte=timezone.now().date(), gone_since=None)
 
 
 def with_everything(samples):

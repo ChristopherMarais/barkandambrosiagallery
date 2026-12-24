@@ -1,9 +1,11 @@
 """Samples, Data: who may load samples, and the way from choosing a file to loading it (load_views.py)."""
+import tempfile
 from datetime import timedelta
+from pathlib import Path
 from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import override_settings
+from django.test import Client, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -87,7 +89,7 @@ class FromFileToSamplesTests(LoadPageCase):
         self.assertContains(page, "Nothing is loaded yet.")
         self.assertNotContains(page, "data-ask=")
         self.assertEqual(Sample.objects.count(), 0)
-        self.assertEqual(self.client.get(reverse("samples_load_state", args=[load.pk])).json(), {"state": "checked"})
+        self.assertEqual(self.client.get(reverse("samples_load_state", args=[load.pk])).json(), {"state": "checked", "takes_long": False})
         self.assertContains(self.client.get(reverse("samples_data")), 'data-testid="open-load"')
 
         self.client.force_login(self.superuser)   # somebody else may say yes
@@ -175,9 +177,37 @@ class FromFileToSamplesTests(LoadPageCase):
     def test_no_file_or_one_that_is_too_big(self):
         self.assertEqual(self.client.post(reverse("samples_load_file")).json()["error"], "Choose a file first.")
         with override_settings(MAX_UPLOAD_SIZE_SAMPLES=1024 * 1024):
-            answer = self.upload(b"x" * (1024 * 1024 + 1))
-        self.assertEqual((answer.status_code, answer.json()["error"]), (400, "The file must be under 1 MB."))
+            for size, kept in ((1024 * 1024 + 1, True), (3 * 1024 * 1024, False)):   # much too big: not kept while it comes in
+                answer = self.upload(b"x" * size)
+                self.assertEqual((answer.status_code, answer.json()["error"]), (400, "The file must be under 1 MB."))
+                self.assertEqual("file" in answer.wsgi_request.FILES, kept)
         self.assertFalse(Load.objects.exists())
+
+    def test_the_file_is_never_on_the_disk(self):
+        """It has the lab's passwords in it, and the folder for uploads goes into the backups."""
+        there = []
+        with tempfile.TemporaryDirectory() as folder, override_settings(FILE_UPLOAD_MAX_MEMORY_SIZE=10, FILE_UPLOAD_TEMP_DIR=folder):
+            def take(data):
+                there.append((len(data), [path.name for path in Path(folder).iterdir()]))
+                raise loading.Unusable("stop here")
+
+            with mock.patch.object(loading, "take", take):
+                self.upload(b"x" * 1000)
+        self.assertEqual(there, [(1000, [])])
+
+    def test_another_website_cannot_send_a_file(self):
+        """The usual check on that comes later here, after it is said where the file goes. It has to be there all the same."""
+        browser = Client(enforce_csrf_checks=True, headers={"x-requested-with": "XMLHttpRequest"})
+        browser.force_login(self.loader)
+
+        def send(**headers):
+            file = SimpleUploadedFile("lab.sqlite", lab_file({"resources": [{"uffeID": 1}]}))
+            with mock.patch.object(check_load_task, "delay"):
+                return browser.post(reverse("samples_load_file"), {"file": file}, headers=headers).status_code
+
+        self.assertEqual((send(), Load.objects.count()), (403, 0))
+        page = browser.get(reverse("samples_data"))
+        self.assertEqual((send(**{"x-csrftoken": str(page.context["csrf_token"])}), Load.objects.count()), (200, 1))
 
     def test_a_wrong_file_says_what_is_wrong(self):
         page = self.client.get(self.upload(b"no database", name="<b>notes.txt").json()["url"])
@@ -206,6 +236,10 @@ class FromFileToSamplesTests(LoadPageCase):
         load = Load.objects.create(file_name="lab.sqlite", state=State.LOADING)
         page = reverse("samples_load", args=[load.pk])
         self.assertNotContains(self.client.get(page), 'value="discard"')
+        self.assertNotContains(self.client.get(page), " data-takes-long")
         Load.objects.update(state_since=timezone.now() - timedelta(minutes=16))
+        # A page that is open hears of it, and opens itself again: once, because then it says so itself
+        self.assertEqual(self.client.get(reverse("samples_load_state", args=[load.pk])).json(), {"state": "loading", "takes_long": True})
+        self.assertContains(self.client.get(page), " data-takes-long")
         self.assertContains(self.client.get(page), 'value="discard"')
         self.assertEqual(self.do(load, "discard"), State.DISCARDED)

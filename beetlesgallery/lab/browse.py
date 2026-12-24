@@ -41,6 +41,7 @@ SORTS = {
 A_NUMBER = re.compile(r"\s*(?:(vial|uffe)[\s_#:.\-]*)?(\d+)\s*", re.IGNORECASE)
 A_YEAR = re.compile(r"(1[89]|20)\d\d")
 LARGEST = 2**31 - 1   # more than a number column can hold
+MOST_WORDS = 20       # that a search looks for: each of them is compared with everything a sample says
 
 
 def read(query):
@@ -72,15 +73,15 @@ def search(rows, text, private):
             return rows.none()
         wanted = {"vial": Q(vial__number=number), "uffe": Q(pk=number)}
         return rows.filter(wanted.get(kind) or wanted["vial"] | wanted["uffe"])
-    fields = (*SEARCHED, "vial__labNotes") if private else SEARCHED
-    for word in text.split():
+    fields, wanted = (*SEARCHED, "vial__labNotes") if private else SEARCHED, Q()
+    for word in text.split()[:MOST_WORDS]:
         found = Q()
         for field in fields:
             found |= Q(**{f"{field}__icontains": word})
         if A_YEAR.fullmatch(word):
             found |= Q(vial__event__first_day__year=word) | Q(vial__event__last_day__year=word)
-        rows = rows.filter(found)
-    return rows
+        wanted &= found
+    return rows.filter(wanted)   # all in one filter: each filter would join the names of the samples again
 
 
 def a_date(text, last=False):
@@ -97,6 +98,8 @@ def narrow(rows, asked, visible, private, user):
     problems = []
     if "q" in asked:
         rows = search(rows, asked["q"], private)
+        if len(asked["q"].split()) > MOST_WORDS:
+            problems.append(f"Only the first {MOST_WORDS} words were searched for.")
     if "event" in asked:   # by one of its records: the event's own number could be that of a private record
         rows = rows.filter(vial__event__in=visible.filter(pk=a_number(asked["event"])).values("vial__event"))
     for name, field in EXACT.items():
