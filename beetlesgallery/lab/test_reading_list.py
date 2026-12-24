@@ -1,0 +1,215 @@
+"""Reading the list of samples: what a search means, what the filters say, and who is offered what."""
+import html
+import re
+from datetime import timedelta
+
+from django.urls import reverse
+from django.utils import timezone
+
+from beetlesgallery.beetles_app.areas import SAMPLES_DOWNLOAD, SAMPLES_EDIT
+
+from . import browse, editing
+from .models import SwitchDay, Update, Vial
+from .test_browse import BrowseCase
+from .test_links import words
+from .testing import make_sample, person
+
+
+def said(page):
+    return " ".join(html.unescape(words(page.content.decode())).split())
+
+
+def without_tokens(page):
+    return re.sub(r'(csrfmiddlewaretoken" value=|nonce=|csrf-token" content=)"[^"]*"', "", page.content.decode())
+
+
+class ReaderTests(BrowseCase):
+    def test_who_sees_only_public_samples_is_told(self):
+        make_sample(id=1, vial=10)
+        line = "You see the samples that are public."
+        self.assertIn(line, said(self.get(self.browser)))
+        self.assertNotIn(line, said(self.get(self.insider)))
+        before = without_tokens(self.get(self.browser))
+        make_sample(id=2, vial=20, public=False)
+        self.assertEqual(without_tokens(self.get(self.browser)), before)
+
+    def test_each_row_says_how_many_of_which_sex(self):
+        make_sample(id=1, vial=10, individualCount=3, sex="2 f, 1 m")
+        make_sample(id=2, vial=10, individualCount=1)
+        make_sample(id=3, vial=10, sex="m")
+        page = said(self.get(self.browser, sort="oldest"))
+        for text in ("3 beetles, 2 f, 1 m", "1 beetle", "Not identified m"):
+            self.assertIn(text, page)
+
+
+class DayTests(BrowseCase):
+    def setUp(self):
+        super().setUp()
+        make_sample(id=1, vial=1, locality="Mill", eventDate="2017-06-07")
+        make_sample(id=2, vial=2, locality="Mill", eventDate="2017-06-02/2017-06-14")
+        make_sample(id=3, vial=3, locality="Mill", eventDate="2017-07-06")
+        make_sample(id=4, vial=4, locality="Mill", eventDate="2016-06-07", fieldNumber="Jun 7 2017 A")
+        make_sample(id=5, vial=5, locality="Ford", eventDate="2017-06-07")
+
+    def test_a_day_is_looked_for_among_the_days_of_collecting(self):
+        for text in ("7 Jun 2017", "June 7, 2017", "7.vi.2017", "2017-06-07", "6/7/2017 mill 2017-06-07"):
+            found = set(self.found(q=text))
+            self.assertNotIn(4, found, text)
+        self.assertEqual(set(self.found(q="7 Jun 2017")), {1, 2, 5})
+        self.assertEqual(set(self.found(q="mill 7 Jun 2017")), {1, 2})
+        self.assertEqual(set(self.found(q="7 Jun 2017 ford")), {5})
+        self.assertEqual(set(self.found(q="2017-06-14")), {2})
+        self.assertEqual(set(self.found(q="6/14/2017")), {2})
+        self.assertEqual(set(self.found(q="June 2017 mill")), {1, 2})
+
+    def test_a_day_that_is_not_known_as_exactly_is_no_answer(self):
+        """Any day of 2017 would find all the samples that are only known to be from 2017."""
+        for number, when in enumerate(("2017", "2017-06", "2017-05/2017-08", "2016/2018", "2016-12-30/2017-07-01"), 10):
+            make_sample(id=number, vial=number, eventDate=when)
+        self.assertEqual(set(self.found(q="7 Jun 2017")), {1, 2, 5, 14})
+        self.assertEqual(set(self.found(q="5-9 Jun 2017")), {1, 2, 5, 14})
+        self.assertEqual(set(self.found(q="June 2017")), {1, 2, 5, 11, 12, 14})
+        self.assertEqual(set(self.found(q="2016-2018")), {1, 2, 3, 4, 5, 10, 11, 12, 13, 14})
+        self.assertEqual(set(self.found(**{"from": "7 Jun 2017", "until": "7 Jun 2017"})), {1, 2, 5, 10, 11, 12, 13, 14})   # what it can be
+
+    def test_a_day_in_a_text_is_found_the_way_it_is_typed(self):
+        make_sample(id=6, vial=6, occurrenceRemarks="photo on 3-Mar-2015, sent on")
+        make_sample(id=7, vial=7, labNotes="mailed 4-Mar-2015")
+        self.assertEqual(self.found(q="Jun 7 2017 A"), [4])
+        self.assertEqual(self.found(q="photo 3-Mar-2015"), [6])
+        self.assertEqual(self.found(q="3 Mar 2015"), [])
+        self.assertEqual(self.found(self.insider, q="4-Mar-2015"), [7])
+        self.assertEqual(self.found(q="4-Mar-2015"), [])   # the lab notes are not for everybody
+
+    def test_a_year_alone_is_a_word_as_before(self):
+        self.assertEqual(set(self.found(q="mill 2016")), {4})
+
+    def test_both_days_when_it_can_be_two(self):
+        page = self.get(self.browser, q="6/7/2017")
+        self.assertIn("6/7/2017 can be 7 Jun 2017 or 6 Jul 2017: both are here.", said(page))
+        self.assertEqual({line["sample"].pk for line in page.context["lines"]}, {1, 2, 3, 5})
+        self.assertNotContains(self.get(self.browser, q="7 Jun 2017"), "both are here")
+
+    def test_the_filters_read_days_like_the_forms(self):
+        for said_as in ("14 Jun 2017", "14.vi.2017", "2017-06-14", "June 14, 2017"):
+            self.assertEqual(set(self.found(**{"from": said_as, "until": said_as})), {2}, said_as)
+        self.assertContains(self.get(self.browser, **{"from": "14 Jun 2017"}), "Collected from: <strong>14 Jun 2017</strong>")
+        self.assertContains(self.get(self.browser), 'placeholder="14 Jun 2019"')
+
+    def test_a_day_that_cannot_be_read_gives_no_list(self):
+        for typed, why in (("31 Jun 2017", "There is no such day."), ("6/7/2017", "This can be more than one day"), ("7-Jun-17", "Write the whole year."),
+                           ("last year", "Write it like 14 Jun 2019.")):
+            page = self.get(self.browser, **{"until": typed})
+            self.assertIn(f"Collected until: {why}", said(page))
+            for word in ('data-testid="sample-list"', 'data-testid="samples-found"', 'data-testid="samples-none"', "Download"):
+                self.assertNotContains(page, word)
+
+    def test_nor_a_file(self):
+        boss = person("taker", SAMPLES_DOWNLOAD)
+        self.client.force_login(boss)
+        answer = self.client.get(reverse("samples_table"), {"from": "31 Jun 2017"})
+        self.assertEqual(answer.status_code, 302)
+        self.assertEqual(answer["Location"], f"{reverse('samples')}?from=31+Jun+2017")
+        self.assertEqual(self.client.get(reverse("samples_table"), {"from": "2017"}).status_code, 200)
+
+
+class TextTests(BrowseCase):
+    def test_remarks_and_field_notes_are_searched(self):
+        make_sample(id=1, vial=1, occurrenceRemarks="infected log")
+        make_sample(id=2, vial=2, identificationRemarks="odd elytra")
+        make_sample(id=3, vial=3, fieldNotes="burnt stand")
+        for text, expected in (("infected log", [1]), ("elytra", [2]), ("burnt", [3])):
+            self.assertEqual(self.found(q=text), expected)
+
+
+class NumberTests(BrowseCase):
+    def test_a_number_that_is_no_vial(self):
+        make_sample(id=500, vial=10)
+        make_sample(id=501)
+        for user, start in ((self.browser, "No public vial has this number."), (self.insider, "There is no vial 500.")):
+            self.assertIn(f"{start} Record 500 is in vial 10.", said(self.get(user, q="500")))
+        self.assertIn("No public vial has this number. Record 501 is not in a vial.", said(self.get(self.browser, q="501")))
+        self.assertIn("No public vial has this number.", said(self.get(self.browser, q="vial 999")))
+        for text in ("10", "uffe 500", "freedonia", "9" * 30):
+            self.assertNotIn("vial has this number", said(self.get(self.browser, q=text)), text)
+
+    def test_the_same_whether_or_not_there_is_a_private_one(self):
+        make_sample(id=500, vial=10)
+        before = [without_tokens(self.get(self.browser, q=number)) for number in ("500", "600", "700")]
+        make_sample(id=600, vial=700, public=False)
+        make_sample(id=601, vial=600, public=False)
+        self.assertEqual([without_tokens(self.get(self.browser, q=number)) for number in ("500", "600", "700")], before)
+
+    def test_who_sees_private_samples_hears_of_an_empty_vial(self):
+        make_sample(id=1, vial=10, gone_since="2026-01-01T00:00:00Z")
+        Vial.objects.create(number=11, event=Vial.objects.get().event)
+        for number, told in ((10, "Everything in vial 10 was removed."), (11, "Vial 11 is empty now.")):
+            page = self.get(self.insider, q=str(number))
+            self.assertIn(told, said(page))
+            self.assertContains(page, f'href="{reverse("samples_vial", args=[number])}"')
+            self.assertIn("No public vial has this number.", said(self.get(self.browser, q=str(number))))
+
+
+class PublicFilterTests(BrowseCase):
+    def setUp(self):
+        super().setUp()
+        make_sample(id=1, vial=1)
+        make_sample(id=2, vial=2, public=False)
+        make_sample(id=3, vial=3, public=False)
+        Vial.objects.filter(number=3).update(public_from=timezone.now().date() + timedelta(days=30))
+
+    def test_the_two_kinds_of_not_public(self):
+        self.assertEqual(self.found(self.insider, private="1"), [3, 2])
+        self.assertEqual(self.found(self.insider, private="later"), [3])
+        self.assertEqual(self.found(self.browser, private="later"), [1])
+        page = self.get(self.insider, private="later")
+        self.assertContains(page, '<option value="later" selected>Not public yet, from a later day</option>')
+        self.assertContains(page, "Public: <strong>Not public yet, from a later day</strong>")
+        self.assertNotContains(self.get(self.browser), 'name="private"')
+
+
+class MineTests(BrowseCase):
+    def setUp(self):
+        super().setUp()
+        SwitchDay.objects.create()
+        self.editor = person("editor", SAMPLES_EDIT)
+        for number in (1, 2, 3):
+            make_sample(id=number, vial=number)
+        self.other = person("other", SAMPLES_EDIT)
+
+    def test_only_what_i_entered_or_updated(self):
+        editing.save_beetle(1, {"sex": ("", "f")}, self.editor)
+        editing.save_vial(Vial.objects.get(number=2).pk, {"preparations": ("", "pin")}, self.editor)
+        editing.save_beetle(3, {"sex": ("", "f")}, self.other)
+        self.assertEqual(self.found(self.editor, mine="1"), [2, 1])
+        self.assertContains(self.get(self.editor, mine="1"), "Only what I entered or updated")
+        for user in (self.browser, self.insider):
+            self.assertEqual(self.found(user, mine="1"), [3, 2, 1])
+            self.assertNotContains(self.get(user), "Only what I entered")
+
+    def test_updated_last(self):
+        editing.save_beetle(1, {"sex": ("", "f")}, self.editor)
+        editing.save_vial(Vial.objects.get(number=2).pk, {"preparations": ("", "pin")}, self.editor)
+        self.assertEqual(self.found(self.insider, sort="updated"), [2, 1, 3])
+        self.assertEqual(self.found(self.browser, sort="updated"), [3, 2, 1])
+        self.assertContains(self.get(self.insider), "Updated last")
+        self.assertNotContains(self.get(self.browser), "Updated last")
+        Update.objects.filter(table=Update.BEETLE).update(made_at=timezone.now() + timedelta(days=1))
+        self.assertEqual(self.found(self.insider, sort="updated"), [1, 2, 3])
+        self.assertIn("updated", browse.SORTS)
+
+
+class DownloadHintTests(BrowseCase):
+    def test_who_may_not_download_is_told_whom_to_ask(self):
+        make_sample(id=1, vial=10)
+        hint = "To download this list, ask for “Download samples”."
+        self.assertIn(hint, said(self.get(self.insider)))
+        self.assertNotIn(hint, said(self.get(self.browser)))
+        self.assertNotIn(hint, said(self.get(person("taker", SAMPLES_DOWNLOAD))))
+
+
+class SubspeciesTests(BrowseCase):
+    def test_a_species_that_is_only_there_as_subspecies(self):
+        make_sample(id=1, vial=1, species="Fictus confusus confusus")
+        make_sample(id=2, vial=2, species="Altofictus confusus")
+        self.assertEqual(self.found(species="Fictus confusus"), [1])

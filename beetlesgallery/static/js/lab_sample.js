@@ -20,7 +20,7 @@
       const look = () => {
         const mine = ++asked, specimen = box.value.trim();
         const say = (html) => { if (mine === asked) this.innerHTML = html; };
-        if (specimen) ask(this.dataset.url, specimen).then(say, () => say(''));
+        if (/^\s*(vial|uffe)/i.test(specimen)) ask(this.dataset.url, specimen).then(say, () => say(''));   // only that can be one
         else say('');
       };
       box.addEventListener('input', function () { clearTimeout(waiting); waiting = setTimeout(look, 300); });

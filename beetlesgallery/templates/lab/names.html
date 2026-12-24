@@ -24,7 +24,7 @@
   </div>
 
   {% if names %}
-  <ul class="mt-3 divide-y divide-gray-200 rounded-xl border border-gray-200 bg-white" id="names-list" data-testid="names-list" data-species="{% url 'samples_species' %}">
+  <ul class="mt-3 divide-y divide-gray-200 rounded-xl border border-gray-200 bg-white" id="names-list" data-testid="names-list" data-species="{% url 'samples_species' %}?decide=1">
     {% for name in names %}{% include "lab/includes/name.html" %}{% endfor %}
   </ul>
   {% include "beetles/includes/pager.html" with page=page param="page" anchor="names" %}
@@ -68,6 +68,16 @@
         });
     });
 
+    // "Search our list" opens with the cursor in the box. Left on the button, the first space typed would close it again
+    list.addEventListener('click', function (event) {
+      const summary = event.target.closest('summary[data-search]');
+      if (!summary) return;
+      event.preventDefault();
+      const details = summary.parentElement;
+      details.open = !details.open;
+      if (details.open) details.querySelector('[data-find]').focus();
+    });
+
     // Another entry of our list: look it up while somebody types
     let waiting, asked = 0;
     list.addEventListener('input', function (event) {
@@ -76,7 +86,7 @@
       clearTimeout(waiting);
       waiting = setTimeout(function () {
         const mine = ++asked;
-        fetch(list.dataset.species + '?q=' + encodeURIComponent(box.value), { headers: { 'X-Silent-Loading': '1' } })
+        fetch(list.dataset.species + '&q=' + encodeURIComponent(box.value), { headers: { 'X-Silent-Loading': '1' } })
           .then(function (answer) { return answer.ok && !answer.redirected ? answer.text() : ''; })
           .then(function (html) {
             if (mine === asked) box.closest('details').querySelector('[data-found]').innerHTML = html;

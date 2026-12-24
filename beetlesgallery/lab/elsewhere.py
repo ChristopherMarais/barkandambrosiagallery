@@ -28,11 +28,14 @@ def taxon_page(rank, entry, user):
 
 
 def groups_of(entry, user):
-    """[(rank, name, its page)], from the subfamily down. A row for a group has that as its genus too: each name once."""
+    """
+    [(rank, name, its page)], from the subfamily down. A row for a group has that as its genus too: each name once. A row for a
+    subtribe has it there as well, and that is no genus.
+    """
     names = {}
     for rank in RANKS:
         names.setdefault(getattr(entry, rank), rank)
-    return [(rank, name, taxon_page(rank, entry, user)) for name, rank in names.items() if name]
+    return [(rank, name, taxon_page(rank, entry, user)) for name, rank in names.items() if name and name != entry.subtribe]
 
 
 def as_images(entry):
@@ -56,13 +59,14 @@ def of_entries(entries, user):
     entries = list({entry.pk: entry for entry in entries}.values())
     found = {entry.valid_species_id: {"groups": groups_of(entry, user)} for entry in entries}
     species = [entry for entry in entries if links.is_species(entry)]
+    with_images = [entry for entry in species if as_images(entry)]   # without genus and species, every image would be counted
     images = count_each(links.visible_images(user), "image_asset", [
-        Q(**{f"taxon__{rank}": name for rank, name in as_images(entry).items()}) for entry in species])
+        Q(**{f"taxon__{rank}": name for rank, name in as_images(entry).items()}) for entry in with_images])
     samples = count_each(visible_samples(user), "pk", [browse.of_entry(entry.scientific_name) for entry in species])
-    for entry, some_images, some_samples in zip(species, images, samples):
-        found[entry.valid_species_id] |= {
-            "images": (some_images, f"{reverse('beetles_image_browser')}?{urlencode(as_images(entry))}"),
-            "samples": (some_samples, f"{reverse('samples')}?{urlencode({'species': entry.scientific_name})}")}
+    for entry, number in zip(with_images, images):
+        found[entry.valid_species_id]["images"] = (number, f"{reverse('beetles_image_browser')}?{urlencode(as_images(entry))}")
+    for entry, number in zip(species, samples):
+        found[entry.valid_species_id]["samples"] = (number, f"{reverse('samples')}?{urlencode({'species': entry.scientific_name})}")
     return found
 
 
@@ -75,7 +79,8 @@ def of_filters(asked, user):
         entry = rank in asked and Taxon.objects.filter(**{f"{field}__iexact": " ".join(asked[rank].split())}).first()
         if entry:
             names = as_images(entry) if rank == "species" else {rank: getattr(entry, rank)}
-            number, = count_each(links.visible_images(user), "image_asset", [Q(**{f"taxon__{name}": value for name, value in names.items()})])
+            number, = count_each(links.visible_images(user), "image_asset", [Q(**{f"taxon__{name}": value for name, value in names.items()})]
+                                 ) if names else [0]
             return {"name": getattr(entry, field), "rank": rank, "page": taxon_page(rank, entry, user),
                     "images": (number, f"{reverse('beetles_image_browser')}?{urlencode(names)}")}
     return None
@@ -87,14 +92,15 @@ def tools(user, sample=None):
     Taxonomy Browser start there.
     """
     entry = sample and sample.current and sample.current.taxon
-    rank, group, its_page = groups_of(entry, user)[-1] if entry else ("", "", "")
+    groups = groups_of(entry, user) if entry else []
+    rank, group, its_page = groups[-1] if groups else ("", "", "")
     found = []
     if sample and links.images_of([sample], user).exists():
         found.append(("Its images", f"{links.page_of(sample)}#sample-images"))
     if may_open(user, IDENTIFY):   # nothing of the lab gets into the gallery by accident: "Don't keep my image" is ticked there
         found.append(("IBBI-AI looks at a photo", f"{reverse(IDENTIFY.url_name)}?keep_image=0"))
     if may_open(user, KEY):
-        only_there = entry and not links.is_species(entry)
+        only_there = group and not links.is_species(entry)
         found.append(("Identification key", reverse(KEY.url_name) + (f"?{urlencode({'scope': f'{rank}:{group}'})}" if only_there else "")))
     if has_area(user, TAXONOMY_BROWSE):
         found.append(("Taxonomy browser", its_page or reverse("taxonomy_browser")))

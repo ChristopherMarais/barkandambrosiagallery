@@ -94,13 +94,13 @@ class AboutASpeciesTests(ElsewhereCase):
             "Madeupinae": "/taxonomy/?subfamily=Madeupinae", "Madeupini": "/taxonomy/?subfamily=Madeupinae&tribe=Madeupini",
             "Fictus": "/taxonomy/?subfamily=Madeupinae&tribe=Madeupini&genus=Fictus"}))   # no images, and this is its only sample
         make_beetle(taxon=self.minor)
-        self.assertEqual(self.about(self.reader)[0], "Madeupinae › Madeupini › Fictus 1 image")
+        self.assertEqual(self.about(self.reader)[0], "Madeupinae › Madeupini › Fictus 1 image of this species")
         make_beetle(taxon=self.minor)
         make_sample(id=2, species="Fictus minor")
         said, found = self.about(self.reader)
-        self.assertEqual(said, "Madeupinae › Madeupini › Fictus 2 images 2 samples")
-        self.assertEqual(self.images_at(self.reader, found["2 images"]), 2)
-        self.assertEqual(self.list_at(self.reader, found["2 samples"]), {1, 2})
+        self.assertEqual(said, "Madeupinae › Madeupini › Fictus 2 images of this species 2 samples of this species")
+        self.assertEqual(self.images_at(self.reader, found["2 images of this species"]), 2)
+        self.assertEqual(self.list_at(self.reader, found["2 samples of this species"]), {1, 2})
 
     def test_the_numbers_are_those_behind_the_links(self):
         """Of one species, with its subspecies, and not of others with a name that begins the same."""
@@ -112,11 +112,11 @@ class AboutASpeciesTests(ElsewhereCase):
             for _ in range(3):
                 make_sample(species=name)
             make_sample(vial=100 + n, species=name)
-        for number, said in ((100, "4 images 8 samples"), (101, "2 images 4 samples"), (102, "2 images 4 samples"), (103, "2 images 4 samples")):
+        for number, said in ((100, "4 images of this species 8 samples of this species"), (101, "2 images of this species 4 samples of this species"), (102, "2 images of this species 4 samples of this species"), (103, "2 images of this species 4 samples of this species")):
             text, found = self.about(self.reader, number)
             self.assertEqual(text, f"Madeupinae › Madeupini › Fictus {said}")
-            images, samples = said.split(" images ")
-            self.assertEqual(self.images_at(self.reader, found[f"{images} images"]), int(images))
+            images, samples = said.split(" images of this species ")
+            self.assertEqual(self.images_at(self.reader, found[f"{images} images of this species"]), int(images))
             self.assertEqual(len(self.list_at(self.reader, found[samples])), int(samples.split()[0]))
 
     def test_an_image_with_two_beetles_is_one_image(self):
@@ -124,7 +124,7 @@ class AboutASpeciesTests(ElsewhereCase):
         make_beetle(taxon=self.minor, image=first.image_asset)
         make_sample(vial=12, species="Fictus minor")
         said, found = self.about(self.reader)
-        self.assertEqual((said, self.images_at(self.reader, found["1 image"])), ("Madeupinae › Madeupini › Fictus 1 image", 1))
+        self.assertEqual((said, self.images_at(self.reader, found["1 image of this species"])), ("Madeupinae › Madeupini › Fictus 1 image of this species", 1))
 
     def test_only_what_the_person_may_open(self):
         for _ in range(2):
@@ -132,12 +132,12 @@ class AboutASpeciesTests(ElsewhereCase):
             make_sample(species="Fictus minor", public=False)
         make_sample(vial=12, species="Fictus minor")
         make_sample(species="Fictus minor", gone_since=timezone.now())   # nor is this one in the list
-        self.assertEqual(self.about(self.reader)[0], "Madeupinae › Madeupini › Fictus 2 images")   # nothing about the private samples
-        self.assertEqual(self.about(self.insider)[0], "Madeupinae › Madeupini › Fictus 2 images 3 samples")
+        self.assertEqual(self.about(self.reader)[0], "Madeupinae › Madeupini › Fictus 2 images of this species")   # nothing about the private samples
+        self.assertEqual(self.about(self.insider)[0], "Madeupinae › Madeupini › Fictus 2 images of this species 3 samples of this species")
         for key in (BROWSE_IMAGES, DETAILS):
             self.assertEqual(self.about(self.without(key))[0], "Madeupinae › Madeupini › Fictus", key)
-        self.assertEqual(self.about(self.without(TAXONOMY_BROWSE)), ("Madeupinae › Madeupini › Fictus 2 images", {
-            "2 images": f"{IMAGES}?genus=Fictus&species=minor"}))   # the groups as text
+        self.assertEqual(self.about(self.without(TAXONOMY_BROWSE)), ("Madeupinae › Madeupini › Fictus 2 images of this species", {
+            "2 images of this species": f"{IMAGES}?genus=Fictus&species=minor"}))   # the groups as text
 
     def test_a_row_for_a_group(self):
         """Its genus is the name of the group again. The images and samples "of this species" would be those that nobody could name."""

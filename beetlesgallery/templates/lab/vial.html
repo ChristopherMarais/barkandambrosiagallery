@@ -8,9 +8,10 @@
   {% url 'samples' as samples_url %}{% include "beetles/includes/back_link.html" with url=samples_url label="All samples" %}
   <div class="flex flex-wrap items-center gap-3">
     <h1 class="page-title">{{ title }}</h1>
-    {% if private %}{% include "lab/includes/lock.html" %}{% endif %}
+    {% if not_public %}{% include "lab/includes/lock.html" %}{% endif %}
   </div>
-  <p class="page-intro">{% if vial.number is None %}Not in a vial.{% elif not count %}This vial is empty.{% else %}{{ count }} record{{ count|pluralize }} in this vial.{% endif %}</p>
+  {% if where %}<p class="mt-1 break-words text-gray-900" data-testid="where">{{ where }}</p>{% endif %}
+  <p class="page-intro">{% if vial.number is None %}Not in a vial.{% elif not count %}This vial is empty.{% else %}{{ count }} sample{{ count|pluralize }} in this vial.{% endif %}</p>
 
   <div class="mt-4 space-y-4">
     {% for beetle in beetles %}
@@ -19,20 +20,37 @@
         <h2 class="text-lg font-bold text-gray-900 break-words">{% include "lab/includes/species.html" with said=beetle.sample.current %}</h2>
         <span class="flex flex-wrap items-center gap-2">
           {% if beetle.sample.gone_since %}{% include "lab/includes/gone.html" %}{% endif %}
-          <span class="text-xs text-gray-500">Record {{ beetle.sample.pk }}</span>
+          <span class="text-xs text-gray-500">{% if vial.number is not None %}Vial {{ vial.number }}, record{% else %}Record{% endif %} {{ beetle.sample.pk }}</span>
         </span>
       </div>
       {% if beetle.about %}{% include "lab/includes/about_species.html" with about=beetle.about %}{% endif %}
       {% if beetle.sample.gone_since %}
       <p class="mt-1 text-sm text-gray-700" data-testid="removal">Removed on {{ beetle.sample.gone_since|date:"j M Y" }}{% with update=beetle.removal %}{% if update.by %} by {{ update.by.username|player_name }}{% elif update.load_id %} at the lab{% endif %}{% if update.why %}: {{ update.why }}{% endif %}{% endwith %}</p>
       {% endif %}
+      {% if beetle.came_from %}
+      <p class="mt-1 flex flex-wrap items-center gap-x-4 text-sm text-gray-700" data-testid="came-from">{% for said, page in beetle.came_from %}{% if page %}<a href="{{ page }}" class="inline-flex min-h-11 sm:min-h-0 items-center underline decoration-gray-300 hover:text-gray-900">{{ said }}</a>{% else %}<span>{{ said }}</span>{% endif %}{% endfor %}</p>
+      {% endif %}
       {% if beetle.said %}<div class="mt-3 text-sm">{% include "lab/includes/fields.html" with fields=beetle.said %}</div>{% endif %}
+      {% if beetle.before %}
+      <div class="mt-3 border-t border-gray-100 pt-2 text-sm" data-testid="earlier">
+        <p class="card-label">Before</p>
+        <ul class="divide-y divide-gray-100">
+          {% for one in beetle.before %}
+          <li class="py-1">
+            <p class="text-gray-900 break-words">{% include "lab/includes/species.html" with said=one.said %}</p>
+            {% if one.said.identifiedBy or one.on %}<p class="text-gray-500 break-words">{{ one.said.identifiedBy }}{% if one.said.identifiedBy and one.on %}, {% endif %}{{ one.on }}</p>{% endif %}
+            {% if one.said.identificationRemarks %}<p class="whitespace-pre-line break-words text-gray-700">{{ one.said.identificationRemarks }}</p>{% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
       {% if can_edit and beetle.sample.gone_since %}
-      <form method="post" action="{% url 'samples_put_back' beetle.sample.pk %}" class="mt-3">{% csrf_token %}<button class="btn-secondary h-11" data-testid="put-back">Put back</button></form>
+      <form method="post" action="{% url 'samples_put_back' beetle.sample.pk %}" class="mt-3 flex flex-wrap items-center gap-3">{% csrf_token %}<button class="btn-secondary h-11" data-testid="put-back">Put back</button>{% if vial.is_public %}<span class="text-sm text-gray-700">It will be public, like the vial.</span>{% endif %}</form>
       {% elif can_edit %}
       <div class="mt-3 flex flex-wrap gap-2" data-testid="edit-beetle">
         <a href="{% url 'samples_edit_beetle' beetle.sample.pk %}" class="btn-secondary h-11">Edit</a>
-        <a href="{% url 'samples_identify' beetle.sample.pk %}" class="btn-secondary h-11">Identify again</a>
+        <a href="{% url 'samples_identify' beetle.sample.pk %}" class="btn-secondary h-11">{% with name=beetle.sample.current|species %}{% if name %}Identify again{% else %}Identify{% endif %}{% endwith %}</a>
       </div>
       {% endif %}
       <details class="group mt-3 border-t border-gray-100" data-testid="more">
@@ -85,28 +103,13 @@
   </div>
   {% endif %}
 
-  {% if earlier %}
-  <h2 class="section-heading mt-8">Earlier identifications</h2>
-  <div class="card" data-testid="earlier">
-    <ul class="divide-y divide-gray-100 text-sm">
-      {% for one in earlier %}
-      <li class="py-2">
-        <p class="text-gray-900 break-words">{% include "lab/includes/species.html" with said=one.said %}</p>
-        <p class="text-gray-500 break-words">Record {{ one.said.sample_id }}{% if one.said.identifiedBy %}, {{ one.said.identifiedBy }}{% endif %}{% if one.on %}, {{ one.on }}{% endif %}</p>
-        {% if one.said.identificationRemarks %}<p class="whitespace-pre-line break-words text-gray-700">{{ one.said.identificationRemarks }}</p>{% endif %}
-      </li>
-      {% endfor %}
-    </ul>
-  </div>
-  {% endif %}
-
   {% if updates %}
   <details class="card group mt-4" data-testid="updates">
     <summary class="flex min-h-11 cursor-pointer items-center justify-between text-sm font-semibold text-gray-700">Updates <i class="fi fi-rr-angle-small-down text-gray-400 transition-transform group-open:rotate-180" aria-hidden="true"></i></summary>
     <ul class="divide-y divide-gray-100 text-sm">
       {% for update in updates %}
       <li class="py-2">
-        <p class="text-gray-500">{{ update.when|date:"j M Y H:i" }}{% if update.at_the_lab %}, the lab{% elif update.by %}, {{ update.by.username|player_name }}{% endif %}{% if update.record %}, record {{ update.record }}{% endif %}: {{ update.kind }}{% if update.why %}. {{ update.why }}{% endif %}</p>
+        <p class="text-gray-500">{% if update.at_the_lab %}In the copy that was loaded on {{ update.when|date:"j M Y" }}{% else %}{{ update.when|date:"j M Y H:i" }}{% if update.by %}, {{ update.by.username|player_name }}{% endif %}{% endif %}{% if update.record %}, record {{ update.record }}{% endif %}: {{ update.kind }}{% if update.why %}. {{ update.why }}{% endif %}</p>
         {% for label, was, became in update.values %}
         <p class="whitespace-pre-line break-words text-gray-900"><strong>{{ label }}</strong>: {{ was|default:"empty" }} <i class="fi fi-rr-arrow-right text-xs text-gray-400" aria-label="became" role="img"></i> {{ became|default:"empty" }}</p>
         {% endfor %}

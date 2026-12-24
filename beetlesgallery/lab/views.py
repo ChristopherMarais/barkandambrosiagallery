@@ -1,4 +1,5 @@
 """The pages of the Samples section (docs/samples.md)."""
+from collections import defaultdict
 from itertools import groupby
 
 from django.core.paginator import Paginator
@@ -11,10 +12,11 @@ from django.views.decorators.http import require_GET
 
 from beetlesgallery.beetles_app.areas import (
     SAMPLES_BROWSE, SAMPLES_EDIT, SAMPLES_PRIVATE, TAXONOMY_BROWSE, area_required, has_area)
+from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 
 from . import browse, editing, elsewhere, links, shown
 from .at_the_lab import RECORDS
-from .models import Identification, Update, Vial
+from .models import Identification, Sample, Update, Vial
 from .rows import rows_with
 from .visible import read, visible_samples, with_everything
 
@@ -33,15 +35,42 @@ def asked_for(request):
     understood, the order).
     """
     private, asked = has_area(request.user, SAMPLES_PRIVATE), browse.read(request.GET)
-    if not private:
-        for name in browse.FOR_INSIDERS:
-            asked.pop(name, None)
+    for name in (() if private else browse.FOR_INSIDERS) + (() if has_area(request.user, SAMPLES_EDIT) else browse.FOR_EDITORS):
+        asked.pop(name, None)
     if not links.sees_images(request.user):
         asked.pop("images", None)
     visible = removed_samples(request.user) if "removed" in asked else visible_samples(request.user)
     rows, problems = browse.narrow(visible, asked, visible, private, request.user)
     sort = request.GET.get("sort", "")
-    return asked, visible, rows, problems, sort if sort in browse.SORTS else "newest"
+    return asked, visible, rows, problems, sort if sort in sorts_for(private) else "newest"
+
+
+def sorts_for(private):
+    """The orders that are offered: {name: (its label, the columns)}."""
+    return {name: order for name, order in browse.SORTS.items() if private or name not in browse.SORTS_FOR_INSIDERS}
+
+
+def no_such_vial(user, asked, private):
+    """
+    What a search for a number says when there is no vial with it that the person may see: the record with that number is easily
+    taken for that vial. None else. For who may not see private samples, nothing here depends on them.
+    """
+    kind, number = browse.asked_number(asked.get("q", "")) or ("uffe", 0)
+    if kind == "uffe" or number > browse.LARGEST:
+        return None
+    here = visible_samples(user)
+    if here.filter(vial__number=number).exists():
+        return None
+    said = {"vial": "No public vial has this number.", "url": "", "record": ""}
+    if private:
+        vial = Vial.objects.filter(number=number).first()
+        said["vial"] = f"There is no vial {number}."
+        if vial:
+            said["url"] = reverse("samples_vial", args=[number])
+            said["vial"] = f"Everything in vial {number} was removed." if vial.samples.exists() else f"Vial {number} is empty now."
+    for in_vial in [] if kind else here.filter(pk=number).values_list("vial__number", flat=True):
+        said["record"] = f"Record {number} is not in a vial." if in_vial is None else f"Record {number} is in vial {in_vial}."
+    return said
 
 
 def removed_samples(user):
@@ -56,6 +85,7 @@ def samples(request):
     private, images = has_area(request.user, SAMPLES_PRIVATE), links.sees_images(request.user)
     link, can_edit = has_area(request.user, TAXONOMY_BROWSE), may_edit(request.user)
     asked, visible, rows, problems, sort = asked_for(request)
+    unread = browse.unread_days(asked)   # then there is no list: not one of everything else either
     if asked:   # searching and filtering is the slow part: do it once, then count and page what it found
         found_here = list(rows.values_list("pk", "vial__number"))
         rows = visible.filter(pk__in=[pk for pk, _ in found_here])
@@ -63,7 +93,7 @@ def samples(request):
     else:
         counts = rows.aggregate(samples=Count("id"), vials=Count("vial__number", distinct=True))
         if not counts["samples"]:
-            return render(request, "lab/samples.html", {"nothing_loaded": True, "can_edit": can_edit})
+            return render(request, "lab/samples.html", {"nothing_loaded": True, "can_edit": can_edit, "private": private})
 
     # First which ones are on the page, then everything about those: sorting whole rows is three times as slow
     pages = Paginator(browse.ordered(rows, sort, asked).values_list("pk", flat=True), PER_PAGE)
@@ -73,7 +103,8 @@ def samples(request):
     by_number = {sample.pk: sample for sample in read(with_everything(visible.filter(pk__in=numbers)))}
     pictures = links.count_images(by_number.values(), request.user)
     lines = [{"sample": sample, "images": pictures[sample.pk], "place": shown.place(sample.vial.event),
-              "when": shown.day(sample.vial.event.eventDate), "private": private and not sample.vial.is_public}
+              "when": shown.day(sample.vial.event.eventDate), "how_many": how_many(sample),
+              "not_public": shown.not_public(sample.vial)}
              for sample in (by_number[pk] for pk in numbers if pk in by_number)]   # a load in between can have hidden one
 
     offered = browse.choices(visible, asked)
@@ -83,8 +114,12 @@ def samples(request):
             without = request.GET.copy()
             without.pop(name, None)
             without.pop("page", None)
-            said = "" if name in browse.FOR_INSIDERS else asked[name]
-            if name == "project":
+            said = "" if name in ("removed", *browse.FOR_EDITORS) else asked[name]
+            if name == "private":
+                said = browse.NOT_PUBLIC.get(said, browse.NOT_PUBLIC["1"])
+            elif name in ("from", "until"):
+                said = shown.day(shown.read_day(said) or said)
+            elif name == "project":
                 said = dict(offered[name]).get(said, said)
             elif name == "identification":
                 said = browse.IDENTIFICATION.get(said, said)
@@ -100,14 +135,23 @@ def samples(request):
     here.pop("page", None)
     among_removed, removed = here.copy(), removed_samples(request.user)
     among_removed["removed"] = "1"
-    is_there = not lines and browse.narrow(removed, asked, removed, private, request.user)[0].exists()
+    is_there = not lines and not unread and browse.narrow(removed, asked, removed, private, request.user)[0].exists()
     return render(request, "lab/samples.html", {
         "counts": counts, "page": page, "lines": lines, "asked": asked, "chips": chips, "problems": problems,
         "here": here.urlencode(), "among_removed": is_there and among_removed.urlencode(),
         "choices": offered, "private": private, "images": images, "link": link, "can_edit": can_edit,
-        "sorts": [(key, label) for key, (label, _) in browse.SORTS.items()], "sort": sort,
-        "about": elsewhere.of_filters(asked, request.user),
+        "sorts": [(key, label) for key, (label, _) in sorts_for(private).items()], "sort": sort,
+        "about": elsewhere.of_filters(asked, request.user), "unread": unread, "day_note": browse.day_note(asked.get("q", "")),
+        "no_vial": no_such_vial(request.user, asked, private), "not_public_choices": list(browse.NOT_PUBLIC.items()),
+        "can_mine": has_area(request.user, SAMPLES_EDIT),
     })
+
+
+def how_many(sample):
+    """"3 beetles, 2 f, 1 m", as far as it is filled in: rows of one vial can look the same without it."""
+    number = sample.individualCount
+    beetles = "" if number is None else f"{digit_groups_text(number)} beetle{'' if number == 1 else 's'}"
+    return ", ".join(filter(None, (beetles, sample.sex)))
 
 
 @never_cache
@@ -118,8 +162,15 @@ def samples_of(request):
     number = links.read(request.GET.get("specimen"))
     samples = links.samples_with([number], request.user) if number else []
     event = samples and samples[0].vial.event
+    gone = ""   # who sees private samples is told what is there when it is not one to show
+    if number and not samples and has_area(request.user, SAMPLES_PRIVATE):
+        if number[0] == links.VIAL:
+            gone = f"Vial {number[1]} is empty." if Vial.objects.filter(number=number[1]).exists() else ""
+        elif Sample.objects.filter(pk=number[1], gone_since__isnull=False).exists():
+            gone = f"Record {number[1]} was removed."
     return render(request, "lab/includes/sample_there.html", {
-        "one": samples and links.in_short(number, samples), "number": number and number[1], "is_vial": number and number[0] == links.VIAL,
+        "one": samples and links.in_short(number, samples), "gone": gone,
+        "number": number and number[1], "is_vial": number and number[0] == links.VIAL,
         "where": event and ", ".join(filter(None, (shown.place(event), shown.day(event.eventDate))))})
 
 
@@ -141,6 +192,27 @@ def other_vials(request, vial):
     return len(vials), vials[:OTHER_VIALS]
 
 
+def came_from(found):
+    """
+    {record number: [(where it was before, its page)]} from these updates, the latest first: the vial that a beetle was in, and
+    the record that it was taken from.
+    """
+    before, of_record = {}, {}
+    for update in found:
+        if update.table != Update.BEETLE or update.load_id is not None:
+            continue
+        if "vial" in update.values:
+            before.setdefault(update.number, update.values["vial"][0])   # "Vial 5", or "Not in a vial"
+        if "taken" in update.values:
+            of_record[update.number] = update.values["taken"][1]         # "Record 12"
+    numbers = {number: int(said.split()[1]) for number, said in before.items() if said.startswith("Vial ")}
+    there = set(Vial.objects.filter(number__in=numbers.values()).values_list("number", flat=True)) if numbers else set()
+    said = {record: [(f"Was in vial {vial}", reverse("samples_vial", args=[vial]) if vial in there else "")] for record, vial in numbers.items()}
+    for record, taken in of_record.items():
+        said.setdefault(record, []).append((f"Taken from {taken.lower()}", reverse("samples_record", args=[int(taken.split()[1])])))
+    return said
+
+
 def vial_page(request, vial, rows, title):
     """
     A vial with its beetles, where it is from, and what else was brought home then. Only what the person may see. The beetles that
@@ -155,18 +227,22 @@ def vial_page(request, vial, rows, title):
     known = elsewhere.of_entries(entries, request.user)
     beetles = [{"sample": sample, "said": shown.of_beetle(sample, private), "record": shown.of_record(sample), "removal": removals.get(sample.pk),
                 "about": known.get(sample.current and sample.current.taxon_id)} for sample in rows]
-    earlier = [{"said": said, "on": shown.day(said.dateIdentified)}
-               for said in Identification.objects.filter(sample__in=numbers, is_current=False)
-               .select_related("taxon").order_by("sample_id", "-id")]
+    earlier = defaultdict(list)
+    for said in Identification.objects.filter(sample__in=numbers, is_current=False).select_related("taxon").order_by("-id"):
+        earlier[said.sample_id].append({"said": said, "on": shown.day(said.dateIdentified)})
+    for beetle in beetles:
+        beetle["before"] = earlier[beetle["sample"].pk]
     others, listed = other_vials(request, vial)
-    context = {"title": title, "vial": vial, "private": private and not vial.is_public, "beetles": beetles,
-               "event": shown.of_event(vial.event), "own": shown.of_vial(vial, private), "earlier": earlier,
+    context = {"title": title, "vial": vial, "not_public": shown.not_public(vial), "beetles": beetles, "where": shown.where_when_who(vial.event),
+               "event": shown.of_event(vial.event), "own": shown.of_vial(vial, private),
                "others": listed, "other_count": others, "count": len(there), "event_record": there[0] if there else None,
                "link": has_area(request.user, TAXONOMY_BROWSE), "can_edit": may_edit(request.user)}
     if private:
-        context["updates"] = shown.updates(list(
-            Update.objects.filter(Q(table__in=(RECORDS, Update.BEETLE), number__in=numbers) | Q(table=Update.VIAL, number=vial.pk))
-            .select_related("by").order_by("-made_at", "-id")))
+        found = list(Update.objects.filter(Q(table__in=(RECORDS, Update.BEETLE), number__in=numbers) | Q(table=Update.VIAL, number=vial.pk))
+                     .select_related("by").order_by("-made_at", "-id"))
+        context["updates"], moves = shown.updates(found), came_from(found)
+        for beetle in beetles:
+            beetle["came_from"] = moves.get(beetle["sample"].pk)
         context["at_the_lab"] = [{"record": number, "values": shown.of_row(row.values)}
                                  for number, row in sorted(rows_with(RECORDS, numbers).items())]
     return render(request, "lab/vial.html", context)

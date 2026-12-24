@@ -335,14 +335,14 @@ class RemovePageTests(MovePageCase):
         self.assertRedirects(self.page, reverse("samples_vial", args=[5]))
         page = self.client.get(reverse("samples_vial", args=[5]))
         today = day(Sample.objects.get(pk=1).gone_since.date().isoformat())
-        self.assertContains(page, "1 record in this vial.")
+        self.assertContains(page, "1 sample in this vial.")
         self.assertContains(page, f"Removed on {today} by ann: Entered &lt;b&gt;twice&lt;/b&gt;</p>")
         self.assertContains(page, "Removed. Entered &lt;b&gt;twice")   # under Updates
         self.assertEqual([beetle["sample"].pk for beetle in page.context["beetles"]], [2, 1])
         self.assertEqual(self.put_back(), ["Record 1 is back. It is public, like all of vial 5."])
         self.assertRedirects(self.page, reverse("samples_vial", args=[5]))
         page = self.client.get(reverse("samples_vial", args=[5]))
-        self.assertContains(page, "2 records in this vial.")
+        self.assertContains(page, "2 samples in this vial.")
         self.assertNotContains(page, 'data-testid="removal"')
         self.assertContains(page, "record 1: Put back")
         self.assertEqual(self.put_back(), [])   # two people pressed it

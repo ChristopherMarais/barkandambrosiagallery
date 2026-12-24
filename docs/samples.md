@@ -17,7 +17,7 @@ when and by whom it was collected. The samples are not public. Only people a sup
   cannot give them.
 - Taking a switch away from somebody takes away what includes it: without browsing there are no private samples either.
 - Somebody without "See private samples" gets no hint that there are more: a private sample is left out of lists,
-  searches, links and numbers.
+  searches, links and numbers. The list tells them that they see the samples that are public, whether there are others or not.
 - A vial is public from a certain day, or not at all. The beetles in it are as public as the vial. One that was removed, here
   or at the lab, is never public.
 - The backups of the database (`.github/workflows/backup.yaml`) have all samples in them, the private ones and the lab notes
@@ -27,28 +27,39 @@ In the code: whatever shows samples starts at `visible_samples(user)` in `beetle
 
 ## Finding samples
 
-**Samples** opens the list: one row for each kind of beetle in a vial, newest vial first, 50 a page. A species of our
-species list links to its page in the gallery. A name that is not in the list is shown as it was given, marked "not in
-our list".
+**Samples** opens the list: one row for each kind of beetle in a vial, newest vial first, 50 a page, with how many there are
+and of which sex under the species. A species of our species list links to its page in the gallery. A name that is not in the
+list is shown as it was given, marked "not in our list".
 
 - **The search box.** A number finds the vial with that number and the record with that number, the vial first.
-  `vial 12` means only the vial, `UFFE 12` only the record. Otherwise every word has to be found somewhere: the name (ours,
-  and as given or on the label), tribe, subfamily, country, state, county, place, collectors, host, project, field number,
-  and the year it was collected. With "See private samples" also the lab notes. It looks for the first 20 words.
+  `vial 12` means only the vial, `UFFE 12` only the record. When no vial that they may see has the number, the list says so
+  first, and in which vial the record with it is. Otherwise every word has to be found somewhere: the name (ours, and as
+  given or on the label), tribe, subfamily, country, state, county, place, collectors, host, project, field number, remarks,
+  field notes, and the year it was collected. With "See private samples" also the lab notes. It looks for the first 20 words.
+- **A day in the search box.** A day, a month or a time from one to another among the words ("7 Jun 2017", `6/14/2017`,
+  `June 2017`) finds what was collected then. It is the longest run of words that reads as one. When it can be two days
+  (`6/7/2017`), both count, and the list says so. A sample of which only the month is known is found by the month and not by a
+  day (the filters below count it). A day in a note is found the way it is written there. A year alone is a word like any other.
 - **Filters.** Subfamily, tribe, genus and species of our list, "Not in our species list" or "Not identified", country,
-  state, collector, host, project, how it was collected, kept in, collected from and until (a year or a date; a sample
-  counts when its own period overlaps), with images here or without, and with "See private samples" only the ones that are
-  not public. What they offer is only what the person may see. The name of a species in our list finds that species with its
+  state, collector, host, project, how it was collected, kept in, collected from and until (written like in the forms; a
+  sample counts when its own period overlaps, and a day that cannot be read gives the reason, no list and no file), with
+  images here or without, and with "See private samples" "Public": not public, or not yet but from a later day
+  (`?private=1`, `?private=later`), and only the removed ones. With "Edit samples" "Only what I entered or updated"
+  (`?mine=1`). What they offer is only what the person may see. The name of a species in our list finds that species with its
   subspecies, and not another one that begins the same; a part of a name finds everything with those letters.
 - **One collecting event.** `?event=123` shows all samples of the event that record 123 is from. It goes by a record, not
   by the event's own number, because that number can be the one of a private record.
 - **One name of the lab.** `?name=12` shows all samples with that name of the lab's own list. The numbers of samples in
   Samples, Names are links to it.
+- **Order.** Newest or oldest vial, species, collected latest, country, and with "See private samples" "Updated last": by
+  the latest save here of the beetle or its vial.
 - The search and the filters are in the address, so a list can be bookmarked or sent to somebody.
 
-**The page of a vial** (`/samples/vial/<number>/`) shows, from the top: its beetles and what each is said to be, the
-collecting event, the other vials from that event, the vial's own fields and earlier identifications. People with "See
-private samples" also get the "Updates", at the lab and here, and "As the lab wrote it", the lab's own row as it last came.
+**The page of a vial** (`/samples/vial/<number>/`) shows, from the top: where, when and by whom it was collected, how many
+samples are in it, each of them with what it is said to be and was said to be before, the collecting event, the other vials
+from that event and the vial's own fields. People with "See private samples" also get where a beetle was before ("Was in
+vial 5", "Taken from record 12"), the "Updates", at the lab and here, and "As the lab wrote it", the lab's own row as it last
+came. What came with a copy of the lab's database has the day on which the copy was loaded, not the lab's own time.
 `/samples/record/<number>/` is the address of one record: it goes to the record on its vial's page, and shows it by itself
 when it is not in a vial with a number.
 
@@ -99,16 +110,18 @@ the gallery already had, so this stays quick with many images.
 From the samples to the gallery:
 
 - **A species** leads to its page in the Taxonomy Browser, everywhere. On the page of a vial its subfamily, tribe and genus are
-  under its name, each a link, with the number of images and of samples there are of that species.
-- **Country, state, collector, host, project and "how it was collected"** on the page of a vial lead to the samples with the
-  same.
+  under its name, each a link, with the number of images and of samples there are of that species. An entry of our list
+  without genus and species has no link to images.
+- **Country, state, "how it was collected" and project** on the page of a vial lead to the samples with the same. **Collector
+  and host** lead to those that have this text in theirs: a short name is also part of longer ones.
 - **A list about one species or group** starts with "More about ...": to the Taxonomy Browser and to its images.
 - **The box with the species** in the forms has "Not sure?" under it: the images of the sample, IBBI-AI, the identification
   key and the Taxonomy Browser, each beside the form. When only the group is known, the last two start there. IBBI-AI opens with
   "Don't keep my image" ticked (`?keep_image=0`), because the photo can be of a sample that is not public. While somebody types a
   species, its genus is a link to the Taxonomy Browser.
-- **Samples, Names:** each suggested species can be looked at in the Taxonomy Browser first.
-- **Images of a vial:** who may upload images reads there which specimen ID a photo needs to appear.
+- **Samples, Names:** each suggested species can be looked at in the Taxonomy Browser first. It decides with its button
+  "It is this one", and "Undo" stands beside who decided and when.
+- **Images of a vial:** who may upload images or edit samples reads there which specimen ID a photo needs to appear.
 
 From the gallery to the samples, only for people with "Browse samples":
 
@@ -117,7 +130,8 @@ From the gallery to the samples, only for people with "Browse samples":
 - **Images, Image browser:** a specimen ID that is the number of a sample leads to it.
 - **Images, Multi-validate:** "At the lab", with what the lab says the beetle is. In the colour of a warning when that is
   another species.
-- **Images, Annotate:** what a specimen ID is at the lab, also while somebody types it (`/samples/of/?specimen=Vial_12`).
+- **Images, Annotate:** what a specimen ID is at the lab, also while somebody types it (`/samples/of/?specimen=Vial_12`). With
+  "See private samples" it also says when a vial is empty or a record was removed.
 
 A number on a link is the number of what is behind it, counted in the same way. A link is only there for who may open what is
 behind it, and a private sample leaves no trace in the pages of somebody without "See private samples". No cache on the way
@@ -140,7 +154,7 @@ People with "Edit samples" then have these buttons on the page of a vial:
 |---|---|
 | Edit, under "Collecting event" and "This vial" | Where, when and by whom it was collected, how it is kept, and whether it is public |
 | Edit, under a beetle | To correct what is written about it: the species, who said so, how many, sex, life stage |
-| Identify again | Somebody looked at the beetle again. That counts from now on. What it was said to be before stays, under "Earlier identifications" |
+| Identify again | Somebody looked at the beetle again. That counts from now on. What it was said to be before stays in the same card, under "Before" |
 
 - **One event, many vials.** What is said about a collecting event is the same for all vials from it, so a change is for all of
   them, unless somebody chooses "Only this one". That vial then gets an event of its own. When a correction makes two events the

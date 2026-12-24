@@ -5,6 +5,7 @@ import tempfile
 from django.contrib import messages
 from django.http import FileResponse, HttpResponseBadRequest
 from django.shortcuts import redirect
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
@@ -67,6 +68,8 @@ def samples_old_site(request):
 def samples_table(request):
     """What the list of samples has for this address, with all of its pages, as a table for Excel."""
     asked, visible, rows, _, sort = asked_for(request)
+    if browse.unread_days(asked):   # the list says what is wrong; a file without that filter would have everything
+        return redirect(f"{reverse('samples')}?{request.GET.urlencode()}")
     out = tempfile.TemporaryFile()
     with one_moment():
         numbers = list(browse.ordered(rows, sort, asked).values_list("pk", flat=True))

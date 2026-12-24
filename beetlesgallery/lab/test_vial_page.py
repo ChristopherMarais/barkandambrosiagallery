@@ -65,8 +65,8 @@ class VialPageTests(VialCase):
 
     def test_what_is_on_it(self):
         response = self.vial()
-        for text in ("1 record in this vial", "<i>Aus bus</i>", "June 2019", "Quimby, Zed", "A. bus", "2 f",
-                     "first line\n&lt;b&gt;second&lt;/b&gt;", "Earlier identifications", "<i>Antiquus prior</i>",
+        for text in ("1 sample in this vial", "<i>Aus bus</i>", "June 2019", "Quimby, Zed", "A. bus", "2 f",
+                     "first line\n&lt;b&gt;second&lt;/b&gt;", ">Before<", "<i>Antiquus prior</i>",
                      "Ames, Bo", "UFIFAS:UFFE:1", 'id="record-1"'):
             self.assertContains(response, text)
 
@@ -174,7 +174,7 @@ class LabTests(VialCase):
         said = " ".join(strip_tags(page.content.decode().partition('data-testid="updates"')[2].partition("</ul>")[0]).split())
         self.assertRegex(said, r"^> Updates \S+ \w+ \d+ \d\d:\d\d, ann, record 1: Updated Number of beetles: empty 2 "
                                r"\S+ \w+ \d+ \d\d:\d\d, ann: Updated Collected on: June 2019 14 Jun 2019 "
-                               r"\S+ \w+ \d+ \d\d:\d\d, the lab, record 1: Updated Sex: f 2 f$")
+                               r"In the copy that was loaded on \d+ \w+ \d{4}, record 1: Updated Sex: f 2 f$")
         self.assertNotContains(page, "ann@example.org")
         self.assertNotContains(self.vial(), 'data-testid="updates"')
 

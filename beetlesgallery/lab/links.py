@@ -114,7 +114,7 @@ def in_short(number, samples):
     kinds = {}
     for one in samples:
         said = one.current
-        kinds.setdefault(said and (said.taxon_id or said.scientificName or said.verbatimIdentification), said)
+        kinds.setdefault(said and (said.taxon_id or said.scientificName or said.verbatimIdentification or None), said)
     return {"page": page(number), "called": f"{'Vial' if number[0] == VIAL else 'Record'} {number[1]}",
             "kinds": list(kinds.values())[:MOST_KINDS], "more": len(kinds) - MOST_KINDS}
 
