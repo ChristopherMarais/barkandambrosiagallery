@@ -2,7 +2,7 @@
 from django.test import TestCase
 
 from . import editing
-from .editing import NEXT, Clash, Closed, move, put_back, remove
+from .editing import NEXT, Closed, move, put_back, remove
 from .models import Event, Sample, Update, Vial
 from .testing import make_sample, person
 
@@ -20,7 +20,7 @@ class MovingCase(TestCase):
         editing.start(self.ann)
 
     def move(self, sample, to, **more):
-        move(sample.pk, to, self.ann, seen=Sample.objects.get(pk=sample.pk).vial_id, **more)
+        move(sample.pk, to, self.ann, **more)
         return Sample.objects.select_related("vial__event", "vial__project").get(pk=sample.pk)
 
     def assertUpdates(self, *expected):
@@ -69,7 +69,8 @@ class MoveTests(MovingCase):
                 "preparations": ["", "pinned"], "public_from": ["always", None]}))
 
     def test_a_pin_that_was_added_here(self):
-        pin = editing.add(editing.new_vial, {"number": (NEXT, None)}, self.ann)
+        pin = editing.new_vial()
+        editing.add(pin, {"number": (NEXT, None)}, self.ann)
         self.move(pin, 7)
         self.assertEqual(list(Update.objects.filter(table="beetle", number=pin.pk).order_by("id").values_list("kind", flat=True)), ["added", "updated"])
 
@@ -93,15 +94,8 @@ class MoveTests(MovingCase):
         self.assertEqual(self.move(self.one, NEXT).vial.number, 8)
         self.assertTrue(editing.is_taken(7, self.one.vial))
 
-    def test_it_is_not_where_they_saw_it(self):
-        self.move(self.one, 7)
-        for to in (5, NEXT, None):
-            with self.assertRaises(Clash):
-                move(1, to, self.ann, seen=self.one.vial_id)
-        self.assertEqual((Sample.objects.get(pk=1).vial, Vial.objects.count(), Update.objects.count()), (self.far.vial, 2, 2))
-
     def test_there_is_no_such_vial(self):
-        with self.assertRaises(Clash):
+        with self.assertRaises(Vial.DoesNotExist):
             self.move(self.one, 6)
         self.assertEqual((Sample.objects.get(pk=1).vial_id, Update.objects.count()), (self.one.vial_id, 0))
 
@@ -120,14 +114,9 @@ class RemoveTests(MovingCase):
 
     def test_its_numbers_are_never_used_again(self):
         remove(3, "Lost", self.ann)
-        new = editing.add(editing.new_vial, {}, self.ann)
+        new = editing.new_vial()
+        editing.add(new, {}, self.ann)
         self.assertEqual((new.vial.number, new.pk > 3), (8, True))
-
-    def test_one_that_was_removed_is_not_moved(self):
-        remove(1, "Lost", self.ann)
-        with self.assertRaises(Clash):
-            self.move(self.one, 7)
-        self.assertEqual(Sample.objects.get(pk=1).vial_id, self.one.vial_id)
 
     def test_not_before_the_switch_day(self):
         editing.go_back()
