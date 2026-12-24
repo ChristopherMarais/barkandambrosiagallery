@@ -122,14 +122,17 @@ class IndexTests(TestCase):
                 ("lab_sample", "(vial_id)"),
                 ("lab_update", '("table", number)'),
                 ("lab_vial", "(event_id)"),
+                ("lab_vial", "(public_from)"),   # for who sees only the public samples: they are few
             ])
 
     def test_the_identifications_of_a_sample(self):
         """The current one and the earlier ones have an index each. It is used only when the query says which of the two it wants."""
-        now = with_everything(visible_samples(person("reader", SAMPLES_BROWSE, SAMPLES_PRIVATE))).filter(pk=1)
-        before = Identification.objects.filter(sample__in=[1], is_current=False)
+        one, *_ = [make_sample(scientificName="Madeupus primus") for _ in range(100)]   # in an empty table each index is as good as another
+        now = with_everything(visible_samples(person("reader", SAMPLES_BROWSE, SAMPLES_PRIVATE))).filter(pk=one.pk)
+        before = Identification.objects.filter(sample__in=[one.pk], is_current=False)
         with connection.cursor() as cursor:
-            cursor.execute("SET LOCAL enable_seqscan = off")   # a few rows are quicker to read without an index
+            cursor.execute("ANALYZE lab_identification")
+            cursor.execute("SET LOCAL enable_seqscan = off")   # so few are still quicker to read without any index
         self.assertIn("lab_identification_that_counts", now.explain())
         self.assertIn("lab_identification_before", before.explain())
 

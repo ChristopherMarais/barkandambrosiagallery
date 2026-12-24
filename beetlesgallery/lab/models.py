@@ -187,7 +187,7 @@ class Vial(models.Model):
     institutionCode = text("Institution")
     collectionCode = text("Collection")
     labNotes = text("Lab notes")   # only for people with "See private samples"
-    public_from = models.DateField("Public from", null=True, blank=True)   # empty: not public
+    public_from = models.DateField("Public from", null=True, blank=True, db_index=True)   # empty: not public
 
     def __str__(self):
         return f"Vial {self.number}" if self.number else "Not in a vial"

@@ -208,8 +208,8 @@ A new file takes the place of one that is still waiting for an answer.
   busy its page says "Loading" and opens the result by itself. After 15 minutes it offers to discard it: then the server is busy,
   or the worker was stopped halfway. Stopped halfway means that nothing was loaded.
 - Every load makes all samples again, and Postgres keeps the room that the old ones took. So right after it the tables are made
-  small again (`tidy_up()` in `tasks.py`), and a page that needs one of them just then waits a moment. A table that somebody
-  reads for longer than 2 seconds in that moment stays as it is until the next load, and the log says so.
+  small again (`tidy_up()` in `tasks.py`), and a page that needs one of them just then waits a moment. While somebody takes samples
+  out, which can take longer than that, the room stays until the next load.
 - Nothing can be loaded on the staging site. It has made-up samples instead (`docs/staging.md`). To get the same ones on your
   own computer: `python manage.py made_up_samples`, while there are no samples yet.
 - Tables and columns that we do not copy are listed under "Also in the file, but not copied", or as a warning. To copy one,
