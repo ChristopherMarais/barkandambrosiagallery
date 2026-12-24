@@ -39,7 +39,7 @@ LAB = {
         {"uffeID": 2, "uffeVialID": 5, **AT_OLD_MILL, "taxonID": 6, "scientificName": "Fictus sp_12", "typeStatus": "holotype"},
         {"uffeID": 3, "uffeVialID": 6, **AT_OLD_MILL},
         {"uffeID": 4, "uffeVialID": 7, "country": "Sylvania", "uffeIsPublic": 0, "uffeProject": "Survey", **BEFORE},
-        {"uffeID": 9, "country": "Sylvania", "storageOrCultureMedium": "pinned", **BEFORE},
+        {"uffeID": 9, "country": "Sylvania", "storageOrCultureMedium": "pinned", "uffeProject": "Not in the list", **BEFORE},
     ],
     "taxa": [{"taxonID": 4, "scientificName": "Fictus Nobody, 1900", "taxonRank": "genus"},
              {"taxonID": 5, "scientificName": "Fictus minor", "taxonRank": "species"},
@@ -170,6 +170,7 @@ class UpdateTests(OldSiteCase):
             "uffeVialID": (7, 70), "storageOrCultureMedium": (None, "ethanol"), "uffeProject": ("Survey", "Another's survey"), "uffeFieldVial": (None, "17-3")}})
         self.assertEqual(self.there.rows("projects"), {3: {"projectName": "Survey"}, 4: {"projectName": "Another's survey"}})
         self.save(4, project=Project(name="x" * 70))   # longer than what fits there
+        self.save(9, sex="1 m")   # the lab has not put the project of this one in its list
         for _ in range(2):
             self.bring_up_to_date()
             self.assertEqual([row["projectName"] for row in self.there.rows("projects").values()], ["Survey", "Another's survey", "x" * 64])

@@ -8,8 +8,10 @@ as it says the same as what is here. The file can be loaded more than once, and 
 Should somebody go on working there, nothing of that is overwritten. What comes from here is marked there, and the lab's
 database knows when each sample was edited last. The file lists what it left alone at its end.
 """
+from itertools import islice
+
 from django.db import connection, transaction
-from django.db.models import Q
+from django.db.models import Max, Q
 
 from .at_the_lab import FIELDS, NAMES, RECORDS, SAME, Reader, lab_values, letters
 from .darwin_core import name_of
@@ -31,6 +33,7 @@ CLASSIFICATION = {"taxonKingdom": "kingdom", "taxonPhylum": "phylum", "taxonClas
                   "specificEpithet": "specificEpithet", "infraspecificEpithet": "infraspecificEpithet", "taxonRank": "taxonRank",
                   "scientificNameAuthorship": "scientificNameAuthorship", "nomenclaturalCode": "nomenclaturalCode"}
 
+AT_ONCE = 500
 HEAD = """\
 -- What was added, updated or removed in the Bark and Ambrosia Beetle Gallery since {since}, for the lab's old site.
 -- Made on {day}. It has private samples and lab notes in it: do not pass it on.
@@ -120,14 +123,13 @@ def sql(value):
     return f"REPLACE('{text.replace(chr(92), other)}', '{other}', CHAR(92))"
 
 
-def these(table, numbers, as_of=None):
+def untouched(table, as_of=None):
     """
-    The rows with these numbers that nobody else has touched there: they come from here. One that is the lab's own can also be
-    the way it was in the last copy of the lab's database, which goes up to `as_of`.
+    Whether nobody else has touched a row there: it comes from here. One that is the lab's own can also be the way it was in the
+    last copy of the lab's database, which goes up to `as_of`.
     """
-    key, mark, ours = MARKS[table]
-    untouched = f"({mark} = '{ours}' OR dateLastModified <= '{as_of}')" if as_of else f"{mark} = '{ours}'"
-    return f"{key} IN ({', '.join(map(str, numbers))}) AND {untouched}"
+    _, mark, ours = MARKS[table]
+    return f"({mark} = '{ours}' OR dateLastModified <= {sql(as_of)})" if as_of else f"{mark} = '{ours}'"
 
 
 def put(table, number, values, as_of=None):
@@ -135,11 +137,7 @@ def put(table, number, values, as_of=None):
     key, mark, ours = MARKS[table]
     said = ", ".join(f"{column} = {sql(value)}" for column, value in values.items())
     return (f"INSERT IGNORE INTO {table} ({key}, {mark}) VALUES ({number}, '{ours}');\n"   # when it is not there (any more)
-            f"UPDATE {table} SET {said} WHERE {these(table, [number], as_of)};\n")
-
-
-def take_out(numbers, as_of=None):
-    return f"DELETE FROM {RECORDS} WHERE {these(RECORDS, numbers, as_of)};\n" if numbers else ""
+            f"UPDATE {table} SET {said} WHERE {key} = {number} AND {untouched(table, as_of)};\n")
 
 
 def list_the_others(table, numbers, what):
@@ -151,42 +149,44 @@ def list_the_others(table, numbers, what):
 
 def write(out, samples, *, since, day):
     """
-    Write the file into `out`, for these samples (from visible_samples, with the removed ones). Says how many of them somebody
-    has touched here since the switch day.
+    Write the file into `out`, for these samples (from visible_samples, with the removed ones), a few at a time. Says how many
+    of them somebody has touched here since the switch day.
     """
     outermost = not connection.in_atomic_block
     with transaction.atomic():
         if outermost:   # all of it from the same moment
             with connection.cursor() as cursor:
                 cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        samples, as_of = touched(samples), samples_here()["newest"]
-        species_list = SpeciesList()
+        as_of, species_list, numbers, projects = samples_here()["newest"], SpeciesList(), [], set()
         reader = Reader(lambda table: () if table == RECORDS else Row.objects.filter(table=table).values_list("number", "values"))
-        theirs = dict(Row.objects.filter(table=RECORDS, number__in=samples.values("pk")).values_list("number", "values"))
-        last = dict(((table, number), made_at) for table, number, made_at in   # when each beetle or vial was updated last
-                    Update.objects.filter(load=None).order_by("made_at").values_list("table", "number", "made_at"))
-        records, projects, removed = {}, set(), []
-        for sample in read(with_everything(samples).select_related("current__name").prefetch_related("identifications").order_by("pk")):
-            if sample.gone_since:
-                removed.append(sample.pk)
-                continue
-            when = max(last[thing] for thing in ((Update.BEETLE, sample.pk), (Update.VIAL, sample.vial_id)) if thing in last)
-            records[sample.pk] = record_of(sample, theirs.get(sample.pk), reader, species_list) | {
-                "editedByUser": MARKS[RECORDS][2], "dateLastModified": f"{when:%Y-%m-%d %H:%M:%S}"}   # in UTC, like in the lab's copies
-            if (project := sample.vial.project) and letters(project.name) not in reader.projects:
-                projects.add(project.name)
+        last = {(table, number): at for table, number, at in   # when each beetle and each vial was updated last
+                Update.objects.filter(load=None).values_list("table", "number").annotate(at=Max("made_at"))}
+        found = read(with_everything(touched(samples)).select_related("current__name").prefetch_related("identifications")
+                     .order_by("pk").iterator(chunk_size=AT_ONCE))
+        out.write(HEAD.format(since=since.isoformat(), day=day.isoformat()))
+        while some := list(islice(found, AT_ONCE)):
+            theirs = dict(Row.objects.filter(table=RECORDS, number__in=[sample.pk for sample in some]).values_list("number", "values"))
+            for sample in some:
+                numbers.append(sample.pk)
+                row = theirs.get(sample.pk)
+                unless_since = row and as_of
+                if sample.gone_since:
+                    out.write(f"DELETE FROM {RECORDS} WHERE uffeID = {sample.pk} AND {untouched(RECORDS, unless_since)};\n")
+                    continue
+                when = max(last[thing] for thing in ((Update.BEETLE, sample.pk), (Update.VIAL, sample.vial_id)) if thing in last)
+                record = record_of(sample, row, reader, species_list) | {
+                    "editedByUser": MARKS[RECORDS][2], "dateLastModified": f"{when:%Y-%m-%d %H:%M:%S}"}   # in UTC, like in the lab's copies
+                out.write(put(RECORDS, sample.pk, {column: record.get(column) for column in FIELDS if column != "uffeID"}, unless_since))
+                project = record.get("uffeProject")
+                if project and project != (row or {}).get("uffeProject") and letters(project) not in reader.projects:
+                    projects.add(project[:64])   # there is no more room for it there
 
-    out.write(HEAD.format(since=since.isoformat(), day=day.isoformat()))
-    for name in sorted({name[:64] for name in projects}):   # there is no more room for it there
+    for name in sorted(projects):
         out.write(f"INSERT INTO projects (projectName) SELECT {sql(name)} FROM (SELECT 1) AS one "
                   f"WHERE NOT EXISTS (SELECT 1 FROM projects WHERE projectName = {sql(name)});\n")
     for number, said in sorted(species_list.added.items()):
         out.write(put(NAMES, number, species_list.new_row(said)))
-    for number, record in records.items():
-        out.write(put(RECORDS, number, {column: record.get(column) for column in FIELDS if column != "uffeID"}, number in theirs and as_of))
-    out.write(take_out([number for number in removed if number in theirs], as_of))
-    out.write(take_out([number for number in removed if number not in theirs]))
     out.write("COMMIT;\n")
     out.write(list_the_others(NAMES, sorted(species_list.added), "species"))
-    out.write(list_the_others(RECORDS, sorted([*records, *removed]), "sample"))
-    return len(records) + len(removed)
+    out.write(list_the_others(RECORDS, numbers, "sample"))
+    return len(numbers)
