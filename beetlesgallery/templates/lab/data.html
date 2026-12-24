@@ -13,7 +13,7 @@
   {% if open_load %}
   <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3" data-testid="open-load">
     <p class="min-w-0 text-sm text-amber-900 break-words"><strong>{{ open_load.file_name }}</strong>: {{ open_load.get_state_display|lower }}.</p>
-    <a href="{% url 'samples_load' open_load.pk %}" class="btn-secondary">Open</a>
+    <a href="{% url 'samples_load' open_load.pk %}" class="btn-secondary hit-area">Open</a>
   </div>
   {% endif %}
 
@@ -113,7 +113,7 @@
       </div>
       <div class="px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50 flex flex-wrap justify-end gap-2 shrink-0">
         <button type="button" onclick="closeModal('modal-load-samples')" class="btn-secondary hit-area">Close</button>
-        {% if not staging and not switch_day %}<button type="submit" id="btn-load-samples" class="btn-primary">Check the file</button>{% endif %}
+        {% if not staging and not switch_day %}<button type="submit" id="btn-load-samples" class="btn-primary hit-area">Check the file</button>{% endif %}
       </div>
     </form>
   </div>

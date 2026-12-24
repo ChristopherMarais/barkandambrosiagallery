@@ -553,8 +553,8 @@ class NewForm(BeetleForm):
         All that the page shows. But who did not touch the collecting event means that of the other one, whatever it says now, and an
         oddity that came along from there is not in their way.
         """
-        return [name for name in self.fields if name in self.changed_data or name not in editing.OF_AN_EVENT
-                and self.asks_for(name, self.data) and name not in self.errors]
+        as_it_is = {*editing.OF_AN_EVENT, *self.errors} - {*self.changed_data}
+        return [name for name in self.fields if name not in as_it_is]
 
     def save(self, by):
         editing.add(self.sample, self.changes(), by, name=self.its_name, once=self.once)

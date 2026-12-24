@@ -237,13 +237,15 @@ class HandMadeTests(AddPageCase):
         for page, data in ((ADD, {}), (ADD, {"country": "Norway"}), (f"{ADD}?like={sample.pk}", {"numbered": "this"}), (ADD, {"numbered": "this", "number": "x"})):
             for _ in range(2):
                 self.assertIn(self.client.post(page, data).status_code, (200, 302), (page, data))
-        self.add_page()
         for left_out in ("numbered", "public", "number", "public_day", "seen"):
+            self.add_page()
             values = {name: value for name, value in Form(self.page, "sample-form").values.items() if left_out not in name}
             answer = self.client.post(ADD, values | ALL_OF_IT | {"country": ""})
             self.assertContains(answer, "Not saved yet.")   # the country is empty
             self.assertNotContains(answer, "in the meantime")
-            self.assertIn(self.client.post(ADD, values | ALL_OF_IT).status_code, (200, 302), left_out)
+            self.assertEqual(self.client.post(ADD, values | ALL_OF_IT | {"number": "12", "public_day": "2099-01-01"}).status_code, 302, left_out)
+        new = Vial.objects.exclude(pk=sample.vial_id).order_by("number").values_list("number", "public_from")
+        self.assertEqual(list(new), [(number, None) for number in range(6, 11)])   # a box does not count without the choice that needs it
 
 
 class OneStepTests(AddPageCase):
