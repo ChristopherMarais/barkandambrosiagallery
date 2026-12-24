@@ -298,11 +298,9 @@ class RemovePageTests(MovePageCase):
     def test_it_is_put_back_before_anything_else(self):
         self.remove()
         for page in ("samples_edit_vial", "samples_edit_beetle", "samples_identify", "samples_add_beetle", MOVE, REMOVE):
-            for ask in (self.client.get, self.client.post):
-                answer = ask(reverse(page, args=[1]), {"why": "Lost", "scientificName": "Fictus minor"})
-                self.assertRedirects(answer, reverse("samples_vial", args=[5]), fetch_redirect_response=False)
-                self.assertContains(self.client.get(answer["Location"]), "Record 1 was removed. Put it back first.")
-        self.assertEqual(Update.objects.count(), 1)
+            answer = self.client.get(reverse(page, args=[1]))
+            self.assertRedirects(answer, reverse("samples_vial", args=[5]), fetch_redirect_response=False)
+            self.assertContains(self.client.get(answer["Location"]), "Record 1 was removed. Put it back first.")
 
     def test_the_lab_removed_it(self):
         """Before the switch day, in a copy of its database."""

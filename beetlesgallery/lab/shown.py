@@ -27,10 +27,11 @@ OURS |= {"coordinates": "Coordinates", "project": "Project", "public_from": "Pub
 
 
 def _one_day(part):
-    pieces = [int(piece) for piece in part.split("-")]
-    if len(pieces) == 3:
-        return f"{pieces[2]} {MONTHS[pieces[1] - 1]} {pieces[0]}"
-    return f"{LONG_MONTHS[pieces[1] - 1]} {pieces[0]}" if len(pieces) == 2 else str(pieces[0])
+    year, *rest = part.split("-")   # the year with all its digits: 0017 is a mistake that somebody has to see
+    month, day = (int(piece) for piece in (*rest, 0, 0)[:2])
+    if day:
+        return f"{day} {MONTHS[month - 1]} {year}"
+    return f"{LONG_MONTHS[month - 1]} {year}" if month else year
 
 
 def day(when):

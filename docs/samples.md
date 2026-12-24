@@ -112,7 +112,8 @@ People with "Edit samples" then have these buttons on the page of a vial:
 
 - **One event, many vials.** What is said about a collecting event is the same for all vials from it, so a change is for all of
   them, unless somebody chooses "Only this one". That vial then gets an event of its own. When a correction makes two events the
-  same, and it is known where and when it was and who collected, they become one.
+  same, and it is known where and when it was and who collected, they become one. The page asks about that first: from then on a
+  change is for the vials of both, and a typing mistake can look like this too.
 - **Typing.** Where people write the same things again and again, the page offers what was written before, and a text that differs
   only in capitals and spaces gets the way it was written before. A date is 14 Jun 2017, June 2017, 2017, 14-28 Jun 2017 or
   14.vi.2017, but not 6/7/2017: that is in June for some and in July for others. Coordinates are 29.6516, -82.3248, or
@@ -120,9 +121,13 @@ People with "Edit samples" then have these buttons on the page of a vial:
 - **Questions.** What looks like a mistake is not saved yet. The page says what it is, and what it could be instead. To save again
   is the answer that it is right. That goes for a country that is written another way here or that we do not know, for
   coordinates that would fit the other places in the country with another sign or the other way round, for a project that is not
-  there yet, for a species name that is not in our list, and for a beetle that was identified before it was collected.
+  there yet, for a species name that is not in our list, and for a beetle that was identified before it was collected. An answer is
+  to that one question: when it became another one, because of what somebody else saved, the page asks again.
+- **Public from a later day.** That day is after today. An older one is a typing mistake, and would make the vial public at once.
 - **Two people at once.** Only the fields that somebody changed are saved, so two people can work on the same vial. When both
-  changed the same field, the second one is told what it says now, and decides.
+  changed the same field, the second one is told what it says now, and decides. The page also says so before it saves when somebody
+  else identified the beetle again, or when more vials are from the event by now, and what is typed is about that.
+- **Back in the browser** shows what is there now, and not what somebody chose before (`autocomplete="off"` on the form).
 - **Names.** What somebody types is looked up in the same way as a name of the lab (see below). A name that is not in our list stays
   as it was typed, and waits in Samples, Names until somebody decides.
 - **What nobody touched stays as it is**, also when it is something from the lab that nobody could type here.
@@ -141,8 +146,13 @@ The same people have "Add a vial" in Samples, Browse, and on the page of a vial 
   the number of beetles, the field number, the remarks and the lab notes are not: nobody would notice a wrong one that came along by
   itself. As soon as something about the collecting event is changed, the new vial is from another event. "Save, then one like it"
   goes on with the next vial.
+- **What the page shows is what is saved**, also when somebody changed the other vial in the meantime. Only the collecting event is
+  shared: a correction there is right for both.
+- **An event that is here already.** When all that is typed about it says exactly the same, the new vial is from that event, and the
+  page says how many others are.
 - **Numbers.** A new vial gets the next free number, or the number that is on it already, or none: then it is a pin or a slide. No two
-  vials have the same number. The page asks about a number that is more than 100 above the highest one so far.
+  vials have the same number. The number of a vial that became a pin or a slide is not given to another one, because it is still on a
+  label somewhere, and images can have it. The page asks about such a number, and about one that is more than 100 above the highest.
 - **Gaps.** Nothing has to be filled in, but the page asks once when the country, the day, the collector or the species is still
   empty. This is the moment that somebody knows.
 - **Not public** until somebody says so, unless it is like a vial that is public.
@@ -165,6 +175,9 @@ The same people have "Move to another vial" and "Remove" on the page of a vial, 
   comparison, but it keeps its numbers, so that nothing else ever gets them.
 - **Finding it again.** Only people with "See private samples" can: at the bottom of the page of its vial, and with the filter "Only
   removed" in Samples, Browse. "Put back" makes it what it was. What the lab removed before the switch day is there too.
+- **While somebody has a page open for it.** When the beetle was moved or removed in the meantime, the page says so before it saves
+  anything, and all that they typed is still there. A page about the vial (to edit it, to add a beetle to it, or to add a vial like it)
+  stays about that vial, wherever the beetle is now, and says which one to open again.
 
 In the code: `move`, `remove` and `put_back` in `editing.py`, and `MoveForm` and `RemoveForm` in `forms.py`. `visible_samples` leaves
 the removed ones out, unless a page asks for them: `visible_samples(user, removed=True)`.
