@@ -46,6 +46,7 @@
         {% endif %}
       </div>
       {% if asked.event %}<input type="hidden" name="event" value="{{ asked.event }}">{% endif %}
+      {% if asked.name %}<input type="hidden" name="name" value="{{ asked.name }}">{% endif %}
       <div class="px-4 pb-4"><button type="submit" class="btn-primary min-h-11">Apply filters</button></div>
     </details>
   </form>
@@ -80,7 +81,7 @@
         {% for line in lines %}
         <tr class="hover:bg-gray-50" data-record="{{ line.sample.pk }}">
           <td class="px-4 py-2" data-label="">{% with number=line.sample.vial.number %}<a href="{% if number is not None %}{% url 'samples_vial' number %}#record-{{ line.sample.pk }}{% else %}{% url 'samples_record' line.sample.pk %}{% endif %}" class="inline-flex min-h-11 sm:min-h-0 items-center font-bold text-gray-900 underline whitespace-nowrap hit-area">{% if number is not None %}<span class="sm:hidden mr-1">Vial</span>{{ number }}{% else %}Record {{ line.sample.pk }}{% endif %}</a>{% endwith %}{% if line.private %} <i class="fi fi-rr-lock text-gray-500" title="Not public" aria-label="Not public" role="img" data-testid="not-public"></i>{% endif %}{% if line.sample.gone_since %}<br>{% include "lab/includes/gone.html" %}{% endif %}</td>
-          <td class="px-4 py-2 text-gray-900" data-label="">{% include "lab/includes/name.html" with name=line.name %}</td>
+          <td class="px-4 py-2 text-gray-900" data-label="">{% include "lab/includes/species.html" with said=line.sample.current %}</td>
           <td class="px-4 py-2 text-gray-700 break-words" data-label="">{{ line.place }}</td>
           <td class="px-4 py-2 text-gray-700 sm:whitespace-nowrap" data-label="">{{ line.when }}</td>
           <td class="px-4 py-2 text-gray-700 break-words" data-label="">{% with who=line.sample.vial.event.recordedBy %}{% if who %}<span class="sm:hidden text-gray-500">Collector:</span> {{ who }}{% endif %}{% endwith %}</td>

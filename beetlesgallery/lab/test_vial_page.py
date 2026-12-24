@@ -6,6 +6,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_PRIVATE
+from beetlesgallery.beetles_app.models import Taxon
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 
 from . import shown
@@ -20,11 +21,12 @@ class ShownTests(SimpleTestCase):
                             ("spring", "spring"), ("2017-02-30", "2017-02-30")):
             self.assertEqual(shown.day(value), said, value)
 
-    def test_a_name_that_is_not_in_our_list(self):
-        for name, expected in (("Aus bus Smith, 1900", ("Aus bus", "Smith, 1900")), ("Aus sp1", ("", "Aus sp1")),
-                               ("Ausidae", ("", "Ausidae")), ("Aus bus cus", ("Aus bus cus", ""))):
-            said = shown.species(Identification(scientificName=name))
-            self.assertEqual((said["italic"], said["rest"], said["unlisted"]), (*expected, True), name)
+    def test_the_name_as_given_only_when_it_is_another_one(self):
+        ours = Taxon(scientific_name="Aus bus", scientific_name_authority="Smith, 1900")
+        for given, said in (("Aus bus", []), ("aus  BUS Smith, 1900", []), ("", []), ("Aus buss", ["Aus buss"]), ("Cus bus Smith, 1900", ["Cus bus Smith, 1900"])):
+            sample = Sample()
+            sample.current = Identification(taxon=ours, scientificName=given)
+            self.assertEqual([value for label, value in shown.of_beetle(sample, private=False) if label == "Name as given"], said, given)
 
 
 class VialCase(PageBehaviourCase):

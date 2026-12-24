@@ -12,10 +12,10 @@ from django.utils import timezone
 
 from .models import days_in
 
-FILTERS = ("event", "subfamily", "tribe", "genus", "species", "identification", "country", "state", "collector", "host",
+FILTERS = ("event", "subfamily", "tribe", "genus", "species", "identification", "name", "country", "state", "collector", "host",
            "project", "protocol", "kept", "from", "until", "private")
 LABELS = {"event": "Collecting event", "subfamily": "Subfamily", "tribe": "Tribe", "genus": "Genus", "species": "Species",
-          "identification": "Identification", "country": "Country", "state": "State or province", "collector": "Collector",
+          "identification": "Identification", "name": "Name at the lab", "country": "Country", "state": "State or province", "collector": "Collector",
           "host": "Host", "project": "Project", "protocol": "How it was collected", "kept": "Kept in",
           "from": "Collected from", "until": "Collected until", "private": "Only not public"}
 EXACT = {"subfamily": "current__taxon__subfamily", "tribe": "current__taxon__tribe", "genus": "current__taxon__genus__iexact",
@@ -108,6 +108,8 @@ def narrow(rows, asked, visible, private):
     elif asked.get("identification") == "none":
         rows = rows.filter(Q(current__id=None) | Q(current__taxon__id=None, current__scientificName="",
                                                    current__verbatimIdentification=""))
+    if "name" in asked:   # one of the lab's own species list, from the page Names
+        rows = rows.filter(current__name=a_number(asked["name"]))
     if "project" in asked:
         rows = rows.filter(vial__project_id=a_number(asked["project"]))
     if "collector" in asked:

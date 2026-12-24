@@ -10,7 +10,7 @@ from django.utils import timezone
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_PRIVATE
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 
-from .models import Project
+from .models import Name, Project
 from .testing import make_sample, make_species, person
 
 
@@ -104,7 +104,7 @@ class SearchTests(BrowseCase):
         response = self.get(self.browser)
         page = reverse("species_page", args=["made-up Inventus quercinus"])
         self.assertContains(response, f'href="{page}"')
-        self.assertContains(response, "<i>Inventus quercinus</i> Nobody, 1900")
+        self.assertContains(response, '<i>Inventus quercinus</i> <span class="font-normal text-gray-500">Nobody, 1900</span></a>')
         self.assertContains(response, "<i>Fictus minor</i>")
         self.assertContains(response, "not in our list<", count=1)
         self.assertContains(response, "Not identified")
@@ -131,6 +131,21 @@ class SearchTests(BrowseCase):
         self.assertEqual([line["sample"].pk for line in response.context["lines"]], [16, 15])
         self.assertContains(response, "Ford, 4 Mar 2020")
         self.assertContains(response, 'name="event" value="16"')   # it stays when another filter is applied
+
+    def test_all_samples_with_a_name_of_the_lab(self):
+        """The way from the page Names to the samples behind a name."""
+        name = Name.objects.create(id=77, name="Fictus minorr")
+        make_sample(id=17, name=name, scientificName="Fictus minorr")
+        make_sample(id=18, name=name, scientificName="Fictus minorr", public=False)
+        self.assertEqual((self.found(name="77"), self.found(self.insider, name="77"), self.found(name="78"), self.found(name="x")),
+                         ([17], [18, 17], [], []))
+        response = self.get(self.browser, name="77")
+        self.assertContains(response, "Name at the lab: <strong>Fictus minorr</strong>")
+        self.assertContains(response, 'name="name" value="77"')   # it stays when another filter is applied
+        hidden = make_sample(id=19, name=Name.objects.create(id=78, name="Occultus absconditus"), public=False)
+        self.assertNotContains(self.get(self.browser, name="78"), "Occultus")
+        self.assertContains(self.get(self.insider, name="78"), "Occultus absconditus")
+        self.assertEqual(hidden.pk, 19)
 
     def test_as_many_queries_for_many_rows_as_for_few(self):
         self.client.force_login(self.insider)

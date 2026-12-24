@@ -1,20 +1,16 @@
 """
-How a sample is written on the pages of the section: dates, species names, places, and which value has which label.
+How a sample is written on the pages of the section: dates, places, and which value has which label. (Names of species:
+templatetags/lab_names.py.)
 
 The tables hold the values already tidy (a text that is not filled in is "", a number or a day None). Here they are only made
 readable.
 """
-from django.urls import reverse
-
-from beetlesgallery.beetles_app.game_taxa import is_placeholder_species
-
-from .at_the_lab import FIELDS
+from .at_the_lab import FIELDS, letters
 from .models import days_in
 
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 LONG_MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
                "November", "December")
-NOT_EPITHETS = ("sp", "spp", "cf", "nr", "aff")
 
 
 def _one_day(part):
@@ -29,32 +25,6 @@ def day(when):
     if not days_in(when):
         return when
     return " to ".join(dict.fromkeys(_one_day(part) for part in when.split("/")))
-
-
-def species(said, link=False):
-    """
-    What an identification (or None) says a sample is: {italic, rest, url, unlisted}. Genus and species are in italics,
-    nothing else. A name that is not in our species list is shown as it was given, with `unlisted`. `link` adds the
-    address of the species' page, for who may open it.
-    """
-    taxon = said and said.taxon
-    if taxon is None:
-        words = ((said.scientificName or said.verbatimIdentification) if said else "").split()
-        italic = 0
-        if len(words) > 1 and words[0].istitle():
-            while italic < 1 or italic < min(3, len(words)) and words[italic].isalpha() and words[italic].islower() \
-                    and words[italic] not in NOT_EPITHETS:
-                italic += 1
-        italic = italic if italic > 1 else 0   # not sure that it is a species: leave it upright
-        return {"italic": " ".join(words[:italic]), "rest": " ".join(words[italic:]), "url": "", "unlisted": bool(words)}
-    url = reverse("species_page", args=[taxon.valid_species_id]) if link else ""
-    genus = taxon.genus or ""
-    if is_placeholder_species(taxon.species):   # only known to the genus, or to a group above it
-        if genus and genus not in (taxon.subfamily, taxon.tribe, taxon.subtribe):
-            return {"italic": genus, "rest": taxon.species, "url": url, "unlisted": False}
-        return {"italic": "", "rest": taxon.scientific_name, "url": url, "unlisted": False}
-    name = " ".join(filter(None, (genus, taxon.species, taxon.subspecies)))
-    return {"italic": name, "rest": taxon.scientific_name_authority or "", "url": url, "unlisted": False}
 
 
 def place(event):
@@ -101,13 +71,14 @@ def of_vial(vial, private):
     return said
 
 
-def of_beetle(sample, name, private):
+def of_beetle(sample, private):
     """What is said about one kind of beetle. "Related samples" names other records, which may be private ones."""
     current = sample.current
     said = filled(sample, "sex", "individualCount", "lifeStage")
     if current:
-        given, ours = current.scientificName, f"{name['italic']} {name['rest']}".strip()
-        if current.taxon and given and given not in (current.taxon.scientific_name, ours):
+        given, ours = current.scientificName, current.taxon
+        if given and ours and letters(given) not in (letters(ours.scientific_name),
+                                                     letters(f"{ours.scientific_name} {ours.scientific_name_authority}")):
             said.append(("Name as given", given))
         said += filled(current, "identifiedBy")
         said += [("Identified on", day(current.dateIdentified))] if current.dateIdentified else []

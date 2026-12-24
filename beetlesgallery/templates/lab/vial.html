@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load lab_names %}
 
 {% block title %}{{ title }} | Samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
@@ -15,7 +16,7 @@
     {% for beetle in beetles %}
     <article class="card scroll-mt-32" id="record-{{ beetle.sample.pk }}" data-testid="beetle">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-lg font-bold text-gray-900 break-words">{% include "lab/includes/name.html" with name=beetle.name %}</h2>
+        <h2 class="text-lg font-bold text-gray-900 break-words">{% include "lab/includes/species.html" with said=beetle.sample.current %}</h2>
         <span class="flex flex-wrap items-center gap-2">
           {% if beetle.sample.gone_since %}{% include "lab/includes/gone.html" %}{% endif %}
           <span class="text-xs text-gray-500">Record {{ beetle.sample.pk }}</span>
@@ -42,8 +43,8 @@
     <ul class="divide-y divide-gray-100 text-sm">
       {% for other in others %}
       <li class="flex flex-wrap items-center gap-x-4 py-1">
-        {% with number=other.first.vial.number %}<a href="{% if number is not None %}{% url 'samples_vial' number %}{% else %}{% url 'samples_record' other.first.pk %}{% endif %}" class="inline-flex min-h-11 sm:min-h-0 items-center font-bold text-gray-900 underline whitespace-nowrap hit-area">{% if number is not None %}Vial {{ number }}{% else %}Record {{ other.first.pk }}{% endif %}</a>{% endwith %}
-        <span class="min-w-0 break-words text-gray-700">{% for name in other.names %}{% if name.italic %}<i>{{ name.italic }}</i> {% endif %}{% if name.italic or name.rest %}{{ name.rest }}{% else %}Not identified{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
+        {% with number=other.0.vial.number %}<a href="{% if number is not None %}{% url 'samples_vial' number %}{% else %}{% url 'samples_record' other.0.pk %}{% endif %}" class="inline-flex min-h-11 sm:min-h-0 items-center font-bold text-gray-900 underline whitespace-nowrap hit-area">{% if number is not None %}Vial {{ number }}{% else %}Record {{ other.0.pk }}{% endif %}</a>{% endwith %}
+        <span class="min-w-0 break-words text-gray-700">{% for sample in other %}{{ sample.current|species|default:"Not identified" }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
       </li>
       {% endfor %}
     </ul>
@@ -60,11 +61,11 @@
   <h2 class="section-heading mt-8">Earlier identifications</h2>
   <div class="card" data-testid="earlier">
     <ul class="divide-y divide-gray-100 text-sm">
-      {% for said in earlier %}
+      {% for one in earlier %}
       <li class="py-2">
-        <p class="text-gray-900 break-words">{% include "lab/includes/name.html" with name=said.name %}</p>
-        <p class="text-gray-500 break-words">Record {{ said.record }}{% if said.by %}, {{ said.by }}{% endif %}{% if said.on %}, {{ said.on }}{% endif %}</p>
-        {% if said.remarks %}<p class="whitespace-pre-line break-words text-gray-700">{{ said.remarks }}</p>{% endif %}
+        <p class="text-gray-900 break-words">{% include "lab/includes/species.html" with said=one.said %}</p>
+        <p class="text-gray-500 break-words">Record {{ one.said.sample_id }}{% if one.said.identifiedBy %}, {{ one.said.identifiedBy }}{% endif %}{% if one.on %}, {{ one.on }}{% endif %}</p>
+        {% if one.said.identificationRemarks %}<p class="whitespace-pre-line break-words text-gray-700">{{ one.said.identificationRemarks }}</p>{% endif %}
       </li>
       {% endfor %}
     </ul>

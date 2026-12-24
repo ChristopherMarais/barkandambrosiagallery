@@ -14,26 +14,10 @@ from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_PRIVATE, TA
 from . import browse, shown
 from .at_the_lab import RECORDS
 from .models import Identification, Row, Update
-from .visible import visible_samples
+from .visible import read, visible_samples, with_everything
 
 PER_PAGE = 50
 OTHER_VIALS = 20   # of the same collecting event, on the page of a vial; the list has all of them
-
-
-def with_everything(samples):
-    """With the vial, where it is from, and what each is said to be, so that a page takes a fixed number of queries."""
-    return samples.select_related("vial__event", "vial__project", "current__taxon")
-
-
-def read(samples):
-    """
-    The samples of with_everything. Django leaves `current` unset where there is no identification, and then each such
-    sample would ask the database again: say that there is none.
-    """
-    rows = list(samples)
-    for sample in rows:
-        sample.__dict__.setdefault("current", None)
-    return rows
 
 
 @never_cache
@@ -66,7 +50,7 @@ def samples(request):
     page = pages.get_page(request.GET.get("page"))
     here = list(page.object_list)
     by_number = {sample.pk: sample for sample in read(with_everything(visible.filter(pk__in=here)))}
-    lines = [{"sample": sample, "name": shown.species(sample.current, link), "place": shown.place(sample.vial.event),
+    lines = [{"sample": sample, "place": shown.place(sample.vial.event),
               "when": shown.day(sample.vial.event.eventDate), "private": private and not sample.vial.is_public}
              for sample in (by_number[pk] for pk in here)]
 
@@ -86,11 +70,13 @@ def samples(request):
                 of_it = visible.filter(pk=browse.a_number(said)).select_related("vial__event").first()
                 event = of_it and of_it.vial.event
                 said = event and ", ".join(filter(None, (event.locality or event.country, shown.day(event.eventDate))))
+            elif name == "name":   # only when they may see a sample with it
+                said = visible.filter(current__name=browse.a_number(said)).values_list("current__name__name", flat=True).first() or said
             chips.append({"label": browse.LABELS[name], "value": said, "without": without.urlencode()})
 
     return render(request, "lab/samples.html", {
         "counts": counts, "page": page, "lines": lines, "asked": asked, "chips": chips, "problems": problems,
-        "choices": offered, "private": private,
+        "choices": offered, "private": private, "link": link,
         "sorts": [(key, label) for key, (label, _) in browse.SORTS.items()], "sort": sort,
     })
 
@@ -99,39 +85,33 @@ def found(request, **which):
     """The visible samples with this number, or "not found": the same answer as for one this person may not see."""
     if max(which.values()) > browse.LARGEST:
         raise Http404
-    rows = read(with_everything(visible_samples(request.user).filter(**which)).order_by("id"))
+    rows = list(read(with_everything(visible_samples(request.user).filter(**which)).order_by("id")))
     if not rows:
         raise Http404
     return rows
 
 
-def other_vials(request, vial, link):
-    """The other vials of the same collecting event that this person may see, the first few, each with its beetles."""
+def other_vials(request, vial):
+    """How many other vials of the same collecting event this person may see, and the samples in each of the first few."""
     rows = read(with_everything(visible_samples(request.user).filter(vial__event=vial.event_id).exclude(vial=vial.pk))
                 .order_by("vial__number", "vial_id", "id"))
     vials = [list(some) for _, some in groupby(rows, key=lambda sample: sample.vial_id)]
-    return len(vials), [{"first": some[0], "names": [shown.species(sample.current, link) for sample in some]}
-                        for some in vials[:OTHER_VIALS]]
+    return len(vials), vials[:OTHER_VIALS]
 
 
 def vial_page(request, rows, title):
     """A vial with its beetles, where it is from, and what else was brought home then. Only what the person may see."""
     private = has_area(request.user, SAMPLES_PRIVATE)
-    link = has_area(request.user, TAXONOMY_BROWSE)
     vial, numbers = rows[0].vial, [sample.pk for sample in rows]
-    beetles = []
-    for sample in rows:
-        name = shown.species(sample.current, link)
-        beetles.append({"sample": sample, "name": name, "said": shown.of_beetle(sample, name, private),
-                        "record": shown.of_record(sample)})
-    earlier = [{"record": said.sample_id, "name": shown.species(said, link), "by": said.identifiedBy,
-                "on": shown.day(said.dateIdentified), "remarks": said.identificationRemarks}
+    beetles = [{"sample": sample, "said": shown.of_beetle(sample, private), "record": shown.of_record(sample)} for sample in rows]
+    earlier = [{"said": said, "on": shown.day(said.dateIdentified)}
                for said in Identification.objects.filter(sample__in=numbers, is_current=False)
                .select_related("taxon").order_by("sample_id", "-id")]
-    others, listed = other_vials(request, vial, link)
+    others, listed = other_vials(request, vial)
     context = {"title": title, "vial": vial, "private": private and not vial.is_public, "beetles": beetles,
                "event": shown.of_event(vial.event), "own": shown.of_vial(vial, private), "earlier": earlier,
-               "others": listed, "other_count": others, "event_record": numbers[0]}
+               "others": listed, "other_count": others, "event_record": numbers[0],
+               "link": has_area(request.user, TAXONOMY_BROWSE)}
     if private:
         context["updates"] = shown.updates(list(
             Update.objects.filter(table=RECORDS, number__in=numbers).order_by("-made_at", "-id")))

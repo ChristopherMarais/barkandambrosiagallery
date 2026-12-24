@@ -7,7 +7,7 @@ from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_PRIVATE
 from beetlesgallery.beetles_app.models import AreaGrant
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 from beetlesgallery.lab.testing import make_sample, person
-from beetlesgallery.lab.visible import visible_samples
+from beetlesgallery.lab.visible import read, visible_samples, with_everything
 
 
 class VisibleSamplesTests(PageBehaviourCase):
@@ -42,6 +42,14 @@ class VisibleSamplesTests(PageBehaviourCase):
         self.assertEqual([sample.current and sample.current.scientificName for sample in
                           visible_samples(self.superuser).select_related("current__taxon").order_by("id")],
                          [None, None, "Madeupus alter"])
+
+    def test_reading_all_of_them_is_one_query(self):
+        """Also for those that nobody has identified."""
+        make_sample(species="Madeupus primus", project="Made up")
+        samples = with_everything(visible_samples(self.superuser)).order_by("id")
+        with self.assertNumQueries(1):
+            self.assertEqual([(sample.current and sample.current.taxon.genus, sample.vial.project and sample.vial.project.name, sample.vial.event.country)
+                              for sample in read(samples)], [(None, None, ""), (None, None, ""), ("Madeupus", "Made up", "")])
 
     def test_an_account_that_is_switched_off_sees_nothing(self):
         user = person("gone", SAMPLES_PRIVATE)

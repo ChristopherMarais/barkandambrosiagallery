@@ -11,7 +11,7 @@
       {% if load.state == "checking" %}{{ load.file_name }} is compared with the samples here. You can leave this page.
       {% elif load.state == "checked" %}{{ load.file_name }}{% if as_of %} was last updated at the lab on {{ as_of|date:"j M Y" }}{% else %} is ready{% endif %}. {% if nothing_new %}Nothing in it is new, so there is no need to load it.{% else %}Nothing is loaded yet.{% endif %}
       {% elif load.state == "loading" %}{{ load.file_name }} is being loaded. You can leave this page.
-      {% elif load.state == "loaded" %}{{ load.file_name }}{% if load.by %}, loaded by {{ load.by }}{% endif %} on {{ load.state_since|date:"j M Y" }}.
+      {% elif load.state == "loaded" %}{{ load.file_name }}{% if load.by %}, loaded by {{ load.by.username|player_name }}{% endif %} on {{ load.state_since|date:"j M Y" }}.
       {% elif load.state == "discarded" %}{{ load.file_name }} was discarded on {{ load.state_since|date:"j M Y" }}. Nothing was updated.
       {% else %}{{ load.file_name }} could not be used. Nothing was updated.{% endif %}
     </p>
@@ -42,7 +42,10 @@
   {% elif load.state == "failed" or load.state == "discarded" %}
   <a href="{% url 'samples_data' %}#load" class="btn-secondary">Choose a file</a>
   {% elif load.state == "loaded" %}
-  <a href="{% url 'samples' %}" class="btn-secondary">Browse samples</a>
+  <div class="flex flex-wrap gap-2">
+    <a href="{% url 'samples' %}" class="btn-secondary">Browse samples</a>
+    {% if areas.samples_edit and load.report.made.names_to_decide %}<a href="{% url 'samples_names' %}" class="btn-secondary" data-testid="to-names">Names to decide</a>{% endif %}
+  </div>
   {% endif %}
 
   {% if load.state == "checked" or load.state == "loaded" %}
@@ -80,6 +83,7 @@
   <div data-testid="load-made">
     <h2 class="section-heading">In the gallery</h2>
     <p class="max-w-2xl text-sm text-gray-700">{{ made.sample|digit_groups_text }} sample{{ made.sample|pluralize }} in {{ made.vial|digit_groups_text }} vial{{ made.vial|pluralize }}, pins and slides, from {{ made.event|digit_groups_text }} collecting event{{ made.event|pluralize }}.</p>
+    <p class="mt-1 max-w-2xl text-sm text-gray-700" data-testid="load-names">{{ made.in_our_list|digit_groups_text }} of them {{ made.in_our_list|pluralize:"has,have" }} an entry in our species list.{% if made.names_to_decide %} For {{ made.names_to_decide|digit_groups_text }} name{{ made.names_to_decide|pluralize }} of the lab, with {{ made.samples_to_decide|digit_groups_text }} sample{{ made.samples_to_decide|pluralize }}, a person decides which entry it is.{% endif %}</p>
   </div>
 
   {% if odd.count or disagree.count or load.report.no_place %}
