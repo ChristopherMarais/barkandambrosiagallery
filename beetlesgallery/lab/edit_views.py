@@ -4,6 +4,7 @@ editing.py saves it.
 """
 from django.contrib import messages
 from django.http import HttpResponseBadRequest, JsonResponse
+from django.middleware.csrf import get_token
 from django.shortcuts import redirect, render
 from django.template.defaultfilters import pluralize
 from django.urls import reverse
@@ -15,8 +16,7 @@ from beetlesgallery.beetles_app.areas import SAMPLES_EDIT, area_required
 from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 from beetlesgallery.beetles_app.views import superuser_required
 
-from . import browse, editing, elsewhere, forms, shown
-from .links import images_of_vial, page_of
+from . import browse, editing, elsewhere, forms, links, shown, written
 from .locking import BUSY, Busy
 from .models import Vial
 from .views import found
@@ -26,25 +26,36 @@ CLOSED = "Samples are still entered at the lab's own site, so they cannot be edi
 
 def edit(request, number, form_class, title, about):
     """
-    The page with this form, for the sample with this record number. A new vial can do without one: None. `about` is a text, or what
-    makes one of the form. When the sample is removed while somebody types, or moved while they type something about its vial,
-    nothing is saved, but all that they typed is still there.
+    The page with this form, for the sample with this record number. A new vial can do without one: None. `title` and `about` are
+    texts, or what makes one of the form. When the sample is removed while somebody types, or moved while they type something about
+    its vial, nothing is saved, but all that they typed is still there.
     """
+    def words(said, form, its):
+        return said(form) if callable(said) else said.format(**its)
+
     def make_page(typed=None):
         sample = None if number is None else found(request, removed=True, pk=number)[0]
         form = form_class(sample, typed)
-        its = {"vial": sample and shown.called(sample), "record": f"record {number}"}
+        its = {"vial": sample and shown.called(sample)}
         vial = typed and typed.get("vial") or sample and str(sample.vial_id)   # the one that it was in when they opened the page
         if sample and sample.gone_since:
             form.stopped = f"Record {number} was removed. Put it back first."
         elif sample and form.is_about_the_vial and vial != str(sample.vial_id):
             was_in = Vial.objects.exclude(number=None).filter(pk=browse.a_number(vial)).first()
-            its["vial"] = f"vial {was_in.number}" if was_in else its["record"]
+            its["vial"] = f"vial {was_in.number}" if was_in else f"record {number}"
             form.stopped = f"Record {number} was moved in the meantime. {forms.now_it_is_in(sample.vial)}{f' Open vial {was_in.number} again.' if was_in else ''}"
-        this_beetle = sample if form_class in (forms.BeetleForm, forms.IdentificationForm) else None
-        return {"form": form, "title": title.format(**its), "back": page_of(sample) if sample else reverse("samples"), "vial": vial,
+        this_beetle = None if form.is_about_the_vial else sample
+        return {"form": form, "title": words(title, form, its), "back": links.page_of(sample) if sample else reverse("samples"), "vial": vial,
                 "tools": elsewhere.tools(request.user, this_beetle),   # beside the species, if the form asks for that
-                "about": "" if form.stopped else about(form) if callable(about) else about.format(**its)}
+                "this_beetle": this_beetle, "private": sample and not isinstance(form, forms.NewForm) and not sample.vial.is_public,
+                "about": "" if form.stopped else words(about, form, its)}
+
+    def next_page(form):
+        """What they want to do after this. A pin or a slide has no place for another beetle."""
+        its = form.sample
+        if form.then == "like":
+            return f"{reverse('samples_add_vial')}?like={its.pk}"
+        return reverse("samples_add_beetle", args=[its.pk]) if form.then == "beetle" and its.vial.number else links.page_of(its)
 
     try:
         if request.method == "POST":
@@ -53,7 +64,7 @@ def edit(request, number, form_class, title, about):
                 form = page["form"]
                 if form.is_valid():
                     messages.success(request, form.save(request.user) or "There was nothing to save.")
-                    return redirect(f"{reverse('samples_add_vial')}?like={form.sample.pk}" if form.then == "like" else page_of(form.sample))
+                    return redirect(next_page(form))
         elif editing.is_open():
             page = make_page()
         else:
@@ -96,7 +107,7 @@ def samples_add_beetle(request, number):
 @require_http_methods(["GET", "POST"])
 def samples_edit_vial(request, number):
     def about(form):   # what is in it, because that is as public as the vial
-        in_it = form.vial.number and forms.listed(form.beetles.values())
+        in_it = (form.vial.number or len(form.beetles) > 1) and forms.listed(form.beetles.values())
         return format_html("Where, when and by whom it was collected, and how it is kept.{}", format_html(" In it: {}", in_it) if in_it else "")
     return edit(request, number, forms.VialForm, "Edit {vial}", about)
 
@@ -105,16 +116,19 @@ def samples_edit_vial(request, number):
 @area_required(SAMPLES_EDIT)
 @require_http_methods(["GET", "POST"])
 def samples_edit_beetle(request, number):
-    return edit(request, number, forms.BeetleForm, "Edit {record}", "To correct what is written here. When somebody looked at the "
-                                                                    "beetle again, use “Identify again” on the page of the sample.")
+    def about(form):
+        return format_html('To correct what is written here. When somebody looked at the beetle again, <a href="{}" class="underline hit-area">identify it again</a>.',
+                           reverse("samples_identify", args=[number])) if form.sample.current else "What is known about it."
+    return edit(request, number, forms.BeetleForm, "Edit beetle", about)
 
 
 @never_cache
 @area_required(SAMPLES_EDIT)
 @require_http_methods(["GET", "POST"])
 def samples_identify(request, number):
-    return edit(request, number, forms.IdentificationForm, "Identify {record} again",
-                "This counts from now on. What it was said to be before stays as an earlier identification.")
+    return edit(request, number, forms.IdentificationForm, lambda form: "Identify again" if form.sample.current else "Identify",
+                lambda form: "This counts from now on. What it was said to be before stays as an earlier identification." if form.sample.current
+                else "What it is, and who says so.")
 
 
 @never_cache
@@ -124,18 +138,18 @@ def samples_move(request, number):
     """To another vial, or out of it."""
     def about(form):
         number = form.vial.number
-        images = images_of_vial(number, request.user).values("image_asset").distinct().count()
+        images = links.images_of_vial(number, request.user).values("image_asset").distinct().count()
         return (f"It is in vial {number} now." if number else "It is not in a vial now.") + (
             f" {digit_groups_text(images)} image{pluralize(images)} here {pluralize(images, 'has,have')} the number of this vial, and will not go along."
             if images else "")
-    return edit(request, number, forms.MoveForm, "Move {record}", about)
+    return edit(request, number, forms.MoveForm, "Move beetle", about)
 
 
 @never_cache
 @area_required(SAMPLES_EDIT)
 @require_http_methods(["GET", "POST"])
 def samples_remove(request, number):
-    return edit(request, number, forms.RemoveForm, "Remove {record}",
+    return edit(request, number, forms.RemoveForm, "Remove beetle",
                 "It will not be in any list or count. It keeps its numbers, and you can put it back.")
 
 
@@ -152,7 +166,7 @@ def samples_put_back(request, number):
             messages.success(request, f"Record {number} is back.{about}")
     except (Busy, editing.Closed) as problem:
         messages.error(request, BUSY if isinstance(problem, Busy) else CLOSED)
-    return redirect(page_of(sample))
+    return redirect(links.page_of(sample))
 
 
 @never_cache
@@ -161,9 +175,30 @@ def samples_put_back(request, number):
 def samples_written(request):
     """What people wrote in a field before, to choose from."""
     name = request.GET.get("field")
-    if name not in forms.AGAIN:
+    if name not in written.AGAIN:
         return HttpResponseBadRequest("There is nothing to choose from for this field.")
-    return JsonResponse(list(forms.written_before(name)), safe=False)
+    return JsonResponse(written.to_choose_from(name), safe=False)
+
+
+@never_cache
+@area_required(SAMPLES_EDIT, on_denied="json")
+@require_GET
+def samples_places(request):
+    """Where the places with this name are, for who has typed one: the rest of the form can say the same."""
+    places = written.places_called(request.GET.get("called", "").replace("\0", ""))
+    return JsonResponse([{"text": ", ".join(place[name] for name in ("county", "stateProvince", "country", "coordinates") if name in place),
+                          "says": place} for place in places], safe=False)
+
+
+@never_cache
+@area_required(SAMPLES_EDIT, on_denied="json")
+@require_GET
+def samples_ready(request):
+    """
+    A form asks for this before it is sent: without a connection, or for who is not logged in any more, all that they typed would be
+    lost. When somebody logs in again, the token of the form is another one.
+    """
+    return JsonResponse({"token": get_token(request)})
 
 
 @superuser_required

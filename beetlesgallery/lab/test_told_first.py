@@ -14,7 +14,7 @@ from django.utils.datastructures import MultiValueDict
 
 from . import editing, forms, names, shown
 from .models import LONG_AGO, Event, Identification, Name, Sample, Update, Vial
-from .test_add_pages import ADD, ALL_OF_IT, AddPageCase
+from .test_add_pages import ADD, ALL_OF_IT, AddPageCase, there_is
 from .test_edit_pages import BEETLE, IDENTIFY, VIAL, EditPageCase
 from .test_move_pages import MovePageCase
 from .testing import Form, make_sample
@@ -83,9 +83,10 @@ class ChangeOfMindTests(EditPageCase):
             self.send(**({"country": "Sweden", "public": "yes"} if touched else {}), eventDate="last week")
             self.somebody_makes_it(sample, country="Denmark", public_from=LATER)
             self.send(country="Norway", public="no", eventDate="2019")
-            if touched:
-                self.assertEqual(self.problems(), {"country": meantime("Denmark"), "public": meantime(shown.day(LATER.isoformat()))})
-                self.send()
+            day = shown.day(LATER.isoformat())
+            self.assertEqual(self.problems(), {"country": meantime("Denmark"), "public": meantime(day)} if touched else {
+                "": f"By now vial 1 is public from {day}, and so is what you write here. Save again if that is right."})
+            self.send()
             self.assertSaved()
             self.assertEqual((Event.objects.get().country, Vial.objects.get().public_from), ("Norway", None) if touched else ("Denmark", LATER))
             self.somebody_makes_it(sample, country="Norway", public_from=None, eventDate="")
@@ -154,6 +155,77 @@ class ChangeOfMindTests(EditPageCase):
                 transaction.set_rollback(True)
 
 
+class PublicByNowTests(AddPageCase):
+    """Who writes on a page that says "Not public" has to know when everybody can read it by now."""
+    def setUp(self):
+        super().setUp()
+        self.sample = make_sample(vial=8, public=False, species="Fictus minor")
+
+    def test_the_vial_is_public_by_now(self):
+        ways = (lambda: Vial.objects.filter(number=8).update(public_from=LONG_AGO), lambda: editing.move(self.sample.pk, 9, self.superuser))
+        make_sample(vial=9)
+        for page, typed in ((VIAL, {"county": "Clay"}), (BEETLE, {"occurrenceRemarks": "Seen"}), (IDENTIFY, {"scientificName": "Fictus minor", "identifiedBy": "Doe, Jane"})):
+            for number, they_do in enumerate(ways if page != VIAL else ways[:1], 8):   # a page about a vial stays with that vial
+                with self.subTest(page=page, number=number):
+                    Sample.objects.filter(pk=self.sample.pk).update(vial=self.sample.vial, occurrenceRemarks="")
+                    Vial.objects.filter(number=8).update(public_from=None)
+                    self.open(page, self.sample)
+                    self.assertContains(self.page, 'data-testid="not-public"')
+                    they_do()
+                    self.send(**typed)
+                    self.assertEqual(self.problems(), {"": f"By now vial {number} is public, and so is what you write here. Save again if that is right."})
+                    self.assertNotContains(self.page, 'data-testid="not-public"')
+                    self.send()
+                    self.assertSaved()
+
+    def test_or_earlier_than_the_page_said(self):
+        for was, now, is_told in ((LATER, SOON, True), (SOON, LATER, False), (LATER, None, False), (LONG_AGO, None, False), (None, LATER, True)):
+            with self.subTest(was=was, now=now):
+                Vial.objects.update(public_from=was)
+                self.open(BEETLE, self.sample)
+                Vial.objects.update(public_from=now)
+                self.send(occurrenceRemarks=f"Seen on {was} and {now}")
+                if is_told:
+                    self.assertEqual(self.problems(), {"": f"By now vial 8 is public from {shown.day(now.isoformat())}, and so is what you write here. "
+                                                           "Save again if that is right."})
+                    self.send()
+                self.assertSaved()
+
+    def test_what_nobody_can_read_anyway(self):
+        """Lab notes are not for everybody, and who says how public it is knows it."""
+        for typed in ({"labNotes": "Ours"}, {"public": "yes"}):
+            Vial.objects.update(public_from=None)
+            self.open(VIAL, self.sample)
+            Vial.objects.update(public_from=LONG_AGO)
+            self.send(**typed)
+            self.assertEqual(self.page.status_code, 302, typed)
+
+    def test_through_another_vial_from_the_same_event(self):
+        """All that is said about the event is on the page of that one too."""
+        self.open(VIAL, self.sample)
+        self.assertNotContains(self.page, "so will this be")
+        other = make_sample(vial=9)
+        Vial.objects.filter(number=9).update(event=self.sample.vial.event)
+        self.send(county="Clay")
+        self.assertEqual(self.problems(), {"": "2 vials are from this event now. Vial 9 is public, and so is what you write about the event. "
+                                               "Choose for which of them this is, and save again."})
+        self.assertContains(self.page, "All of them (Vial 9 is public, and so will this be)</label>")
+        self.send(only="this")
+        self.assertSaved()
+        self.assertEqual((Vial.objects.get(number=9).event.county, Vial.objects.get(number=8).event.county), ("", "Clay"))
+        Vial.objects.filter(number=9).update(event=Vial.objects.get(number=8).event, public_from=None)
+        self.open(VIAL, self.sample)
+        self.assertContains(self.page, "All of them</label>")
+        Vial.objects.filter(number=9).update(public_from=SOON)   # and when that is so by now
+        self.send(county="Lake")
+        self.assertIn(f"Vial 9 is public from {shown.day(SOON.isoformat())}, and so is what you write about the event.", self.problems()[""])
+        for public_from in (LONG_AGO, SOON):   # nothing to say when this one is public before that, or on the same day
+            Vial.objects.filter(number=8).update(public_from=public_from)
+            self.open(VIAL, self.sample)
+            self.assertContains(self.page, "All of them</label>")
+        self.assertEqual(other.vial.number, 9)
+
+
 class WhatIsInTheVialTests(AddPageCase):
     """To make a vial public is to make all beetles in it public."""
     def setUp(self):
@@ -172,8 +244,12 @@ class WhatIsInTheVialTests(AddPageCase):
         self.sample.identifications.create(scientificName="Secretus unus", is_current=False)
         self.open(VIAL, self.sample)
         self.assertContains(self.page, "In it: <i>Fictus novus</i>, <i>Alius</i> sp., not identified</p>")
-        self.open(VIAL, make_sample(species="Fictus minor"))   # of a pin there is nothing to say
+        pin = make_sample(species="Fictus minor")   # of a pin there is nothing to say
+        self.open(VIAL, pin)
         self.assertNotContains(self.page, "In it")
+        Sample.objects.create(vial=pin.vial)   # but a slide can have more on it
+        self.open(VIAL, pin)
+        self.assertContains(self.page, "In it: <i>Fictus minor</i>, not identified</p>")
 
     def beetles_come(self):
         """The ways in which something gets into a vial, and what the page says that it is."""
@@ -195,11 +271,36 @@ class WhatIsInTheVialTests(AddPageCase):
                     they_do()
                     self.send(**choice, eventDate="last week")
                     self.assertEqual(self.page.status_code, 200)
-                    self.assertInHTML(f"<p>In the meantime this came into the vial: {name} It will be as public as you say. Save again if that is right.</p>",
-                                      self.page.content.decode())
+                    self.assertContains(self.page, f"By now this is in the vial too: {name} It will be as public as you say. Save again if that is right.</p>")
                     self.send(eventDate="")   # they know now
                     self.assertSaved()
                     self.assertIsNotNone(Vial.objects.get(number=8).public_from)
+
+    def test_a_beetle_came_in_it_before_an_earlier_day(self):
+        """Its own page said "public from" that day. An earlier one is something else."""
+        Vial.objects.update(public_from=LATER)
+        self.open(VIAL, self.sample)
+        make_sample(vial=8, scientificName="Secretus novus")
+        self.send(public_day=shown.day(SOON.isoformat()))
+        self.assertEqual(list(self.problems()), [""])
+        self.assertContains(self.page, "By now this is in the vial too: <i>Secretus novus</i>.")
+        self.send()
+        self.assertSaved()
+
+    def test_a_beetle_in_it_is_something_else_by_now(self):
+        self.open(VIAL, self.sample)
+        editing.identify_again(self.sample.pk, {"scientificName": "Secretus novus"}, self.superuser, name=names.typed_here("Secretus novus"))
+        self.send(public="yes")
+        self.assertContains(self.page, "By now this is in the vial too: <i>Secretus novus</i>.")
+        self.send()
+        self.assertSaved()
+
+    def test_nothing_is_said_when_nobody_can_read_it_then(self):
+        Vial.objects.update(public_from=LONG_AGO)
+        self.open(VIAL, self.sample)
+        make_sample(vial=8, scientificName="Secretus novus")
+        self.send(public="no")
+        self.assertSaved()
 
     def test_which_is_no_trouble_for_anything_else(self):
         self.open(VIAL, self.sample)
@@ -236,7 +337,7 @@ class WhatIsInTheVialTests(AddPageCase):
         self.send(public="yes", county="Clay")
         self.assertEqual(self.page.context["form"].non_field_errors(), [
             "2 vials are from this event now. Choose for which of them this is, and save again.",
-            "In the meantime this came into the vial: not identified. It will be as public as you say. Save again if that is right."])
+            "By now this is in the vial too: not identified. It will be as public as you say. Save again if that is right."])
         self.send()
         self.assertSaved("Saved for all 2 vials of this event.")
 
@@ -249,7 +350,7 @@ class WhatIsInTheVialTests(AddPageCase):
         self.assertEqual(self.problems(), {"": "2 vials are from this event now. Choose for which of them this is, and save again."})
         self.send(public="yes")
         self.assertEqual(list(self.problems()), [""])
-        self.assertContains(self.page, "In the meantime this came into the vial: not identified.")
+        self.assertContains(self.page, "By now this is in the vial too: not identified.")
         self.assertFalse(Vial.objects.get(number=8).is_public)
 
 
@@ -337,7 +438,7 @@ class HandMadeTests(AddPageCase):
     def test_a_number_that_is_taken(self):
         make_sample(vial=30)
         self.as_if_it_was_there(numbered="this", number="30")
-        self.assertEqual(self.problems(), {"number": "Another vial has this number."})
+        self.assertEqual(self.problems(), {"number": there_is(30)})
 
     def test_a_name_that_is_not_in_our_list(self):
         self.as_if_it_was_there(scientificName="Ignotus novus")

@@ -20,6 +20,7 @@ from .models import LONG_AGO, Event, Identification, Name, Project, Sample, Swit
 from .testing import Form, make_sample, make_species, person
 
 VIAL, BEETLE, IDENTIFY = "samples_edit_vial", "samples_edit_beetle", "samples_identify"
+ANOTHER_WAY = "Others wrote it another way."
 
 # Fields that are in no form, and where they come from instead
 IN_NO_FORM = {
@@ -36,6 +37,7 @@ TYPED = {   # what somebody types, and what is kept of it. The other fields keep
     "fieldNotes": ("one line\r\nand <b>another</b>", "one line\nand <b>another</b>"), "labNotes": ("  a \"note\" & more ", "a \"note\" & more"),
     "project": ("old Survey", "Old survey"), "public": ("no", "no"), "public_day": ("", None), "numbered": ("this", "this"), "number": ("7", 7),
     "scientificName": ("Fictus minor", "Fictus minor"), "dateIdentified": ("vii.2018", "2018-07"), "individualCount": ("12", 12),
+    "sex": ("3 males, 2F", "2 f, 3 m"),
     "associatedTaxa": ("  Pinus   sylvestris ", "Pinus sylvestris"),
 }
 
@@ -219,10 +221,11 @@ class MistakesTests(EditPageCase):
         self.open(VIAL, sample)
         soon = timezone.localdate() + timedelta(days=40)
         for field, text, said in (
-                ("eventDate", "6/7/2017", "Write it like 14 Jun 2017, June 2017, 2017 or 14 to 28 Jun 2017."), ("eventDate", f"{soon:%Y-%m-%d}", "That day is still to come."),
-                ("eventDate", "28 to 14 Jun 2017", "The last day is before the first."), ("coordinates", "103.715, 30.257", "The latitude comes first: 30.257, 103.715."),
+                ("eventDate", "last week", "Write it like 14 Jun 2017, June 2017, 2017 or 14 to 28 Jun 2017."), ("eventDate", f"{soon:%Y-%m-%d}", "That day is still to come."),
+                ("eventDate", "28 to 14 Jun 2017", "The last day is before the first."), ("coordinates", "103.715, 30.257", "The latitude comes first."),
+                ("eventDate", "6/7/2017", "This can be more than one day."), ("eventDate", "14 Jun 17", "Write the whole year."), ("eventDate", "31 Jun 2017", "There is no such day."),
                 ("eventDate", "1017", "That is too long ago."), ("coordinates", "somewhere", "Write it like 29.6516, -82.3248 or 29°39'06\"N 82°19'29\"W."),
-                ("minimumElevationInMeters", "a lot", "Enter a whole number."), ("minimumElevationInMeters", "9001", "less than or equal to 9000"),
+                ("minimumElevationInMeters", "a lot", "Write a whole number."), ("minimumElevationInMeters", "9001", "less than or equal to 9000"),
                 ("coordinateUncertaintyInMeters", "-1", "greater than or equal to 0"), ("project", "x" * 256, "That is too long for a name.")):
             with self.subTest(field=field, text=text):
                 self.open(VIAL, sample)
@@ -261,7 +264,7 @@ class QuestionsTests(EditPageCase):
         self.open(VIAL, sample)
         self.send(locality="Old Miltown", stateProvince="Claytonn", minimumElevationInMeters="high")
         self.take("locality", "Old Milltown")
-        self.assertEqual(self.problems(), {"stateProvince": "Nobody wrote it like this before.", "minimumElevationInMeters": "Enter a whole number."})
+        self.assertEqual(self.problems(), {"stateProvince": ANOTHER_WAY, "minimumElevationInMeters": "Write a whole number."})
         self.send(minimumElevationInMeters="6")   # that is one
         self.assertSaved()
         event = Vial.objects.get(number=4).event
@@ -338,19 +341,26 @@ class QuestionsTests(EditPageCase):
         sample = make_sample(vial=6)
         self.open(VIAL, sample)
         self.send(locality="Old Miltown", recordedBy="Doe, Janne")
-        self.assertEqual(self.problems(), dict.fromkeys(("locality", "recordedBy"), "Nobody wrote it like this before."))
+        self.assertEqual(self.problems(), dict.fromkeys(("locality", "recordedBy"), ANOTHER_WAY))
         self.assertEqual((self.offers("locality"), self.offers("recordedBy")), (["Old Milltown"], ["Doe, Jane"]))
         self.take("locality", "Old Milltown")   # the one is a mistake, and the other is somebody else
         self.send()
         self.assertSaved()
         event = Vial.objects.get(number=6).event
         self.assertEqual((event.locality, event.recordedBy), ("Old Milltown", "Doe, Janne"))
+        for number in (70, 71):   # a mistake can be made twice
+            self.open(VIAL, make_sample(vial=number))
+            self.send(recordedBy="Doe, Janne")
+            self.assertEqual((self.problems(), self.offers("recordedBy")), ({"recordedBy": ANOTHER_WAY}, ["Doe, Jane"]))
+            self.send()
+            self.assertSaved()
         self.open(VIAL, make_sample(vial=7))
-        self.send(recordedBy="Doe, Janne")   # that was written before now
+        self.send(recordedBy="Doe, Janne")   # but what is there three times is no mistake
         self.assertSaved()
         for number in (8, 9, 10):
             make_sample(vial=number, stateProvince="North Carolina")
-        for field, text in (("stateProvince", "Plot 2"), ("county", "Claytown"), ("stateProvince", "South Carolina")):
+            make_sample(vial=number + 10, locality="Old Mill road, plot 1")
+        for field, text in (("stateProvince", "Plot 2"), ("locality", "Old Mill road, plot 2"), ("county", "Claytown"), ("stateProvince", "South Carolina")):
             with self.subTest(field=field, text=text):   # another number, not written often, not that much alike
                 self.open(VIAL, sample)
                 self.send(**{field: text})
@@ -372,6 +382,7 @@ class QuestionsTests(EditPageCase):
         sample = make_sample(vial=1)
         for country, typed, instead in (("Chile", "33.5, 70.5", ["-33.5, -70.5"]), ("United States", "29.65, 82.32", ["29.65, -82.32"]),
                                         ("United States", "-82.32, 29.65", ["29.65, -82.32"]), ("Norway", "10.5, 60.5", ["60.5, 10.5"]),
+                                        ("Russia", "-30, 120", ["30.0, 120.0"]),   # and not 120, -30: that is no place
                                         ("United States", "33.71, 14.36", []), ("United States", "84.57, -81.44", [])):
             with self.subTest(country=country, typed=typed):
                 self.open(VIAL, sample)
@@ -482,10 +493,12 @@ class QuestionsTests(EditPageCase):
             self.assertSaved()
 
     def test_a_name_that_somebody_decided_about_is_no_question_any_more(self):
-        Name.objects.create(name="Fictus novus", decided_at=timezone.now(), decided_by=self.superuser)   # it is not in our list
-        self.open(BEETLE, make_sample(vial=1))
-        self.send(scientificName="Fictus novus")
-        self.assertSaved()
+        looks_like = [make_species("Fictus minor").valid_species_id]
+        for name, candidates in (("Fictus novus", []), ("Fictus minorr", looks_like)):   # they said that it is not in our list
+            Name.objects.create(name=name, candidates=candidates, decided_at=timezone.now(), decided_by=self.superuser)
+            self.open(BEETLE, make_sample(vial=1))
+            self.send(scientificName=name)
+            self.assertSaved()
 
     def test_identified_before_it_was_collected(self):
         sample = make_sample(vial=1, eventDate="2017-06-14/2017-06-28", species="Fictus minor")
@@ -506,14 +519,21 @@ class QuestionsTests(EditPageCase):
 
     def test_more_females_and_males_than_beetles(self):
         sample = make_sample(vial=1)
-        for count, sex, together in (("2", "1 f, 2 m", 3), ("1", "1f 1m", 2), ("7", "8 females", 8)):
+        for count, sex, read, together in (("2", "1 f, 2 m", "1 f, 2 m", 3), ("1", "1m 1f", "1 f, 1 m", 2), ("7", "8 females", "8 f", 8)):
             with self.subTest(sex=sex):
                 self.open(BEETLE, sample)
                 self.send(individualCount=count, sex=sex)
-                self.assertEqual(self.problems(), {"individualCount": f"\u201c{sex}\u201d makes {together}."})
+                self.assertEqual(self.problems(), {"individualCount": f"\u201c{read}\u201d makes {together}."})
         self.send()
         self.assertSaved()
-        for number, (count, sex) in enumerate((("3", "1 f, 2 m"), ("9", "1 f, 2 m"), ("", "1 f"), ("4", ""), ("1", "f?"), ("6", "2 f, 9 larvae")), 2):
+        for there, typed in (({"individualCount": 2}, {"sex": "3 f"}), ({"sex": "3 f"}, {"individualCount": "2"})):   # only one of the two is typed
+            self.open(BEETLE, make_sample(vial=20, **there))
+            self.send(**typed)
+            self.assertEqual(self.problems(), {"individualCount": "\u201c3 f\u201d makes 3."})
+        self.open(BEETLE, make_sample(vial=21, individualCount=2, sex="3 f"))
+        self.send(occurrenceRemarks="Seen")   # or neither of them
+        self.assertSaved()
+        for number, (count, sex) in enumerate((("3", "1 f, 2 m"), ("9", "1 f, 2 m"), ("", "1 f"), ("4", "")), 2):
             with self.subTest(count=count, sex=sex):   # of some nobody looked
                 self.open(BEETLE, make_sample(vial=number))
                 self.send(individualCount=count, sex=sex, identificationRemarks="seen")
@@ -529,6 +549,16 @@ class QuestionsTests(EditPageCase):
         self.assertSaved()
         vial = Vial.objects.get(number=4)
         self.assertEqual((vial.preparations, vial.event.recordedBy), ("Ethanol 95%", "DOE, Jane"))
+
+
+    def test_a_sex_that_nobody_can_read(self):
+        for number, sex in enumerate(("f?", "2 f, 9 larvae", "both"), 1):
+            self.open(BEETLE, make_sample(vial=number))
+            self.send(sex=sex)
+            self.assertEqual(self.problems(), {"sex": "Write it like 1 f, 2 m."})
+            self.send()
+            self.assertSaved()
+            self.assertEqual(Sample.objects.get(vial__number=number).sex, sex)
 
 
 class PublicTests(EditPageCase):
@@ -665,7 +695,7 @@ class IdentifyAgainTests(EditPageCase):
         self.send(scientificName="", identifiedBy="")
         self.assertEqual(set(self.problems()), {"scientificName", "identifiedBy"})
         self.send(scientificName="Fictus minor", identifiedBy="Roe, Rick")
-        self.assertSaved("Saved. What it was said to be before is under “Earlier identifications”.")
+        self.assertSaved()
         page = self.client.get(reverse("samples_vial", args=[1]))
         self.assertContains(page, 'data-testid="earlier"')
         self.assertEqual([said["said"].scientificName for said in page.context["earlier"]], ["Alius unus"])
@@ -687,7 +717,7 @@ class IdentifyAgainTests(EditPageCase):
         self.assertEqual(set(problems), {"", "scientificName"})
         self.assertEqual(Identification.objects.count(), 2)
         self.send()
-        self.assertSaved("Saved. What it was said to be before is under “Earlier identifications”.")
+        self.assertSaved()
         self.assertEqual((Sample.objects.get().current.identifiedBy, Identification.objects.count()), ("Roe, Rick", 3))
 
 

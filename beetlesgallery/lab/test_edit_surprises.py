@@ -68,6 +68,14 @@ class WhatTheBrowserDoesTests(EditPageCase):
         self.assertSaved()
         self.assertEqual(Vial.objects.get().labNotes, "one\ntwo\nthree")
 
+    def test_a_page_that_somebody_made_by_hand(self):
+        sample = make_sample(vial=1, species="Fictus minor")
+        for page, typed in ((VIAL, {"county": "Clay"}), (BEETLE, {"sex": "1 f"})):
+            self.open(page, sample)
+            self.send(**typed, touched="county sex nothing __class__", sure="nothing", only="nothing", then="nothing")
+            self.assertSaved()
+        self.assertEqual((Event.objects.get().county, Sample.objects.get().sex), ("Clay", "1 f"))
+
     def test_a_date_that_nobody_can_mean(self):
         """The lab can have the year 17 for 2017. It says so, and it is not in the way of anything else."""
         sample = make_sample(vial=1, eventDate="0017-06-14", dateIdentified="0018", species="Fictus minor")
@@ -106,7 +114,7 @@ class HandMadeTests(EditPageCase):
     def test_something_new_that_was_there_before(self):
         """There is nothing that it was when they opened the page."""
         same = {"scientificName": "Fictus novus", "identifiedBy": "Roe, Rick"}
-        self.post(IDENTIFY, **same, **{f"initial-{name}": text for name, text in same.items()})
+        self.post(IDENTIFY, **same, **{f"initial-{name}": text for name, text in same.items()}, **{"seen-public": LONG_AGO.isoformat()})
         self.assertEqual(self.problems(), {"scientificName": "This name is not in our species list."})
 
     def test_letters_that_no_database_takes(self):
@@ -138,8 +146,10 @@ class LaterDayTests(EditPageCase):
     def test_the_day_came_while_the_page_was_open(self):
         sample = make_sample(vial=1, public_from=timezone.now().date() + timedelta(days=9))
         self.open(VIAL, sample)
-        Vial.objects.update(public_from=timezone.now().date())
+        Vial.objects.update(public_from=timezone.now().date())   # and not by itself: somebody made that day an earlier one
         self.send(county="Clay")
+        self.assertEqual(self.problems(), {"": "By now vial 1 is public, and so is what you write here. Save again if that is right."})
+        self.send()
         self.assertSaved()
         self.assertEqual(Vial.objects.get().public_from, timezone.now().date())
 
@@ -153,10 +163,11 @@ class LaterDayTests(EditPageCase):
         self.assertEqual((Vial.objects.get().public_from, Event.objects.get().county), (day, "Clay"))
 
     def test_a_day_that_nobody_can_read(self):
-        """A browser that does not know what a date is lets people type anything."""
-        self.open(VIAL, make_sample(vial=1, public=False))
-        self.send(public="later", public_day="soon")
-        self.assertEqual(self.problems(), {"public_day": "Enter a valid date."})
+        for day, said in (("soon", "Write it like 14 Jun 2030."), ("Jun 2050", "Write it like 14 Jun 2030."), ("6/7/2050", "This can be more than one day.")):
+            self.open(VIAL, make_sample(vial=1, public=False))
+            self.send(public="later", public_day=day)
+            self.assertEqual(self.problems(), {"public_day": said})
+        self.assertEqual(self.offers("public_day"), ["7 Jun 2050", "6 Jul 2050"])
 
 
 class NotAskedForTests(EditPageCase):
@@ -184,7 +195,7 @@ class NotAskedForTests(EditPageCase):
                 self.send(public=choice)
                 self.assertEqual(self.problems(), {"public": f"This was changed to \u201c{shown.day(other.isoformat())}\u201d in the meantime."})
                 self.assertEqual(Vial.objects.get().public_from, other)
-                self.assertEqual(Form(self.page, "sample-form").values["public_day"], other.isoformat())   # nobody typed the first one again
+                self.assertEqual(Form(self.page, "sample-form").values["public_day"], shown.day(other.isoformat()))   # nobody typed the first one again
                 self.send()
                 self.assertSaved()
                 self.assertEqual(Vial.objects.get().public_from, public_from)
@@ -253,7 +264,7 @@ class WhatIsThereNowTests(EditPageCase):
                                            "project": (sample.vial.project, None), "public_from": (None, LONG_AGO), "labNotes": ("one\ntwo", "")},
                           self.superuser)
         self.send(county="Clay", minimumElevationInMeters="high")
-        self.assertEqual(list(self.problems()), ["minimumElevationInMeters"])
+        self.assertEqual({*self.problems()}, {"", "minimumElevationInMeters"})   # it is public by now
         values = Form(self.page, "sample-form").values
         now = {"country": "Sweden", "eventDate": "14 Jun 2017", "coordinates": "59.5, 18.25", "project": "", "public": "yes", "labNotes": "", "county": "Clay"}
         self.assertEqual({name: values[name] for name in now}, now)

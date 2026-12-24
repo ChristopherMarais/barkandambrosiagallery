@@ -375,6 +375,18 @@ class MoveTests(OldSiteCase):
         self.assertEqual(self.bring_up_to_date(), {
             1: {"uffeVialID": (5, None), "storageOrCultureMedium": (None, "pinned")}, 2: {"uffeLabNotes": (None, "zebrawood")}})
 
+    def test_some_of_them_to_a_pin(self):
+        """There too they are two records then, and both say what the beetles were taken for before."""
+        self.save(1, individualCount=3, sex="2 f, 1 m")
+        editing.identify_again(1, {"scientificName": "Fictus novus", "identifiedBy": "Poe, Pat", "dateIdentified": "2027"}, self.ann, names.typed_here("Fictus novus"))
+        self.bring_up_to_date()
+        pin = editing.move(1, None, self.ann, preparations="pinned", some=(1, "1 m"))
+        self.assertEqual(self.bring_up_to_date()[1], {"individualCount": (3, 2), "sex": ("2 f, 1 m", "2 f")})
+        self.assertEqual({column: self.before[pin.pk].get(column) for column in (
+            "uffeVialID", "individualCount", "sex", "storageOrCultureMedium", "locality", "scientificName", "previousIdentifications", "recordEnteredBy")},
+            {"uffeVialID": None, "individualCount": 1, "sex": "1 m", "storageOrCultureMedium": "pinned", "locality": "Old Mill",
+             "scientificName": "Fictus novus", "previousIdentifications": "Fictus minor, Roe, Rick, 2018-03", "recordEnteredBy": "ann"})
+
     def test_removed_and_put_back(self):
         editing.remove(1, "Entered twice", self.ann)
         self.bring_up_to_date()

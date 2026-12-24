@@ -13,7 +13,8 @@ Every save is written down as an Update: who, when, and what each value was befo
 What is new starts as a sample that is not in the database yet (new_vial, new_beetle). What people fill in are changes to that
 one, so that everything goes the same way (add).
 
-A beetle can go to another vial (move), and be taken out (remove) and put back. Nothing is ever deleted that somebody could miss.
+A beetle can go to another vial (move), also some of several that are one sample, and be taken out (remove) and put back. Nothing is
+ever deleted that somebody could miss.
 """
 from contextlib import contextmanager
 from copy import copy
@@ -27,6 +28,7 @@ from django.utils import timezone
 from beetlesgallery.beetles_app.player_names import shown_name
 
 from . import locking, names, shown
+from .darwin_core import share
 from .models import LONG_AGO, Event, Identification, Load, Name, Project, Sample, SwitchDay, Update, Vial
 
 # The table that each field is in. A place on Earth is one thing here (Event.coordinates)
@@ -303,14 +305,35 @@ def add(sample, changes, by, name=None, once=None):
 
 # To another vial, out, and back
 
-def move(pk, to, by, preparations=""):
+def _taken_from(sample, count, theirs, by):
+    """A new sample with this many beetles of this one, for now in the same vial. All that is said about them is still said."""
+    new, said = copy(sample), list(sample.identifications.order_by("pk"))
+    theirs, others = share(sample.sex, sample.individualCount, count, theirs)
+    values = _set({"individualCount": (sample.individualCount, sample.individualCount - count), "sex": (sample.sex, others)}, sample)
+    sample.save(update_fields=["individualCount", "sex"])
+    new.pk, new._state.adding, new.individualCount, new.sex = None, True, count, theirs
+    new.entered_by, new.entered_on = name_of(by), timezone.localdate()
+    new.save()
+    for one in said:
+        one.pk, one.sample = None, new
+    Identification.objects.bulk_create(said)
+    Update.objects.create(table=Update.BEETLE, number=sample.pk, kind=Update.Kind.UPDATED, by=by, values=values)
+    Update.objects.create(table=Update.BEETLE, number=new.pk, kind=Update.Kind.ADDED, by=by, values={"taken": [None, f"Record {sample.pk}"]})
+    return Sample.objects.select_related("vial__event", "vial__project").get(pk=new.pk)
+
+
+def move(pk, to, by, preparations="", some=None):
     """
     Put a beetle in another vial. `to` is the number of one that is there, or NEXT for a new one, or None for a pin or a slide.
     What is new comes from the same collecting event, and has all that was said about the vial, but `preparations`: how it is
-    kept now. Returns the sample.
+    kept now. With `some`, (how many, their sex), only that many go: they get a record number of their own, and the others stay where
+    they are. Returns the sample that went.
     """
     with saving():
         sample = Sample.objects.select_related("vial__event", "vial__project").get(pk=pk)
+        if some:
+            sample = _taken_from(sample, *some, by)
+            pk = sample.pk
         before = sample.vial
         if to in (NEXT, None):
             after = copy(before)

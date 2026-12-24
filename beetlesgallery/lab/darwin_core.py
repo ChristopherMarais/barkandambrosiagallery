@@ -17,6 +17,7 @@ from collections import defaultdict
 from decimal import Decimal
 from functools import lru_cache
 from importlib import resources
+from itertools import product
 from xml.sax.saxutils import escape, quoteattr
 
 from beetlesgallery.beetles_app.game_taxa import is_placeholder_genus, is_placeholder_species
@@ -79,6 +80,17 @@ OTHER_NAMES = {
     "VG": ["British Virgin Islands"], "VI": ["US Virgin Islands"], "VN": ["Viet Nam"], "WF": ["Wallis and Futuna Islands"],
     "WS": ["Samoa"],
 }
+# Darwin Core wants the full name of a state. In these countries people often write it in short:
+STATES = {code: dict(state.split(" ", 1) for state in states.split(", ")) for code, states in {
+    "US": "AL Alabama, AK Alaska, AZ Arizona, AR Arkansas, CA California, CO Colorado, CT Connecticut, DE Delaware, "
+          "DC District of Columbia, FL Florida, GA Georgia, HI Hawaii, ID Idaho, IL Illinois, IN Indiana, IA Iowa, KS Kansas, "
+          "KY Kentucky, LA Louisiana, ME Maine, MD Maryland, MA Massachusetts, MI Michigan, MN Minnesota, MS Mississippi, "
+          "MO Missouri, MT Montana, NE Nebraska, NV Nevada, NH New Hampshire, NJ New Jersey, NM New Mexico, NY New York, "
+          "NC North Carolina, ND North Dakota, OH Ohio, OK Oklahoma, OR Oregon, PA Pennsylvania, PR Puerto Rico, "
+          "RI Rhode Island, SC South Carolina, SD South Dakota, TN Tennessee, TX Texas, UT Utah, VT Vermont, VA Virginia, "
+          "WA Washington, WV West Virginia, WI Wisconsin, WY Wyoming",
+    "AU": "ACT Australian Capital Territory, NSW New South Wales, NT Northern Territory, QLD Queensland, SA South Australia, "
+          "TAS Tasmania, VIC Victoria, WA Western Australia"}.items()}
 
 BREAKS = re.compile(r"[\t\n\v\f\r\x1c-\x1e\x85\u2028\u2029]+")   # everything that somebody takes for a new line or column
 
@@ -103,6 +115,11 @@ def country_code(name):
     return _country_codes().get(_plain(name), "")
 
 
+def full_state(country, state):
+    """"Florida" for "FL" or "Fl." in the United States. Anything else stays as it is."""
+    return STATES.get(country_code(country), {}).get(state.replace(".", "").upper(), state)
+
+
 @lru_cache(maxsize=1)
 def _time_zones():
     """{the two letters of a country: [(latitude, longitude)]} of the cities that its time zones are called after, in whole degrees."""
@@ -120,6 +137,50 @@ def degrees_away(country, place):
         return math.degrees(math.acos(max(-1, min(1, math.sin(north) * math.sin(other_north)
                                                   + math.cos(north) * math.cos(other_north) * math.cos(east - other_east)))))
     return min((apart(place, zone) for zone in _time_zones().get(country_code(country), ())), default=None)
+
+
+def sexes(text):
+    """
+    {"f": "2", "m": "1"} for "1m 2 females"; "" for a number that is not said. None when there is anything else in it: a doubt, a word
+    that we do not know, or the same sex twice.
+    """
+    found = re.findall(r"(\d*)\s*([^\W\d_]+)|([^\s,;.&+])", text.casefold())
+    said = sorted((SEXES.get(word, "")[:1], count) for count, word, _ in found if word != "and")
+    return dict(said) if all(dict(said)) and len(dict(said)) == len(said) else None
+
+
+def tidy_sex(text):
+    """"1m 2 females" as "2 f, 1 m", the way the lab writes it most of the time. "" when we cannot read all of it."""
+    return ", ".join(f"{count} {sex}".strip() for sex, count in (sexes(text) or {}).items())
+
+
+def share(text, count, taken, theirs=""):
+    """
+    When `taken` of these `count` beetles go somewhere else: (their sex, the sex of those that stay). `theirs` is what somebody says about
+    the ones that go. None when that cannot be, or when somebody has to say it. What we cannot read goes for both.
+    """
+    there, going = sexes(text), sexes(theirs)
+    if not there or "" in there.values():
+        return theirs or text, text
+    if going is None:
+        return None
+    there = {sex: int(number) for sex, number in there.items()}
+    going = {sex: int(number or taken) for sex, number in going.items()}
+    if not going and list(there.values()) == [count]:   # all are of one sex
+        going = {sex: taken for sex in there}
+    unknown, unknown_going = count - sum(there.values()), taken - sum(going.values())
+    if not 0 <= unknown_going <= max(unknown, 0) or any(number > there.get(sex, 0) for sex, number in going.items()):
+        return None
+    staying = {sex: number - going.get(sex, 0) for sex, number in there.items()}
+    return tuple(", ".join(f"{number} {sex}" for sex, number in some.items() if number) for some in (going, staying))
+
+
+def ways_to_share(text, count, taken):
+    """What the sex of those that go can be, for who has to say it: ["1 f", "1 m"]. Empty when they are many: then it is as fast to type."""
+    there = sexes(text) or {}
+    ways = product(range(taken, -1, -1), repeat=len(there)) if taken <= 3 else ()
+    said = (", ".join(f"{number} {sex}" for number, sex in zip(way, there) if number) for way in ways if sum(way) == taken)
+    return [sex for sex in said if share(text, count, taken, sex)]
 
 
 def with_a_sex(text):

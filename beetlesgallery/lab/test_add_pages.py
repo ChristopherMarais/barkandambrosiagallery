@@ -14,8 +14,15 @@ from .test_edit_pages import EditPageCase
 from .testing import Form, make_sample, make_species, person
 
 ADD = reverse("samples_add_vial")
-ALL_OF_IT = {"country": "Norway", "eventDate": "14 Jun 2017", "recordedBy": "Doe, Jane", "scientificName": "Fictus minor"}
+MINOR = {"scientificName": "Fictus minor", "individualCount": "1"}
+ALL_OF_IT = {"country": "Norway", "eventDate": "14 Jun 2017", "recordedBy": "Doe, Jane", **MINOR}
 EMPTY = "This is still empty."
+
+
+def there_is(number, has="not identified"):
+    """What the page says when another vial has this number."""
+    link = f'<a href="{reverse("samples_vial", args=[number])}" target="_blank" rel="noopener" class="underline hit-area">Vial {number}</a>'
+    return f"{link} is there already: {has}"
 
 
 class AddPageCase(EditPageCase):
@@ -93,18 +100,27 @@ class NewVialTests(AddPageCase):
         self.add_page()
         self.assertContains(self.page, "Add a vial</h1>")
         self.assertNotContains(self.page, 'name="only"')
-        self.send(**ALL_OF_IT, individualCount="2", preparations="pinned")
+        self.send(**ALL_OF_IT | {"individualCount": "2"}, preparations="pinned")
         self.assertSaved("Saved as vial 1. Write this number on it.")
         self.assertRedirects(self.page, reverse("samples_vial", args=[1]))
         sample = Sample.objects.get()
         self.assertEqual((sample.vial.event.country, sample.vial.event.eventDate, sample.vial.preparations, sample.individualCount, sample.current.taxon),
                          ("Norway", "2017-06-14", "pinned", 2, self.minor))
 
+    def test_nothing_at_all(self):
+        """Then there is no question to answer with a second click."""
+        for page in (lambda: self.add_page(), lambda: self.open("samples_add_beetle", make_sample(vial=5))):
+            page()
+            for _ in range(3):
+                self.send()
+                self.assertEqual(self.problems(), {"": "There is nothing to save yet."})
+        self.assertEqual(Sample.objects.count(), 1)
+
     def test_it_asks_once_about_what_somebody_can_only_say_now(self):
         self.add_page()
-        self.send()
-        self.assertEqual(self.problems(), dict.fromkeys(("country", "eventDate", "recordedBy", "scientificName"), EMPTY))
-        self.assertContains(self.page, "Save again to leave it empty.", count=4)
+        self.send(county="Clay")
+        self.assertEqual(self.problems(), dict.fromkeys(("country", "eventDate", "recordedBy", "scientificName", "individualCount"), EMPTY))
+        self.assertContains(self.page, "Save again to leave it empty.", count=5)
         self.assertNotContains(self.page, "keep what you wrote")
         self.send(country="Norway")
         self.assertSaved("Saved as vial 1. Write this number on it.")
@@ -145,7 +161,7 @@ class NewVialTests(AddPageCase):
     def test_the_page_keeps_its_key_while_there_are_questions(self):
         self.add_page()
         key = Form(self.page, "sample-form").values["once"]
-        self.send()
+        self.send(county="Clay")
         self.assertEqual(Form(self.page, "sample-form").values["once"], key)
         self.send()
         self.assertEqual(Update.objects.get(table=Update.BEETLE).once, UUID(key))
@@ -161,7 +177,7 @@ class NumberTests(AddPageCase):
         self.send(**ALL_OF_IT, numbered="this")
         self.assertEqual(self.problems(), {"number": "Type the number."})
         self.send(number="30")
-        self.assertEqual(self.problems(), {"number": "Another vial has this number."})
+        self.assertEqual(self.problems(), {"number": there_is(30)})
         self.send(number="131")
         self.assertEqual(self.problems(), {"number": "The highest number so far is 30."})
         self.send(number="130")
@@ -175,17 +191,18 @@ class NumberTests(AddPageCase):
         self.add_page()
         self.send(**ALL_OF_IT, numbered="none")
         sample = Sample.objects.get()
-        self.assertSaved(f"Saved as record {sample.pk}.")
+        self.assertSaved(f"Saved as record {sample.pk}. Write UFFE {sample.pk} on its label.")
         self.assertRedirects(self.page, reverse("samples_record", args=[sample.pk]))
         self.assertContains(self.client.get(reverse("samples_record", args=[sample.pk])), "Add one like this</a>")
         self.assertEqual(self.add_page(sample).initial["numbered"], "none")
 
     def test_a_vial_with_a_wrong_number(self):
         sample = make_sample(vial=30)
-        make_sample(vial=31)
+        for species in ("Fictus minor", None, "Fictus minor"):
+            make_sample(vial=31, species=species)
         self.open("samples_edit_vial", sample)
         self.send(number="31")
-        self.assertEqual(self.problems(), {"number": "Another vial has this number."})
+        self.assertEqual(self.problems(), {"number": there_is(31, "<i>Fictus minor</i>, not identified")})
         self.send(number="13")
         self.assertSaved()
         self.assertRedirects(self.page, reverse("samples_vial", args=[13]))
@@ -222,8 +239,8 @@ class OneLikeItTests(AddPageCase):
         """There is no day and no collector there."""
         self.add_page(self.there)
         self.send()
-        self.assertEqual(self.problems(), {"scientificName": EMPTY})
-        self.send(scientificName="Fictus minor", country="")
+        self.assertEqual(self.problems(), {"scientificName": EMPTY, "individualCount": EMPTY})
+        self.send(**MINOR, country="")
         self.assertEqual(self.problems(), {"country": EMPTY})
         self.send(country="Norway")
         self.assertSaved("Saved as vial 6. Write this number on it.")
@@ -232,7 +249,7 @@ class OneLikeItTests(AddPageCase):
     def test_one_after_the_other(self):
         self.add_page(self.there)
         self.assertContains(self.page, "Save, then one like it</button>")
-        self.send(scientificName="Fictus minorr", then="like")
+        self.send(**MINOR | {"scientificName": "Fictus minorr"}, then="like")
         self.assertEqual(Form(self.page, "sample-form").values["then"], "like")
         self.take("scientificName", "Fictus minor")   # the page still knows what they wanted to do next
         self.send()
@@ -240,7 +257,7 @@ class OneLikeItTests(AddPageCase):
         self.assertRedirects(self.page, f"{ADD}?like={new.pk}")
         self.assertEqual([str(message) for message in get_messages(self.page.wsgi_request)], ["Saved as vial 6. Write this number on it."])
         self.add_page(new)
-        self.send(scientificName="Fictus minor", then="")   # that is what the button "Save" says
+        self.send(**MINOR | {"individualCount": "2"}, then="")   # that is what the button "Save" says
         self.assertRedirects(self.page, reverse("samples_vial", args=[7]))
         self.assertEqual((Event.objects.count(), Event.objects.get().vials.count()), (1, 3))
 
@@ -250,7 +267,7 @@ class OneLikeItTests(AddPageCase):
         Vial.objects.filter(number=5).update(event=there.vial.event)
         self.add_page(there)
         self.assertNotContains(self.page, 'name="only"')
-        self.send(scientificName="Fictus minor", eventDate="2021")   # the day that it was identified on came along
+        self.send(**MINOR, eventDate="2021")   # the day that it was identified on came along
         self.assertEqual(self.problems(), {"dateIdentified": "That is before it was collected: 2021."})
         self.send(dateIdentified="2022")
         self.assertSaved("Saved as vial 7. Write this number on it.")
@@ -259,7 +276,7 @@ class OneLikeItTests(AddPageCase):
     def test_that_one_is_corrected_in_the_meantime(self):
         self.add_page(self.there)
         editing.save_vial(self.there.vial_id, {"country": ("Norway", "Sweden"), "locality": ("Old Mill", "New Mill")}, self.superuser)
-        self.send(scientificName="Fictus minor", country="Finland")
+        self.send(**MINOR, country="Finland")
         self.assertEqual(self.problems(), {"country": "This was changed to “Sweden” in the meantime."})
         self.send(country="Sweden")
         self.assertSaved("Saved as vial 6. Write this number on it.")
@@ -275,13 +292,13 @@ class NewBeetleTests(AddPageCase):
         self.assertContains(self.client.get(reverse("samples_vial", args=[5])), "Add a beetle</a>")
         self.open_page(sample)
         self.assertContains(self.page, "Add a beetle to vial 5</h1>")
-        for field in ("country", "number", "then"):
+        for field in ("country", "number"):
             self.assertNotIn(field, Form(self.page, "sample-form").values)
         self.send(dateIdentified="2018")
-        self.assertEqual(self.problems(), {"scientificName": EMPTY, "dateIdentified": "That is before it was collected: 2019."})
+        self.assertEqual(self.problems(), {"scientificName": EMPTY, "individualCount": EMPTY, "dateIdentified": "That is before it was collected: 2019."})
         self.send(scientificName="Fictus minor", dateIdentified="2020", individualCount="4")
         new = Sample.objects.latest("pk")
-        self.assertSaved(f"Saved as record {new.pk}.")
+        self.assertSaved("Saved in vial 5.")
         self.assertRedirects(self.page, reverse("samples_vial", args=[5]))
         self.assertEqual((new.vial, new.individualCount, new.current.taxon, new.current.identifiedBy), (sample.vial, 4, self.minor, "Roe, Rick"))
         self.assertEqual(self.client.get(reverse("samples_vial", args=[5])).context["beetles"][1]["sample"], new)
@@ -290,9 +307,9 @@ class NewBeetleTests(AddPageCase):
         sample = make_sample(vial=5)
         self.open_page(sample)
         opened = self.page
-        self.send(scientificName="Fictus minor")
+        self.send(**MINOR)
         self.page = opened
-        self.send(scientificName="Fictus minor")
+        self.send(**MINOR)
         self.assertEqual(self.problems(), {"": "You have saved this already, as vial 5. Save again to add one more."})
         self.assertEqual(Sample.objects.count(), 2)
 

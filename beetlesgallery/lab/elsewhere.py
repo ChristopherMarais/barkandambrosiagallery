@@ -91,8 +91,8 @@ def tools(user, sample=None):
     found = []
     if sample and links.images_of([sample], user).exists():
         found.append(("Its images", f"{links.page_of(sample)}#sample-images"))
-    if may_open(user, IDENTIFY):
-        found.append(("IBBI-AI", reverse(IDENTIFY.url_name)))
+    if may_open(user, IDENTIFY):   # nothing of the lab gets into the gallery by accident: "Don't keep my image" is ticked there
+        found.append(("IBBI-AI looks at a photo", f"{reverse(IDENTIFY.url_name)}?keep_image=0"))
     if may_open(user, KEY):
         only_there = entry and not links.is_species(entry)
         found.append(("Identification key", reverse(KEY.url_name) + (f"?{urlencode({'scope': f'{rank}:{group}'})}" if only_there else "")))

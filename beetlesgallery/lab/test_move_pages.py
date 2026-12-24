@@ -104,7 +104,7 @@ class MovePageTests(MovePageCase):
     def test_what_is_typed_in_a_box_that_nobody_sees(self):
         """With another choice it is in nobody's way, and it is not used."""
         self.move(numbered="this", number="x", preparations="pinned")
-        self.assertEqual(self.problems(), {"number": "Enter a whole number."})
+        self.assertEqual(self.problems(), {"number": "Write a whole number."})
         self.send(numbered="next")
         self.assertSaved("Moved to vial 8. Write this number on it.")
         self.move(numbered="this", number="7", preparations="y" * 20)
@@ -114,12 +114,13 @@ class MovePageTests(MovePageCase):
 
     def test_which_vial(self):
         self.open(MOVE, self.one)
-        self.assertContains(self.page, "Move record 1</h1>")
+        self.assertContains(self.page, "Move beetle</h1>")
+        self.assertIn("Fictus minor, vial 5, record 1", " ".join(strip_tags(self.page.content.decode()).split()))
         self.assertContains(self.page, "It is in vial 5 now.")
         self.assertContains(self.page, 'data-field="number" data-when="numbered" data-is="this"')
         self.assertContains(self.page, 'data-field="preparations" data-when="numbered" data-is="next none"')
         for number, problem in (("", "Type the number."), ("99", "There is no vial with this number."), ("5", "It is in this vial already."),
-                                ("0", "Ensure this value is greater than or equal to 1."), ("x", "Enter a whole number.")):
+                                ("0", "Ensure this value is greater than or equal to 1."), ("x", "Write a whole number.")):
             self.send(numbered="this", number=number)
             self.assertEqual(self.problems(), {"number": problem})
         self.assertContains(self.page, "Not moved yet.")
@@ -183,8 +184,10 @@ class MovePageTests(MovePageCase):
         self.assertEqual(Vial.objects.get(number=8).preparations, "pinned")
 
     def test_to_a_pin(self):
-        self.move(numbered="none", preparations="pinned")
-        self.assertSaved("Moved. It is not in a vial any more.")
+        self.open(MOVE, self.one)
+        self.assertContains(self.page, 'data-is="next none" data-empty-when="none"')   # it is not in ethanol any more
+        self.send(numbered="none", preparations="pinned")
+        self.assertSaved("Moved. Write UFFE 1 on its label.")
         self.assertRedirects(self.page, reverse("samples_record", args=[1]))
         self.open(MOVE, self.one)
         self.assertContains(self.page, "It is not in a vial now.")
@@ -197,7 +200,7 @@ class MovePageTests(MovePageCase):
         self.assertEqual(self.problems(), {"": "It was moved in the meantime. Now it is in vial 7."})
         self.assertEqual(Sample.objects.get(pk=1).vial, self.far.vial)
         self.send()
-        self.assertSaved("Moved. It is not in a vial any more.")
+        self.assertSaved("Moved. Write UFFE 1 on its label.")
         self.assertEqual(Sample.objects.get(pk=1).vial.event, self.far.vial.event)
 
     def test_it_says_which_images_stay(self):
@@ -228,6 +231,65 @@ class MovePageTests(MovePageCase):
             self.assertEqual(self.client.get(reverse("samples_vial", args=[number])).status_code, 404)
 
 
+class SomeOfThemTests(MovePageCase):
+    """One record is often several beetles. One of them on a pin is no reason to move them all."""
+    def setUp(self):
+        super().setUp()
+        editing.go_back()
+        editing.start()   # the next record gets a number after these
+        Sample.objects.filter(pk=1).update(individualCount=3, sex="2 f, 1 m")
+
+    def test_it_only_asks_when_there_are_several(self):
+        self.open(MOVE, self.one)
+        self.assertContains(self.page, "<i>Fictus minor</i>, 3 beetles, vial 5, record 1</p>")
+        self.assertContains(self.page, 'data-field="individualCount" data-when="which" data-is="some"')
+        self.assertContains(self.page, 'data-field="sex" data-when="which" data-is="some"')
+        self.assertContains(self.page, "All 3</option>")
+        for count, sex in ((3, ""), (1, "1 f"), (None, "1 f")):
+            Sample.objects.filter(pk=1).update(individualCount=count, sex=sex)
+            self.assertEqual("which" in self.open(MOVE, self.one).fields, count == 3)
+            self.assertNotContains(self.page, 'data-field="sex"')
+
+    def test_one_of_them_on_a_pin(self):
+        self.open(MOVE, self.one)
+        self.send(which="some", numbered="none", preparations="point mounted")
+        self.assertEqual(self.problems(), {"individualCount": "Type how many."})
+        for typed, problem in (({"individualCount": "3"}, {"individualCount": "There are 3 in all."}),
+                               ({"individualCount": "1"}, {"sex": "Which ones? There are 2 f, 1 m."}),
+                               ({"individualCount": "1", "sex": "2 m"}, {"sex": "Which ones? There are 2 f, 1 m."})):
+            self.send(**typed)
+            self.assertEqual(self.problems(), problem)
+        self.assertEqual(self.offers("sex"), ["1 f", "1 m"])
+        self.take("sex", "1 m")
+        self.assertContains(self.page, "Save again if all is right now.")
+        self.send()
+        pin = Sample.objects.latest("pk")
+        self.assertSaved(f"Moved. Write UFFE {pin.pk} on its label. 2 are still in vial 5.")
+        self.assertRedirects(self.page, reverse("samples_record", args=[pin.pk]))
+        left = Sample.objects.get(pk=1)
+        self.assertEqual([(one.individualCount, one.sex, one.vial.number, one.vial.preparations) for one in (pin, left)],
+                         [(1, "1 m", None, "point mounted"), (2, "2 f", 5, "ethanol")])
+        self.assertEqual((pin.current.taxon, pin.vial.event), (left.current.taxon, left.vial.event))
+        page = self.client.get(reverse("samples_record", args=[pin.pk]))
+        self.assertContains(page, "<strong>Taken from</strong>: empty")
+        self.assertContains(page, "Record 1")
+
+    def test_all_of_them(self):
+        self.open(MOVE, self.one)
+        self.send(which="all", individualCount="x", sex="y", numbered="next")   # nobody sees those boxes then
+        self.assertSaved("Moved to vial 8. Write this number on it.")
+        self.assertEqual(Sample.objects.get(pk=1).individualCount, 3)
+        self.assertEqual(Sample.objects.count(), 3)
+
+    def test_what_may_not_be_right_for_each_of_them(self):
+        Sample.objects.filter(pk=1).update(lifeStage="1 adult, 2 larvae", sex="")
+        self.one.identifications.update(typeStatus="Holotype")
+        self.open(MOVE, self.one)
+        self.send(which="some", individualCount="2", numbered="next")
+        self.assertSaved("Moved to vial 8. Write this number on it. 1 is still in vial 5. Please look whether the life stage and type status "
+                         "is right for both.")
+
+
 class RemovePageTests(MovePageCase):
     def remove(self, sample=None, why="Entered twice"):
         self.open(REMOVE, sample or self.one)
@@ -236,7 +298,7 @@ class RemovePageTests(MovePageCase):
 
     def test_out_and_back(self):
         self.open(REMOVE, self.one)
-        self.assertContains(self.page, "Remove record 1</h1>")
+        self.assertContains(self.page, "Remove beetle</h1>")
         self.assertContains(self.page, 'data-testid="save">Remove</button>')
         self.send(why=" ")
         self.assertEqual(self.problems(), {"why": "This field is required."})

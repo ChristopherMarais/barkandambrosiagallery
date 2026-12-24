@@ -10,6 +10,7 @@ from decimal import Decimal
 from urllib.parse import urlencode
 
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.html import format_html, format_html_join
 
 from .at_the_lab import FIELDS, letters
@@ -22,14 +23,15 @@ ROMAN = ("i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii
 
 MARKS = {ord(mark): ours for marks, ours in (("º˚◦", "°"), ("’‘′", "'"), ("”“″", '"'), ("−–", "-")) for mark in marks}
 LONGEST = 100   # characters: a date or a place on Earth is shorter
+SHORT_YEAR = r"(?i)^(\d\d?[ ./-]+(?:[a-z]+\.?|\d\d?)[ ./-]+)'?(\d\d)$"   # 7-Jun-17, the way Excel writes it
 HALF = r"""([-+]?\d+(?:\.\d+)?) ?(?:° ?(?:(\d+(?:\.\d+)?) ?'? ?(?:(\d+(?:\.\d+)?) ?" ?)?)?)?([NSEW])?"""   # 29.65 N, or 29°39'06"N
 
 LEADS = {"recordedBy": "collector", "associatedCollectors": "collector", "samplingProtocol": "protocol", "associatedTaxa": "host"}   # to a filter
 
-OURS = dict.fromkeys(("vial", "moved"))   # in the order in which an update shows them
+OURS = dict.fromkeys(("taken", "vial", "moved"))   # in the order in which an update shows them
 OURS |= {"coordinates" if field.name == "decimalLatitude" else field.name: str(field.verbose_name)
          for model in (Event, Vial, Sample, Identification) for field in model._meta.concrete_fields}
-OURS |= {"coordinates": "Coordinates", "project": "Project", "public_from": "Public", "vial": "Vial", "moved": "Moved"}
+OURS |= {"coordinates": "Coordinates", "project": "Project", "public_from": "Public", "vial": "Vial", "moved": "Moved", "taken": "Taken from"}
 
 
 def _one_day(part):
@@ -49,29 +51,54 @@ def day(when):
 
 def read_day(text):
     """
-    The opposite: the way eventDate has it. Also for "June 14, 2017", "14-28 Jun 2017", "14.vi.2017" and the ISO way,
-    "2017-06-14". None when it is not a date. That goes for 6/7/2017 too: for some that is in June, for others in July.
+    The opposite: the way eventDate has it. Also for "June 14, 2017", "14-28 Jun 2017", "14.vi.2017", 6/14/2017 and the ISO way,
+    "2017-06-14". None when it is not a date, or can be two: for some 6/7/2017 is in June, for others in July.
     """
-    return next(filter(days_in, _ways_to_read(text)), None)
+    found = _readings(text)
+    return found[0] if len(found) == 1 else None
 
 
-def is_backwards(text):
-    """Whether it is from one day to another that was before: "28 to 14 Jun 2017"."""
-    return read_day(text) is None and any(all(map(days_in, when.split("/"))) for when in _ways_to_read(text))
+def days_meant(text):
+    """What somebody can mean who has to say it more clearly: both days of 6/7/2017, and "7-Jun-17" with the whole year."""
+    return _readings(text) or _readings(re.sub(SHORT_YEAR, lambda found: found[1] + _whole_year(found[2]), text.strip()))
 
 
-def _ways_to_read(text):
+def why_no_day(text):
+    """What is wrong with it, when that can be said."""
+    ways = [*_ways_to_read(text, True), *_ways_to_read(text, False)]
+    if days_meant(text):
+        return "This can be more than one day." if _readings(text) else "Write the whole year."
+    if any(all(map(days_in, when.split("/"))) for when in ways):   # "28 to 14 Jun 2017"
+        return "The last day is before the first."
+    return "There is no such day." if ways else ""
+
+
+def _readings(text):
+    """The days that it can be, with the month first and with the day first: each once."""
+    found = (next(filter(days_in, _ways_to_read(text, month_first)), None) for month_first in (True, False))
+    return list(dict.fromkeys(filter(None, found)))
+
+
+def _whole_year(end):
+    this_year = timezone.localdate().year
+    year = this_year // 100 * 100 + int(end)
+    return str(year if year <= this_year else year - 100)
+
+
+def _ways_to_read(text, month_first):
     """What it can mean, the way eventDate has it. Not all of these are days, or in the right order."""
-    text = " ".join(text.casefold().split())
+    text = re.sub(r"^(\d\d?)/(\d{4})$", r"\2-\1", " ".join(text.casefold().split()))   # 6/2017
     if len(text) <= LONGEST:
         ways = [(text, text)] + [(text[:mark.start()], text[mark.end():]) for mark in re.finditer(r" ?(?:\bto\b|[-\u2013/]) ?", text)]
-        yield from filter(None, (_from_to(_pieces(first), _pieces(last)) for first, last in ways))
+        yield from filter(None, (_from_to(_pieces(first, month_first), _pieces(last, month_first)) for first, last in ways))
 
 
-def _pieces(part):
+def _pieces(part, month_first):
     """The (year, month, day) in a part of a date, 0 for each that is not there; or None when it is something else."""
     found = next(filter(None, (re.fullmatch(way, part) for way in (
         r"(?P<year>\d{4})(?:-(?P<month>\d\d?)(?:-(?P<day>\d\d?))?)?",
+        r"(?P<year>\d{4})[./](?P<month>\d\d?)[./](?P<day>\d\d?)",
+        r"(?P<{}>\d\d?)[./-](?P<{}>\d\d?)[./-](?P<year>\d{{4}})".format(*("month", "day") if month_first else ("day", "month")),
         r"(?P<day>\d\d?)?[ ,.-]*(?P<month>[a-z]+)?[ ,.-]*(?P<year>\d{4})?",
         r"(?P<month>[a-z]+)[ .-]*(?P<day>\d\d?)(?:[ ,.-]+(?P<year>\d{4}))?"))), None)
     if not found:
@@ -140,6 +167,7 @@ def read_coordinates(text):
     if len(text) > LONGEST:
         return None
     text = re.sub(r"^([NSEW]) ?([^NSEW]+?)[ ,;]*([NSEW]) ?([^NSEW]+)$", r"\2\1 \4\3", text)   # the letters after the numbers
+    text = re.sub(r"(?<![\d.])(\d{1,3}) (\d\d?(?:\.\d+)?)(?: (\d\d?(?:\.\d+)?))? ?(?=[NSEW])", _with_marks, text)   # 29 44 17 N
     found = re.fullmatch(f"{HALF}[ ,;]+{HALF}", text)
     if not found:
         return None
@@ -150,6 +178,10 @@ def read_coordinates(text):
     if north not in "NS" or east not in "EW" or None in (latitude, longitude) or abs(latitude) > 90 or abs(longitude) > 180:
         return None
     return latitude, longitude
+
+
+def _with_marks(found):
+    return f"{found[1]}°{found[2]}'" + (f'{found[3]}"' if found[3] else "")
 
 
 def _degrees(degrees, minutes, seconds, side):

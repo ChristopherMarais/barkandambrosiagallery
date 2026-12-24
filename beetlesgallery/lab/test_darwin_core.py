@@ -15,8 +15,9 @@ from django.utils import timezone
 
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_LOAD, SAMPLES_PRIVATE
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
-from beetlesgallery.lab.darwin_core import (IDENTIFICATION, OCCURRENCE, SEXES, STAGES, _time_zones, country_code, degrees_away,
-                                            everybody, in_standard_words, when_parts, with_a_sex, write_archive)
+from beetlesgallery.lab.darwin_core import (IDENTIFICATION, OCCURRENCE, SEXES, STAGES, _country_codes, _time_zones, country_code, degrees_away,
+                                            everybody, full_state, in_standard_words, share, tidy_sex, ways_to_share, when_parts, with_a_sex,
+                                            write_archive)
 from beetlesgallery.lab.test_tables import DARWIN_CORE
 from beetlesgallery.lab.testing import make_sample, make_species, person
 from beetlesgallery.lab.visible import public_samples, visible_samples
@@ -253,11 +254,31 @@ class SmallThingsTests(SimpleTestCase):
             with self.subTest(name=name):
                 self.assertEqual(country_code(name), code)
 
+    def test_when_some_of_them_go_somewhere_else(self):
+        """What they are, what somebody says about the ones that go, and then (their sex, the sex of those that stay)."""
+        for text, count, taken, theirs, shared in (
+                ("2 f, 1 m", 3, 1, "1 m", ("1 m", "2 f")), ("2 f, 1 m", 3, 2, "1 male & 1 female", ("1 f, 1 m", "1 f")), ("2 f, 1 m", 3, 1, "f", ("1 f", "1 f, 1 m")),
+                ("3 f", 3, 1, "", ("1 f", "2 f")), ("3 f", 3, 2, "1 f", None), ("3 f", 3, 1, "1 m", None), ("2 f, 1 m", 3, 1, "", None),
+                ("2 f, 1 m", 5, 1, "", ("", "2 f, 1 m")), ("2 f, 1 m", 5, 3, "", None), ("2 f, 1 m", 5, 3, "1 f", ("1 f", "1 f, 1 m")),   # of two it is not known
+                ("2 f, 1 m", 3, 2, "2 f, 1 m", None), ("2 f, 1 m", 3, 1, "one", None), ("4 f", 3, 1, "1 f", ("1 f", "3 f")),
+                ("", 3, 1, "", ("", "")), ("", 3, 1, "1 f", ("1 f", "")), ("f", 3, 1, "", ("f", "f")), ("f, m?", 3, 1, "", ("f, m?", "f, m?")), ("m, f", 3, 1, "1 f", ("1 f", "m, f"))):
+            with self.subTest(text=text, count=count, taken=taken, theirs=theirs):
+                self.assertEqual(share(text, count, taken, theirs), shared)
+
+    def test_what_they_can_be(self):
+        for text, count, taken, ways in (("2 f, 1 m", 3, 1, ["1 f", "1 m"]), ("2 f, 1 m", 3, 2, ["2 f", "1 f, 1 m"]), ("1 f, 1 m, 1 u", 3, 1, []),
+                                         ("9 f, 9 m", 18, 3, ["3 f", "2 f, 1 m", "1 f, 2 m", "3 m"]), ("9 f, 9 m", 18, 4, []), ("", 3, 1, [])):
+            with self.subTest(text=text, taken=taken):
+                self.assertEqual(ways_to_share(text, count, taken), ways)
+
     def test_how_far_a_place_is_from_a_country(self):
         for country, place, least, most in (("Norway", (60, 10.7), 0, 2), ("USA", (21, -157.5), 0, 2), ("Fiji", (-17, -179.5), 0, 4),
                                             ("Norway", (-60, 10.7), 118, 120), ("Norway", (-59, -170), 179, 180), ("China", (53.5, 123.3), 15, 24)):
             with self.subTest(country=country, place=place):
                 self.assertTrue(least <= degrees_away(country, place) <= most, degrees_away(country, place))
+        for country, code in _country_codes().items():   # also where rounding makes a little more than 1 of a cosine
+            points = _time_zones().get(code, ())
+            self.assertEqual([round(degrees_away(country, point), 3) for point in points], [0] * len(points), country)
         self.assertIsNone(degrees_away("Atlantis", (0, 0)))
         self.assertIsNone(degrees_away("", (0, 0)))
 
@@ -265,6 +286,21 @@ class SmallThingsTests(SimpleTestCase):
         listed = (resources.files("tzdata") / "zoneinfo" / "iso3166.tab").read_text(encoding="utf-8")
         without = {line[:2] for line in listed.splitlines() if line and line[0] != "#"} - {*_time_zones()}
         self.assertEqual(without, {"BV", "HM"})   # two islands where nobody lives
+
+    def test_the_full_name_of_a_state(self):
+        for country, state, name in (("United States", "FL", "Florida"), ("USA", "fl.", "Florida"), ("United States", "D.C.", "District of Columbia"),
+                                     ("Australia", "WA", "Western Australia"), ("United States", "WA", "Washington"), ("United States", "Florida", "Florida"),
+                                     ("United States", "", ""), ("Brazil", "MS", "MS"), ("", "GA", "GA"), ("Madeupland", "FL", "FL")):
+            with self.subTest(country=country, state=state):
+                self.assertEqual(full_state(country, state), name)
+
+    def test_one_way_to_write_females_and_males(self):
+        for text, tidy in {"2 f, 1 m": "2 f, 1 m", "1m1f": "1 f, 1 m", "1m12f": "12 f, 1 m", "30 f 1 m": "30 f, 1 m", "2 F, 4 M": "2 f, 4 m",
+                           "5 female, 1 male": "5 f, 1 m", "3 males": "3 m", "1 female and 2 males": "1 f, 2 m", "F": "f", "females": "f",
+                           "female, 16 m": "f, 16 m", "2 f, 0 m": "2 f, 0 m", "4 f , 2 m.": "4 f, 2 m",
+                           "": "", "1": "", "1 f?": "", "??": "", "worker": "", "2 f, 1 larva": "", "1 f, 2 f": "", "1 2 f": "", "f 1": ""}.items():
+            with self.subTest(text=text):
+                self.assertEqual(tidy_sex(text), tidy)
 
     def test_how_many_females_and_males(self):
         for text, count in {"2 f, 1 m": 3, "1f 1m": 2, "10 females": 10, "f": 0, "2?": 0, "": 0, "3 F and 2 larvae": 3}.items():

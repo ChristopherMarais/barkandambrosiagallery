@@ -8,7 +8,7 @@ from . import editing, shown
 from .editing import NEXT
 from .locking import BUSY, Busy
 from .models import LONG_AGO, Event, Identification, Load, Project, Sample, Update, Vial
-from .test_add_pages import ADD, ALL_OF_IT, AddPageCase
+from .test_add_pages import ADD, ALL_OF_IT, MINOR, AddPageCase, there_is
 from .test_adding import AddingCase
 from .testing import Form, make_sample
 
@@ -37,7 +37,7 @@ class WhatThePageShowsTests(AddPageCase):
     def test_a_vial_like_another_one(self):
         self.add_page(self.there)
         self.somebody_changes_all_of_it()
-        self.send(scientificName="Fictus minor")
+        self.send(**MINOR)
         self.assertSaved(f"Saved as vial 6. {WRITE_IT}")
         new = self.new()
         self.assertEqual((new.vial.preparations, new.vial.associatedTaxa, new.vial.project.name, new.vial.public_from, new.vial.number),
@@ -50,7 +50,7 @@ class WhatThePageShowsTests(AddPageCase):
         pin = make_sample(vial=None)
         self.add_page(pin)
         editing.save_vial(pin.vial_id, {"number": (None, NEXT)}, self.superuser)
-        self.send(scientificName="Fictus minor", country="Norway")
+        self.send(**MINOR, country="Norway")
         self.assertIsNone(self.new().vial.number)
 
     def test_public_like_another_one(self):
@@ -59,13 +59,13 @@ class WhatThePageShowsTests(AddPageCase):
         self.there.vial.refresh_from_db()
         self.add_page(self.there)
         self.somebody_changes_all_of_it(public_from=None)
-        self.send(scientificName="Fictus minor")
+        self.send(**MINOR)
         self.assertTrue(self.new().vial.is_public)
 
     def test_another_beetle(self):
         self.open("samples_add_beetle", self.there)
         self.somebody_changes_all_of_it()
-        self.send(scientificName="Fictus minor")
+        self.send(**MINOR)
         self.send()   # that vial is public by now, and they know
         self.assertEqual((self.new().vial, self.new().current.identifiedBy, self.new().current.dateIdentified), (self.there.vial, "Roe, Rick", "2020"))
 
@@ -73,7 +73,7 @@ class WhatThePageShowsTests(AddPageCase):
         """Somebody else changed the same field of the other vial. That says nothing about this one."""
         self.add_page(self.there)
         self.somebody_changes_all_of_it()
-        self.send(scientificName="Fictus minor", preparations="on a slide", identifiedBy="Doe, Jane")
+        self.send(**MINOR, preparations="on a slide", identifiedBy="Doe, Jane")
         self.assertSaved(f"Saved as vial 6. {WRITE_IT}")
         self.assertEqual((self.new().vial.preparations, self.new().current.identifiedBy), ("on a slide", "Doe, Jane"))
 
@@ -81,7 +81,7 @@ class WhatThePageShowsTests(AddPageCase):
         """The lab's own oddities are not in the way, and no error."""
         Identification.objects.update(dateIdentified="0020")
         self.add_page(self.there)
-        self.send(scientificName="Fictus minor")
+        self.send(**MINOR)
         self.assertSaved(f"Saved as vial 6. {WRITE_IT}")
         self.assertEqual(self.new().current.dateIdentified, "0020")
 
@@ -94,15 +94,16 @@ class SameEventTests(AddPageCase):
         self.send(**ALL_OF_IT, locality="Old Mill")
         self.assertSaved(f"Saved as vial 6. {WRITE_IT} 1 other vial has the same collecting event.")
         self.add_page()
-        self.send(**ALL_OF_IT, locality="Old Mill")
+        self.send(**ALL_OF_IT | {"individualCount": "2"}, locality="Old Mill")
         self.assertSaved(f"Saved as vial 7. {WRITE_IT} 2 other vials have the same collecting event.")
         self.assertEqual(there.vial.event.vials.count(), 3)
         self.add_page(there)   # here somebody chose it
-        self.send(scientificName="Fictus minor")
+        self.send(**MINOR | {"individualCount": "3"})
         self.assertSaved(f"Saved as vial 8. {WRITE_IT}")
         self.add_page(there)
-        self.send(scientificName="Fictus minor", eventDate="15 Jun 2017", numbered="none")
-        self.assertSaved(f"Saved as record {Sample.objects.latest('pk').pk}.")
+        self.send(**MINOR, eventDate="15 Jun 2017", numbered="none")
+        new = Sample.objects.latest("pk")
+        self.assertSaved(f"Saved as record {new.pk}. Write UFFE {new.pk} on its label.")
         self.assertEqual(Event.objects.count(), 2)
 
 
@@ -152,7 +153,7 @@ class TypedNumbersTests(AddPageCase):
         for page in (lambda: self.add_page(), lambda: self.open(NUMBER, make_sample(vial=30))):
             page()
             self.send(**ALL_OF_IT, numbered="this", number="twelve")
-            self.assertEqual(self.problems(), {"number": "Enter a whole number."})
+            self.assertEqual(self.problems(), {"number": "Write a whole number."})
             self.send(numbered="none")
             self.assertEqual(self.page.status_code, 302)
         self.assertEqual({vial.number for vial in Vial.objects.all()}, {None})
@@ -200,7 +201,7 @@ class TypedNumbersTests(AddPageCase):
         self.add_page()
         self.send(**ALL_OF_IT, numbered="this", number="30")
         self.send()
-        self.assertEqual(self.problems(), {"number": "Another vial has this number."})
+        self.assertEqual(self.problems(), {"number": there_is(30)})
 
     def test_one_that_cannot_be_right(self):
         """After the highest number that there is, nobody could get the next one."""
@@ -252,8 +253,7 @@ class OneStepTests(AddPageCase):
     """To look at what somebody typed and to save it is one step."""
     def test_nobody_saves_in_between(self):
         sample = make_sample(vial=5, country="Norway")
-        for page, typed in ((lambda: self.add_page(), ALL_OF_IT), (lambda: self.add_page(sample), {"scientificName": "Fictus minor"}),
-                            (lambda: self.open(BEETLE_TOO, sample), {"scientificName": "Fictus minor"})):
+        for page, typed in ((lambda: self.add_page(), ALL_OF_IT), (lambda: self.add_page(sample), MINOR), (lambda: self.open(BEETLE_TOO, sample), MINOR)):
             page()
             self.assertSavedInOneStep(**typed)
 
@@ -278,7 +278,7 @@ class PressedTwiceTests(AddPageCase):
         self.send(**ALL_OF_IT | {"eventDate": "last week"}, numbered="this", number="30")   # they typed something else after they went back
         self.assertEqual(self.problems(), {"": "You have saved this already, as vial 30. Save again to add one more."})
         self.send(eventDate="2017")
-        self.assertEqual(self.problems(), {"number": "Another vial has this number."})
+        self.assertEqual(self.problems(), {"number": there_is(30, "<i>Fictus minor</i>")})
         self.send(numbered="next")
         self.assertSaved(f"Saved as vial 31. {WRITE_IT}")
 
@@ -300,7 +300,7 @@ class PressedTwiceTests(AddPageCase):
         opened = self.page
         for _ in range(2):
             self.page = opened
-            self.send(scientificName="Fictus minor")
+            self.send(**MINOR)
         self.assertEqual(self.problems(), {"": "You have saved this already, as vial 6. Save again to add one more."})
 
 
@@ -322,12 +322,12 @@ class HowPublicTests(AddPageCase):
             Vial.objects.update(public_from=was)
             self.open(BEETLE_TOO, sample)
             editing.save_vial(sample.vial_id, {"public_from": (was, now)}, self.superuser)
-            self.send(scientificName="Fictus minor")
+            self.send(**MINOR)
             self.assertEqual(self.problems(), {"": f"By now vial 5 is {how}, and that goes for this beetle too. Save again if that is right."})
             self.send()
-            self.assertSaved(f"Saved as record {Sample.objects.latest('pk').pk}.")
+            self.assertSaved("Saved in vial 5.")
 
     def test_which_is_nothing_new_when_the_page_said_so(self):
         self.open(BEETLE_TOO, make_sample(vial=5))
-        self.send(scientificName="Fictus minor")
-        self.assertSaved(f"Saved as record {Sample.objects.latest('pk').pk}.")
+        self.send(**MINOR)
+        self.assertSaved("Saved in vial 5.")

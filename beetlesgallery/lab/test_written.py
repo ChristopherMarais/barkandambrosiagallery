@@ -1,0 +1,101 @@
+"""What others wrote before: to choose from, to write it the same way again, and to notice what is almost the same."""
+from django.test import TestCase
+
+from . import written
+from .testing import make_sample
+from .written import as_others_wrote, is_the_same_person, places_called, to_choose_from
+
+
+class ToChooseFromTests(TestCase):
+    def test_the_same_thing_is_there_once(self):
+        """The way that most people wrote it."""
+        for number, county in enumerate(("Clay County", "Clay County", "Clay", "Clay Co.", "Mud", "Colorado"), 1):
+            make_sample(vial=number, county=county)
+        self.assertEqual(to_choose_from("county"), ["Clay County", "Colorado", "Mud"])
+
+    def test_people_in_any_order(self):
+        """Also those who only identified something, or were one of many."""
+        for collector in ("Doe, Jane", "Doe, Jane", "Jane Doe", "Roe, Rick; Ames, Bo"):
+            make_sample(recordedBy=collector)
+        make_sample(identifiedBy="Poe, Ann")
+        self.assertEqual(to_choose_from("recordedBy"), ["Doe, Jane", "Roe, Rick; Ames, Bo", "Roe, Rick", "Ames, Bo", "Poe, Ann"])
+
+
+class PeopleTests(TestCase):
+    """One person under two names is two collectors in every list."""
+    @classmethod
+    def setUpTestData(cls):
+        for collector, times in (("Doe, Jane", 3), ("Roe, Rick", 4), ("Roe, Rita", 3), ("Berg; Anders", 3), ("Brandt and Sons", 1), ("Lund, Åse", 3)):
+            for _ in range(times):
+                make_sample(recordedBy=collector)
+
+    def test_who_is_meant(self):
+        for text, said, instead in (
+                ("Doe, Jane", "Doe, Jane", []), ("doe,  jane", "Doe, Jane", []), ("Jane Doe", "Jane Doe", ["Doe, Jane"]), ("J. Doe", "J. Doe", ["Doe, Jane"]),
+                ("Doe, J", "Doe, J", ["Doe, Jane"]), ("Doe, Janne", "Doe, Janne", ["Doe, Jane"]), ("Lund, Ase", "Lund, Ase", ["Lund, Åse"]),
+                ("Roe, R.", "Roe, R.", ["Roe, Rick", "Roe, Rita"]),   # it can be both of them
+                ("Doe", "Doe", ["Doe, Jane"]), ("Moe, Jane", "Moe, Jane", ["Doe, Jane"]), ("Moe, Joan", "Moe, Joan", []), ("Somebody Else", "Somebody Else", [])):
+            with self.subTest(text=text):
+                self.assertEqual(as_others_wrote("recordedBy", text, ""), (said, instead))
+                self.assertEqual(as_others_wrote("identifiedBy", text, ""), (said, instead))   # the same people
+
+    def test_more_than_one(self):
+        """The lab has ";" between them."""
+        for text, said, instead in (
+                ("Doe, Jane; Roe, Rick", "Doe, Jane; Roe, Rick", []), ("doe, jane;roe, rick", "Doe, Jane; Roe, Rick", []),
+                ("Doe, Jane & Roe, Rick", "Doe, Jane & Roe, Rick", ["Doe, Jane; Roe, Rick"]), ("J. Doe and R. Lund", "J. Doe and R. Lund", []),
+                ("Rick Roe and Jane Doe", "Rick Roe and Jane Doe", ["Roe, Rick; Doe, Jane"]), ("Jane Doe; Poe, Ann", "Jane Doe; Poe, Ann", ["Doe, Jane; Poe, Ann"]),
+                ("Brandt and Sons", "Brandt and Sons", []), ("Sand and Gravel Ltd", "Sand and Gravel Ltd", [])):   # "and" can be a part of a name
+            with self.subTest(text=text):
+                self.assertEqual(as_others_wrote("recordedBy", text, ""), (said, instead))
+
+    def test_the_same_person(self):
+        for one, other, are in (("Doe, Jane", "Jane Doe", True), ("J. A. Doe", "Doe, Jane", False), ("Doe, J.", "Doe, Jane A.", True), ("J. D.", "Doe, Jane", False),
+                                ("", "Doe, Jane", False), ("Doe, Jane", "Doe, John", False), ("Åse Lund", "Lund, Ase", True)):
+            with self.subTest(one=one, other=other):
+                self.assertEqual(is_the_same_person(one, other), are)
+
+
+class OtherWordsTests(TestCase):
+    def test_a_mistake_that_was_made_before(self):
+        """What is there once or twice can be the mistake itself. What somebody only corrects is theirs to say."""
+        for county, times in (("Clayton", 3), ("Claytonn", 2)):
+            for _ in range(times):
+                make_sample(county=county)
+        self.assertEqual(as_others_wrote("county", "claytonn", ""), ("Claytonn", ["Clayton"]))
+        self.assertEqual(as_others_wrote("county", "claytonn", "Claytonn"), ("claytonn", []))
+        make_sample(county="Claytonn")
+        self.assertEqual(as_others_wrote("county", "claytonn", ""), ("Claytonn", []))
+        self.assertEqual(as_others_wrote("county", "", "Clayton"), ("", []))
+
+
+class PlacesTests(TestCase):
+    def there(self, times=1, **event):
+        for _ in range(times):
+            make_sample(locality="Old Mill", **event)
+
+    def test_the_rest_of_a_place(self):
+        self.there(3, country="Norway", stateProvince="Viken", county="Lier", decimalLatitude=59.8, decimalLongitude=10.25)
+        self.there(country="Norway", stateProvince="Viken", county="Lier", decimalLatitude=59.7, decimalLongitude=10.2)
+        self.there(2, country="Norway")   # the same one, with less said about it
+        self.there(country="Norway", stateProvince="Viken", county="Lier County")   # and here with a word more
+        self.there(country="United States", stateProvince="Ohio")
+        self.there()
+        make_sample(locality="Old Mill road", country="Chile")
+        lier = {"country": "Norway", "stateProvince": "Viken", "county": "Lier", "coordinates": "59.8, 10.25"}
+        for called in ("Old Mill", "  old   MILL "):
+            self.assertEqual(places_called(called), [lier, {"country": "United States", "stateProvince": "Ohio"}])
+        self.assertEqual(places_called("Old Mill", most=1), [lier])
+        for called in ("", "Old", "New Mill"):
+            self.assertEqual(places_called(called), [])
+
+    def test_only_a_few(self):
+        for country in ("Norway", "Sweden", "Finland", "Denmark"):
+            self.there(country=country)
+        self.assertEqual([place["country"] for place in places_called("Old Mill")], ["Denmark", "Finland", "Norway"])
+
+
+class ColumnsTests(TestCase):
+    def test_which_fields_people_write_again_and_again(self):
+        self.assertLessEqual({"country", "county", "locality", "recordedBy", "identifiedBy", "preparations", "project"}, written.AGAIN)
+        self.assertFalse({"scientificName", "labNotes", "fieldNotes", "individualCount", "eventDate"} & written.AGAIN)

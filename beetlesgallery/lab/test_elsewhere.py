@@ -218,6 +218,7 @@ class MoreAboutTests(ElsewhereCase):
 
 class ToolsTests(ElsewhereCase):
     """Next to the box with the species, for who is not sure what a beetle is."""
+    AI = "IBBI-AI looks at a photo"
 
     def setUp(self):
         super().setUp()
@@ -229,13 +230,20 @@ class ToolsTests(ElsewhereCase):
 
     def test_for_a_beetle_with_a_species(self):
         make_sample(id=1, vial=12, species="Fictus minor", country="Freedonia")
-        everywhere = {"IBBI-AI": reverse("tool_classify"), "Identification key": reverse("ai_key"),
+        everywhere = {self.AI: f"{reverse('tool_classify')}?keep_image=0", "Identification key": reverse("ai_key"),
                       "Taxonomy browser": f"{TAXONOMY}?subfamily=Madeupinae&tribe=Madeupini&genus=Fictus"}
         self.assertEqual(self.tools("samples_identify", 1), everywhere)
         make_beetle(taxon=self.minor, depicts_specimen="Vial_12")
         for page in ("samples_identify", "samples_edit_beetle"):
             self.assertEqual(self.tools(page, 1), {"Its images": "/samples/vial/12/#sample-images"} | everywhere, page)
         self.assertContains(self.vial(self.superuser), 'id="sample-images"')
+
+    def test_a_photo_of_a_sample_is_not_kept(self):
+        """It can be of one that is not public. The page of the AI has a tick for that, and who comes from here finds it ticked."""
+        make_sample(id=1, country="Freedonia")
+        page = self.page(self.superuser, self.tools("samples_identify", 1)[self.AI])
+        self.assertContains(page, 'id="dontKeep"')
+        self.assertContains(page, "get('keep_image') === '0'")
 
     def test_when_only_its_group_is_known_the_key_starts_there(self):
         make_sample(id=1, species="Fictus sp. undetermined", country="Freedonia")
@@ -248,7 +256,7 @@ class ToolsTests(ElsewhereCase):
         make_sample(id=1, vial=12, species="Fictus sp. undetermined", country="Freedonia")
         make_beetle(depicts_specimen="Vial_12")
         make_sample(id=2, vial=13, country="Freedonia")
-        everywhere = {"IBBI-AI": reverse("tool_classify"), "Identification key": reverse("ai_key"), "Taxonomy browser": TAXONOMY}
+        everywhere = {self.AI: f"{reverse('tool_classify')}?keep_image=0", "Identification key": reverse("ai_key"), "Taxonomy browser": TAXONOMY}
         for page, *args in (("samples_add_vial",), ("samples_add_beetle", 1), ("samples_identify", 2)):
             self.assertEqual(self.tools(page, *args), everywhere, page)
 
@@ -260,9 +268,9 @@ class ToolsTests(ElsewhereCase):
     def test_only_the_tools_that_the_person_may_open(self):
         make_sample(id=1, vial=12, species="Fictus minor", country="Freedonia")
         make_beetle(taxon=self.minor, depicts_specimen="Vial_12")
-        everything = {"Its images", "IBBI-AI", "Taxonomy browser"}   # the key is still for superusers
+        everything = {"Its images", self.AI, "Taxonomy browser"}   # the key is still for superusers
         self.assertEqual(self.tools("samples_identify", 1, user=person("editor", SAMPLES_EDIT, AI_IDENTIFY)).keys(), everything)
-        for key, tool in ((TAXONOMY_BROWSE, "Taxonomy browser"), (BROWSE_IMAGES, "Its images"), (AI_IDENTIFY, "IBBI-AI")):
+        for key, tool in ((TAXONOMY_BROWSE, "Taxonomy browser"), (BROWSE_IMAGES, "Its images"), (AI_IDENTIFY, self.AI)):
             some = person(f"no {tool}", SAMPLES_EDIT, *{AI_IDENTIFY} - {key})
             AreaGrant.objects.create(user=some, area=key, allowed=False)
             self.assertEqual(self.tools("samples_identify", 1, user=some).keys(), everything - {tool})

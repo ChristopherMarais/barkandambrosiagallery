@@ -910,6 +910,13 @@
     });
 
     window.addEventListener("pageshow", resetNavProgress);
+
+    // When a page asks whether to leave it, and somebody stays, nothing is loading
+    window.addEventListener("beforeunload", (event) => {
+      setTimeout(() => {
+        if (event.defaultPrevented || event.returnValue) hidePageLoading();
+      }, 0);
+    });
   }
 
   function initAll() {

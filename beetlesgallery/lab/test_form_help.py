@@ -1,0 +1,258 @@
+"""What the forms do so that people type less and make fewer mistakes: they say what can be meant, fill in what is known, and show what is left."""
+from django.contrib.messages import get_messages
+from django.urls import reverse
+
+from beetlesgallery.beetles_app.areas import TAXONOMY_BROWSE
+from beetlesgallery.beetles_app.models import AreaGrant
+
+from . import editing
+from .models import Event, Identification, Sample, Vial
+from .test_add_pages import ADD, ALL_OF_IT, MINOR, AddPageCase
+from .test_edit_pages import BEETLE, IDENTIFY, VIAL, EditPageCase
+from .testing import Form, make_sample, make_species, person
+
+
+class WhatIsMeantTests(EditPageCase):
+    """What we cannot read, or can read in two ways, comes with what it can be."""
+    def test_it_is_offered(self):
+        sample = make_sample(vial=1)
+        for page, field, typed, said, offers, take, is_now in (
+                (VIAL, "eventDate", "6/7/2017", "This can be more than one day.", ["7 Jun 2017", "6 Jul 2017"], "6 Jul 2017", "2017-07-06"),
+                (VIAL, "eventDate", "14 Jun 17", "Write the whole year.", ["14 Jun 2017"], "14 Jun 2017", "2017-06-14"),
+                (VIAL, "coordinates", "103.715, 30.257", "The latitude comes first.", ["30.257, 103.715"], "30.257, 103.715", (30.257, 103.715)),
+                (VIAL, "minimumElevationInMeters", "about 200 m", "Write a whole number.", ["200"], "200", 200),
+                (BEETLE, "individualCount", "ca. 20", "Write a whole number here. “About” can go in the remarks.", ["20"], "20", 20)):
+            with self.subTest(field=field, typed=typed):
+                self.open(page, sample)
+                self.send(**{field: typed})
+                self.assertEqual((self.problems(), self.offers(field)), ({field: said}, offers))
+                self.assertNotContains(self.page, "save again to keep what you wrote")   # that is no answer to this
+                self.take(field, take)
+                self.send()
+                self.assertSaved()
+                now = Sample.objects.select_related("vial__event").get()
+                self.assertEqual(getattr(now.vial.event if page == VIAL else now, field), is_now)
+
+    def test_ways_to_write_the_same(self):
+        for typed, kept in (({"eventDate": "6/14/2017"}, "2017-06-14"), ({"eventDate": "14.6.2017"}, "2017-06-14"), ({"eventDate": "14 to 28 June 2017"}, "2017-06-14/2017-06-28")):
+            sample = make_sample(vial=None)
+            self.open(VIAL, sample)
+            self.send(**typed)
+            self.assertSaved()
+            self.assertEqual(Event.objects.get(pk=sample.vial.event_id).eventDate, kept)
+        sample = make_sample(vial=1)
+        self.open(BEETLE, sample)
+        self.send(sex="2 males & 1 female", individualCount="3")
+        self.assertSaved()
+        self.assertEqual(Sample.objects.get(pk=sample.pk).sex, "1 f, 2 m")
+
+    def test_a_state_in_full(self):
+        """"FL" and "Florida" are two places in every list."""
+        for country, state, kept in (("United States", "FL", "Florida"), ("Australia", "qld", "Queensland"), ("Norway", "FL", "FL"), ("", "FL", "FL")):
+            sample = make_sample(country=country)
+            self.open(VIAL, sample)
+            self.send(stateProvince=state)
+            self.assertSaved()
+            self.assertEqual(Event.objects.get(pk=sample.vial.event_id).stateProvince, kept)
+
+    def test_two_kinds_in_one_box(self):
+        make_species("Fictus minor"), make_species("Fictus major")
+        sample = make_sample(vial=1)
+        for text in ("Fictus minor, Fictus major", "Fictus minor and major", "Fictus minor / F. major"):
+            self.open(BEETLE, sample)
+            self.send(scientificName=text)
+            self.assertIn("These look like two kinds of beetle.", self.problems()["scientificName"])
+        self.open(BEETLE, sample)
+        self.send(scientificName="Fictus minor (Nobody and Another, 1900)")
+        self.assertNotIn("two kinds", self.page.content.decode() if self.page.status_code == 200 else "")
+
+    def test_who_reads_what(self):
+        self.open(VIAL, make_sample(vial=1))
+        self.assertContains(self.page, "Only for people who may see samples that are not public.</p>", count=1)
+        self.assertContains(self.page, "As public as the vial.</p>", count=1)
+
+
+class WhatIsLeftTests(AddPageCase):
+    """The buttons are always in view, and so is the list of what still needs an answer."""
+    def test_in_the_order_of_the_page(self):
+        self.add_page()
+        self.assertNotContains(self.page, 'data-testid="left"')
+        self.send(**ALL_OF_IT | {"individualCount": "", "country": "Norwya", "eventDate": "last week"})
+        self.assertContains(self.page, "Please look at: <span class=\"font-semibold\" data-names>Country, Collected on, Number of beetles</span>")
+        self.assertContains(self.page, '<a href="#id_country"')
+        self.assertContains(self.page, "data-problem", count=3)
+
+    def test_with_a_message_about_all_of_it(self):
+        self.open(VIAL, make_sample(vial=1, public=False))
+        Vial.objects.update(public_from="2020-01-01")
+        self.send(county="Clay", country="Norwya")
+        self.assertContains(self.page, "data-names>the message above, Country</span>")
+        self.send()
+        self.assertEqual(self.page.status_code, 302)
+
+
+class GoingOnTests(AddPageCase):
+    def assertGoesTo(self, page, number):
+        self.assertRedirects(self.page, reverse(page, args=[number]), fetch_redirect_response=False)   # it would read the message
+
+    def test_another_beetle_in_it(self):
+        self.add_page()
+        for button in ("save-then-like", "save-then-beetle"):
+            self.assertContains(self.page, f'data-testid="{button}"')
+        self.send(**ALL_OF_IT, then="beetle")
+        first = Sample.objects.get()
+        self.assertGoesTo("samples_add_beetle", first.pk)
+        self.page = self.client.get(self.page["Location"])
+        self.assertContains(self.page, "Saved as vial 1. Write this number on it.")
+        self.assertNotContains(self.page, 'data-testid="save-then-like"')
+        self.send(scientificName="Fictus minorr", individualCount="2", then="beetle")
+        self.take("scientificName", "Fictus minor")
+        self.send()   # the page still knows it
+        second = Sample.objects.latest("pk")
+        self.assertGoesTo("samples_add_beetle", second.pk)
+        self.page = self.client.get(self.page["Location"])
+        self.send(**MINOR, then="")
+        self.assertGoesTo("samples_vial", 1)
+        self.assertEqual((Vial.objects.count(), Sample.objects.count()), (1, 3))
+
+    def test_a_pin_holds_one(self):
+        self.add_page()
+        self.send(**ALL_OF_IT, numbered="none", then="beetle")
+        self.assertGoesTo("samples_record", Sample.objects.get().pk)
+
+    def test_nobody_goes_anywhere_else(self):
+        self.add_page()
+        self.send(**ALL_OF_IT, then="//example.org")
+        self.assertGoesTo("samples_vial", 1)
+
+    def test_the_same_once_more(self):
+        """That is right most of the time, so it is no question. But who entered a vial twice sees it at once."""
+        for number in (1, 2):
+            self.add_page()
+            self.send(**ALL_OF_IT, locality="Old Mill")
+            said = [str(message) for message in get_messages(self.page.wsgi_request)][0]
+            self.client.get(self.page["Location"])
+        self.assertEqual(said, "Saved as vial 2. Write this number on it. 1 other vial has the same collecting event. The same is in "
+                               f'<a href="{reverse("samples_vial", args=[1])}" class="underline hit-area">vial 1</a> already.')
+        for typed in ({"individualCount": "2"}, {"sex": "1 f"}, {"scientificName": "Alius novus"}, {"eventDate": "15 Jun 2017"}):
+            self.add_page()
+            self.send(**ALL_OF_IT | {"locality": "Old Mill"} | typed)
+            if self.page.status_code == 200:   # it asks about the name
+                self.send()
+            self.assertNotIn("The same is in", str([*get_messages(self.page.wsgi_request)][0]), typed)
+            self.client.get(self.page["Location"])
+
+
+class TitlesTests(EditPageCase):
+    def test_what_the_page_is_about(self):
+        sample = make_sample(vial=5, species="Fictus minor", individualCount=1200, public=False)
+        for page, title in ((BEETLE, "Edit beetle"), (IDENTIFY, "Identify again"), ("samples_move", "Move beetle"), ("samples_remove", "Remove beetle")):
+            self.open(page, sample)
+            self.assertContains(self.page, f"{title}</h1>")
+            self.assertContains(self.page, f'<i>Fictus minor</i>, 1&nbsp;200 beetles, vial 5, record {sample.pk}</p>'.replace("&nbsp;", self.group()))
+            self.assertContains(self.page, 'data-testid="not-public"')
+        unknown = make_sample(vial=None)
+        self.open(IDENTIFY, unknown)
+        self.assertContains(self.page, "Identify</h1>")
+        self.assertContains(self.page, f"Not identified</span>, record {unknown.pk}</p>")
+        self.assertNotContains(self.page, 'data-testid="not-public"')
+        self.open("samples_add_beetle", sample)
+        self.assertNotContains(self.page, 'data-testid="this-beetle"')
+
+    def group(self):
+        from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
+        return str(digit_groups_text(1200))[1]
+
+    def test_from_a_correction_to_a_new_identification(self):
+        sample = make_sample(vial=5, species="Fictus minor")
+        self.open(BEETLE, sample)
+        self.assertContains(self.page, f'<a href="{reverse(IDENTIFY, args=[sample.pk])}"')
+        self.open(BEETLE, make_sample(vial=6))
+        self.assertNotContains(self.page, "identify it again")
+
+
+class LookUpTests(EditPageCase):
+    """What the script of the page asks for while somebody types."""
+    def test_places(self):
+        make_sample(locality="Old Mill", country="Norway", decimalLatitude=59.8, decimalLongitude=10.25)
+        said = self.client.get(reverse("samples_places"), {"called": "old mill"}).json()
+        self.assertEqual(said, [{"text": "Norway, 59.8, 10.25", "says": {"country": "Norway", "coordinates": "59.8, 10.25"}}])
+        for called in ("", "a\0b", "x" * 5000):
+            self.assertEqual(self.client.get(reverse("samples_places"), {"called": called}).json(), [])
+        self.assertEqual(self.client.get(reverse("samples_places")).json(), [])
+        self.assertContains(self.client.get(ADD), f'data-places="{reverse("samples_places")}"')
+
+    def test_ready(self):
+        """With the token that a form needs after somebody logged in again."""
+        self.assertContains(self.client.get(ADD), f'data-ready="{reverse("samples_ready")}"')
+        answer = self.client.get(reverse("samples_ready"))
+        self.assertIn("no-store", answer["Cache-Control"])
+        self.assertGreater(len(answer.json()["token"]), 30)
+
+    def test_only_for_people_who_may_edit(self):
+        for name in ("samples_places", "samples_ready"):
+            self.client.logout()
+            self.assertRedirectsToLogin(self.client.get(reverse(name)))
+            for user, status in ((self.user, 403), (self.staff, 403), (person(f"reader {name}", "samples_browse"), 403), (self.ann, 200)):
+                self.client.force_login(user)
+                self.assertEqual(self.client.get(reverse(name)).status_code, status, user)
+                self.assertEqual(self.client.post(reverse(name)).status_code, 405 if status == 200 else 403)
+
+    def species(self, said):
+        self.page = self.client.get(reverse("samples_species"), {"q": said})
+        return [one.scientific_name for one, _ in self.page.context["found"]]
+
+    def test_a_name_with_a_typing_error(self):
+        for name in ("Fictus minor", "Fictus major", "Fictus sp. undetermined", "Alius unus", "Alienus unus"):
+            make_species(name)
+        fictus = ["Fictus sp. undetermined", "Fictus major", "Fictus minor"]
+        for said, found in (("Fictus minnor", ["Fictus minor"]), ("Fictis minor", ["Fictus minor"]), ("fictis minnor", ["Fictus minor"]), ("Ficttus", fictus),
+                            ("Ficttus m", fictus[1:]), ("Fictis minor Nobody, 1900", ["Fictus minor"]), ("Aliuss uunus", ["Alius unus"])):
+            with self.subTest(said=said):
+                self.assertEqual(self.species(said), found)
+                self.assertContains(self.page, "Nothing found. Written almost like it:")
+        for said in ("Formica rufa", "Formica", "zz", "x", "", "%%%", "((", "a\0b", "x" * 5000, "Fictus secundus", "Formica " * 900):
+            with self.subTest(said=said[:20]):
+                self.assertEqual(self.species(said), [])
+        self.assertEqual(self.species("fict min"), ["Fictus minor"])
+        self.assertNotContains(self.page, "almost like it")
+
+    def test_who_saves_it_is_offered_the_same(self):
+        make_species("Fictus minor", scientific_name_authority="Nobody, 1900"), make_species("Fictus sp. undetermined"), make_species("Alius unus")
+        sample = make_sample(vial=1)
+        for said, offers in (("Fictis minor", ["Fictus minor Nobody, 1900"]), ("Fictis", ["Fictus sp. undetermined"]), ("Aliuss", []), ("Formica rufa", [])):
+            with self.subTest(said=said):   # of a genus without such a row, one of its species is not what they mean
+                self.open(IDENTIFY, sample)
+                self.send(scientificName=said, identifiedBy="Doe, Jane")
+                self.assertEqual((self.problems(), self.offers("scientificName")), ({"scientificName": "This name is not in our species list."}, offers))
+
+    def test_the_genus_in_the_taxonomy_browser(self):
+        make_species("Fictus minor")
+        self.species("Fictus mi")
+        self.assertContains(self.page, 'data-testid="its-genus"')
+        self.assertContains(self.page, "genus=Fictus")
+        for said in ("Fict", "min", "Formica"):
+            self.species(said)
+            self.assertNotContains(self.page, 'data-testid="its-genus"')
+        AreaGrant.objects.create(user=self.ann, area=TAXONOMY_BROWSE, allowed=False)
+        self.species("Fictus mi")
+        self.assertNotContains(self.page, 'data-testid="its-genus"')   # who may not open it gets no link
+
+
+class SplitRecordsTests(EditPageCase):
+    def test_the_two_belong_to_the_same_name(self):
+        """What somebody decides about a name later goes for both."""
+        make_species("Fictus minor")
+        sample = make_sample(vial=5, individualCount=2)
+        self.open(IDENTIFY, sample)
+        self.send(scientificName="Fictus novus", identifiedBy="Doe, Jane")
+        self.send()
+        self.assertSaved()
+        self.open("samples_move", sample)
+        self.send(which="some", individualCount="1", numbered="none")
+        self.assertEqual(self.page.status_code, 302)
+        name, = {one.name for one in Identification.objects.all()}
+        minor = make_species("Fictus minor")
+        editing.names.decide(name.pk, minor.valid_species_id, self.superuser, name.stamp)
+        self.assertEqual({one.taxon for one in Identification.objects.all()}, {minor})
+        self.assertEqual(Form(self.client.get(reverse(BEETLE, args=[sample.pk])), "sample-form").values["individualCount"], "1")

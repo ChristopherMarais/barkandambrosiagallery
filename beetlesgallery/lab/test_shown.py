@@ -1,5 +1,6 @@
 """How dates and places are written on the pages of the samples, and read when somebody types them."""
 from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
 
 from . import shown
 from .models import Load, Update, days_in
@@ -7,11 +8,15 @@ from .testing import person
 
 DAYS = {
     "2017-06-14": ["14 Jun 2017", "14 june 2017", "14. June 2017", "14Jun2017", "14-Jun-2017", "14.vi.2017", "14-VI-2017", "14 vi 2017",
-                   "June 14, 2017", "Jun 14 2017", "Jun. 14, 2017", " 2017-06-14 ", "2017-6-14", "14 Jun 2017 to 14 Jun 2017"],
-    "2017-06": ["June 2017", "Jun 2017", "vi.2017", "2017-06", "2017-06-00"],
+                   "June 14, 2017", "Jun 14 2017", "Jun. 14, 2017", " 2017-06-14 ", "2017-6-14", "14 Jun 2017 to 14 Jun 2017",
+                   "6/14/2017", "06/14/2017", "14/6/2017", "14.6.2017", "14-06-2017", "2017/06/14", "2017.6.14"],   # there is no month 14
+    "2017-06-06": ["6/6/2017"],
+    "2017-06": ["June 2017", "Jun 2017", "vi.2017", "2017-06", "2017-06-00", "06/2017"],
     "2017": ["2017", "2017-00-00"],
     "2017-06-14/2017-06-28": ["14 Jun 2017 to 28 Jun 2017", "14 to 28 Jun 2017", "14-28 Jun 2017", "14 – 28 June 2017", "14/28 Jun 2017",
-                              "June 14-28, 2017", "14.-28.vi.2017", "2017-06-14/2017-06-28", "2017-06-14 - 2017-06-28"],
+                              "June 14-28, 2017", "14.-28.vi.2017", "2017-06-14/2017-06-28", "2017-06-14 - 2017-06-28",
+                              "6/14/2017 to 6/28/2017", "14.6.2017-28.6.2017"],
+    "2017-06-07/2017-06-28": ["6/7/2017 - 6/28/2017", "7/6/2017 to 28/6/2017"],   # the last day says how the first one is meant
     "2017-06-28/2017-07-02": ["28 Jun-2 Jul 2017", "28Jun-2Jul 2017", "28.vi-2.vii.2017", "28 Jun - 2 Jul 2017", "28 Jun 2017 - 2 Jul 2017"],
     "2016-12-28/2017-01-02": ["28 Dec 2016 to 2 Jan 2017", "28.xii.2016-2.i.2017"],
     "2017-05/2017-10": ["May to October 2017", "May-Oct 2017"],
@@ -20,9 +25,20 @@ DAYS = {
     "2016-06/2017": ["June 2016 to 2017"],
     "2017-06/2017-07-14": ["June to 14 Jul 2017"],
 }
-NO_DAYS = ["", "unknown", "6/7/2017", "6-7-2017", "6.7.2017", "06/2017", "14 Jun", "June", "14 2017", "14 Jun 17", "30 Feb 2017", "14 Juin 2017",
+NO_DAYS = ["", "unknown", "6/7/2017", "6-7-2017", "6.7.2017", "6/7/2017 to 8/9/2017", "13/2017", "13/14/2017", "14 Jun", "June", "14 2017",
+           "14 Jun 17", "6/14/17", "30 Feb 2017", "14 Juin 2017",
            "Ju 2017", "14.xiii.2017", "2017-13", "28 to 14 Jun 2017", "14 Jun 2017 to", "to", "-", "14 to 28", "summer 2017", "2017-06-14T10:00",
            "14 Jun 2017 or later", "." * 5000, "-" * 5000]
+MEANT = {   # {what somebody types: what it can be, and what the page says about it}
+    "6/7/2017": (["7 Jun 2017", "6 Jul 2017"], "This can be more than one day."),
+    "6/7/2017 to 8/9/2017": (["7 Jun 2017 to 9 Aug 2017", "6 Jul 2017 to 8 Sep 2017"], "This can be more than one day."),
+    "7-Jun-17": (["7 Jun 2017"], "Write the whole year."), "7 Jun '17 ": (["7 Jun 2017"], "Write the whole year."),
+    "6/14/17": (["14 Jun 2017"], "Write the whole year."), "6/7/17": (["7 Jun 2017", "6 Jul 2017"], "Write the whole year."),
+    "7 Jun 99": (["7 Jun 1999"], "Write the whole year."), "28 to 14 Jun 2017": ([], "The last day is before the first."),
+    "2017-06-28 to 2017-06-14": ([], "The last day is before the first."), "Jul to Jun 2017": ([], "The last day is before the first."),
+    "2018/2017": ([], "The last day is before the first."), "3 Mar 1985 to 28 Apr 1983": ([], "The last day is before the first."),
+    "31 Jun 2017": ([], "There is no such day."), "30 Feb 2017 to 1 Jan 2016": ([], "There is no such day."), "13/14/2017": ([], "There is no such day."),
+    "June 17": ([], ""), "14 Jun": ([], ""), "17": ([], ""), "some day": ([], ""), "": ([], "")}
 
 PLACES = {
     (29.65, -82.32): ["29.65, -82.32", "29.65,-82.32", "29.65 -82.32", "+29.65; -82.32;", "29.65, −82.32", "29.65 N, 82.32 W", "29.65n 82.32w",
@@ -32,13 +48,16 @@ PLACES = {
     (29.651667, -82.324722): ["29°39'06\"N 82°19'29\"W", "29° 39' 6\" N, 82° 19' 29\" W", "N29°39'06\",W82°19'29\"",
                               "N 29°39'06.0\" ,  W 82°19'29.0\"", "29◦39’06”N;82◦19’29”W",
                               "29º39′06″N 82º19′29″W", "29°39'06''N 82°19'29''W", "29°39'06\", -82°19'29\""],
-    (-7.5, 110.25): ["-7.5, 110.25", "7.5 S, 110.25 E", "S 7°30' E 110°15'", "S7.5,E110.25"],
+    (29.738056, -82.218889): ["29 44 17 N, 82 13 08 W", "29 44 17N 82 13 8W", "N 29 44 17 W 82 13 08", "29°44'17\" N, 82 13 08 W"],
+    (29.738, -82.22): ["29 44.28 N, 82 13.2 W"],
+    (-7.5, 110.25): ["-7.5, 110.25", "7.5 S, 110.25 E", "S 7°30' E 110°15'", "S7.5,E110.25", "7 30 S 110 15 E"],
     (25.53448, -80.492739): ["25.534479619343966, -80.49273886421705"],
     (90, 180): ["90, 180", "90 N 180 E"],
 }
 NO_PLACES = ["", "29.65", "29.65,", "here", "29,65, 82,32", "95, 10", "10, 190", "29°70'N 82°W", "29°39'60\"N 82°W", "29.5°30'N 82°W",
              "-29.65 N, 82.32 W", "29.65 N, -82.32 E", "29.65 N, 82.32 N", "82.32 E, 29.65", "N 29.65 N, 82.32 W", "29.65, 82.32, 12",
-             "29.65 to 82.32", " " * 5000 + "x", "1" * 5000, "N" * 5000, "1 " * 5000]
+             "29.65 to 82.32", "29 44 17, 82 13 08", "29 70 N, 82 13 W", "29.5 30 N, 82 13 W", " " * 5000 + "x", "1" * 5000, "N" * 5000,
+             "1 " * 5000]
 
 
 class DayTests(SimpleTestCase):
@@ -59,13 +78,16 @@ class DayTests(SimpleTestCase):
             with self.subTest(text=text[:40]):
                 self.assertIsNone(shown.read_day(text))
 
-    def test_the_last_day_is_not_before_the_first(self):
-        for text in ("28 to 14 Jun 2017", "2017-06-28 to 2017-06-14", "Jul to Jun 2017", "2018/2017", "3 Mar 1985 to 28 Apr 1983"):
+    def test_what_somebody_can_mean(self):
+        for text, (days, why) in MEANT.items():
             with self.subTest(text=text):
-                self.assertTrue(shown.is_backwards(text))
-        for text in ("14 to 28 Jun 2017", "14 Jun 2017", "", "6/7/2017", "30 Feb 2017 to 1 Jan 2016", "some day"):
-            with self.subTest(text=text):
-                self.assertFalse(shown.is_backwards(text))
+                self.assertEqual(([shown.day(when) for when in shown.days_meant(text)], shown.why_no_day(text)), (days, why))
+                self.assertIsNone(shown.read_day(text))
+
+    def test_two_digits_of_a_year_are_never_a_year_to_come(self):
+        this_year = timezone.localdate().year
+        for year, expected in ((this_year, this_year), (this_year + 1, this_year - 99)):
+            self.assertEqual(shown.days_meant(f"7 Jun {year % 100:02}"), [f"{expected}-06-07"])
 
 
 class PlaceTests(SimpleTestCase):

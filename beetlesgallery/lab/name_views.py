@@ -15,7 +15,7 @@ from django.views.decorators.http import require_GET, require_POST
 from beetlesgallery.beetles_app.areas import SAMPLES_EDIT, TAXONOMY_BROWSE, area_required, has_area
 from beetlesgallery.beetles_app.models import Synonym, Taxon
 
-from . import names
+from . import elsewhere, names
 from .at_the_lab import NAMES
 from .locking import BUSY, Busy
 from .models import Name, Row
@@ -123,4 +123,9 @@ def samples_name(request, pk):
 def samples_species(request):
     """What somebody types in a search box, looked up in our species list: a button for every entry."""
     said = request.GET.get("q", "").replace("\0", "")
-    return render(request, "lab/includes/species_found.html", {"found": names.search(said), "said": said})
+    found = names.search(said)
+    almost = [] if found else names.written_almost_like(said)
+    in_genus = next((one for one, _ in found if one.genus and said.casefold().split()[0] == one.genus.casefold()), None)
+    return render(request, "lab/includes/species_found.html", {
+        "found": found or almost, "is_almost": bool(almost), "said": said, "in_genus": in_genus,
+        "its_page": in_genus and elsewhere.taxon_page("genus", in_genus, request.user)})

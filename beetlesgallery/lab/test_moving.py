@@ -100,6 +100,38 @@ class MoveTests(MovingCase):
         self.assertEqual((Sample.objects.get(pk=1).vial_id, Update.objects.count()), (self.one.vial_id, 0))
 
 
+class SomeOfThemTests(MovingCase):
+    def test_they_get_a_record_of_their_own(self):
+        """With all that is said about them, also earlier."""
+        Sample.objects.filter(pk=1).update(individualCount=5, sex="3 f, 2 m", lifeStage="Adult", entered_by="Roe, Rick")
+        for name, is_current in (("Fictus minor", False), ("Alius unus", True)):
+            self.one.identifications.create(scientificName=name, identifiedBy="Doe, Jane", is_current=is_current)
+        pin = move(1, None, self.ann, preparations="pinned", some=(2, "1 f, 1 m"))
+        self.assertGreater(pin.pk, 3)
+        left, pin = Sample.objects.get(pk=1), Sample.objects.get(pk=pin.pk)
+        self.assertEqual([(one.individualCount, one.sex, one.lifeStage) for one in (left, pin)], [(3, "2 f, 1 m", "Adult"), (2, "1 f, 1 m", "Adult")])
+        self.assertEqual((left.vial.number, pin.vial.number, pin.vial.preparations, pin.vial.event), (5, None, "pinned", left.vial.event))
+        self.assertEqual((left.entered_by, pin.entered_by), ("Roe, Rick", editing.name_of(self.ann)))
+        for one in (left, pin):
+            self.assertEqual(list(one.identifications.order_by("pk").values_list("scientificName", "identifiedBy", "is_current")),
+                             [("Fictus minor", "Doe, Jane", False), ("Alius unus", "Doe, Jane", True)])
+        self.assertUpdates(
+            ("beetle", 1, "updated", {"individualCount": [5, 3], "sex": ["3 f, 2 m", "2 f, 1 m"]}),
+            ("beetle", pin.pk, "added", {"taken": [None, "Record 1"]}),
+            ("vial", pin.vial_id, "added", {}),
+            ("beetle", pin.pk, "updated", {"vial": ["Vial 5", "Not in a vial"], "preparations": ["ethanol", "pinned"]}),
+            ("vial", self.one.vial_id, "updated", {"moved": [f"Record {pin.pk}", "Not in a vial"]}))
+
+    def test_from_a_slide(self):
+        """That one is not empty afterwards."""
+        slide = make_sample(id=4, individualCount=2)
+        editing.go_back()
+        editing.start(self.ann)
+        move(4, 7, self.ann, some=(1, ""))
+        self.assertEqual((Sample.objects.get(pk=4).vial, Sample.objects.get(pk=4).individualCount), (slide.vial, 1))
+        self.assertEqual(Sample.objects.latest("pk").vial, self.far.vial)
+
+
 class RemoveTests(MovingCase):
     def test_out_and_back(self):
         before = Sample.objects.values().get(pk=1)

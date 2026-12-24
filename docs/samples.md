@@ -106,7 +106,9 @@ From the samples to the gallery:
   same.
 - **A list about one species or group** starts with "More about ...": to the Taxonomy Browser and to its images.
 - **The box with the species** in the forms has "Not sure?" under it: the images of the sample, IBBI-AI, the identification
-  key and the Taxonomy Browser, each beside the form. When only the group is known, the last two start there.
+  key and the Taxonomy Browser, each beside the form. When only the group is known, the last two start there. IBBI-AI opens with
+  "Don't keep my image" ticked (`?keep_image=0`), because the photo can be of a sample that is not public. While somebody types a
+  species, its genus is a link to the Taxonomy Browser.
 - **Samples, Names:** each suggested species can be looked at in the Taxonomy Browser first.
 - **Images of a vial:** who may upload images reads there which specimen ID a photo needs to appear.
 
@@ -146,27 +148,39 @@ People with "Edit samples" then have these buttons on the page of a vial:
   them, unless somebody chooses "Only this one". That vial then gets an event of its own. When a correction makes two events the
   same, and it is known where and when it was and who collected, they become one. The page asks about that first: from then on a
   change is for the vials of both, and a typing mistake can look like this too.
-- **Typing.** Where people write the same things again and again, the page offers what was written before, and a text that differs
-  only in capitals and spaces gets the way it was written before. A date is 14 Jun 2017, June 2017, 2017, 14-28 Jun 2017 or
-  14.vi.2017, but not 6/7/2017: that is in June for some and in July for others. Coordinates are 29.6516, -82.3248, or
-  N 29.65 W 82.32, or 29°39'06"N 82°19'29"W.
+- **Typing less.** Where people write the same things again and again, the page offers what was written before, and a text that
+  differs only in capitals and spaces gets the way it was written before (`written.py`). A place that is here already fills in its
+  country, state, county and coordinates with one click. A state of the United States or Australia is written in full ("FL" becomes
+  "Florida"), and "2 males & 1 female" becomes "1 f, 2 m".
+- **Dates and coordinates.** 14 Jun 2017, June 2017, 2017, 14-28 Jun 2017, 14.vi.2017 or 6/14/2017. "6/7/2017" is in June for some
+  and in July for others, so the page offers both. Coordinates are 29.6516, -82.3248, or N 29.65 W 82.32, or 29°39'06"N 82°19'29"W.
+- **A species with a typing error** is found too, also when it is only half typed ("Xylborus aff"). The page says that nothing was
+  found, and what is written almost like it. That was tried with one typing error in 800 of our names: 99 in 100 were found.
+- **Nothing gets lost.** Enter goes to the next box, and Ctrl and Enter saves. The bar with the buttons is always in view, and lists
+  what still needs an answer. Before a form is sent, the page asks whether the site is there and whether the person is still logged in
+  (`/samples/ready/`). Who logs in again in another tab can go on where they were.
 - **Questions.** What looks like a mistake is not saved yet. The page says what it is, and what it could be instead. What it offers
-  only comes in the box when somebody takes it. To save again is the answer that all is right, so nothing else saves. The questions
-  are about:
+  only comes in the box when somebody takes it. To save again is the answer that all is right, so nothing else saves, and a question
+  that was not in view yet is shown first. The questions are about:
   - a word that is almost the same as one that was written at least three times: "Stockhlom". Each of them is asked about once. With
     another number in it ("Plot 2") it is another word;
+  - a person who is mostly written another way ("Jane Doe" or "J. Doe" for "Doe, Jane"), and several people without ";" in between;
   - a country that is written another way here, or that we do not know;
   - coordinates that would fit the other places in the country with another sign or the other way round, or that are more than 25
     degrees from the country. Where a country is, the time zone database says (`tzdata`, where the names of the countries come from
     too): it has a city for each time zone;
   - a project that is not there yet;
-  - a species name that is not in our list. A name that waits for a decision already is only asked about when there is something in
-    our list that it can be;
-  - a beetle that was identified before it was collected, and more females and males than beetles.
+  - a species name that is not in our list, or two of them in one box. A name that waits for a decision already is only asked about
+    when there is something in our list that it can be;
+  - a beetle that was identified before it was collected, more females and males than beetles, and a sex that we cannot read.
 
   An answer is to that one question: when it became another one, because of what somebody else saved, the page asks again. Which
   questions there are, and how strict they are, was tried with all records of the lab: each has to be right most of the time, or
   people stop to read them.
+- **Who can read it.** Nothing becomes public without a word. The page of a vial or a beetle that is not public says so, and the lab
+  notes say who can read them. When several vials are from the event, the page says which one is public: everybody can read there what
+  somebody writes about the event. When any of this became more public than it was when the page was opened, the page says that before it
+  saves.
 - **Public from a later day.** That day is after today. An older one is a typing mistake, and would make the vial public at once.
 - **Two people at once.** Only the fields that somebody changed are saved, so two people can work on the same vial. When both
   changed the same field, the second one is told what it says now, and decides. The page also says so before it saves when somebody
@@ -192,8 +206,9 @@ The same people have "Add a vial" in Samples, Browse, and on the page of a vial 
 - **One like this.** It is from the same collecting event, and what nearly all vials from one event have in common is filled in: the
   project, the host, how and where it is kept, who it belongs to, whether it is public, and who identified it and when. The species,
   the number of beetles, the field number, the remarks and the lab notes are not: nobody would notice a wrong one that came along by
-  itself. As soon as something about the collecting event is changed, the new vial is from another event. "Save, then one like it"
-  goes on with the next vial.
+  itself. As soon as something about the collecting event is changed, the new vial is from another event.
+- **What comes next.** "Save, then one like it" goes on with the next vial, and "Save, then another beetle" with the next kind of
+  beetle in the same one.
 - **What the page shows is what is saved**, also when somebody changed the other vial in the meantime. Only the collecting event is
   shared: a correction there is right for both.
 - **An event that is here already.** When all that is typed about it says exactly the same, the new vial is from that event, and the
@@ -202,8 +217,10 @@ The same people have "Add a vial" in Samples, Browse, and on the page of a vial 
   vials have the same number. The number of a vial that became a pin or a slide is not given to another one, because it is still on a
   label somewhere, and images can have it. The page asks about such a number, and about one that is more than 100 above the highest.
   The number that the vial itself has now does not count for that: it can be a typing mistake.
-- **Gaps.** Nothing has to be filled in, but the page asks once when the country, the day, the collector or the species is still
-  empty. This is the moment that somebody knows.
+- **Gaps.** Nothing has to be filled in, but the page asks once when the country, the day, the collector, the species or the number of
+  beetles is still empty. This is the moment that somebody knows. A form that is still empty altogether is not saved.
+- **The same once more.** Two vials from one event often say exactly the same, so that is no question. But the page says which other one
+  it is after it has saved, for who entered a vial twice.
 - **Not public** until somebody says so, unless it is like a vial that is public. Another beetle in a vial is as public as the vial:
   the page says so, and says it again before it saves when that changed in the meantime.
 - **Sent twice, added once.** Every form has a key, and `lab_update.once` keeps it. That it is saved already is the first thing that
@@ -217,7 +234,12 @@ The same people have "Move to another vial" and "Remove" on the page of a vial, 
 
 - **Move.** To a vial that is there, to a new one with the next free number, or out of the vial, to a pin or a slide. Of a vial that
   is there, the page first says what is in it and what becomes different for this beetle: another collecting event, and whether it
-  will be public, now or from a later day. A new vial gets all that is said about the old one; only how it is kept is asked for.
+  will be public, now or from a later day. A new vial gets all that is said about the old one; only how it is kept is asked for. For a
+  pin or a slide that starts empty: it is not in ethanol any more.
+- **Some of them.** One record can be about several beetles. When not all of them go, the page asks how many, and of which sex. Those get
+  a record of their own with all that is known about them, also what they were said to be before. The old record has fewer beetles then,
+  and the updates of both say what happened. The page names what can be wrong for one of the two now: a life stage with numbers in it, or a
+  type status.
 - **Images.** The beetle keeps its record number, so images with that number go along. Images with the number of the vial do not,
   and the page says how many those are.
 - **An empty vial** keeps its number, and its updates say where the beetles went. Its page is for people with "See private samples".

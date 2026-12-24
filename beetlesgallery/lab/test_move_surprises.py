@@ -3,6 +3,7 @@ from django.urls import reverse
 
 from . import editing
 from .models import LONG_AGO, Event, Identification, Sample, Update, Vial
+from .test_add_pages import MINOR
 from .test_edit_pages import BEETLE, IDENTIFY, VIAL
 from .test_move_pages import MOVE, REMOVE, MovePageCase
 from .testing import Form, make_sample
@@ -10,7 +11,7 @@ from .testing import Form, make_sample
 ADD, ADD_BEETLE = "samples_add_vial", "samples_add_beetle"
 TYPED = {   # on every page that is opened for a beetle: something that can be saved
     VIAL: {"county": "Clay"}, BEETLE: {"sex": "1 f"}, IDENTIFY: {"scientificName": "Fictus minor", "identifiedBy": "Roe, Rick"},
-    ADD: {"scientificName": "Fictus minor"}, ADD_BEETLE: {"scientificName": "Fictus minor"}, MOVE: {"numbered": "none", "preparations": "pinned"}}
+    ADD: MINOR, ADD_BEETLE: MINOR, MOVE: {"numbered": "none", "preparations": "pinned"}}
 
 
 class SurpriseCase(MovePageCase):

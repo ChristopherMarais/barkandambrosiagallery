@@ -14,6 +14,7 @@ from typing import NamedTuple
 from django.db import models
 from django.utils import timezone
 
+from .darwin_core import full_state, tidy_sex
 from .models import LONG_AGO, Event, Identification, Sample, Vial, days_in
 
 RECORDS, NAMES = "resources", "taxa"
@@ -119,9 +120,17 @@ def one_line(value):
     return "" if value is None else " ".join(str(value).split())
 
 
+def repaired(text):
+    """The letters that some program took for others: "Müller", when it is written "MÃ¼ller"."""
+    try:
+        return text.encode("cp1252").decode() if re.search("[ÂÃâ]", text) else text
+    except UnicodeError:   # these letters are meant
+        return text
+
+
 def tidy(value, is_words):
     """A value as a text, "" when it says nothing. `is_words`: line breaks and double spaces mean nothing in it either."""
-    value = "" if value is None else re.sub(r"\r\n?", "\n", str(value)).strip()
+    value = "" if value is None else repaired(re.sub(r"\r\n?", "\n", str(value)).strip())
     if is_words:
         value = one_line(value)
         return "" if value.casefold() in NOTHING else value
@@ -234,6 +243,8 @@ class Reader:
         if (latitude is None) != (longitude is None) or latitude is not None and not (abs(latitude) <= 90 and abs(longitude) <= 180):
             self.look(number, "decimalLatitude", f"{latitude}, {longitude} is not a place on Earth, so it is left out")
             ours["decimalLatitude"] = ours["decimalLongitude"] = None
+        ours["sex"] = tidy_sex(ours["sex"]) or ours["sex"]
+        ours["stateProvince"] = full_state(ours["country"], ours["stateProvince"])
         entered = days_in(self.day(number, "dateEntered", said["dateEntered"]))
         return ours | {
             "number": vial_number(row),
