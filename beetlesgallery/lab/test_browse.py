@@ -10,8 +10,10 @@ from django.utils import timezone
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_PRIVATE
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 
+from . import browse
 from .models import Name, Project
 from .testing import make_sample, make_species, person
+from .visible import visible_samples
 
 
 class BrowseCase(PageBehaviourCase):
@@ -81,6 +83,15 @@ class SearchTests(BrowseCase):
         self.assertEqual(self.found(q="acorn pinus"), [])
         for text, expected in (("freedonia 2019", [11]), ("2018 pinus", [12]), ("freedonia 2018", [])):   # the year
             self.assertEqual(self.found(q=text), expected, text)
+
+    def test_very_many_words(self):
+        rows = visible_samples(self.browser)
+        joins = [str(browse.search(rows, words, False).query).count(" JOIN ") for words in ("mill", "mill doe acorn oaks")]
+        self.assertEqual(joins[0], joins[1])   # with a join for each word, the database soon needs minutes
+        for words, said in (("mill " * browse.MOST_WORDS, []),
+                            ("mill " * browse.MOST_WORDS + "pinus", ["Only the first 20 words were searched for."])):
+            context = self.get(self.browser, q=words).context
+            self.assertEqual(([line["sample"].pk for line in context["lines"]], context["problems"]), ([11], said))
 
     def test_a_huge_number_finds_nothing(self):
         huge = "9" * 30
