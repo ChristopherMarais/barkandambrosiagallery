@@ -31,10 +31,12 @@ class WhatTheBrowserDoesTests(EditPageCase):
         sample = make_sample(vial=1, associatedOccurrences="1\n2", verbatimIdentification="Fictus\nminor", species="Fictus minor", **odd)
         for page, typed in ((VIAL, {"county": "Clay"}), (BEETLE, {"sex": "1 f"})):
             form = self.open(page, sample)
-            for name, value in form.initial.items():
-                one_line = f'<input type="text" name="{name}"' in self.page.content.decode()
-                self.assertEqual(one_line, "\n" not in str(value) and name not in (
-                    "fieldNotes", "georeferenceRemarks", "labNotes", "identificationRemarks", "occurrenceRemarks", "public", "public_day"), name)
+            with_breaks = [name for name, value in form.initial.items() if "\n" in str(value)]
+            self.assertEqual(len(with_breaks), 3 if page == VIAL else 2)
+            for name in with_breaks:
+                self.assertContains(self.page, f'<textarea name="{name}"')
+            for name in typed:
+                self.assertContains(self.page, f'<input type="text" name="{name}"')
             self.send(**typed)
             self.assertSaved()
         self.assertEqual([update.values for update in Update.objects.order_by("id")], [{"county": ["", "Clay"]}, {"sex": ["", "1 f"]}])
