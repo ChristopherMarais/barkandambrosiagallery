@@ -15,6 +15,7 @@ It is being built in small steps. This page says what is there now.
 
 - Only a superuser can give these, one person at a time. They cannot be opened to every account, and an access request
   cannot give them.
+- Taking a switch away from somebody takes away what includes it: without browsing there are no private samples either.
 - Somebody without "See private samples" gets no hint that there are more: a private sample is left out of lists,
   searches, links and numbers.
 - A vial is public from a certain day, or not at all. The beetles in it are as public as the vial. One that is no longer at

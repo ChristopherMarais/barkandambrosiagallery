@@ -107,6 +107,14 @@ class SwitchesAndMenusTests(PageBehaviourCase):
         with self.assertRaises(access_switches.Refused):
             access_switches.set_default(SAMPLES_BROWSE, areas.ACCOUNTS, self.superuser)
 
+    def test_a_switch_does_nothing_without_what_it_includes(self):
+        pairs = [(key, part) for part, bigger in areas.INCLUDED.items() if part.startswith("samples_") for key in bigger]
+        self.assertIn((SAMPLES_PRIVATE, SAMPLES_BROWSE), pairs)
+        for key, part in pairs:
+            user = person(f"{key} without {part}", key)
+            AreaGrant.objects.create(user=user, area=part, allowed=False)
+            self.assertFalse(areas.has_area(user, key), user)
+
     def test_the_section_is_in_the_menus_of_people_who_have_it(self):
         home = reverse("image_browser")
         for user, there in ((None, False), (self.user, False), (self.staff, False),
