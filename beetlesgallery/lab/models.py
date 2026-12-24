@@ -138,6 +138,27 @@ class Event(models.Model):
         """Fill in the days. Call it after changing eventDate without save()."""
         self.first_day, self.last_day = days_in(self.eventDate) or (None, None)
 
+    @property
+    def coordinates(self):
+        """(latitude, longitude), or None. The two belong together: half of one place and half of another is a third one."""
+        return None if self.decimalLatitude is None else (self.decimalLatitude, self.decimalLongitude)
+
+    @coordinates.setter
+    def coordinates(self, place):
+        self.decimalLatitude, self.decimalLongitude = place or (None, None)
+
+    @property
+    def all_about_it(self):
+        """Everything that is said about it, to see whether two are the same."""
+        return tuple(getattr(self, field.name) for field in self._meta.concrete_fields if field.editable and not field.primary_key)
+
+    @property
+    def is_known(self):
+        """
+        Whether it says where, on which day and by whom. Only then can two vials that say the same be taken to be from one event.
+        """
+        return bool(self.locality and self.recordedBy) and all(len(day) == 10 for day in self.eventDate.split("/"))
+
 
 class Vial(models.Model):
     """A vial with beetles from one collecting event. A pin or a slide is one too, but without a number."""
@@ -249,6 +270,22 @@ class Identification(models.Model):
         return self.scientificName or "Not identified"
 
 
+class SwitchDay(models.Model):
+    """
+    From when samples are entered and edited here (editing.py), and not at the lab's own site any more. There is one, or none for
+    as long as the lab still works there: until then copies of its database are loaded, and each of them makes all samples again.
+    """
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    since = models.DateTimeField(default=timezone.now)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, related_name="+")
+
+    class Meta:
+        constraints = [models.CheckConstraint(name="lab_one_switch_day", condition=Q(id=1))]
+
+    def __str__(self):
+        return f"Since {self.since:%Y-%m-%d}"
+
+
 # How the samples of the lab's own database get here (loading.py)
 
 class Row(models.Model):
@@ -317,18 +354,23 @@ class Load(models.Model):
 
 
 class Update(models.Model):
-    """One thing that happened to a row at the lab, as far as we could see it. These are kept for good."""
+    """
+    One thing that happened, kept for good. At the lab: to one of its rows, as far as a copy that was loaded shows it. Or here,
+    when somebody saved something (editing.py): to a vial with all about its collecting event, or to a beetle in it.
+    """
+    VIAL, BEETLE = "vial", "beetle"
     class Kind(models.TextChoices):
         ADDED = "added", "Added"
         UPDATED = "updated", "Updated"
         GONE = "gone", "No longer at the lab"
         BACK = "back", "Back at the lab"
 
-    table = models.CharField(max_length=40)        # as in Row
-    number = models.PositiveIntegerField()
+    table = models.CharField(max_length=40)        # as in Row; or VIAL or BEETLE
+    number = models.PositiveIntegerField()         # the lab's number of the row; or the id of our Vial or Sample
     kind = models.CharField(max_length=10, choices=Kind.choices)
-    values = models.JSONField(default=dict)        # {the lab's name of a column: [what it was, what it became]}
-    load = models.ForeignKey(Load, models.PROTECT, related_name="updates")
+    values = models.JSONField(default=dict)        # {the lab's name of a column, or our field: [what it was, what it became]}
+    load = models.ForeignKey(Load, models.PROTECT, null=True, related_name="updates")   # empty: it happened here
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, related_name="+")   # who saved it here
     made_at = models.DateTimeField(default=timezone.now)
 
     class Meta:

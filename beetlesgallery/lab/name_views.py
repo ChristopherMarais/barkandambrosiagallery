@@ -15,7 +15,7 @@ from beetlesgallery.beetles_app.models import Synonym, Taxon
 
 from . import names
 from .at_the_lab import NAMES
-from .locking import Busy
+from .locking import BUSY, Busy
 from .models import Name, Row
 
 PER_PAGE = 50
@@ -89,7 +89,7 @@ def samples_name(request, pk):
     except names.TooLate:
         problem = "Somebody else decided this in the meantime."
     except Busy:
-        problem = "A copy of the lab's database is being checked or loaded. Please try again in half a minute."
+        problem = BUSY
     if request.headers.get("X-Requested-With") != "XMLHttpRequest":
         if problem:
             messages.error(request, problem)

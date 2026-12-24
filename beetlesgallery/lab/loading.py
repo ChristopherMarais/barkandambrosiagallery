@@ -29,7 +29,7 @@ from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_tex
 
 from . import locking
 from .at_the_lab import OF_THE_NAME, OF_THE_SAMPLE, RECORDS, TABLES, Reader, vial_number
-from .models import Event, Identification, Load, Name, Project, Row, Sample, Update, Vial
+from .models import Event, Identification, Load, Name, Project, Row, Sample, SwitchDay, Update, Vial
 from .names import OurNames, look_up_all, settle
 
 logger = logging.getLogger(__name__)
@@ -37,10 +37,11 @@ logger = logging.getLogger(__name__)
 ROWS_AT_ONCE = VIALS_AT_ONCE = 500
 MANY_GONE, MANY_UPDATED = 0.01, 0.2   # parts of the samples here: more than this is worth a warning
 LISTED = 500                          # how many odd things a report names; it always says how many there are
+ENDED = "Samples are entered here now, so copies of the lab's database are not loaded any more."
 
 
 class Unusable(Exception):
-    """Something is wrong with the file. The text is for the person who uploaded it."""
+    """The file cannot be loaded. The text is for the person who uploaded it."""
 
 
 # 1. Take what we keep out of the file
@@ -173,8 +174,10 @@ def bring_in(pk):
                 return
             Load.move(pk, [Load.State.LOADING], Load.State.LOADED, report=do(load))
             with connection.cursor() as cursor:   # what is added here later gets the next number
-                for line in connection.ops.sequence_reset_sql(no_style(), [Event, Vial, Sample, Identification]):
+                for line in connection.ops.sequence_reset_sql(no_style(), [Event, Vial, Sample, Identification, Name]):
                     cursor.execute(line)
+    except Unusable as problem:
+        Load.move(pk, [Load.State.LOADING], Load.State.FAILED, problem=str(problem))
     except Exception:
         logger.exception("Loading %s stopped", pk)
         Load.move(pk, [Load.State.LOADING], Load.State.FAILED, problem="Loading stopped with an error.")
@@ -185,6 +188,8 @@ def bring_in(pk):
 def do(load):
     """Bring everything up to date with the file, and say what happened."""
     locking.for_a_load()
+    if SwitchDay.objects.exists():
+        raise Unusable(ENDED)
     here = samples_here()
     report = load.report | compare(load) | make_samples()
     connection.check_constraints()   # now, because the check never gets to the end where the database does it
@@ -304,12 +309,11 @@ def make_samples():
         new = {Event: [], Vial: [], Sample: [], Identification: []}
         for event, vial, samples in map(reader.vial, some):
             number = samples[0][0].number
-            # Vials are from one event when all about it is the same, and it is known where and when it was, and who was there.
-            known = event["locality"] and event["recordedBy"] and all(len(day) == 10 for day in event["eventDate"].split("/"))
-            first = events.setdefault(tuple(event.values()), number) if known else number
+            event = Event(id=number, **event)
+            first = events.setdefault(event.all_about_it, number) if event.is_known else number
             if first == number:
-                new[Event].append(Event(id=number, **event))
-                new[Event][-1].derive()
+                event.derive()
+                new[Event].append(event)
             project = projects.get(vial.pop("project"))
             new[Vial].append(Vial(id=number, event_id=first, project_id=project, **vial))
             made["in vials" if vial["number"] else "not in vials"] += len(samples)

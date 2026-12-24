@@ -117,6 +117,15 @@ def one_line(value):
     return "" if value is None else " ".join(str(value).split())
 
 
+def tidy(value, is_words):
+    """A value as a text, "" when it says nothing. `is_words`: line breaks and double spaces mean nothing in it either."""
+    value = "" if value is None else str(value).replace("\r\n", "\n").strip()
+    if is_words:
+        value = one_line(value)
+        return "" if value.casefold() in NOTHING else value
+    return "" if value.casefold() in NOT_RECORDED or value.startswith("0000-00-00") else value
+
+
 def letters(value):
     """What is left of a text without capitals and spaces."""
     return "".join(value.split()).casefold()
@@ -223,12 +232,8 @@ class Reader:
         }
 
     def text(self, field, value):
-        """A value as a text, "" when it says nothing."""
-        value = "" if value is None else str(value).replace("\r\n", "\n").strip()
-        if field in WORDS:
-            value = one_line(value)
-            return "" if value.casefold() in NOTHING else self.written.get((field, letters(value)), value)
-        return "" if value.casefold() in NOT_RECORDED or value.startswith("0000-00-00") else value
+        value = tidy(value, field in WORDS)
+        return self.written.get((field, letters(value)), value) if value and field in WORDS else value
 
     def number(self, number, field, value):
         if not value:

@@ -270,11 +270,13 @@ def settle(name, found, ids):
 
 def look_up_all(ours):
     """
-    Look up every name in the lab's list. Returns all of them, {the lab's number: the Name}, and those that are different now.
-    When the lab has given a number to another name, that one starts anew.
+    Look up every name in the lab's list, and those that somebody typed here. Returns all of them, {its number: the Name}, and
+    those that are different now. When the lab has given a number to another name, that one starts anew.
     """
     names, different = Name.objects.in_bulk(), []
-    for number, row in Row.objects.filter(table=NAMES).order_by("number").values_list("number", "values"):
+    rows = {number: {"scientificName": name.name} for number, name in names.items()}
+    rows |= dict(Row.objects.filter(table=NAMES).values_list("number", "values"))
+    for number, row in sorted(rows.items()):
         written, name = one_line(row.get("scientificName")), names.get(number)
         if name is None or letters(name.name) != letters(written):
             name = names[number] = Name(id=number)
@@ -319,6 +321,36 @@ def _decide(pk, stamp, what):
         name.taxon_id, name.decided_by, name.decided_at = what(name)
         name.save()
         samples_follow(name)
+
+
+# When somebody types a name here
+
+def full_name(entry):
+    """An entry of our list the way people write it down: the name with its author. That finds the entry again."""
+    name, author = entry.scientific_name, entry.scientific_name_authority
+    return name if not author or author == name else f"{name} {author}"
+
+
+def typed_here(written):
+    """
+    The Name for what somebody says that a beetle is. When nobody used it before, it is looked up like a name of the lab, and not
+    saved yet: keep() does that.
+    """
+    if known := _known(written):
+        return known
+    ours = OurNames()
+    return settle(Name(name=written), ours.find({"scientificName": written}), ours.ids)
+
+
+def keep(name):
+    """This Name in the database, for the transaction we are in: until then nobody can decide something else about it."""
+    if not _known(name.name):
+        name.save()
+    return _known(name.name, Name.objects.select_for_update())
+
+
+def _known(written, among=Name.objects):
+    return among.filter(name__iexact=written).order_by("id").first()
 
 
 # When our own list is updated
