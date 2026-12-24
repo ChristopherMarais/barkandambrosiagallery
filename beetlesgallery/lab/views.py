@@ -87,7 +87,7 @@ def samples(request):
 
     among_removed = request.GET.copy()
     among_removed["removed"] = "1"
-    is_there = not lines and "removed" not in asked and browse.narrow(removed, asked, removed, private, request.user)[0].exists()
+    is_there = not lines and browse.narrow(removed, asked, removed, private, request.user)[0].exists()
     return render(request, "lab/samples.html", {
         "counts": counts, "page": page, "lines": lines, "asked": asked, "chips": chips, "problems": problems,
         "among_removed": is_there and among_removed.urlencode(),
@@ -154,8 +154,7 @@ def vial_page(request, vial, rows, title):
 @require_GET
 def vial(request, number):
     """Also one that is empty now, for who sees private samples: its updates say where the beetles are."""
-    empty = has_area(request.user, SAMPLES_PRIVATE) and number <= browse.LARGEST and (
-        Vial.objects.select_related("event", "project").filter(number=number, samples=None).first())
+    empty = has_area(request.user, SAMPLES_PRIVATE) and Vial.objects.select_related("event", "project").filter(number=number, samples=None).first()
     rows = [] if empty else found(request, removed=True, vial__number=number)
     return vial_page(request, empty or rows[0].vial, rows, f"Vial {number}")
 
