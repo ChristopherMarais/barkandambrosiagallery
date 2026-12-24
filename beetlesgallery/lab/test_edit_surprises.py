@@ -8,12 +8,16 @@ from unittest import mock
 from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import escape
 
-from . import editing, names
-from .models import Event, Identification, Name, Project, Sample, Update, Vial
+from . import editing, names, shown
+from .edit_views import CLOSED
+from .locking import BUSY, Busy
+from .models import LONG_AGO, Event, Identification, Name, Project, Sample, Update, Vial
 from .test_edit_pages import BEETLE, IDENTIFY, VIAL, EditPageCase
-from .testing import make_sample, make_species, person
+from .testing import Form, make_sample, make_species, person
 
 SAME = {"locality": "Old Mill", "recordedBy": "Doe, Jane"}   # with the day this is enough to tell one event from another
 
@@ -42,15 +46,16 @@ class WhatTheBrowserDoesTests(EditPageCase):
         self.assertEqual([update.values for update in Update.objects.order_by("id")], [{"county": ["", "Clay"]}, {"sex": ["", "1 f"]}])
 
     def test_nor_while_there_is_still_a_question(self):
-        """What somebody else made one line in the meantime still has its line breaks on the page."""
+        """What somebody else made one line in the meantime still has the line breaks of the one who has to decide."""
         sample = make_sample(vial=1, geodeticDatum="one\ntwo")
         self.open(VIAL, sample)
         editing.save_vial(sample.vial_id, {"geodeticDatum": ("one\ntwo", "three")}, self.superuser)
-        self.send(eventDate="last week")
-        self.assertNotContains(self.page, '<input type="text" name="geodeticDatum"')
-        self.send(eventDate="2017")
+        self.send(geodeticDatum="one\r\nfour")
+        self.assertEqual(self.problems(), {"geodeticDatum": "Somebody else changed this to \u201cthree\u201d in the meantime."})
+        self.assertContains(self.page, '<textarea name="geodeticDatum"')
+        self.send()
         self.assertSaved()
-        self.assertEqual((Event.objects.get().geodeticDatum, Event.objects.get().eventDate), ("three", "2017"))
+        self.assertEqual(Event.objects.get().geodeticDatum, "one\nfour")
 
     def test_an_old_way_to_break_a_line(self):
         """An old Mac wrote "\\r". A browser sends back the usual one, and that is no change that somebody made."""
@@ -94,10 +99,15 @@ class HandMadeTests(EditPageCase):
     def test_without_the_fields(self):
         for data in ({"county": "Clay"}, {"county": "Clay", "public_day": "soon"}, {"county": "Clay", "public_day": "soon", "initial-public_day": "soon"},
                      {"public": "yes", "initial-public": "no", "public_day": "soon", "initial-public_day": "soon"}):
-            Vial.objects.all().delete() if not Sample.objects.exists() else None
             with self.subTest(data=data):
                 self.post(VIAL, **data)
                 self.assertIn(self.page.status_code, (200, 302))
+
+    def test_something_new_that_was_there_before(self):
+        """There is nothing that it was when they opened the page."""
+        same = {"scientificName": "Fictus novus", "identifiedBy": "Roe, Rick"}
+        self.post(IDENTIFY, **same, **{f"initial-{name}": text for name, text in same.items()})
+        self.assertEqual(self.problems(), {"scientificName": "This name is not in our species list."})
 
     def test_letters_that_no_database_takes(self):
         for name in ("project", "county", "eventDate", "coordinates", "labNotes"):
@@ -147,6 +157,157 @@ class LaterDayTests(EditPageCase):
         self.open(VIAL, make_sample(vial=1, public=False))
         self.send(public="later", public_day="soon")
         self.assertEqual(self.problems(), {"public_day": "Enter a valid date."})
+
+
+class NotAskedForTests(EditPageCase):
+    """The day from which a vial is public is only asked for when that is later. Else nobody sees the box, or what is wrong with it."""
+    def test_what_is_wrong_with_it_is_in_nobodys_way(self):
+        for choice in ("no", "yes"):
+            self.open(VIAL, make_sample(vial=1, public=False))
+            self.send(public="later", public_day="soon", county="Clay")
+            self.assertEqual(list(self.problems()), ["public_day"])
+            self.send(public=choice)   # and "soon" is still in the box
+            self.assertSaved()
+            self.assertEqual(Vial.objects.get().is_public, choice == "yes")
+            Sample.objects.all().delete()
+            Vial.objects.all().delete()
+
+    def test_somebody_else_chose_another_day(self):
+        """The choice and the day are one thing: with "Yes" that other day would be gone without a word."""
+        first, other = (timezone.now().date() + timedelta(days=days) for days in (5, 900))
+        sample = make_sample(vial=1, public_from=first)
+        for choice, public_from in (("yes", timezone.now().date()), ("no", None)):
+            with self.subTest(choice=choice):
+                Vial.objects.update(public_from=first)
+                self.open(VIAL, sample)
+                editing.save_vial(sample.vial_id, {"public_from": (first, other)}, self.superuser)
+                self.send(public=choice)
+                self.assertEqual(self.problems(), {"public": f"Somebody else changed this to \u201c{shown.day(other.isoformat())}\u201d in the meantime."})
+                self.assertEqual(Vial.objects.get().public_from, other)
+                self.assertEqual(Form(self.page, "sample-form").values["public_day"], other.isoformat())   # nobody typed the first one again
+                self.send()
+                self.assertSaved()
+                self.assertEqual(Vial.objects.get().public_from, public_from)
+
+    def test_or_was_first_to_choose_one(self):
+        """Who chooses "From a later day" without a day does not get that of somebody else."""
+        other, mine = (timezone.now().date() + timedelta(days=days) for days in (6, 7))
+        sample = make_sample(vial=1, public=False)
+        self.open(VIAL, sample)
+        editing.save_vial(sample.vial_id, {"public_from": (None, other)}, self.superuser)
+        self.send(public="later")
+        self.assertEqual(self.problems(), {"public_day": "Choose the day."})
+        self.send(public_day=mine.isoformat())
+        self.assertEqual(self.problems(), {"public_day": f"Somebody else changed this to \u201c{shown.day(other.isoformat())}\u201d in the meantime."})
+        self.send()
+        self.assertSaved()
+        self.assertEqual(Vial.objects.get().public_from, mine)
+
+    def test_the_page_says_when_it_is_asked_for(self):
+        self.open(VIAL, make_sample(vial=1))
+        self.assertContains(self.page, 'data-field="public_day" data-when="public" data-is="later"')
+        self.assertContains(self.page, 'data-field="country">')
+
+    def test_or_made_it_public(self):
+        first, mine = (timezone.now().date() + timedelta(days=days) for days in (5, 7))
+        sample = make_sample(vial=1, public_from=first)
+        self.open(VIAL, sample)
+        editing.save_vial(sample.vial_id, {"public_from": (first, timezone.now().date())}, self.superuser)
+        self.send(public_day=mine.isoformat())
+        self.assertEqual(self.problems(), {"public": "Somebody else changed this to \u201cYes\u201d in the meantime."})
+        self.send()
+        self.assertSaved()
+        self.assertEqual(Vial.objects.get().public_from, mine)
+
+    def test_both_chose_another_day(self):
+        first, other, mine = (timezone.now().date() + timedelta(days=days) for days in (5, 6, 7))
+        sample = make_sample(vial=1, public_from=first)
+        self.open(VIAL, sample)
+        editing.save_vial(sample.vial_id, {"public_from": (first, other)}, self.superuser)
+        self.send(public_day=mine.isoformat())
+        self.assertEqual(self.problems(), {"public_day": f"Somebody else changed this to \u201c{shown.day(other.isoformat())}\u201d in the meantime."})
+        self.send()
+        self.assertSaved()
+        self.assertEqual(Vial.objects.get().public_from, mine)
+
+
+class WhatIsThereNowTests(EditPageCase):
+    """What somebody did not touch says what is there now, when their page comes back."""
+    def test_what_nobody_can_read_can_be_corrected(self):
+        """And somebody else can be first at that too."""
+        sample = make_sample(vial=1, eventDate="2017-06-31", minimumElevationInMeters=99999)
+        self.open(VIAL, sample)
+        self.send(eventDate="30 Jun 2017")
+        self.assertSaved()
+        self.open(VIAL, sample)
+        editing.save_vial(sample.vial_id, {"minimumElevationInMeters": (99999, 30)}, self.superuser)
+        self.send(minimumElevationInMeters="33")
+        self.assertEqual(self.problems(), {"minimumElevationInMeters": "Somebody else changed this to \u201c30\u201d in the meantime."})
+        self.send()
+        self.assertSaved()
+        self.assertEqual((Event.objects.get().eventDate, Event.objects.get().minimumElevationInMeters), ("2017-06-30", 33))
+
+    def test_what_somebody_else_changed(self):
+        sample = make_sample(vial=1, country="Norway", eventDate="2017", project="Old survey", public=False, labNotes="one\ntwo")
+        self.open(VIAL, sample)
+        editing.save_vial(sample.vial_id, {"country": ("Norway", "Sweden"), "eventDate": ("2017", "2017-06-14"), "coordinates": (None, (59.5, 18.25)),
+                                           "project": (sample.vial.project, None), "public_from": (None, LONG_AGO), "labNotes": ("one\ntwo", "")},
+                          self.superuser)
+        self.send(county="Clay", minimumElevationInMeters="high")
+        self.assertEqual(list(self.problems()), ["minimumElevationInMeters"])
+        values = Form(self.page, "sample-form").values
+        now = {"country": "Sweden", "eventDate": "14 Jun 2017", "coordinates": "59.5, 18.25", "project": "", "public": "yes", "labNotes": "", "county": "Clay"}
+        self.assertEqual({name: values[name] for name in now}, now)
+        self.send(minimumElevationInMeters="30")
+        self.assertSaved()
+        self.assertEqual(Update.objects.latest("id").values, {"county": ["", "Clay"], "minimumElevationInMeters": [None, 30]})
+
+    def test_what_is_typed_goes_with_it(self):
+        """120 is higher than what the page said when they opened it, but not than what somebody else wrote since."""
+        sample = make_sample(vial=1, minimumElevationInMeters=100, maximumElevationInMeters=200)
+        self.open(VIAL, sample)
+        editing.save_vial(sample.vial_id, {"minimumElevationInMeters": (100, 150)}, self.superuser)
+        self.send(maximumElevationInMeters="120")
+        self.assertEqual(self.problems(), {"maximumElevationInMeters": "This is lower than the elevation."})
+        self.assertEqual(Form(self.page, "sample-form").values["minimumElevationInMeters"], "150")
+
+    def test_after_somebody_identified_it_again(self):
+        sample = make_sample(vial=1, species="Alius unus", identifiedBy="Doe, Jane")
+        self.open(BEETLE, sample)
+        editing.identify_again(sample.pk, {"scientificName": "Fictus minor", "identifiedBy": "Ames, Bo"}, self.superuser, name=Name(name="Fictus minor"))
+        self.send(identificationRemarks="wing damaged")
+        values = Form(self.page, "sample-form").values
+        self.assertEqual([values[name] for name in ("scientificName", "identifiedBy", "identificationRemarks")], ["Fictus minor", "Ames, Bo", "wing damaged"])
+
+
+class OneStepTests(EditPageCase):
+    """To look at what somebody typed and to save it is one step."""
+    def test_nobody_saves_in_between(self):
+        make_species("Fictus minor")
+        sample = make_sample(vial=1, species="Alius unus")
+        for page, typed in ((VIAL, {"county": "Clay"}), (BEETLE, {"sex": "1 f"}), (IDENTIFY, {"scientificName": "Fictus minor", "identifiedBy": "Roe, Rick"})):
+            with self.subTest(page=page):
+                self.open(page, sample)
+                self.assertSavedInOneStep(**typed)
+
+    def test_while_a_copy_is_loaded(self):
+        """What they typed is still there, and they can save it after that."""
+        self.open(VIAL, make_sample(vial=1))
+        with mock.patch.object(editing.locking, "_lock", side_effect=Busy):
+            self.send(country="Norway")
+        self.assertEqual(self.problems(), {"": BUSY})
+        self.assertEqual(Form(self.page, "sample-form").values["country"], "Norway")
+        self.assertFalse(Update.objects.exists())
+        self.send()
+        self.assertSaved()
+
+    def test_the_switch_day_was_undone(self):
+        self.open(VIAL, make_sample(vial=1))
+        editing.go_back()
+        self.send(country="Norway")
+        self.assertRedirects(self.page, reverse("samples_vial", args=[1]), fetch_redirect_response=False)
+        self.assertContains(self.client.get(self.page["Location"]), escape(CLOSED))
+        self.assertEqual(Event.objects.get().country, "")
 
 
 class QuestionsTests(EditPageCase):
@@ -203,12 +364,19 @@ class OneEventTests(EditPageCase):
         Vial.objects.filter(number=8).delete()
         self.send()
         self.assertIn("Vial 9 and 1 other have exactly the same", self.problems()["eventDate"])
-        event.vials.update(number=None)
+
+    def test_with_a_pin(self):
+        """There can be many pins, and the answer is only about this one."""
+        pins = [make_sample(eventDate="2020-06-14", **SAME | {"recordedBy": who}) for who in ("Doe, Jane", "Poe, Pat")]
+        self.open(VIAL, self.sample)
+        self.send(eventDate="14 Jun 2020")
+        self.assertEqual(self.problems(), {"eventDate": f"Record {pins[0].pk} has exactly the same collecting event. They will share it from now on."})
+        self.send(recordedBy="Poe, Pat")
+        self.assertIn(f"Record {pins[1].pk} has exactly the same", " ".join(self.problems().values()))
+        self.assertEqual(Event.objects.count(), 4)
         self.send()
-        self.assertIn("2 pins or slides have exactly the same", self.problems()["eventDate"])
-        event.vials.exclude(pk=self.other.vial_id).delete()
-        self.send()
-        self.assertIn("A pin or a slide has exactly the same", self.problems()["eventDate"])
+        self.assertSaved()
+        self.assertEqual(Vial.objects.get(number=1).event, pins[1].vial.event)
 
     def test_also_for_only_this_one(self):
         make_sample(vial=Vial.objects.create(number=2, event=self.sample.vial.event).number)
@@ -278,12 +446,33 @@ class OneEventTests(EditPageCase):
         self.send(preparations="pinned")
         self.assertSaved()
 
-    def test_nor_when_it_is_alone_again(self):
+    def test_or_left_it(self):
+        """Then what is typed there is not for all of them that the page was about."""
         second = make_sample(vial=Vial.objects.create(number=2, event=self.sample.vial.event).number)
         self.open(VIAL, self.sample)
         editing.save_vial(second.vial_id, {"county": ("", "Mud")}, self.superuser, only_this=True)
         self.send(county="Clay")
+        self.assertEqual(self.problems(), {"": "No other vial is from this event any more. Save again if this is for this one alone."})
+        self.send()
         self.assertSaved()
+
+    def test_as_many_as_before_but_others(self):
+        """The page was about vials 1 and 2. Vial 1 is from another event by now, together with vial 9."""
+        make_sample(vial=Vial.objects.create(number=2, event=self.sample.vial.event).number)
+        self.open(VIAL, self.sample)
+        self.assertContains(self.page, "2 vials are from this event.")
+        editing.save_vial(self.sample.vial_id, {"eventDate": ("2019-06-15", "2019-06-14")}, self.superuser, only_this=True)
+        self.send(county="Clay")
+        self.assertEqual(self.problems(), {"": "2 vials are from this event now. Choose for which of them this is, and save again."})
+        self.assertEqual(set(Event.objects.values_list("county", flat=True)), {""})
+
+    def test_which_is_no_trouble_for_only_this_one(self):
+        second = make_sample(vial=Vial.objects.create(number=2, event=self.sample.vial.event).number)
+        self.open(VIAL, self.sample)
+        make_sample(vial=Vial.objects.create(number=3, event=self.sample.vial.event).number)
+        self.send(county="Clay", only="this")
+        self.assertSaved()
+        self.assertEqual((Vial.objects.get(number=1).event.county, Vial.objects.get(pk=second.vial_id).event.county), ("Clay", ""))
 
 
 class IdentifiedAgainTests(EditPageCase):
@@ -293,7 +482,7 @@ class IdentifiedAgainTests(EditPageCase):
         self.sample = make_sample(vial=1, species="Alius unus", identifiedBy="Doe, Jane")
         self.open(BEETLE, self.sample)
         said = {"scientificName": "Fictus minor", "identifiedBy": "Ames, Bo"}
-        editing.identify_again(self.sample.pk, said, self.superuser, name=Name(name="Fictus minor"), seen=self.sample.current.pk)
+        editing.identify_again(self.sample.pk, said, self.superuser, name=Name(name="Fictus minor"))
 
     def remarks(self):
         return dict(Identification.objects.values_list("identifiedBy", "identificationRemarks"))
@@ -361,7 +550,7 @@ class WhoIsFirstTests(TestCase):
         """Who decides about a name does it in this order too, and so does an update of our species list."""
         sample = make_sample(vial=1, species="Alius unus")
         one, two = (Name.objects.create(name=f"Fictus {name}", taxon=self.minor) for name in ("unus", "duo"))
-        for save in (lambda: editing.identify_again(sample.pk, {"scientificName": one.name}, self.ann, name=one, seen=sample.current.pk),
+        for save in (lambda: editing.identify_again(sample.pk, {"scientificName": one.name}, self.ann, name=one),
                      lambda: editing.save_beetle(sample.pk, {"scientificName": (one.name, two.name)}, self.ann, name=two),
                      lambda: names.decide(two.pk, None, self.ann, two.stamp),
                      lambda: names.our_list_updated({self.minor.valid_species_id: self.unus.valid_species_id, "made-up x": "made-up y"})):

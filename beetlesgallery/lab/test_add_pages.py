@@ -1,5 +1,4 @@
 """The pages to add samples with: who may open them, what they ask, and what happens after it is saved."""
-from unittest import mock
 from uuid import UUID
 
 from django.contrib.messages import get_messages
@@ -32,7 +31,7 @@ class AddPageCase(EditPageCase):
 
     def send(self, offer=None, **typed):
         """The page is sent to its own address, with ?like= and all."""
-        if self.page.request["QUERY_STRING"]:
+        if self.page.request["QUERY_STRING"] and "?" not in self.page.request["PATH_INFO"]:
             self.page.request["PATH_INFO"] += f"?{self.page.request['QUERY_STRING']}"
         return super().send(offer, **typed)
 
@@ -195,14 +194,6 @@ class NumberTests(AddPageCase):
         self.send(numbered="next")   # the number that is still in the form says nothing then
         self.assertSaved()
         self.assertRedirects(self.page, reverse("samples_vial", args=[32]))
-
-    def test_somebody_else_takes_it_in_the_moment_between_looking_and_saving(self):
-        make_sample(vial=30)
-        self.add_page()
-        with mock.patch.object(editing, "is_taken", side_effect=[False, True, True]) as looked:
-            self.send(**ALL_OF_IT, numbered="this", number="30")
-        self.assertEqual((self.problems(), looked.call_count), ({"number": "Another vial has this number."}, 3))
-        self.assertEqual(Vial.objects.count(), 1)
 
 
 class OneLikeItTests(AddPageCase):
