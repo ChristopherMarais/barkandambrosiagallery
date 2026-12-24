@@ -20,7 +20,9 @@ MARKS = {ord(mark): ours for marks, ours in (("º˚◦", "°"), ("’‘′", "'
 LONGEST = 100   # characters: a date or a place on Earth is shorter
 HALF = r"""([-+]?\d+(?:\.\d+)?) ?(?:° ?(?:(\d+(?:\.\d+)?) ?'? ?(?:(\d+(?:\.\d+)?) ?" ?)?)?)?([NSEW])?"""   # 29.65 N, or 29°39'06"N
 
-OURS = {field.name: str(field.verbose_name) for model in (Event, Vial, Sample, Identification) for field in model._meta.concrete_fields}
+OURS = dict.fromkeys(("vial", "moved"))   # in the order in which an update shows them
+OURS |= {"coordinates" if field.name == "decimalLatitude" else field.name: str(field.verbose_name)
+         for model in (Event, Vial, Sample, Identification) for field in model._meta.concrete_fields}
 OURS |= {"coordinates": "Coordinates", "project": "Project", "public_from": "Public", "vial": "Vial", "moved": "Moved"}
 
 

@@ -87,9 +87,9 @@ def images_of(samples, user):
     return visible_images(user).filter(specimen__in=spellings(set().union(*map(numbers_of, samples))))
 
 
-def count_images_of_vial(number, user):
-    """How many images have the number of this vial, and not the one of a beetle in it."""
-    return visible_images(user).filter(specimen__in=spellings({(VIAL, number)})).values("image_asset").distinct().count() if number else 0
+def images_of_vial(number, user):
+    """The images with the number of this vial, and not the one of a beetle in it."""
+    return visible_images(user).filter(specimen__in=spellings({(VIAL, number)} if number else ()))
 
 
 def count_images(samples, user):

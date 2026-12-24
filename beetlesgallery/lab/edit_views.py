@@ -17,7 +17,7 @@ from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_tex
 from beetlesgallery.beetles_app.views import superuser_required
 
 from . import browse, editing, forms
-from .links import count_images_of_vial
+from .links import images_of_vial
 from .locking import BUSY, Busy
 from .views import found, page_of
 
@@ -106,7 +106,7 @@ def samples_move(request, number):
     """To another vial, or out of it."""
     vial = found(request, removed=True, pk=number)[0].vial
     about = "It is in {vial} now." if vial.number else "It is not in a vial now."
-    if images := count_images_of_vial(vial.number, request.user):
+    if images := images_of_vial(vial.number, request.user).values("image_asset").distinct().count():
         about += f" {digit_groups_text(images)} image{pluralize(images)} here {pluralize(images, 'has,have')} the number of this vial, and will not go along."
     return edit(request, number, forms.MoveForm, "Move {record}", about)
 

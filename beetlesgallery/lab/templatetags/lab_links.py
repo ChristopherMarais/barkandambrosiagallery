@@ -37,9 +37,12 @@ def sample_of_image(context, image):
 
 @register.inclusion_tag("lab/includes/images_of_sample.html", takes_context=True)
 def images_of_samples(context, beetles):
-    """On the page of a vial or a record (`beetles` in lab/vial.html): its images, as far as this person may see them."""
-    request = context["request"]
-    images = list(links.images_of([beetle["sample"] for beetle in beetles], request.user).select_related("image_asset", "taxon")
-                  .order_by("image_asset", "id").distinct("image_asset"))   # a photo with two beetles on it is one image
+    """
+    On the page of a vial or a record (`beetles` in lab/vial.html): its images, as far as this person may see them. Also when
+    the vial is empty: the images that still have its number are to be corrected.
+    """
+    request, samples = context["request"], [beetle["sample"] for beetle in beetles]
+    found = links.images_of(samples, request.user) if samples else links.images_of_vial(context["vial"].number, request.user)
+    images = list(found.select_related("image_asset", "taxon").order_by("image_asset", "id").distinct("image_asset"))   # one with two beetles once
     shown_here = len(images) if request.GET.get("images") == "all" else MOST_IMAGES
     return {"images": images[:shown_here], "more": len(images) - shown_here}

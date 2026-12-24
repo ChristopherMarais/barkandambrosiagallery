@@ -25,7 +25,7 @@ class MovePageCase(EditPageCase):
         super().setUp()
         self.one = make_sample(id=1, vial=5, species="Fictus minor", country="Norway", eventDate="2019-06-14", preparations="ethanol")
         self.two = make_sample(id=2, vial=5)
-        self.far = make_sample(id=3, vial=7, public=False, species="Alius unus", country="Chile", recordedBy="Doe, Jane")
+        self.far = make_sample(id=3, vial=7, public=False, species="Alius unus", country="Chile", recordedBy="Doe, J.")
 
     def seen(self, user, name, *numbers, **query):
         """What somebody sees who opens this page."""
@@ -102,29 +102,32 @@ class MovePageTests(MovePageCase):
                                 ("0", "Ensure this value is greater than or equal to 1."), ("x", "Enter a whole number.")):
             self.send(numbered="this", number=number)
             self.assertEqual(self.problems(), {"number": problem})
+        self.assertContains(self.page, "Not moved yet.")
         self.assertFalse(Update.objects.exists())
 
     def test_it_says_what_vial_that_is(self):
         self.move(number="7")
         self.assertIn("If that is the right one, press Move again.", strip_tags(self.page.content.decode()))
-        self.assertContains(self.page, "In vial 7: <i>Alius unus</i>.")
+        self.assertContains(self.page, "In vial 7: <i>Alius unus</i>")
         self.assertEqual([strip_tags(problem) for problem in self.page.context["form"].errors["number"]], [
-            "In vial 7: Alius unus.", "It is from another collecting event: Chile, Doe, Jane.",
+            "In vial 7: Alius unus", "It is from another collecting event: Chile, Doe, J.",
             "It is not public, so this beetle will not be public any more."])
         self.assertEqual(Sample.objects.get(pk=1).vial, self.one.vial)
         self.send()
         self.assertSaved("Moved to vial 7.")
         self.assertRedirects(self.page, reverse("samples_vial", args=[7]))
         self.assertEqual(Sample.objects.get(pk=1).vial, self.far.vial)
-        page = self.client.get(reverse("samples_vial", args=[7])).content.decode()
-        self.assertIn("<strong>Vial</strong>: Vial 5 ", page)
-        self.assertIn("<strong>Country</strong>: Norway ", page)
+        page = self.client.get(reverse("samples_vial", args=[7]))
+        self.assertContains(page, "<strong>Vial</strong>: Vial 5 ")
+        self.assertEqual(page.context["updates"][0]["values"], [
+            ("Vial", "Vial 5", "Vial 7"), ("Country", "Norway", "Chile"), ("Collected on", "14 Jun 2019", ""), ("Collected by", "", "Doe, J."),
+            ("Kept in", "ethanol", ""), ("Public", "yes", "no")])
 
     def test_another_number_is_another_question(self):
         make_sample(id=8, vial=8)
         self.move(number="7")
         self.send(number="8")
-        self.assertIn("In vial 8: not identified.", strip_tags(self.page.content.decode()))
+        self.assertEqual(self.page.context["form"].errors["number"][0], "In vial 8: not identified")
         self.assertEqual(Sample.objects.get(pk=1).vial, self.one.vial)
 
     def test_one_that_is_like_it(self):
@@ -133,7 +136,7 @@ class MovePageTests(MovePageCase):
         Vial.objects.filter(number=8).update(event=self.one.vial.event)
         editing.remove(other.pk, "Lost", self.ann)
         self.move(number="8")
-        self.assertEqual(list(self.page.context["form"].errors["number"]), ["In vial 8: nothing."])
+        self.assertEqual(list(self.page.context["form"].errors["number"]), ["In vial 8: nothing"])
 
     def test_to_a_public_one(self):
         self.move(self.far, number="5")
@@ -174,7 +177,8 @@ class MovePageTests(MovePageCase):
             self.assertContains(self.page, said)
 
     def test_an_empty_vial(self):
-        """For who sees private samples. Its updates say where the beetles are."""
+        """For who sees private samples. Its updates say where the beetles are, and its images are still there to be corrected."""
+        images = [reverse("beetle_detail", args=[make_beetle(depicts_specimen=number).pk]) for number in ("Vial_7", "UFFE 3", "Vial_70")]
         self.move(self.far, numbered="next")
         self.assertSaved("Moved to vial 8. Write this number on it.")
         page = self.client.get(reverse("samples_vial", args=[7]))
@@ -182,6 +186,9 @@ class MovePageTests(MovePageCase):
             self.assertContains(page, text)
         for button in ("edit-event", "edit-vial", "add"):
             self.assertNotContains(page, f'data-testid="{button}"')
+        self.assertEqual([image in page.content.decode() for image in images], [True, False, False])
+        page = self.client.get(reverse("samples_vial", args=[8])).content.decode()
+        self.assertEqual([image in page for image in images], [False, True, False])
         Vial.objects.update(public_from="2020-01-01")
         self.assertEqual(self.seen(person("reader", SAMPLES_BROWSE), "samples_vial", 7).status_code, 404)
         for number in (6, int("9" * 30)):
@@ -200,6 +207,7 @@ class RemovePageTests(MovePageCase):
         self.assertContains(self.page, 'data-testid="save">Remove</button>')
         self.send(why=" ")
         self.assertEqual(self.problems(), {"why": "This field is required."})
+        self.assertContains(self.page, "Not removed yet.")
         self.send(why="Entered <b>twice</b>")
         self.assertSaved("Removed.")
         self.assertRedirects(self.page, reverse("samples_vial", args=[5]))

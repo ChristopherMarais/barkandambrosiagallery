@@ -64,7 +64,7 @@ class EditPageCase(PageBehaviourCase):
     def problems(self):
         """{a field: what the page says about it}; "" for what is about all of it."""
         self.assertEqual(self.page.status_code, 200, "it was saved")
-        self.assertContains(self.page, "Not saved yet.")
+        self.assertContains(self.page, f"Not {self.page.context['form'].done} yet.")
         found = {("" if name == "__all__" else name): " ".join(errors) for name, errors in self.page.context["form"].errors.items()}
         for problem in found.values():
             self.assertContains(self.page, escape(problem))

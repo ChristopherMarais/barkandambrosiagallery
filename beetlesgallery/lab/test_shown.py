@@ -85,8 +85,8 @@ class UpdateTests(TestCase):
         [said] = shown.updates([update])
         self.assertEqual((said["at_the_lab"], said["record"], said["by"].username, said["kind"]), (False, None, "ann", "Updated"))
         self.assertEqual(said["values"], [   # in the order of the tables
-            ("Elevation (m)", "", "0"), ("Collected on", "June 2017", "14 Jun 2017 to 28 Jun 2017"), ("Kept in", "pinned", ""),
-            ("Public", "no", "yes"), ("Coordinates", "", "29.65, -82.32")])
+            ("Coordinates", "", "29.65, -82.32"), ("Elevation (m)", "", "0"), ("Collected on", "June 2017", "14 Jun 2017 to 28 Jun 2017"),
+            ("Kept in", "pinned", ""), ("Public", "no", "yes")])
         for days, text in (((None, "2027-01-31"), ("no", "from 31 Jan 2027")), (("2027-01-31", None), ("from 31 Jan 2027", "no"))):
             update.values = {"public_from": days}
             self.assertEqual(shown.updates([update])[0]["values"], [("Public", *text)])

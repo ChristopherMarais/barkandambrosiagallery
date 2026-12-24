@@ -169,7 +169,7 @@ class SampleForm(forms.Form):
     sections = ()   # (the title, the fields, and the ones that are rarely filled in)
     only_when = {}  # {a field that is not always asked for: (the field with a choice, the choices that need it)}
     then = ""       # what they want to do after this
-    button = "Save"
+    button, done = "Save", "saved"
     if_right = "Or save again to keep what you wrote."   # under a question
     seen = ""       # what they looked at when they opened the page, for a form that is about just that
 
@@ -487,7 +487,7 @@ class IdentificationForm(IdentifyingForm):
 class MoveForm(SampleForm):
     """Which vial a beetle goes to."""
     edits = False
-    button = "Move"
+    button, done = "Move", "moved"
     if_right = "If that is the right one, press Move again."
     sections = (("Where it goes", "numbered number preparations"),)
     only_when = {"number": ("numbered", "this"), "preparations": ("numbered", f"{editing.NEXT} none")}
@@ -523,10 +523,10 @@ class MoveForm(SampleForm):
     def about(self, to):
         """What somebody has to know about a vial to see whether it is the right one, and what the beetle gets from it."""
         its = [species(sample.current) or "not identified" for sample in to.samples.filter(gone_since=None).order_by("pk")]
-        yield format_html("In vial {}: {}.", to.number, format_html_join(", ", "{}", ((one,) for one in its)) or "nothing")
+        yield format_html("In vial {}: {}", to.number, format_html_join(", ", "{}", ((one,) for one in its)) or "nothing")   # a name can end with a full stop
         if to.event_id != self.vial.event_id:
             about = ", ".join(filter(None, (shown.place(to.event), shown.day(to.event.eventDate), to.event.recordedBy)))
-            yield f"It is from another collecting event: {about or 'nothing is written down about it'}."
+            yield f"It is from another collecting event: {about or 'nothing is written down about it'}"
         if to.is_public != self.vial.is_public:
             yield "It is public, so this beetle will be public too." if to.is_public else "It is not public, so this beetle will not be public any more."
 
@@ -547,7 +547,7 @@ class MoveForm(SampleForm):
 class RemoveForm(SampleForm):
     """Why a sample is taken out."""
     edits = False
-    button = "Remove"
+    button, done = "Remove", "removed"
     sections = (("Reason", "why"),)
 
     def field_for(self, name):

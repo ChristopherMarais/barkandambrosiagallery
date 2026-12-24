@@ -20,7 +20,7 @@
 
     {% if form.errors %}
     <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="alert" data-testid="not-saved">
-      <p class="font-semibold">Not saved yet.</p>
+      <p class="font-semibold">Not {{ form.done }} yet.</p>
       {% for error in form.non_field_errors %}<p>{{ error }}</p>{% empty %}<p>Please look at the marked field{{ form.errors|length|pluralize }}.</p>{% endfor %}
     </div>
     {% endif %}
