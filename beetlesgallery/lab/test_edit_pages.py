@@ -370,6 +370,9 @@ class QuestionsTests(EditPageCase):
         self.send(dateIdentified="2016")
         self.send()
         self.assertSaved()
+        self.open(BEETLE, make_sample(vial=2))   # nobody knows when it was collected
+        self.send(dateIdentified="2016")
+        self.assertSaved()
 
     def test_what_others_wrote_is_spelled_the_same_way(self):
         for number in (1, 2):
