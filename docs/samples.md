@@ -126,7 +126,9 @@ People with "Edit samples" then have these buttons on the page of a vial:
 - **Public from a later day.** That day is after today. An older one is a typing mistake, and would make the vial public at once.
 - **Two people at once.** Only the fields that somebody changed are saved, so two people can work on the same vial. When both
   changed the same field, the second one is told what it says now, and decides. The page also says so before it saves when somebody
-  else identified the beetle again, or when more vials are from the event by now, and what is typed is about that.
+  else identified the beetle again, or when other vials are from the event by now, and what is typed is about that. All other fields
+  say what is there now when the page comes back. To look at what somebody typed and to save it is one step, and nobody else saves
+  anything in between.
 - **Back in the browser** shows what is there now, and not what somebody chose before (`autocomplete="off"` on the form).
 - **Names.** What somebody types is looked up in the same way as a name of the lab (see below). A name that is not in our list stays
   as it was typed, and waits in Samples, Names until somebody decides.

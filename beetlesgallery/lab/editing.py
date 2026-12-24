@@ -5,8 +5,9 @@ That starts on the switch day. Until then samples are entered at the lab's own s
 loaded makes all samples again, so nobody can edit them here. After it no copies are loaded any more.
 
 People edit two things: a vial, with all about the collecting event it comes from, and a beetle in it, with what it is said to
-be. What they save is {field: (what it was when they saw it, what it should be)}, only of the fields they changed. So two people
-can work on the same vial. When both changed the same field the second one is told (Clash), and decides.
+be. What they save is {field: (what it is now, what it should be)}, only of the fields they changed. So two people can work on the
+same vial. When both changed the same field, forms.py tells the second one, who decides. To look at what somebody typed and to
+save it is one step for that, inside `saving`.
 Every save is written down as an Update: who, when, and what each value was before.
 """
 from contextlib import contextmanager
@@ -28,7 +29,7 @@ class Closed(Exception):
 
 
 class Clash(Exception):
-    """Somebody else has changed the same field in the meantime."""
+    """This field says something else than whoever wants to change it thinks. That cannot happen to who looked inside `saving`."""
 
 
 # The switch day
@@ -69,8 +70,8 @@ def go_back():
 # Saving
 
 @contextmanager
-def _saving():
-    """One save at a time, and none while a copy is loaded."""
+def saving():
+    """One save at a time, and none while a copy is loaded. It can go around more than one of the functions below."""
     with locking.updating():
         if not SwitchDay.objects.select_for_update():
             raise Closed
@@ -101,7 +102,7 @@ def save_vial(pk, changes, by, only_this=False):
     Change a vial. What is said about its collecting event is the same for all vials from it, so they change too, unless this is
     about `only_this` one: then it gets an event of its own. Says how many vials are different now.
     """
-    with _saving():
+    with saving():
         vial = Vial.objects.select_related("event", "project").get(pk=pk)
         event = vial.event
         _, values = _set(changes, lambda field: event if field in OF_AN_EVENT else vial)
@@ -147,7 +148,7 @@ def save_beetle(pk, changes, by, name=None):
     Correct what is said about a beetle: how many, which sex and so on, and what it is and who says so. When the name given is
     among the changes, `name` is its Name (names.typed_here), or None when it is not identified. Says whether anything changed.
     """
-    with _saving():
+    with saving():
         sample = Sample.objects.get(pk=pk)
         said = sample.current or Identification(sample=sample)
         things, values = _set(changes, lambda field: said if field in OF_AN_IDENTIFICATION else sample)
@@ -167,16 +168,14 @@ def save_beetle(pk, changes, by, name=None):
         return True
 
 
-def identify_again(pk, said, by, name, seen):
+def identify_again(pk, said, by, name):
     """
     Somebody looked at the beetle again. What they say counts from now on, {field: value} with the Name of what they typed, and
-    what it was said to be before stays as an earlier identification. `seen` is the id of the one that they saw, or None.
+    what it was said to be before stays as an earlier identification.
     """
-    with _saving():
+    with saving():
         sample = Sample.objects.get(pk=pk)
         before = sample.current
-        if (before and before.pk) != seen:
-            raise Clash("scientificName")
         name = names.keep(name)   # before anything about an identification: who decides about a name does it in that order too
         if before:
             Identification.objects.filter(pk=before.pk).update(is_current=False)

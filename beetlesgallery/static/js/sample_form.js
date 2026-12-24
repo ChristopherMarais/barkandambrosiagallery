@@ -40,13 +40,13 @@
     });
   }
 
-  // The day from which it is public is only asked for when that is later
-  const isPublic = document.getElementById('id_public'), day = document.getElementById('id_public_day');
-  if (isPublic && day) {
-    const showDay = function () { day.closest('[data-field]').hidden = isPublic.value !== 'later'; };
-    isPublic.addEventListener('change', showDay);
-    showDay();
-  }
+  // Some fields are only asked for with a certain choice in another one: a day when it is not public yet, but from a later day
+  form.querySelectorAll('[data-when]').forEach(function (field) {
+    const choice = form.elements[field.dataset.when], choices = field.dataset.is.split(' ');
+    const show = function () { field.hidden = !choices.includes(choice.value); };
+    choice.addEventListener('change', show);
+    show();
+  });
 
   // Nobody loses what they typed by a click next to it. Who is still here some seconds after they pressed Save, stopped that.
   let unsaved = 'unsaved' in form.dataset;

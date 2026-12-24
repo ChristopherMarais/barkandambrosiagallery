@@ -17,25 +17,27 @@ CLOSED = "Samples are still entered at the lab's own site, so they cannot be edi
 
 def edit(request, number, form_class, title, about):
     """The page with this form, for the sample with this record number."""
-    sample = found(request, pk=number)[0]
-    if not editing.is_open():
-        messages.error(request, CLOSED)
-        return redirect(page_of(sample))
-    form = form_class(sample, request.POST if request.method == "POST" else None)
-    if form.is_valid():
-        try:
-            said = form.save(request.user)
-        except editing.Clash:   # somebody saved in the moment since we looked: now the form sees it too
-            form = form_class(found(request, pk=number)[0], request.POST)
-            if form.is_valid():
-                form.add_error(None, "Somebody else saved at the same moment. Please try again.")
-        except Busy:
-            form.add_error(None, BUSY)
-        except editing.Closed:
-            form.add_error(None, CLOSED)
+    def new_form(typed=None):
+        return form_class(found(request, pk=number)[0], typed)
+
+    try:
+        if request.method == "POST":
+            with editing.saving():   # already while we look at what they typed, so that nobody else changes anything in between
+                form = new_form(request.POST)
+                if form.is_valid():
+                    messages.success(request, form.save(request.user) or "There was nothing to save.")
+                    return redirect(page_of(form.sample))
+        elif editing.is_open():
+            form = new_form()
         else:
-            messages.success(request, said or "There was nothing to save.")
-            return redirect(page_of(sample))
+            raise editing.Closed
+    except editing.Closed:
+        messages.error(request, CLOSED)
+        return redirect(page_of(found(request, pk=number)[0]))
+    except Busy:
+        form = new_form(request.POST)
+        form.add_error(None, BUSY)
+    sample = form.sample
     its_name = f"vial {sample.vial.number}" if form_class is forms.VialForm and sample.vial.number else f"record {number}"
     return render(request, "lab/edit.html", {"form": form, "title": title.format(its_name), "about": about, "back": page_of(sample)})
 

@@ -3,6 +3,8 @@ from datetime import date, timedelta
 from unittest import mock
 
 from django.contrib.messages import get_messages
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import escape
@@ -74,6 +76,20 @@ class EditPageCase(PageBehaviourCase):
         self.assertEqual(self.page.status_code, 302, self.page.context and self.page.context["form"].errors)
         self.assertEqual([str(message) for message in get_messages(self.page.wsgi_request)], [said])
         self.client.get(self.page["Location"])   # there they read it
+
+    def assertSavedInOneStep(self, **typed):
+        """The page makes the others wait before it looks at anything of the lab, and until all is saved."""
+        with CaptureQueriesContext(connection) as queries:
+            self.send(**typed)
+        self.assertEqual(self.page.status_code, 302, self.page.context and self.page.context["form"].errors)
+        asked = [query["sql"] for query in queries]
+        they_wait = next(n for n, sql in enumerate(asked) if 'FROM "lab_switchday"' in sql and "FOR UPDATE" in sql)
+        step = next(sql for sql in reversed(asked[:they_wait]) if sql.startswith("SAVEPOINT")).split()[-1]
+        about_the_lab = [n for n, sql in enumerate(asked) if '"lab_' in sql and '"lab_switchday"' not in sql]
+        saved = [n for n in about_the_lab if asked[n].startswith(("INSERT", "UPDATE"))]
+        self.assertLess(they_wait, about_the_lab[0])
+        self.assertLess(about_the_lab[0], saved[0])
+        self.assertLess(saved[-1], asked.index(f"RELEASE SAVEPOINT {step}"))
 
 
 class AccessTests(EditPageCase):
@@ -488,34 +504,6 @@ class TwoPeopleTests(EditPageCase):
         event = Event.objects.get()
         self.assertEqual((event.country, event.stateProvince, event.county), ("Sweden", "Scania", "Clay"))
 
-    def test_in_the_moment_between_looking_and_saving(self):
-        sample = make_sample(vial=1, country="Norway")
-
-        def somebody_is_faster(form, by):
-            editing.save_vial(sample.vial_id, {"country": ("Norway", "Sweden")}, self.superuser)
-            return save(form, by)
-
-        save = forms.VialForm.save
-        self.open(VIAL, sample)
-        with mock.patch.object(forms.VialForm, "save", somebody_is_faster):
-            self.send(country="Finland")
-        self.assertEqual(self.problems(), {"country": "Somebody else changed this to “Sweden” in the meantime."})
-        self.send()
-        self.assertSaved()
-        self.open(VIAL, sample)
-        with mock.patch.object(forms.VialForm, "save", side_effect=editing.Clash):
-            self.send(country="Denmark")
-        self.assertEqual(self.problems(), {"": "Somebody else saved at the same moment. Please try again."})
-
-    def test_while_a_copy_is_loaded_or_the_switch_day_is_undone(self):
-        sample = make_sample(vial=1)
-        for error, said in ((Busy, BUSY), (editing.Closed, CLOSED)):
-            self.open(VIAL, sample)
-            with mock.patch.object(forms.VialForm, "save", side_effect=error):
-                self.send(country="Norway")
-            self.assertEqual(self.problems(), {"": said})
-            self.assertEqual(Form(self.page, "sample-form").values["country"], "Norway")
-
 
 class IdentifyAgainTests(EditPageCase):
     def setUp(self):
@@ -543,9 +531,8 @@ class IdentifyAgainTests(EditPageCase):
 
     def test_somebody_else_did_so_in_the_meantime(self):
         self.open(IDENTIFY, self.sample)
-        seen = self.sample.current.pk
         editing.identify_again(self.sample.pk, {"scientificName": "Fictus minor", "identifiedBy": "Ames, Bo"}, self.superuser,
-                               name=Name(name="Fictus minor"), seen=seen)
+                               name=Name(name="Fictus minor"))
         self.send(scientificName="Fictus novus", identifiedBy="Roe, Rick")
         problems = self.problems()
         self.assertEqual(problems[""], "Somebody else identified it in the meantime: Fictus minor, Ames, Bo. Save again if yours should count.")
