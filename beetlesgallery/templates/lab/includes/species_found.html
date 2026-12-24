@@ -1,0 +1,4 @@
+{% load lab_names %}{# What a search in our species list found: a button for each entry, for the form around it (name_views.samples_species). #}
+{% if found %}<ul class="mt-1 divide-y divide-gray-100 rounded-lg border border-gray-200 bg-white" data-testid="species-found">
+  {% for one, older in found %}<li><button name="taxon" value="{{ one.valid_species_id }}" class="block min-h-11 w-full px-3 py-2 text-left text-sm text-gray-900 hover:bg-gray-50">{{ one|entry }}{% if older %}<span class="block text-xs text-gray-500">before: {{ older|scientific:"species" }}</span>{% endif %}</button></li>{% endfor %}
+</ul>{% elif said %}<p class="mt-2 text-sm text-gray-500">Nothing found.</p>{% endif %}

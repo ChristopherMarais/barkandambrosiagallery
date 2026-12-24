@@ -12,6 +12,7 @@ from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_LOAD, SAMPL
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 from beetlesgallery.lab.models import Load, Sample
 from beetlesgallery.lab.tasks import bring_in_task, check_load_task
+from beetlesgallery.lab.test_names import ours
 from beetlesgallery.lab.testing import lab_file, person
 
 State = Load.State
@@ -96,6 +97,62 @@ class FromFileToSamplesTests(LoadPageCase):
         self.assertContains(page, f"loaded by {self.superuser}")
         self.assertEqual(Sample.objects.count(), 1)
         self.assertNotContains(self.client.get(reverse("samples_data")), 'data-testid="open-load"')
+
+    def test_what_somebody_should_look_at_is_on_the_page(self):
+        rows = [{"uffeID": 1, "uffeVialID": 7, "county": "<b>Here"}, {"uffeID": 2, "uffeVialID": 7, "county": "There"},
+                {"uffeID": 3, "eventDate": "2017-13-01", "substrate": "bark"}]
+        self.upload(lab_file({"resources": rows}))
+        load = Load.objects.get()
+        check_load_task(load.pk)
+        page = self.client.get(reverse("samples_load", args=[load.pk]))
+        for text in ("3 samples in 2 vials, pins and slides, from 2 collecting events", "Vial 7: county",
+                     "Record 3, collected on: 2017-13-01 is not a date, so it is left out", "Substrate: 1 record<"):
+            self.assertContains(page, text)
+        self.assertNotContains(page, "<b>Here")
+
+        self.upload(lab_file({"resources": rows[:1]}))
+        check_load_task(Load.objects.first().pk)
+        self.assertNotContains(self.client.get(reverse("samples_load", args=[Load.objects.first().pk])), 'data-testid="load-look"')
+
+    def test_how_many_names_somebody_has_to_decide_about(self):
+        ours("Fictus minor")
+        taxa = [{"taxonID": 1, "scientificName": "Fictus minor"}, {"taxonID": 2, "scientificName": "Fictus minorr"}]
+        self.upload(lab_file({"resources": [{"uffeID": 1, "taxonID": 1}, {"uffeID": 2, "taxonID": 2}, {"uffeID": 3, "taxonID": 2}], "taxa": taxa}))
+        load, says = Load.objects.get(), "1 of them has an entry in our species list. For 1 name of the lab, with 2 samples, a person decides which entry it is."
+        check_load_task(load.pk)
+        self.assertContains(self.client.get(reverse("samples_load", args=[load.pk])), says)
+        self.do(load, "load")
+        bring_in_task(load.pk)
+        page = self.client.get(reverse("samples_load", args=[load.pk]))
+        self.assertContains(page, says)
+        self.assertNotContains(page, 'data-testid="to-names"')   # that takes "Edit samples"
+        self.client.force_login(self.superuser)
+        self.assertContains(self.client.get(reverse("samples_load", args=[load.pk])), 'data-testid="to-names"')
+
+    def test_an_email_address_as_a_user_name_is_not_shown_in_full(self):
+        self.client.force_login(person("ann@example.org", SAMPLES_LOAD))
+        self.upload()
+        load = Load.objects.get()
+        check_load_task(load.pk)
+        self.do(load, "load")
+        bring_in_task(load.pk)
+        for page in (reverse("samples_data"), reverse("samples_load", args=[load.pk])):
+            found = self.client.get(page).content.decode().partition("<main")[2]
+            self.assertIn("ann", found)
+            self.assertNotIn("ann@example.org", found)
+
+    def test_a_file_with_nothing_new_says_so(self):
+        for _ in range(2):
+            self.upload()
+            load = Load.objects.first()
+            check_load_task(load.pk)
+            page = self.client.get(reverse("samples_load", args=[load.pk]))
+            if Sample.objects.exists():
+                self.assertContains(page, "Nothing in it is new, so there is no need to load it.")
+            else:
+                self.assertContains(page, "Nothing is loaded yet.")
+                self.do(load, "load")
+                bring_in_task(load.pk)
 
     def test_a_second_click_does_nothing(self):
         load = Load.objects.create(file_name="lab.sqlite", state=State.CHECKED)

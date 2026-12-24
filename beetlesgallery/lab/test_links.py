@@ -1,69 +1,96 @@
-"""The sample on the page of an image and the images on the page of a sample, and that neither gives a private sample away."""
+"""Samples and their images: on the page of an image, on the page of a vial and in the list, and that none gives a private sample away."""
 import re
 
 from django.db import connection
 from django.test import SimpleTestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils.html import strip_tags
 
 from beetlesgallery.beetles_app.areas import BROWSE_IMAGES, DETAILS, SAMPLES_BROWSE, SAMPLES_PRIVATE
-from beetlesgallery.beetles_app.models import AreaGrant, Beetles, Synonym
-from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_image, make_taxon
-from beetlesgallery.lab import links
-from beetlesgallery.lab.links import RECORD, VIAL, read, spellings
-from beetlesgallery.lab.models import Sample
-from beetlesgallery.lab.testing import make_name, make_sample, person
+from beetlesgallery.beetles_app.models import AreaGrant, Beetles, Taxon
+from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_image
+
+from . import links
+from .links import DIFFERENT, ONLY_HERE, ONLY_LAB, RECORD, VIAL
+from .models import Sample
+from .testing import make_sample, make_species, person
+
+LAB_IDS = {"Vial_12": (VIAL, 12), "vial 12": (VIAL, 12), "VIAL:12": (VIAL, 12), "Vial: 12": (VIAL, 12), "vial12": (VIAL, 12), "Vial_0012": (VIAL, 12),
+           "  Vial_12 ": (VIAL, 12), "UFFE 345": (RECORD, 345), "uffe_345": (RECORD, 345), "Uffe:345": (RECORD, 345), "UFFE345": (RECORD, 345),
+           "UFFE 000345": (RECORD, 345), "Vial_999999999": (VIAL, 999999999)}
+OTHER_IDS = ("Vial_12a", "UFFE", "Vial", "Vial_", "UFFE 12 13", "Vial_12_13", "Vial_12, Vial_13", "Vial  12", "Vial-12", "Vial_0", "Vial_1.2",
+             "my Vial_12", "Vial_1234567890", "Vial_\u0661\u0662", "Vial_12\n", "USNMENT 01234567", "12", "UFFE Vial_12", "", " ", None)
+
+
+def words(html):
+    return " ".join(strip_tags(html.replace("<", " <")).split())
 
 
 class NumberTests(SimpleTestCase):
-    def test_the_spellings_that_count(self):
-        for written in ("Vial_12", "vial 12", "VIAL:12", "Vial: 12", "vial12", "Vial_0012", "  Vial_12 "):
-            self.assertEqual(read(written), (VIAL, 12), written)
-        for written in ("UFFE 345", "uffe_345", "Uffe:345", "UFFE345", "UFFE 000345"):
-            self.assertEqual(read(written), (RECORD, 345), written)
+    def test_only_a_whole_match_counts(self):
+        for written, number in LAB_IDS.items():
+            self.assertEqual(links.read(written), number, written)
+        for written in OTHER_IDS:
+            self.assertIsNone(links.read(written), written)
 
-    def test_the_spellings_that_do_not(self):
-        for written in ("Vial_12a", "UFFE", "Vial", "Vial_", "UFFE 12 13", "Vial_12_13", "Vial_12, Vial_13", "Vial  12", "Vial-12",
-                        "Vial_0", "Vial_1.2", "my Vial_12", "Vial_1234567890", "Vial_\u0661\u0662", "Vial_12\n", "USNMENT 01234567", "12",
-                        "UFFE Vial_12", "", " ", None):
-            self.assertIsNone(read(written), written)
+    def test_the_spellings_that_are_looked_for_are_the_ones_that_count(self):
+        """The database gets them in lower case. Each has to read as the number, and none may be missing."""
+        for number in set(LAB_IDS.values()):
+            for written in links.spellings([number]):
+                self.assertEqual(links.read(written), number, written)
+        for written, number in LAB_IDS.items():
+            self.assertIn(written.strip(" ").lower(), links.spellings([number]))
 
-    def test_what_is_looked_for_is_what_counts(self):
-        """The database gets a list of spellings, in lower case. Each has to read as the number, and none may be missing."""
-        for kind, number in ((VIAL, 12), (RECORD, 345), (VIAL, 999999999)):
-            for written in spellings(kind, number):
-                self.assertEqual(read(written), (kind, number), written)
-        for written in ("Vial_12", "vial 12", "VIAL:12", "Vial: 12", "vial12", "Vial_0012", "  Vial_12 ", "Vial 000000012"):
-            self.assertIn(written.strip(" ").lower(), spellings(VIAL, 12))
+
+class CompareTests(SimpleTestCase):
+    """The rules, by the entries of our list on both sides. None is no entry: no name, or one that is not in our list."""
+    minor, small, unus = (Taxon(scientific_name=name, genus=name.split()[0], tribe="Fictini", subfamily="Fictinae")
+                          for name in ("Fictus minor", "Fictus minor minimus", "Alius unus"))
+    genus, tribe, far = (Taxon(scientific_name=f"{name} sp. undetermined") for name in ("Fictus", "Fictini", "Remotini"))
+
+    def compare(self, here, *cases):
+        for expected, *at_lab in cases:
+            self.assertEqual(links.compare(here, at_lab), expected, at_lab)
+
+    def test_a_species_here(self):
+        self.compare(self.minor, (None, self.minor), (None, self.small), (DIFFERENT, self.unus), (ONLY_HERE, None), (ONLY_HERE, self.genus),
+                     (ONLY_HERE, self.tribe), (DIFFERENT, self.far), (DIFFERENT, self.unus, self.far))
+
+    def test_a_vial_with_several(self):
+        """It agrees when one of them has our species. As long as one of them can be the beetle of the image, it is not different."""
+        self.compare(self.minor, (None, self.unus, None, self.minor), (ONLY_HERE, self.unus, None), (ONLY_HERE, self.unus, self.genus))
+
+    def test_no_species_here(self):
+        self.compare(None, (ONLY_LAB, self.minor), (ONLY_LAB, self.genus, self.minor), (None, None), (None, self.genus))
+        self.compare(self.genus, (ONLY_LAB, self.minor), (ONLY_LAB, self.unus), (None, None), (None, self.far), (None, self.unus, self.genus))
 
 
 class LinksCase(PageBehaviourCase):
     def setUp(self):
         super().setUp()
         self.reader, self.insider = person("reader", SAMPLES_BROWSE), person("insider", SAMPLES_PRIVATE)
+        self.minor = make_species("Fictus minor", scientific_name_authority="Nobody, 1900")
 
-    def page(self, user, url):
-        self.client.logout()
-        if user:
-            self.client.force_login(user)
-        response = self.client.get(url)
+    def page(self, user, url, **query):
+        self.client.force_login(user)
+        response = self.client.get(url, query)
         self.assertEqual(response.status_code, 200, (user, url))
         return response
 
     def specimen(self, user, image):
         return self.page(user, reverse("beetle_detail", args=[image.id])).content.decode()
 
-    def redirected(self, image):
-        """Where a visitor ends up who opens the page of an image."""
-        self.client.logout()
-        response = self.client.get(reverse("beetle_detail", args=[image.id]))
-        self.assertRedirectsToLogin(response)
-        return response.content
-
     def block(self, user, image):
         """The words of the block "Sample" on the page of an image, or None when there is no such block."""
         found = re.search(r'data-testid="lab-sample">(.*?)</dl>', self.specimen(user, image), re.S)
-        return found and " ".join(re.sub(r"<[^>]*>", " ", found[1]).split())
+        return found and words(found[1])
+
+    def without(self, key):
+        """Somebody who may browse samples, but not everything about images."""
+        user = person(f"without {key}", SAMPLES_BROWSE)
+        AreaGrant.objects.create(user=user, area=key, allowed=False)
+        return user
 
 
 def without_tokens(page):
@@ -74,15 +101,16 @@ def without_tokens(page):
 class SampleOfAnImageTests(LinksCase):
     def setUp(self):
         super().setUp()
-        self.taxon = make_taxon(scientific_name="Fictus minor", genus="Fictus", species="minor")
-        self.name = make_name("Fictus minor Nobody, 1900", taxonRank="species")
-        self.image = make_beetle(taxon=self.taxon, depicts_specimen="Vial_12")
-        self.said = dict(uffeVialID=12, taxonID=self.name.taxonID, country="Freedonia", locality="Old Mill", eventDate="2019-06-00",
+        self.image = make_beetle(taxon=self.minor, depicts_specimen="Vial_12")
+        self.said = dict(vial=12, species="Fictus minor", country="Freedonia", locality="Old Mill", eventDate="2019-06",
                          recordedBy="Doe, Jane", associatedTaxa="Quercus alba")
 
     def test_who_sees_the_sample(self):
-        make_sample(uffeID=1, uffeLabNotes="zebrawood", **self.said)
-        self.assertEqual(self.redirected(self.image), b"")
+        make_sample(id=1, labNotes="zebrawood", **self.said)
+        self.client.logout()
+        response = self.client.get(reverse("beetle_detail", args=[self.image.id]))
+        self.assertRedirectsToLogin(response)
+        self.assertEqual(response.content, b"")
         for user in (self.user, self.staff):
             self.assertIsNone(self.block(user, self.image))
             for word in ("Old Mill", "Doe, Jane", "Quercus", "/samples/", "lab-sample"):
@@ -97,18 +125,17 @@ class SampleOfAnImageTests(LinksCase):
     def test_a_private_sample_leaves_no_trace(self):
         """For whoever may not see it the page is the same, letter for letter, as when there is no such sample."""
         people = (self.user, self.staff, self.reader)
-        before = [without_tokens(self.specimen(user, self.image)) for user in people]
-        make_sample(uffeIsPublic=0, **self.said)
-        make_sample(uffeDaysUntilPublic=90, dateEntered="2999-01-01", **self.said)
-        self.assertEqual([without_tokens(self.specimen(user, self.image)) for user in people], before)
+        record = make_beetle(taxon=self.minor, depicts_specimen="UFFE 1")
+        before = [without_tokens(self.specimen(user, image)) for user in people for image in (self.image, record)]
+        make_sample(id=1, public=False, **self.said)
+        make_sample(id=2, vial=12, species="Fictus minor")   # goes into the same vial, which stays private
+        self.assertEqual([without_tokens(self.specimen(user, image)) for user in people for image in (self.image, record)], before)
         self.assertIn("Vial 12 Not public Species", self.block(self.insider, self.image))
-        make_sample(**self.said)
-        self.assertNotIn("Not public", self.block(self.reader, self.image))
-        self.assertNotIn("Also in this vial", self.block(self.reader, self.image))
+        self.assertIn("Record 1 Not public Species", self.block(self.insider, record))
 
     def test_nothing_is_asked_for_somebody_without_the_switch(self):
         make_sample(**self.said)
-        other = make_beetle(taxon=self.taxon, depicts_specimen="Another museum 12")
+        other = make_beetle(taxon=self.minor, depicts_specimen="Another museum 12")
         asked = {}
         for user in (self.user, self.staff, self.reader):
             for image in (self.image, other):
@@ -116,7 +143,7 @@ class SampleOfAnImageTests(LinksCase):
                 with CaptureQueriesContext(connection) as queries:
                     self.specimen(user, image)
                 asked[user, image] = [query["sql"] for query in queries if "lab_" in query["sql"]]
-        self.assertEqual({key: len(queries) for key, queries in asked.items() if queries}, {(self.reader, self.image): 2})
+        self.assertEqual({key: len(queries) for key, queries in asked.items() if queries}, {(self.reader, self.image): 1})
 
     def test_no_cache_on_the_way_may_keep_the_page(self):
         """Cloudflare is in front of the site, and the page has the same address for everybody."""
@@ -127,99 +154,69 @@ class SampleOfAnImageTests(LinksCase):
             self.assertIn("private", kept)
 
     def test_an_image_without_a_sample_says_nothing_about_samples(self):
-        gone = make_sample(uffeID=7, uffeVialID=70)
-        Sample.objects.filter(pk=gone.pk).update(gone_since="2026-01-01T00:00:00Z")
+        make_sample(id=7, vial=70, gone_since="2026-01-01T00:00:00Z")
         for specimen_id in ("Vial_13", "UFFE 13", "Vial_70", "UFFE 7", "Vial_12a", "Another museum 12", "", None):
             image = make_beetle(depicts_specimen=specimen_id)
             self.assertNotIn("lab-sample", self.specimen(self.insider, image), specimen_id)
 
     def test_a_record_number_is_one_sample(self):
-        make_sample(uffeID=344, **self.said)
-        make_sample(uffeID=345, uffeVialID=12, scientificName="Alius unus")
-        image = make_beetle(depicts_specimen="UFFE 000345")
-        self.assertEqual(self.block(self.reader, image), "Sample Record 345 Species Alius unus")
+        make_sample(id=344, **self.said)
+        make_sample(id=345, vial=12, scientificName="Alius unus")
+        make_sample(id=346)
+        image, unidentified = make_beetle(depicts_specimen="UFFE 000345"), make_beetle(depicts_specimen="UFFE 346")
+        self.assertIn("Sample Record 345 Species Alius unus not in our list Place Old Mill", self.block(self.reader, image))
         self.assertIn('href="/samples/record/345/"', self.specimen(self.reader, image))
+        self.assertEqual(self.block(self.reader, unidentified), "Sample Record 346 Species Not identified")
 
     def test_the_beetle_of_the_image_comes_first(self):
-        make_sample(uffeID=1, uffeVialID=12, scientificName="Alius unus", locality="Elsewhere")
-        make_sample(uffeID=2, uffeVialID=12, scientificName="Alius unus")
-        make_sample(uffeID=3, uffeVialID=12, scientificName="Fictus sp_4", taxonID=make_name("Fictus sp_4", taxonRank="morphospecies").taxonID)
-        make_sample(uffeID=4, **self.said)
-        make_sample(uffeID=5, uffeVialID=12, scientificName="Secretus occultus", uffeIsPublic=0)
+        make_sample(id=1, vial=12, species="Alius unus")
+        make_sample(id=2, vial=12, species="Alius unus")
+        make_sample(id=3, vial=12, scientificName="Fictus sp_4")
+        make_sample(id=4, vial=12)
+        make_sample(id=5, vial=12, species="Fictus minor")
         block = self.block(self.reader, self.image)
-        self.assertIn("Vial 12 Species Fictus minor Nobody, 1900 Place Old Mill, Freedonia", block)
-        self.assertTrue(block.endswith("Also in this vial Alius unus ; Fictus sp_4"), block)
-        self.assertNotIn("The lab has", block)
-        self.assertIn("Secretus occultus", self.block(self.insider, self.image))
+        self.assertEqual(block, "Sample Vial 12 Species Fictus minor Nobody, 1900 "
+                                "Also in this vial Alius unus ; Fictus sp_4 not in our list ; Not identified")
 
-
-class OtherSpeciesTests(LinksCase):
-    """The line "The lab has ..., not ..." on the page of an image."""
-    def setUp(self):
-        super().setUp()
-        self.taxon = make_taxon(scientific_name="Fictus minor", genus="Fictus", species="minor", tribe="Fictini")
-        self.other = make_taxon(scientific_name="Alius unus", genus="Alius", species="unus", tribe="Fictini")
-        Synonym.objects.create(taxon=self.taxon, name_id="s1", described_scientific_name="Vetus minor")
-        self.image = make_beetle(taxon=self.taxon, depicts_specimen="Vial_12")
-
-    def lab_has(self, *names, user=None, image=None):
-        for name, rank in names:
-            make_sample(uffeVialID=12, taxonID=make_name(name, taxonRank=rank).taxonID)
-        found = re.search(r'data-testid="lab-has">(.*?)</p>', self.specimen(user or self.reader, image or self.image))
+    def lab_has(self, *names):
+        """The line "The lab has ..., not ..." when the vial of the image has these."""
+        for name in names:
+            make_sample(vial=12, species=name)
+        found = re.search(r'data-testid="lab-has">(.*?)</p>', self.specimen(self.reader, self.image))
         Sample.objects.all().delete()
-        return found and re.sub(r"<[^>]*>", "", found[1])
+        return found and strip_tags(found[1])
 
-    def test_another_species(self):
-        self.assertEqual(self.lab_has(("Alius unus Nobody, 1900", "species")), "The lab has Alius unus, not Fictus minor.")
-        self.assertEqual(self.lab_has(("Alius unus", "species"), ("Tertius novus", "species"), ("Quartus ultimus", "species")),
-                         "The lab has Alius unus, Tertius novus and Quartus ultimus, not Fictus minor.")
-
-    def test_the_same_species_by_any_name_or_only_a_group(self):
-        for names in ([("Fictus minor", "species")], [("Vetus minor", "species")], [("Alius unus", "species"), ("Vetus minor", "species")],
-                      [("Fictus", "genus")], [("Fictus sp_1", "morphospecies")], [("Coleoptera", "order")]):
+    def test_the_lab_has_something_else(self):
+        self.assertEqual(self.lab_has("Alius unus"), "The lab has Alius unus, not Fictus minor.")
+        self.assertEqual(self.lab_has("Alius unus", "Tertius novus", "Alius unus", "Remotus sp. undetermined"),
+                         "The lab has Alius unus, Tertius novus and Remotus sp. undetermined, not Fictus minor.")
+        for names in (["Fictus minor"], ["Alius unus", "Fictus minor"], ["Fictus sp. undetermined"], [None]):
             self.assertIsNone(self.lab_has(*names), names)
-
-    def test_an_image_without_a_species(self):
-        group = make_taxon(scientific_name="Fictus sp. undetermined", genus="Fictus", species="sp. undetermined")
-        for taxon in (None, group):
-            image = make_beetle(taxon=taxon, depicts_specimen="Vial_12")
-            self.assertIsNone(self.lab_has(("Alius unus", "species"), image=image))
-
-    def test_a_private_sample_is_not_in_the_line(self):
-        make_sample(uffeVialID=12, scientificName="Secretus occultus", uffeIsPublic=0)
-        self.assertEqual(self.lab_has(("Alius unus", "species")), "The lab has Alius unus, not Fictus minor.")
 
 
 class ImagesOfASampleTests(LinksCase):
+    """On the page of a vial or a record."""
     def setUp(self):
         super().setUp()
-        self.taxon = make_taxon(scientific_name="Fictus minor")
-        make_sample(uffeID=1, uffeVialID=12)
-        make_sample(uffeID=2, uffeVialID=12, uffeIsPublic=0)
+        make_sample(id=1, vial=12)
 
-    def images(self, user, url="/samples/vial/12/"):
-        """The images on the page of a sample, as (address, the name under it)."""
-        page = self.page(user, url).content.decode()
-        section = re.search(r'data-testid="sample-images">(.*?)</section>', page, re.S)
+    def images(self, user, url="/samples/vial/12/", **query):
+        """The images on the page, as (address, the name under it)."""
+        section = re.search(r'data-testid="sample-images">(.*?)</section>', self.page(user, url, **query).content.decode(), re.S)
         found = re.findall(r'<a href="/beetles/([\w-]+)/".*?<span class="mt-1[^>]*>(.*?)</span>', section[1] if section else "", re.S)
-        return {(address, re.sub("<[^>]*>", "", name)) for address, name in found}
+        return {(address, strip_tags(name)) for address, name in found}
 
     def test_of_the_vial_and_of_the_records_in_it(self):
-        in_vial = make_beetle(taxon=self.taxon, depicts_specimen="Vial_12")
+        in_vial = make_beetle(taxon=self.minor, depicts_specimen="Vial_12")
         zeros, record = make_beetle(depicts_specimen="vial 0012"), make_beetle(depicts_specimen="UFFE 1")
         for other in ("Vial_123", "Vial_1", "UFFE 12", "UFFE 3", "12"):
             make_beetle(depicts_specimen=other)
         expected = {(str(in_vial.id), "Fictus minor"), (str(zeros.id), "Unidentified"), (str(record.id), "Unidentified")}
-        self.assertEqual(self.images(self.reader), expected)
-        self.assertEqual(self.images(self.insider), expected)
-
-    def test_an_image_of_a_private_record_does_not_give_it_away(self):
-        secret = make_beetle(depicts_specimen="UFFE 2")
-        self.assertEqual(self.images(self.reader), set())
-        self.assertEqual(self.images(self.insider), {(str(secret.id), "Unidentified")})
+        for user in (self.reader, self.insider):
+            self.assertEqual(self.images(user), expected)
 
     def test_a_record_without_a_vial(self):
-        make_sample(uffeID=5)
+        make_sample(id=5)
         image = make_beetle(depicts_specimen="UFFE 5")
         make_beetle(depicts_specimen="Vial_5")
         self.assertEqual(self.images(self.reader, "/samples/record/5/"), {(str(image.id), "Unidentified")})
@@ -227,13 +224,11 @@ class ImagesOfASampleTests(LinksCase):
     def test_only_images_this_person_may_see(self):
         make_beetle(depicts_specimen="Vial_12", is_deleted=True)
         make_beetle(image=make_image(is_deleted=True), depicts_specimen="Vial_12")
-        self.assertNotIn("sample-images", self.page(self.insider, "/samples/vial/12/").content.decode())
+        self.assertNotContains(self.page(self.insider, "/samples/vial/12/"), "sample-images")
         make_beetle(depicts_specimen="Vial_12")
         self.assertEqual(len(self.images(self.reader)), 1)
         for key in (BROWSE_IMAGES, DETAILS):
-            user = person(f"without {key}", SAMPLES_BROWSE)
-            AreaGrant.objects.create(user=user, area=key, allowed=False)
-            self.assertEqual(self.images(user), set())
+            self.assertEqual(self.images(self.without(key)), set())
 
     def test_two_beetles_on_one_photo_are_one_picture(self):
         photo = make_image()
@@ -241,23 +236,91 @@ class ImagesOfASampleTests(LinksCase):
             make_beetle(image=photo, depicts_specimen="Vial_12")
         self.assertEqual(len(self.images(self.reader)), 1)
 
-    def test_the_rest_is_a_search_in_the_image_browser(self):
+    def test_twenty_four_and_the_rest_when_asked(self):
         for _ in range(24):
             make_beetle(depicts_specimen="Vial_12")
-        self.assertNotIn("more-images", self.page(self.reader, "/samples/vial/12/").content.decode())
+        self.assertNotContains(self.page(self.reader, "/samples/vial/12/"), "more-images")
         make_beetle(depicts_specimen="vial 012")
         make_beetle(depicts_specimen="UFFE 1")
-        make_beetle(depicts_specimen="Another museum 12")
-        page = self.page(self.reader, "/samples/vial/12/").content.decode()
         self.assertEqual(len(self.images(self.reader)), 24)
-        address, text = re.search(r'<a href="([^"]*)"[^>]*data-testid="more-images">(.*?)</a>', page).groups()
-        self.assertEqual(re.sub("<[^>]*>", "", text), "and 2 more")
-        found = self.client.get(address, headers={"X-Requested-With": "XMLHttpRequest"})   # the page asks for its images itself
-        self.assertEqual(found.context["total_matches"], 26)
+        page = self.page(self.reader, "/samples/vial/12/").content.decode()
+        self.assertEqual(words(re.search(r'<a href="\?images=all#sample-images"[^>]*>.*?</a>', page)[0]), "and 2 more")
+        self.assertEqual(len(self.images(self.reader, images="all")), 26)
+        self.assertNotContains(self.page(self.reader, "/samples/vial/12/", images="all"), "more-images")
 
     def test_the_index_is_used(self):
         """It only is when the query writes the specimen ID the way the index does."""
-        images = Beetles.objects.annotate(specimen=links.SPECIMEN).filter(specimen__in=spellings(VIAL, 12))
+        images = Beetles.objects.annotate(specimen=links.SPECIMEN).filter(specimen__in=links.spellings([(VIAL, 12)]))
         with connection.cursor() as cursor:
             cursor.execute("SET LOCAL enable_seqscan = off")   # a few rows are quicker to read without an index
         self.assertIn("beetles_lower_specimen_idx", images.explain())
+
+
+class ImagesInTheListTests(LinksCase):
+    """The sign with the number of images, and the filter "With images here"."""
+    url = "/samples/"
+
+    def setUp(self):
+        super().setUp()
+        make_sample(id=1, vial=12)
+        make_sample(id=2, vial=12)
+        make_sample(id=3, vial=13)
+        make_sample(id=4)
+        make_sample(id=5)
+        make_sample(id=6, vial=60, public=False)
+        photo = make_image()
+        for specimen_id in ("Vial_12", "vial 0012", "UFFE 2", "UFFE 4", "UFFE 6", "Vial_60", "Vial_120", "Another museum 13"):
+            make_beetle(image=photo if "12" in specimen_id else None, depicts_specimen=specimen_id)   # two are on one photo
+
+    def found(self, user, **query):
+        return [line["sample"].pk for line in self.page(user, self.url, **query).context.get("lines", [])]
+
+    def signs(self, user, **query):
+        """{record number: (where the sign goes, the number on it)}."""
+        page = self.page(user, self.url, **query).content.decode()
+        rows = re.findall(r'<tr[^>]*data-record="(\d+)">(.*?)</tr>', page, re.S)
+        signs = {int(record): re.search(r'<a href="([^"]*)"[^>]*data-testid="images">(.*?)</a>', row, re.S) for record, row in rows}
+        return {record: (sign[1], words(sign[2])) for record, sign in signs.items() if sign}
+
+    def test_the_sign(self):
+        expected = {1: ("/samples/vial/12/#sample-images", "1"), 2: ("/samples/vial/12/#sample-images", "2"),
+                    4: ("/samples/record/4/#sample-images", "1")}
+        self.assertEqual(self.signs(self.reader), expected)
+        self.assertEqual(self.signs(self.insider), expected | {6: ("/samples/vial/60/#sample-images", "2")})
+
+    def test_the_filter(self):
+        self.assertEqual((self.found(self.reader, images="yes"), self.found(self.reader, images="no")), ([2, 1, 4], [3, 5]))
+        self.assertEqual((self.found(self.insider, images="yes"), self.found(self.insider, images="no")), ([6, 2, 1, 4], [3, 5]))
+        self.assertEqual(self.found(self.reader, images="yes", q="vial 12"), [2, 1])
+        response = self.page(self.reader, self.url, images="yes")
+        self.assertEqual(response.context["counts"], {"samples": 3, "vials": 1})
+        self.assertContains(response, "With images here: <strong>yes</strong>")
+        self.assertContains(response, '<option value="yes" selected>')
+
+    def test_only_images_this_person_may_see(self):
+        Beetles.objects.filter(depicts_specimen="UFFE 4").update(is_deleted=True)
+        self.assertEqual(self.found(self.reader, images="yes"), [2, 1])
+        self.assertNotIn(4, self.signs(self.reader))
+        for key in (BROWSE_IMAGES, DETAILS):
+            user = self.without(key)
+            self.assertEqual(self.signs(user), {})
+            for asked in ("yes", "no"):   # not even that there is something to ask
+                response = self.page(user, self.url, images=asked)
+                self.assertEqual(len(response.context["lines"]), 5)
+                self.assertNotContains(response, "With images")
+
+    def test_one_query_for_the_signs(self):
+        def queries(user):
+            self.page(user, self.url)   # what is kept between two pages is there now
+            with CaptureQueriesContext(connection) as made:
+                self.client.get(self.url)
+            return len(made)
+
+        self.assertEqual(queries(self.reader) - queries(self.without(DETAILS)), 1)
+
+    def test_the_database_reads_the_same_numbers(self):
+        Beetles.objects.all().delete()
+        for specimen_id in (*LAB_IDS, *OTHER_IDS):
+            make_beetle(depicts_specimen=specimen_id)
+        for written, vial, record in links.visible_images(self.reader).values_list("depicts_specimen", "vial", "record"):
+            self.assertEqual({VIAL: vial or None, RECORD: record or None}, {VIAL: None, RECORD: None} | dict([links.read(written)] if links.read(written) else []), written)

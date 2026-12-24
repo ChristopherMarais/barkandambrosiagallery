@@ -9,9 +9,9 @@
     <h1 class="page-title">{% if load.state == "checked" %}Check before loading{% elif load.state == "loaded" %}Loaded{% elif load.is_busy %}{{ load.get_state_display }}{% else %}Not loaded{% endif %}</h1>
     <p class="page-intro max-w-2xl break-words" data-testid="load-says">
       {% if load.state == "checking" %}{{ load.file_name }} is compared with the samples here. You can leave this page.
-      {% elif load.state == "checked" %}{{ load.file_name }}{% if as_of %} was last updated at the lab on {{ as_of|date:"j M Y" }}{% else %} is ready{% endif %}. Nothing is loaded yet.
+      {% elif load.state == "checked" %}{{ load.file_name }}{% if as_of %} was last updated at the lab on {{ as_of|date:"j M Y" }}{% else %} is ready{% endif %}. {% if nothing_new %}Nothing in it is new, so there is no need to load it.{% else %}Nothing is loaded yet.{% endif %}
       {% elif load.state == "loading" %}{{ load.file_name }} is being loaded. You can leave this page.
-      {% elif load.state == "loaded" %}{{ load.file_name }}{% if load.by %}, loaded by {{ load.by }}{% endif %} on {{ load.state_since|date:"j M Y" }}.
+      {% elif load.state == "loaded" %}{{ load.file_name }}{% if load.by %}, loaded by {{ load.by.username|player_name }}{% endif %} on {{ load.state_since|date:"j M Y" }}.
       {% elif load.state == "discarded" %}{{ load.file_name }} was discarded on {{ load.state_since|date:"j M Y" }}. Nothing was updated.
       {% else %}{{ load.file_name }} could not be used. Nothing was updated.{% endif %}
     </p>
@@ -42,7 +42,10 @@
   {% elif load.state == "failed" or load.state == "discarded" %}
   <a href="{% url 'samples_data' %}#load" class="btn-secondary">Choose a file</a>
   {% elif load.state == "loaded" %}
-  <a href="{% url 'samples' %}" class="btn-secondary">Browse samples</a>
+  <div class="flex flex-wrap gap-2">
+    <a href="{% url 'samples' %}" class="btn-secondary">Browse samples</a>
+    {% if areas.samples_edit and load.report.made.names_to_decide %}<a href="{% url 'samples_names' %}" class="btn-secondary" data-testid="to-names">Names to decide</a>{% endif %}
+  </div>
   {% endif %}
 
   {% if load.state == "checked" or load.state == "loaded" %}
@@ -75,6 +78,46 @@
     </ul>
   </div>
   {% endif %}
+
+  {% with made=load.report.made odd=load.report.odd disagree=load.report.disagree %}
+  <div data-testid="load-made">
+    <h2 class="section-heading">In the gallery</h2>
+    <p class="max-w-2xl text-sm text-gray-700">{{ made.sample|digit_groups_text }} sample{{ made.sample|pluralize }} in {{ made.vial|digit_groups_text }} vial{{ made.vial|pluralize }}, pins and slides, from {{ made.event|digit_groups_text }} collecting event{{ made.event|pluralize }}.</p>
+    <p class="mt-1 max-w-2xl text-sm text-gray-700" data-testid="load-names">{{ made.in_our_list|digit_groups_text }} of them {{ made.in_our_list|pluralize:"has,have" }} an entry in our species list.{% if made.names_to_decide %} For {{ made.names_to_decide|digit_groups_text }} name{{ made.names_to_decide|pluralize }} of the lab, with {{ made.samples_to_decide|digit_groups_text }} sample{{ made.samples_to_decide|pluralize }}, a person decides which entry it is.{% endif %}</p>
+  </div>
+
+  {% if odd.count or disagree.count or load.report.no_place %}
+  <div class="space-y-2" data-testid="load-look">
+    <h2 class="section-heading">Worth a look</h2>
+    <p class="max-w-2xl text-sm text-gray-700">None of this stops the file from being loaded. What the lab wrote is kept in all cases.</p>
+    {% if disagree.count %}
+    <details class="rounded-lg border border-gray-200 bg-white text-sm" data-testid="load-disagree">
+      <summary class="cursor-pointer px-4 py-3 font-semibold text-gray-700 hover:text-gray-900">Vials with records that do not agree <span class="tabular-nums font-normal text-gray-500">{{ disagree.count|digit_groups }}</span></summary>
+      <div class="px-4 pb-3 space-y-2 text-gray-700">
+        <p>The first record that says something counts.</p>
+        <ul class="space-y-1">{% for vial, fields in disagree.first %}<li class="break-words">Vial {{ vial }}: {{ fields|join:", "|lower }}</li>{% endfor %}</ul>
+        {% if disagree.count > disagree.first|length %}<p>These are the first {{ disagree.first|length }}.</p>{% endif %}
+      </div>
+    </details>
+    {% endif %}
+    {% if odd.count %}
+    <details class="rounded-lg border border-gray-200 bg-white text-sm" data-testid="load-odd">
+      <summary class="cursor-pointer px-4 py-3 font-semibold text-gray-700 hover:text-gray-900">Dates, places and numbers that look wrong <span class="tabular-nums font-normal text-gray-500">{{ odd.count|digit_groups }}</span></summary>
+      <div class="px-4 pb-3 space-y-2 text-gray-700">
+        <ul class="space-y-1">{% for record, field, what in odd.first %}<li class="break-words">Record {{ record }}, {{ field|lower }}: {{ what }}</li>{% endfor %}</ul>
+        {% if odd.count > odd.first|length %}<p>These are the first {{ odd.first|length }}.</p>{% endif %}
+      </div>
+    </details>
+    {% endif %}
+    {% if load.report.no_place %}
+    <details class="rounded-lg border border-gray-200 bg-white text-sm" data-testid="load-no-place">
+      <summary class="cursor-pointer px-4 py-3 font-semibold text-gray-700 hover:text-gray-900">Filled in at the lab, but without a place here <span class="tabular-nums font-normal text-gray-500">{{ load.report.no_place|length }}</span></summary>
+      <ul class="px-4 pb-3 space-y-1 text-gray-700">{% for field, n in load.report.no_place %}<li>{{ field }}: {{ n|digit_groups_text }} record{{ n|pluralize }}</li>{% endfor %}</ul>
+    </details>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% endwith %}
 
   {% if load.report.other_tables %}
   <details class="rounded-lg border border-gray-200 bg-gray-50 text-sm text-gray-600" data-testid="not-copied">

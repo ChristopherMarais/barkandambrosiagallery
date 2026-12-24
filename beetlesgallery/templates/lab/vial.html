@@ -1,81 +1,104 @@
 {% extends "base.html" %}
+{% load lab_links lab_names %}
 
 {% block title %}{{ title }} | Samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {% block content %}
 <section data-testid="vial-page" class="max-w-4xl">
   {% url 'samples' as samples_url %}{% include "beetles/includes/back_link.html" with url=samples_url label="All samples" %}
-  <h1 class="page-title">{{ title }}</h1>
-  <p class="page-intro">{% if vial is None %}Not in a vial.{% else %}{{ beetles|length }} record{{ beetles|length|pluralize }} in this vial.{% endif %}</p>
-
-  <div class="card mt-4" data-testid="vial-shared">
-    {% if shared %}
-    <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
-      {% for label, value in shared %}
-      <div class="min-w-0"><dt class="card-label">{{ label }}</dt><dd class="whitespace-pre-line break-words text-gray-900">{{ value }}</dd></div>
-      {% endfor %}
-    </dl>
-    {% else %}
-    <p class="text-sm text-gray-500">{% if beetles|length == 1 %}Nothing is written down about where and when.{% else %}The beetles below share nothing about where and when.{% endif %}</p>
-    {% endif %}
+  <div class="flex flex-wrap items-center gap-3">
+    <h1 class="page-title">{{ title }}</h1>
+    {% if private %}{% include "lab/includes/lock.html" %}{% endif %}
   </div>
-  {% load lab_links %}{% images_of_samples beetles %}
+  <p class="page-intro">{% if vial.number is None %}Not in a vial.{% else %}{{ beetles|length }} record{{ beetles|length|pluralize }} in this vial.{% endif %}</p>
 
-  <h2 class="section-heading mt-8">Beetles</h2>
-  <div class="space-y-4">
+  <div class="mt-4 space-y-4">
     {% for beetle in beetles %}
-    <article class="card scroll-mt-32" id="record-{{ beetle.sample.uffeID }}" data-testid="beetle">
+    <article class="card scroll-mt-32" id="record-{{ beetle.sample.pk }}" data-testid="beetle">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h3 class="text-lg font-bold text-gray-900 break-words">{% if beetle.italic %}<i>{{ beetle.italic }}</i> {% endif %}{{ beetle.rest }}{% if not beetle.italic and not beetle.rest %}No species{% endif %}</h3>
+        <h2 class="text-lg font-bold text-gray-900 break-words">{% include "lab/includes/species.html" with said=beetle.sample.current %}</h2>
         <span class="flex flex-wrap items-center gap-2">
-          {% if beetle.private %}{% include "lab/includes/lock.html" %}{% endif %}
           {% if beetle.sample.gone_since %}{% include "lab/includes/gone.html" %}{% endif %}
-          <span class="text-xs text-gray-500">Record {{ beetle.sample.uffeID }}</span>
+          <span class="text-xs text-gray-500">Record {{ beetle.sample.pk }}</span>
         </span>
       </div>
-      {% if beetle.differs %}
-      <div class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2" data-testid="differs">
-        <p class="text-xs font-semibold text-amber-800">Not the same for all beetles in this vial</p>
-        <dl class="mt-1 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
-          {% for label, value in beetle.differs %}
-          <div class="min-w-0"><dt class="card-label">{{ label }}</dt><dd class="whitespace-pre-line break-words text-gray-900">{{ value|default:"Not filled in" }}</dd></div>
-          {% endfor %}
-        </dl>
-      </div>
-      {% endif %}
-      <dl class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
-        {% for label, value in beetle.said %}
-        <div class="min-w-0"><dt class="card-label">{{ label }}</dt><dd class="whitespace-pre-line break-words text-gray-900">{{ value }}</dd></div>
-        {% endfor %}
-      </dl>
-      <details class="mt-3 border-t border-gray-100" data-testid="all-fields">
-        <summary class="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-gray-700">All fields</summary>
-        {% for group, fields in beetle.groups %}
-        <h4 class="card-label mt-3">{{ group }}</h4>
-        <dl class="mt-1 divide-y divide-gray-100 text-sm">
-          {% for label, value in fields %}
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-x-4 py-1.5"><dt class="text-gray-500">{{ label }}</dt><dd class="sm:col-span-2 min-w-0 whitespace-pre-line break-words text-gray-900">{{ value }}</dd></div>
-          {% endfor %}
-        </dl>
-        {% endfor %}
+      {% if beetle.said %}<div class="mt-3 text-sm">{% include "lab/includes/fields.html" with fields=beetle.said %}</div>{% endif %}
+      <details class="group mt-3 border-t border-gray-100" data-testid="more">
+        <summary class="flex min-h-11 cursor-pointer items-center justify-between text-sm font-semibold text-gray-700">More <i class="fi fi-rr-angle-small-down text-gray-400 transition-transform group-open:rotate-180" aria-hidden="true"></i></summary>
+        <div class="text-sm">{% include "lab/includes/fields.html" with fields=beetle.record %}</div>
       </details>
     </article>
     {% endfor %}
   </div>
+  {% images_of_samples beetles %}
+
+  <h2 class="section-heading mt-8">Collecting event</h2>
+  <div class="card" data-testid="event">
+    {% if event %}{% include "lab/includes/fields.html" with fields=event %}{% else %}<p class="text-sm text-gray-500">Nothing is written down about where and when.</p>{% endif %}
+  </div>
+
+  {% if others %}
+  <h2 class="section-heading mt-8">Other vials from this event</h2>
+  <div class="card" data-testid="other-vials">
+    <ul class="divide-y divide-gray-100 text-sm">
+      {% for other in others %}
+      <li class="flex flex-wrap items-center gap-x-4 py-1">
+        {% with number=other.0.vial.number %}<a href="{% if number is not None %}{% url 'samples_vial' number %}{% else %}{% url 'samples_record' other.0.pk %}{% endif %}" class="inline-flex min-h-11 sm:min-h-0 items-center font-bold text-gray-900 underline whitespace-nowrap hit-area">{% if number is not None %}Vial {{ number }}{% else %}Record {{ other.0.pk }}{% endif %}</a>{% endwith %}
+        <span class="min-w-0 break-words text-gray-700">{% for sample in other %}{{ sample.current|species|default:"Not identified" }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    <a href="{% url 'samples' %}?event={{ event_record }}" class="mt-2 inline-flex min-h-11 items-center text-sm text-gray-700 underline hit-area" data-testid="whole-event">All samples of this event ({{ other_count }} other vial{{ other_count|pluralize }})</a>
+  </div>
+  {% endif %}
+
+  {% if own %}
+  <h2 class="section-heading mt-8">This vial</h2>
+  <div class="card" data-testid="own">{% include "lab/includes/fields.html" with fields=own %}</div>
+  {% endif %}
+
+  {% if earlier %}
+  <h2 class="section-heading mt-8">Earlier identifications</h2>
+  <div class="card" data-testid="earlier">
+    <ul class="divide-y divide-gray-100 text-sm">
+      {% for one in earlier %}
+      <li class="py-2">
+        <p class="text-gray-900 break-words">{% include "lab/includes/species.html" with said=one.said %}</p>
+        <p class="text-gray-500 break-words">Record {{ one.said.sample_id }}{% if one.said.identifiedBy %}, {{ one.said.identifiedBy }}{% endif %}{% if one.on %}, {{ one.on }}{% endif %}</p>
+        {% if one.said.identificationRemarks %}<p class="whitespace-pre-line break-words text-gray-700">{{ one.said.identificationRemarks }}</p>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
 
   {% if updates %}
-  <details class="card mt-4" data-testid="updates">
-    <summary class="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-gray-700">Updates</summary>
+  <details class="card group mt-4" data-testid="updates">
+    <summary class="flex min-h-11 cursor-pointer items-center justify-between text-sm font-semibold text-gray-700">Updates <i class="fi fi-rr-angle-small-down text-gray-400 transition-transform group-open:rotate-180" aria-hidden="true"></i></summary>
     <ul class="divide-y divide-gray-100 text-sm">
       {% for update in updates %}
       <li class="py-2">
         <p class="text-gray-500">{{ update.when|date:"j M Y H:i" }}, record {{ update.record }}: {{ update.kind }}</p>
-        {% for label, was, became in update.changes %}
-        <p class="whitespace-pre-line break-words text-gray-900"><strong>{{ label }}</strong>: {{ was|default:"empty" }} <i class="fi fi-rr-arrow-right text-xs text-gray-400" aria-label="became" role="img"></i> {{ became|default:"empty" }}</p>
+        {% for label, was, became in update.values %}
+        <p class="whitespace-pre-line break-words text-gray-900"><strong>{{ label }}</strong>: {{ was|default_if_none:"empty" }} <i class="fi fi-rr-arrow-right text-xs text-gray-400" aria-label="became" role="img"></i> {{ became|default_if_none:"empty" }}</p>
         {% endfor %}
       </li>
       {% endfor %}
     </ul>
+  </details>
+  {% endif %}
+
+  {% if at_the_lab %}
+  <details class="card group mt-4" data-testid="at-the-lab">
+    <summary class="flex min-h-11 cursor-pointer items-center justify-between text-sm font-semibold text-gray-700">As the lab wrote it <i class="fi fi-rr-angle-small-down text-gray-400 transition-transform group-open:rotate-180" aria-hidden="true"></i></summary>
+    {% for row in at_the_lab %}
+    <h3 class="card-label mt-3">Record {{ row.record }}</h3>
+    <dl class="mt-1 divide-y divide-gray-100 text-sm">
+      {% for label, value in row.values %}
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-x-4 py-1.5"><dt class="text-gray-500">{{ label }}</dt><dd class="sm:col-span-2 min-w-0 whitespace-pre-line break-words text-gray-900">{{ value }}</dd></div>
+      {% endfor %}
+    </dl>
+    {% endfor %}
   </details>
   {% endif %}
 </section>

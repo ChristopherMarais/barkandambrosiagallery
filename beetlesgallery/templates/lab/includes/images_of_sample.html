@@ -1,6 +1,6 @@
-{% load beetle_tags %}{% comment %} The images of a vial or a record (images_of_samples in lab/templatetags/lab_links.py), like "Other images of this specimen". {% endcomment %}
+{% load beetle_tags lab_names %}{% comment %}The images of a vial or a record (images_of_samples in lab/templatetags/lab_links.py), like "Other images of this specimen".{% endcomment %}
 {% if images %}
-  <section id="sample-images" data-testid="sample-images">
+  <section id="sample-images" class="scroll-mt-32" data-testid="sample-images">
     <h2 class="section-heading mt-8">Images</h2>
     <div class="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2">
       {% for image in images %}
@@ -12,10 +12,10 @@
           <span class="w-full h-full flex items-center justify-center bg-black/5"><i class="fi fi-rr-picture text-sm text-gray-400" aria-hidden="true"></i></span>
           {% endif %}
         </span>
-        <span class="mt-1 block text-xs text-gray-700 break-words">{% if image.taxon %}<i>{{ image.taxon }}</i>{% else %}Unidentified{% endif %}</span>
+        <span class="mt-1 block text-xs text-gray-700 break-words">{% if image.taxon %}{{ image.taxon.scientific_name|scientific:"species" }}{% else %}Unidentified{% endif %}</span>
       </a>
       {% endfor %}
     </div>
-    {% if more > 0 %}<a href="{% url 'beetles_image_browser' %}?q={{ search|urlencode }}" class="mt-2 inline-block text-sm underline hover:text-black hit-area" data-testid="more-images">and {{ more|digit_groups }} more</a>{% endif %}
+    {% if more > 0 %}<a href="?images=all#sample-images" class="mt-2 inline-block text-sm underline hover:text-black hit-area" data-testid="more-images">and {{ more|digit_groups }} more</a>{% endif %}
   </section>
 {% endif %}

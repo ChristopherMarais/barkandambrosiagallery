@@ -47,7 +47,7 @@
       </div>
       <div class="p-4 sm:p-6 overflow-y-auto space-y-5">
         {% if staging %}
-        <p class="text-sm text-gray-700" data-testid="not-on-staging">This is the staging site. The lab's samples are never loaded here.</p>
+        <p class="text-sm text-gray-700" data-testid="not-on-staging">This is the staging site. The samples here are made up, and the lab's own are never loaded here.</p>
         {% else %}
         {% include "beetles/includes/drop_zone.html" with input_id="samples-file" name="file" label="Copy of the lab's database" type_label=".sqlite" max_mb=max_mb accept=".sqlite,.sqlite3,.db" required=True small=True %}
         <p class="text-sm text-gray-600">The file is checked first. You see what would be updated, and nothing is loaded until you say so. Passwords and email addresses in it are not copied, and the file itself is not kept.</p>
@@ -68,7 +68,7 @@
               <a href="{% url 'samples_load' load.pk %}" class="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-gray-50 transition">
                 <span class="min-w-0">
                   <span class="block font-medium text-gray-900 truncate">{{ load.file_name }}</span>
-                  <span class="block text-xs text-gray-500">{{ load.by|default:"" }}{% if load.by %}, {% endif %}{{ load.made_at|date:"j M Y" }}</span>
+                  <span class="block text-xs text-gray-500">{% if load.by %}{{ load.by.username|player_name }}, {% endif %}{{ load.made_at|date:"j M Y" }}</span>
                 </span>
                 <span class="shrink-0 text-xs">{% if load.state == "checked" %}<span class="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">{{ load.get_state_display }}</span>{% else %}<span class="text-gray-500">{{ load.get_state_display }}</span>{% endif %}</span>
               </a>

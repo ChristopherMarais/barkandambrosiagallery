@@ -7,14 +7,14 @@ from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_PRIVATE
 from beetlesgallery.beetles_app.models import AreaGrant
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 from beetlesgallery.lab.testing import make_sample, person
-from beetlesgallery.lab.visible import visible_samples
+from beetlesgallery.lab.visible import read, visible_samples, with_everything
 
 
 class VisibleSamplesTests(PageBehaviourCase):
     def setUp(self):
         super().setUp()
         self.public = make_sample()
-        self.private = make_sample(uffeIsPublic=0)
+        self.private = make_sample(public=False)
 
     def seen_by(self, user):
         return set(visible_samples(user))
@@ -31,6 +31,25 @@ class VisibleSamplesTests(PageBehaviourCase):
         user = person("was-in-the-lab", SAMPLES_PRIVATE)
         AreaGrant.objects.create(user=user, area=SAMPLES_BROWSE, allowed=False)
         self.assertEqual(self.seen_by(user), set())
+
+    def test_a_whole_vial_is_public_or_private(self):
+        make_sample(vial=7, public=False)
+        also = make_sample(vial=7)
+        self.assertNotIn(also, self.seen_by(person("reader", SAMPLES_BROWSE)))
+
+    def test_what_a_sample_is_now_comes_with_it(self):
+        make_sample(species="Madeupus primus", is_current=False).identifications.create(scientificName="Madeupus alter")
+        self.assertEqual([sample.current and sample.current.scientificName for sample in
+                          visible_samples(self.superuser).select_related("current__taxon").order_by("id")],
+                         [None, None, "Madeupus alter"])
+
+    def test_reading_all_of_them_is_one_query(self):
+        """Also for those that nobody has identified."""
+        make_sample(species="Madeupus primus", project="Made up")
+        samples = with_everything(visible_samples(self.superuser)).order_by("id")
+        with self.assertNumQueries(1):
+            self.assertEqual([(sample.current and sample.current.taxon.genus, sample.vial.project and sample.vial.project.name, sample.vial.event.country)
+                              for sample in read(samples)], [(None, None, ""), (None, None, ""), ("Madeupus", "Made up", "")])
 
     def test_an_account_that_is_switched_off_sees_nothing(self):
         user = person("gone", SAMPLES_PRIVATE)
@@ -57,10 +76,10 @@ class PageTests(PageBehaviourCase):
             self.assertEqual(self.page(user).status_code, 200)
 
     def test_the_numbers_are_of_what_the_person_may_see(self):
-        make_sample(uffeVialID=1)
-        make_sample(uffeVialID=1)
-        make_sample(uffeVialID=2, uffeIsPublic=0)
-        make_sample(uffeIsPublic=0)
+        make_sample(vial=1, species="Madeupus primus")
+        make_sample(vial=1, species="Madeupus alter")
+        make_sample(vial=2, species="Madeupus alter", public=False)
+        make_sample(public=False)
         reader = person("reader", SAMPLES_BROWSE)
         self.assertEqual(self.numbers(reader), (2, 1))
         self.assertEqual(self.numbers(person("lab", SAMPLES_PRIVATE)), (4, 2))
@@ -68,7 +87,7 @@ class PageTests(PageBehaviourCase):
     def test_only_private_samples_look_like_no_samples(self):
         reader = person("reader", SAMPLES_BROWSE)
         without_any = self.page(reader).content.decode()
-        make_sample(uffeIsPublic=0)
+        make_sample(public=False)
         with_private = self.page(reader).content.decode()
         for page in (without_any, with_private):
             self.assertIn('data-testid="samples-empty"', page)

@@ -41,8 +41,9 @@ def scrub_emails():
 
 def empty_lab_tables():
     """
-    Empty the lab's sample tables. Returns the number of rows removed: normally 0, because staging_refresh.sh already
-    leaves them behind. All in one statement, so it stops if a table outside the lab's points to a sample.
+    Empty the lab's sample tables. Returns the number of rows removed: normally 0 after a refresh, because
+    staging_refresh.sh already leaves them behind, and only the made-up ones after a deploy (made_up_samples). All in one
+    statement, so it stops if a table outside the lab's points to a sample.
     """
     quote = connection.ops.quote_name
     with transaction.atomic(), connection.cursor() as cursor:

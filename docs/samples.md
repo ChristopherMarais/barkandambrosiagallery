@@ -11,144 +11,160 @@ It is being built in small steps. This page says what is there now.
 |---|---|
 | Browse samples | The section, with the samples that are public |
 | See private samples | Also the samples that are not public, and the lab notes. Includes browsing |
+| Edit samples | Say which of our species a name of the lab is. Includes seeing private samples |
 | Load samples | Load a copy of the lab's database. Includes seeing private samples, because the file has all of them |
 
 - Only a superuser can give these, one person at a time. They cannot be opened to every account, and an access request
   cannot give them.
 - Somebody without "See private samples" gets no hint that there are more: a private sample is left out of lists,
   searches, links and numbers.
-- A sample is public when the lab marked it public, and its waiting time (some have one: a number of days after it was
-  entered) is over. When that cannot be worked out, it stays private.
+- A vial is public from a certain day, or not at all. The beetles in it are as public as the vial.
 
 In the code: whatever shows samples starts at `visible_samples(user)` in `beetlesgallery/lab/visible.py`.
 
 ## Finding samples
 
-**Samples** opens the list: one row for each kind of beetle in a vial, newest vial first, 50 a page.
+**Samples** opens the list: one row for each kind of beetle in a vial, newest vial first, 50 a page. A species of our
+species list links to its page in the gallery. A name that is not in the list is shown as it was given, marked "not in
+our list".
 
 - **The search box.** A number finds the vial with that number and the record with that number, the vial first.
-  `vial 12` means only the vial, `UFFE 12` only the record. Otherwise every word has to be found somewhere: species (also
-  its genus and tribe), country, state, county, place, collectors, host, project, field number. With "See private
-  samples" also the lab notes.
-- **Filters.** Species or group, country, state, collector, host, project, how it was collected, kept in, collected from
-  and until (a year or a date; a sample counts when its own period overlaps), and with "See private samples" only the
-  ones that are not public. What they offer is only what the person may see.
+  `vial 12` means only the vial, `UFFE 12` only the record. Otherwise every word has to be found somewhere: the name (ours,
+  and as given or on the label), tribe, subfamily, country, state, county, place, collectors, host, project, field number,
+  and the year it was collected. With "See private samples" also the lab notes.
+- **Filters.** Subfamily, tribe, genus and species of our list, "Not in our species list" or "Not identified", country,
+  state, collector, host, project, how it was collected, kept in, collected from and until (a year or a date; a sample
+  counts when its own period overlaps), and with "See private samples" only the ones that are not public. What they offer
+  is only what the person may see.
+- **One collecting event.** `?event=123` shows all samples of the event that record 123 is from. It goes by a record, not
+  by the event's own number, because that number can be the one of a private record.
+- **One name of the lab.** `?name=12` shows all samples with that name of the lab's own list. The numbers of samples in
+  Samples, Names are links to it.
 - The search and the filters are in the address, so a list can be bookmarked or sent to somebody.
 
-**The page of a vial** (`/samples/vial/<number>/`) shows on top what its beetles share, then each kind of beetle, with
-"All fields" and the "Updates" since it was first loaded. A value that is not the same for all of them is shown at each
-one instead. `/samples/record/<number>/` is the address of one record: it goes to the record on its vial's page, and
-shows it by itself when it has no vial.
+**The page of a vial** (`/samples/vial/<number>/`) shows, from the top: its beetles and what each is said to be, the
+collecting event, the other vials from that event, the vial's own fields and earlier identifications. People with "See
+private samples" also get the "Updates" of the lab's rows and "As the lab wrote it", the lab's own row as it last came.
+`/samples/record/<number>/` is the address of one record: it goes to the record on its vial's page, and shows it by itself
+when it is not in a vial with a number.
 
-How values are written (dates, names of people, what counts as not filled in) is in one place, `lab/shown.py`; the
-search and the filters are in `lab/browse.py`. Lab notes, the public mark, the waiting days and "Related samples" (which
-names other records) are only for people with "See private samples", also in the updates.
-
-## Samples and images
-
-The specimen ID of an image can be a number of the lab: `Vial_12` is what is in vial 12, `UFFE 345` is record 345. Only a
-whole match counts. Capitals and zeros in front make no difference, and between the word and the number can be a space, an
-underscore, a colon or nothing. `Vial_12a` is not a number of the lab. The two are put together when somebody opens a page,
-so nothing is stored.
-
-- **On the page of an image:** the block "Sample", with the vial, the species at the lab, where, when and by whom it was
-  collected, and the host. When a vial has several kinds of beetles, the one of the image comes first and the others are
-  under "Also in this vial". When the lab has another species, the block starts with that.
-- **On the page of a vial or a record:** its images, at most 24, and a link to all of them in the image browser.
-- **Samples, Names:** the beetles that have another name on the other side, one row for each specimen ID. "Different" has
-  those with a species on both sides, "Only at the lab" and "Only here" those with a species on one side: the other side
-  has nothing, or only a group such as a genus. Nothing can be changed there.
-
-Who sees it:
-
-- Only people with "Browse samples". For everybody else the page of an image is what it was, without a question to the
-  database. For the people who do see samples no cache on the way may keep that page (`Cache-Control: no-store`).
-- A private sample is not in a block, a row or a number for somebody without "See private samples". It is not compared
-  either: a row that is missing because a private sample has the same name as we do would say that it is there.
-- Only images that the person may open in the gallery are shown and counted.
-- A sample that is gone at the lab only shows on its own page.
-
-In the code: `lab/links.py`, `lab/templatetags/lab_links.py` and `lab/names_views.py`.
-
-## The lab's names and ours
-
-The lab has a species list of its own. `OurNames().find(name)` in `lab/names.py` says what a row of it is in our list, and
-how that was found:
-
-1. **Same name.** Genus and species are the same. Capitals, author, year and subgenus make no difference.
-2. **Older name.** It is a synonym in our list, or the accepted or the original name that the lab has for it is in our list.
-3. **Written another way.** In the same genus: another ending (*niger*, *nigra*) or a letter more or less. In another genus:
-   only in the same tribe, and only when the years are at most two apart.
-4. **Not found.** Then the answer is the smallest group of ours that it is in: genus, subtribe, tribe or subfamily. That is
-   also the answer for a name that is only a group, or a morphospecies.
-
-`confirm` says that the answer is only a suggestion, and that a person has to look at it. That is always so for "written
-another way", and for an answer with several species: an older name of two species, or a name in our list for which the lab
-gives another species of ours as the accepted name.
-
-How good the suggestions are was tried with names that are in both lists: hide one, and look for it again. 92 in 100 of the
-suggestions were right. Without the rule about the tribe and the years, most of the names of species that we do not have
-got a wrong one.
-
-The tab "Names" counts a suggestion as the same species, so that two names of one species are never listed as different.
+How values are written (dates, places) is in one place, `lab/shown.py`, and the names of species in
+`lab/templatetags/lab_names.py`. The search and the filters are in `lab/browse.py`. Lab notes, from when a vial is public, the updates, the lab's row and "Related samples" (which names other
+records) are only for people with "See private samples".
 
 ## Loading a copy of the lab's database
 
-Samples, Data, "Load samples". It takes an SQLite file of the lab's database, up to 95 MB.
+Until the lab enters its samples here, they come from its own database. Samples, Data, "Load samples" takes an SQLite file of
+it, up to 95 MB.
 
 1. **Choose the file.** Only our tables and columns are taken out of it. The lab's passwords and email addresses are not
    copied, and the file itself is not kept.
 2. **Look at the check.** For every table: how many rows are new, updated, gone or back, and which fields are updated in
-   how many samples. Nothing is loaded yet. There is a warning when the file is older than the samples here, when more than
+   how many samples. Below that: how many samples get an entry of our species list, and how many names somebody has to
+   decide about. Nothing is loaded yet. There is a warning when the file is older than the samples here, when more than
    1 in 100 samples are missing from it, when more than 1 in 5 would be updated, and when the lab has a new column.
 3. **Load or discard it.** Loading does all of it or nothing. It compares again, in case something was updated in between.
 
-A file with nothing new in it is done at once. A new file takes the place of one that is still waiting for an answer.
+A new file takes the place of one that is still waiting for an answer.
 
-What every row was before is kept in `lab_update`: the table, the number of the row, what happened, and for each field the
-old and the new value. `lab_load` says which file it came from, who loaded it and when.
-
-- The two steps run in the background, in the heavy queue (`tasks.py`). While one is busy its page says "Loading" and opens
-  the result by itself. After 15 minutes it offers to discard it: then the server is busy, or the worker was stopped halfway.
-  Stopped halfway means that nothing was loaded.
-- Nothing can be loaded on the staging site.
+- The two steps run in the background, in the heavy queue (`tasks.py`), and take less than half a minute each. While one is
+  busy its page says "Loading" and opens the result by itself. After 15 minutes it offers to discard it: then the server is busy,
+  or the worker was stopped halfway. Stopped halfway means that nothing was loaded.
+- Nothing can be loaded on the staging site. It has made-up samples instead (`docs/staging.md`). To get the same ones on your
+  own computer: `python manage.py made_up_samples`, while there are no samples yet.
 - Tables and columns that we do not copy are listed under "Also in the file, but not copied", or as a warning. To copy one,
-  add it to `models.py` with a migration. A column we leave out on purpose goes in `LAB_LEFT_OUT`.
+  add it to `TABLES` in `at_the_lab.py`. A column we leave out on purpose goes in `left_out` there.
 - `dateLastModified` is in UTC in the lab's own exports; its other times are local time.
 
-In the code: `beetlesgallery/lab/loading.py`. The check and the loading are the same walk through the rows, so what is loaded
-is what the check said.
+### What becomes of a row of the lab
+
+Every row is kept in `lab_row` exactly as it came, and `lab_update` keeps what it was before, with the file it came from. The
+samples are made from those rows, all of them again with every load (`loading.py`). Their numbers stay the same.
+
+At the lab, a row is one kind of beetle in one vial, and all about the vial and the collecting is repeated in each row. So
+(`at_the_lab.py`):
+
+- The rows of a vial should say the same about it. Where they do not, the first one that says something counts, and the vial
+  is listed under "Worth a look".
+- Vials share a collecting event when everything about it is the same, and it is known where and when it was and who collected.
+- `2017-06-00` becomes `2017-06`. "Collected until" makes it a range. A range the wrong way round is turned round and listed.
+- "not recorded" and "unknown" become empty, but a remark stays as it is.
+- Values that differ only in capitals and spaces get the most common way of writing, or that of the lab's own list.
+- A name in place of a user name: "Collected by", "Identified by" and "Entered by" are always people.
+- A date that does not exist or a place that is not on Earth is left out and listed.
+- A vial is public when all its records are marked public and their waiting time after entering is over. When that cannot be
+  worked out, it stays private.
+- What only says something about the row at the lab, such as who edited it last, stays in `lab_row`.
+
+`lab_values()` turns a sample into a row of the lab again. That is how the tests make sure that nothing gets lost without
+being said.
+
+## The lab's names and ours
+
+There is one species list, the gallery's. The lab has a list of its own, and its numbers say nothing about ours. So with every
+load, each name of the lab is looked up in our list (`names.py`). The answer is kept with the name, in `lab_name`, and all
+samples with that name follow. Our own list never gets anything from the lab by itself.
+
+| What is found | What happens |
+|---|---|
+| The same name, or an older name of one species | That is the entry. The year may be 2 off, because books do not agree on it |
+| Only a genus, subtribe, tribe or subfamily | The entry is that group's row in our list: "Xyleborus sp. undetermined" |
+| The same name with another year | A person decides: it can be another beetle with the same name |
+| An older name of several species, or one that the lab itself has under another species of ours | A person decides |
+| Almost the same: another ending, a typing error, or another genus of the same tribe | A person decides |
+| Nothing | A person decides. The only suggestion is the group that the lab has it in |
+
+**Samples, Names** has these names in three lists: To decide, Decided and Found. It takes the switch "Edit samples".
+
+- One answer for each name: a suggestion, an entry found with "Search our list", or "Not in our list". It can be undone, and
+  what was found for sure can be changed too. Who decided what, and when, is kept (`lab_historicalname`).
+- What a person decided stays, also with the next copy of the lab's database. What was found for sure stays as well, even
+  when that species gets another name here: the samples hold its species ID.
+- A name is asked again when its entry is gone from our list. After "Not in our list" it is asked again when there is
+  something new in our list that it can be.
+- A name that no sample has is not asked about.
+- When our list is updated, in the species editor or as a whole new table, all names are looked up again right after it.
+  Samples of a species that becomes part of another one follow at once (`beetles_app/species_list.py`).
+- Nobody can decide while a copy is checked or loaded, which is less than half a minute: the page says so (`locking.py`).
+
+How good the suggestions are was tried on our own list. Each of the 5 625 older names in it was hidden in turn: 56 in 100 got
+a suggestion, and in 87 in 100 of those the right species was among them. Of 3 000 names with a typing error in it, 96 in 100
+got a suggestion, nearly always the right one. That is why a person looks at them, and nothing is taken over by itself.
 
 ## The tables
 
-The section is its own Django app, `beetlesgallery/lab/`. Each table of the lab's database that is in use there has one
-here (`models.py`):
+The section is its own Django app, `beetlesgallery/lab/` (`models.py`):
+
+    collecting event  1-n  vial  1-n  sample  1-n  identification  n-1  the gallery's species list
 
 | Table | What a row is |
 |---|---|
-| `lab_sample` | One kind of beetle in one vial. This is the main table |
-| `lab_taxon` | A name in the lab's species list |
-| `lab_project`, `lab_protocol`, `lab_country` | The lab's fixed lists |
-| `lab_person` | Who the user names in the samples are. Names only: no passwords, no email addresses |
-| `lab_photo` | What the lab knows about a photo. The picture itself is not here |
-| `lab_load`, `lab_update` | Ours, not the lab's: which files were loaded, and what every row was before |
+| `lab_event` | One time that somebody collected somewhere: where, when, who and how |
+| `lab_vial` | A vial with beetles from one event, with its host, project, owner and lab notes. A pin or a slide is one too, but has no number |
+| `lab_sample` | One kind of beetle in a vial: how many, sex, life stage |
+| `lab_identification` | What somebody says a sample is. One of them counts, the earlier ones stay |
+| `lab_name`, `lab_historicalname` | A name in the lab's own species list, which entry of ours it is, and who said so |
+| `lab_project` | A project of the lab |
+| `lab_row` | A row of the lab's own database, exactly as it last came. The tables above are made from these |
+| `lab_load`, `lab_update` | Which files were loaded, and what every row of the lab was before |
+
+Two numbers matter. The **vial number** is written on the vial (`Vial_12` on an image). The **record number** belongs to one
+kind of beetle (`UFFE 34` on an image): it is the id of the sample, and part of its permanent ID. Neither is ever used again.
 
 Rules for these tables:
 
 1. **Every table starts with `lab_`, and no other table does.** That is what keeps the samples off the staging site
    (`docs/staging.md`). Tables outside this app never point to one of these.
-2. **The field names are the lab's own**, mostly from [Darwin Core](https://dwc.tdwg.org/terms/), the standard for
-   collections. So a field here is easy to find at the lab, and the other way round.
-3. **Every value stays exactly as the lab has it.** Dates are text, because the lab writes `2017-06-00` when it does not
-   know the day. "Not filled in" and "filled in with nothing" are kept apart.
-4. **Our own columns are worked out from the lab's values**, by `Sample.derive()`: the first and last day it can have been
-   collected, from when it is public, and the row in the species list.
-5. **Nothing is deleted because it is gone at the lab.** The row is marked with the day (`gone_since`).
-
-Two numbers matter: the **vial number** (`uffeVialID`) is written on the vial, and the **record number** (`uffeID`) belongs
-to one kind of beetle in it. Some samples have no vial.
-
-The numbers of the lab's species list have nothing to do with the gallery's species IDs.
+2. **The fields are called what [Darwin Core](https://dwc.tdwg.org/terms/) calls them**, the standard for collections, wherever
+   it has a word for it. A test knows the terms, and the few names that are our own.
+3. **There is one species list, the gallery's.** An identification holds the species ID, like the images do. When only the
+   genus is known, it is the row "Xyleborus sp. undetermined". `scientificName` is the name as it was given at the time, and
+   it stays the way it was written.
+4. **Everything is written down once.** Two vials from the same event share its row, and the beetles of a vial share the vial.
+5. **One way of writing things.** A text that is not filled in is empty, never "not recorded". Dates are as precise as they are
+   known: `2017`, `2017-06`, `2017-06-14`, or from one to another, `2017-06-14/2017-06-28` (ISO 8601). For searching, an event
+   also has the first and the last day of that.
+6. **A whole vial is public or private**: `public_from` is the day from which it is public, and empty when it is not.
 
 ## Tests
 

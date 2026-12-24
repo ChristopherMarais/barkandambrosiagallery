@@ -1,119 +1,133 @@
 """
-Which images are of which samples, and whether the lab and the gallery call a beetle the same (docs/samples.md, "Samples
+Which images are of which samples, and whether the lab and the gallery say the same about a beetle (docs/samples.md, "Samples
 and images").
 
 The specimen ID of an image can be a number of the lab: "Vial_12" is what is in vial 12, "UFFE 345" is record 345. Most
 images are not of the lab's samples. The two are put together when somebody looks, so nothing here is stored.
 """
 import re
-from functools import cached_property
+from collections import defaultdict
 
-from django.db.models import Q
-from django.db.models.functions import Lower, Trim
+from django.db.models import Func, IntegerField, Q, Value
+from django.db.models.functions import Cast, Lower, Trim
 
 from beetlesgallery.beetles_app.areas import BROWSE_IMAGES, DETAILS, has_area
 from beetlesgallery.beetles_app.models import Beetles
 
-from . import models as lab
-from .names import OurNames, as_species, species_here
-from .visible import visible_samples
+from . import visible
+from .names import RANKS, species_here
 
 # --- Numbers ---
 
 VIAL, RECORD = "vial", "uffe"         # how a specimen ID with a number of the lab starts
 BETWEEN = ("", " ", "_", ":", ": ")   # what can stand between that and the number
 DIGITS = 9                            # at most, with the zeros in front
-LAB_ID = re.compile(rf"({VIAL}|{RECORD})(?:{'|'.join(BETWEEN)})([0-9]{{1,{DIGITS}}})")
+LAB_ID = {kind: rf"{kind}(?:{'|'.join(BETWEEN)})([0-9]{{1,{DIGITS}}})" for kind in (VIAL, RECORD)}
 SPECIMEN = Lower(Trim("depicts_specimen"))   # exactly what beetles_lower_specimen_idx holds, so that it is used
 
 
 def read(specimen_id):
     """(VIAL or RECORD, the number), or None for a specimen ID that is not a number of the lab. Only a whole match counts."""
-    found = LAB_ID.fullmatch((specimen_id or "").strip(" ").lower())
-    return (found[1], int(found[2])) if found and int(found[2]) else None
+    for kind, written in LAB_ID.items():
+        found = re.fullmatch(written, (specimen_id or "").strip(" ").lower())
+        if found and int(found[1]):
+            return kind, int(found[1])
+    return None
 
 
-def spellings(kind, number):
-    """Every way of writing a specimen ID that read() understands: with these the database can use its index."""
-    return [f"{kind}{between}{number:0{digits}}" for between in BETWEEN for digits in range(len(str(number)), DIGITS + 1)]
+def number_in(kind):
+    """What read() says, worked out by the database: the way to ask about all images at once. 0 or None is no number."""
+    return Cast(Func(SPECIMEN, Value(f"^{LAB_ID[kind]}$"), function="substring"), IntegerField())
 
+
+def spellings(numbers):
+    """Every specimen ID that read() takes for one of these numbers. The way to find the images of a few: this uses the index."""
+    return [f"{kind}{between}{number:0{digits}}" for kind, number in numbers for between in BETWEEN
+            for digits in range(len(str(number)), DIGITS + 1)]
+
+
+# --- Samples and their images ---
 
 def samples_with(numbers, user):
-    """The samples with these numbers (from read) that this person may see and that are still at the lab."""
+    """The samples with these numbers (from read) that this person may see and that are still at the lab, with everything."""
     vials, records = ([number for kind, number in numbers if kind == wanted] for wanted in (VIAL, RECORD))
-    return (visible_samples(user).filter(Q(uffeVialID__in=vials) | Q(uffeID__in=records), gone_since=None)
-            .select_related("taxon").order_by("uffeID"))
+    samples = visible.visible_samples(user).filter(Q(vial__number__in=vials) | Q(pk__in=records), gone_since=None)
+    return list(visible.read(visible.with_everything(samples).order_by("pk")))
+
+
+def sees_images(user):
+    return has_area(user, BROWSE_IMAGES) and has_area(user, DETAILS)
 
 
 def visible_images(user):
-    """The image records this person may open in the gallery. `specimen` is the specimen ID in the way it is indexed."""
-    images = Beetles.objects.filter(is_deleted=False, image_asset__is_deleted=False).annotate(specimen=SPECIMEN)
-    return images if has_area(user, BROWSE_IMAGES) and has_area(user, DETAILS) else images.none()
+    """
+    The image records this person may open in the gallery. `specimen` is the specimen ID in the way it is indexed, `vial` and
+    `record` are the number in it.
+    """
+    images = Beetles.objects.filter(is_deleted=False, image_asset__is_deleted=False).annotate(
+        specimen=SPECIMEN, vial=number_in(VIAL), record=number_in(RECORD))
+    return images if sees_images(user) else images.none()
+
+
+def numbers_of(sample):
+    """What an image of this sample can have in its specimen ID. An image of a vial is one of each beetle in it."""
+    return {(VIAL, sample.vial.number), (RECORD, sample.pk)} if sample.vial.number else {(RECORD, sample.pk)}
 
 
 def images_of(samples, user):
+    """The images of these samples. Give it only samples this person may see: an image of another one would give it away."""
+    return visible_images(user).filter(specimen__in=spellings(set().union(*map(numbers_of, samples))))
+
+
+def count_images(samples, user):
+    """{record number: how many images there are of this sample}."""
+    found = defaultdict(set)   # {number: its images}
+    for specimen_id, image in images_of(samples, user).values_list("depicts_specimen", "image_asset"):
+        found[read(specimen_id)].add(image)
+    return {sample.pk: len(set().union(*(found[number] for number in numbers_of(sample)))) for sample in samples}
+
+
+def has_images(user):
+    """Which samples have an image that this person may see: to filter samples with, or exclude them."""
+    images = visible_images(user)
+    return (Q(vial__number__in=images.filter(vial__gt=0).values("vial"))
+            | Q(pk__in=images.filter(record__gt=0).values("record")))
+
+
+# --- What both sides say ---
+
+DIFFERENT, ONLY_LAB, ONLY_HERE = "different", "lab", "here"
+
+
+def is_species(entry):
+    """Whether an entry of our list is a species. It is not when only the group is known: "Xyleborus sp. undetermined"."""
+    return bool(entry and species_here(entry.scientific_name))
+
+
+def same(one, other):
+    """Whether two entries of our list say the same. A species and its subspecies do."""
+    return bool(one and other) and (
+        one == other or is_species(one) and species_here(one.scientific_name) == species_here(other.scientific_name))
+
+
+def can_be(here, at_lab):
     """
-    The images of these samples, one record for each image. Give it only samples this person may see: an image of another
-    record in the same vial would say that there is one.
+    Whether the lab leaves room for our species. It does when it has no entry of our list (nobody has said what it is, or by a
+    name that we do not have), and when it only has a group that the species is in.
     """
-    numbers = {(VIAL, sample.uffeVialID) for sample in samples if sample.uffeVialID} | {(RECORD, sample.uffeID) for sample in samples}
-    ids = [spelling for kind, number in numbers for spelling in spellings(kind, number)]
-    return (visible_images(user).filter(specimen__in=ids).select_related("image_asset", "taxon")
-            .order_by("image_asset", "id").distinct("image_asset"))
+    if at_lab is None:
+        return True
+    group = at_lab.scientific_name.split()[0]
+    return not is_species(at_lab) and group in [getattr(here, rank) for rank in RANKS]
 
 
-# --- Names ---
-
-SAME, DIFFERENT, ONLY_LAB, ONLY_HERE = "same", "different", "lab", "here"
-
-
-class Comparison:
+def compare(here, at_lab):
     """
-    Compares our name of a beetle (a row of our species list, or None) with the lab's names for it (name_at_lab, of each sample
-    it can be of). Make one for a page: it reads our species list once, and only when the two sides do not write the same name.
+    DIFFERENT, or which side is the only one with a species. None when both say the same, or neither has a species. `here` is the
+    entry of our list for an image, and `at_lab` those of the samples it can be of. An entry is None when there is none.
     """
-    def __init__(self):
-        self._found = {}   # {a name of the lab: the answer}, because many samples have the same one
-
-    @cached_property
-    def _ours(self):
-        return OurNames()
-
-    def find(self, name):
-        """What a name of the lab is in our list (names.Answer)."""
-        key = name.pk or name.scientificName
-        if key not in self._found:
-            self._found[key] = self._ours.find(name)
-        return self._found[key]
-
-    def match(self, taxon, names):
-        """The first of the lab's names that is our species, or None."""
-        here = species_here(taxon.scientific_name) if taxon else ""
-        if not here:
-            return None
-        same = (name for name in names if as_species(name.scientificName) == here)
-        other_name = (name for name in names if here in [as_species(one.name) for one in self.find(name).species])
-        return next(same, None) or next(other_name, None)
-
-    def compare(self, taxon, names):
-        """SAME, DIFFERENT, ONLY_LAB or ONLY_HERE (which side has a species), or None when neither has one."""
-        if self.match(taxon, names):
-            return SAME
-        at_lab = [self.find(name) for name in names]
-        groups = [answer.group for answer in at_lab if not answer.is_species]
-        if not (taxon and species_here(taxon.scientific_name)):
-            return ONLY_LAB if len(groups) < len(at_lab) else None
-        # Next to another species in the vial, a group can still be the beetle of the image
-        if len(groups) == len(at_lab) or any(can_hold(group, taxon) for group in groups):
-            return ONLY_HERE
-        return DIFFERENT
-
-
-def name_at_lab(sample):
-    """The lab's name of a sample: the one in its species list, or else what the sample itself says."""
-    return sample.taxon or lab.Taxon(scientificName=sample.scientificName)
-
-
-def can_hold(group, taxon):
-    """Whether one of our species can be in a group of the lab. A group that we do not have, an order for example, can hold any."""
-    return group is None or (getattr(taxon, group.rank) or "").lower() == group.name.lower()
+    if any(same(here, entry) for entry in at_lab):
+        return None
+    if not is_species(here):
+        return ONLY_LAB if any(map(is_species, at_lab)) else None
+    return ONLY_HERE if any(can_be(here, entry) for entry in at_lab) else DIFFERENT

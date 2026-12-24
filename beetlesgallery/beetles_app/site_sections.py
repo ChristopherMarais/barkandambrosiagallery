@@ -18,7 +18,8 @@ from django.urls import reverse
 from .areas import (
     ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, GAME_ADMIN,
     GAME_HISTORY, GAME_PLAY, GAME_STATISTICS, GAME_UNLOCKS, LOAD_DATA, MY_DATA, NOTICE,
-    PREDICTIONS, SAMPLES_BROWSE, SAMPLES_LOAD, SPECIES, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, UPDATE, UPLOAD, has_area,
+    PREDICTIONS, SAMPLES_BROWSE, SAMPLES_EDIT, SAMPLES_LOAD, SPECIES, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, UPDATE, UPLOAD,
+    has_area,
 )
 
 # A page's context may hold these two keys: {tab key: address} to point a tab somewhere else on this page (e.g. the
@@ -101,7 +102,8 @@ SECTIONS = (
     # The lab's samples (docs/samples.md): selected people only, so nobody else sees the section in a menu either
     Section("samples", "Samples", "fi-rr-test-tube", "Look up the lab's vials and their beetles.", (
         Tab("browse", "Browse", "samples", ("/samples/",), SAMPLES_BROWSE),
-        Tab("names", "Names", "samples_names", ("/samples/names/",), SAMPLES_BROWSE),
+        Tab("names", "Names", "samples_names", ("/samples/names/",), SAMPLES_EDIT),
+        Tab("compare", "Compare", "samples_compare", ("/samples/compare/",), SAMPLES_BROWSE),
         Tab("data", "Data", "samples_data", ("/samples/data/",), SAMPLES_LOAD),
     ), access=SAMPLES_BROWSE),
     Section("ai", "AI identification", "fi-rr-sparkles", "Identify a beetle from a photo with IBBI-AI.", (
