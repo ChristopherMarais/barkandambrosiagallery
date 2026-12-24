@@ -68,6 +68,18 @@ class MoveTests(MovingCase):
                 "vial": ["Not in a vial", "Vial 7"], "country": ["Peru", "Chile"], "associatedTaxa": ["Picea", ""], "storageLocation": ["Box 1", ""],
                 "preparations": ["", "pinned"], "public_from": ["always", None]}))
 
+    def test_a_pin_that_was_added_here(self):
+        pin = editing.add(editing.new_vial, {"number": (NEXT, None)}, self.ann)
+        self.move(pin, 7)
+        self.assertEqual(list(Update.objects.filter(table="beetle", number=pin.pk).order_by("id").values_list("kind", flat=True)), ["added", "updated"])
+
+    def test_a_pin_with_more_on_it(self):
+        """Nobody can make one, but should there be one, the others stay where they are."""
+        pin, other = make_sample(id=4), make_sample(id=5)
+        Sample.objects.filter(pk=other.pk).update(vial=pin.vial)
+        self.move(pin, 7)
+        self.assertEqual(Sample.objects.get(pk=other.pk).vial, pin.vial)
+
     def test_the_event_of_a_pin_stays_when_it_has_more(self):
         pin, other = make_sample(id=4, country="Peru"), make_sample(id=5)
         Vial.objects.filter(pk=other.vial_id).update(event=pin.vial.event)

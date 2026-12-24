@@ -98,6 +98,8 @@ class MovePageTests(MovePageCase):
         self.open(MOVE, self.one)
         self.assertContains(self.page, "Move record 1</h1>")
         self.assertContains(self.page, "It is in vial 5 now.")
+        self.assertContains(self.page, 'data-field="number" data-when="numbered" data-is="this"')
+        self.assertContains(self.page, 'data-field="preparations" data-when="numbered" data-is="next none"')
         for number, problem in (("", "Type the number."), ("99", "There is no vial with this number."), ("5", "It is in this vial already."),
                                 ("0", "Ensure this value is greater than or equal to 1."), ("x", "Enter a whole number.")):
             self.send(numbered="this", number=number)
@@ -224,6 +226,22 @@ class RemovePageTests(MovePageCase):
         self.assertNotContains(page, 'data-testid="removal"')
         self.assertContains(page, "record 1: Put back")
         self.assertEqual(self.put_back(), [])   # two people pressed it
+
+    def test_twice(self):
+        """What counts is why it was removed the last time."""
+        for why in ("Lost", "Broken"):
+            editing.remove(1, why, self.ann)
+            page = self.client.get(reverse("samples_vial", args=[5]))
+            self.assertRegex(page.content.decode(), rf"Removed on [\w ]+ by ann: {why}</p>")
+            editing.put_back(1, self.ann)
+
+    def test_the_link_to_the_event(self):
+        """It goes by a beetle that is still there."""
+        Vial.objects.filter(number=7).update(event=self.one.vial.event)
+        for number in (1, 2):
+            self.assertContains(self.client.get(reverse("samples_vial", args=[5])), f"?event={number}")
+            editing.remove(number, "Lost", self.ann)
+        self.assertNotContains(self.client.get(reverse("samples_vial", args=[5])), "?event=")
 
     def test_who_still_sees_it(self):
         reader, lab = person("reader", SAMPLES_BROWSE), person("lab", SAMPLES_PRIVATE)
