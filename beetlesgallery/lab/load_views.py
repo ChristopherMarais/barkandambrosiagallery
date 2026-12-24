@@ -15,7 +15,7 @@ from beetlesgallery.beetles_app.areas import SAMPLES_LOAD, area_required
 from . import editing, loading, old_site
 from .at_the_lab import FIELDS, TABLES
 from .export_views import to_take_out
-from .models import Load, Sample, SwitchDay, Update, days_in
+from .models import Load, SwitchDay, Update, days_in
 from .tasks import bring_in_task
 from .visible import visible_samples
 
@@ -27,8 +27,9 @@ MB = 1024 * 1024
 @require_GET
 def samples_data(request):
     loads, switch_day = list(Load.objects.defer("content").select_related("by")[:20]), SwitchDay.objects.select_related("by").first()
+    here = loading.samples_here()
     return render(request, "lab/data.html", {
-        "samples": Sample.objects.filter(gone_since=None).count(), "as_of": day(loading.samples_here()["newest"]),
+        "samples": here["count"], "as_of": day(here["newest"]),
         "loads": loads, "open_load": next((load for load in loads if load.state in Load.OPEN), None),
         "take_out": {which: samples.count() for which, samples in to_take_out(request.user).items()},
         "switch_day": switch_day, "can_go_back": editing.can_go_back(),

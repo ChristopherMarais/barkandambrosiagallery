@@ -6,7 +6,7 @@ Loading a copy of the lab's database (docs/samples.md), in three steps:
 2. check(): say what loading would do. It does all of it, writes down what happened, and undoes it.
 3. bring_in(): do it, once somebody has said so. All of it or nothing.
 
-do() is the work for both: it brings our copy of the lab's rows (Row) up to date, and makes the samples from them again.
+do() is the work for both: it brings our copy of the lab's rows (rows.py) up to date, and makes the samples from them again.
 Nothing the lab ever had is deleted: a row that is gone there is marked.
 """
 import gzip
@@ -16,21 +16,20 @@ import logging
 import sqlite3
 import time
 from collections import Counter
-from itertools import groupby, islice
+from itertools import chain, islice
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import connection, transaction
-from django.db.models import Count, Max
-from django.db.models.fields.json import KT
 from django.utils import timezone
 
 from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 
 from . import locking
-from .at_the_lab import OF_THE_NAME, OF_THE_SAMPLE, PROJECT_NAMES, RECORDS, TABLES, WHOLE_NUMBERS, Reader, letters, vial_number, whole
-from .models import Event, Identification, Load, Name, Project, Row, Sample, SwitchDay, Update, Vial
+from .at_the_lab import OF_THE_NAME, OF_THE_SAMPLE, PROJECT_NAMES, RECORDS, TABLES, WHOLE_NUMBERS, Reader, letters, whole
+from .models import Event, Identification, Load, Name, Project, Sample, SwitchDay, Update, Vial
 from .names import OurNames, look_up_all, settle
+from .rows import Row, all_rows, put_rows, rows_with
 
 logger = logging.getLogger(__name__)
 
@@ -214,9 +213,9 @@ def do(load):
 
 
 def samples_here():
-    """How many samples of the lab are here, and when the last of them was updated at the lab."""
-    return Row.objects.filter(table=RECORDS, gone_since=None).aggregate(
-        count=Count("id"), newest=Max(KT("values__dateLastModified")))
+    """How many samples are here, and when the last of them was updated at the lab. The copy that was loaded last says that."""
+    newest = Load.objects.filter(state=Load.State.LOADED).order_by("-state_since").values_list("report__newest", flat=True).first()
+    return {"count": Sample.objects.filter(gone_since=None).count(), "newest": newest}
 
 
 # First our copy of the lab's rows
@@ -230,19 +229,22 @@ def compare(load):
     for name, rows, total in tables_of(load):
         counts, seen = Counter(), set()
         while some := [as_row(name, row) for row in islice(rows, ROWS_AT_ONCE)]:
-            numbers = {number for number, _ in some}
+            numbers = {row.number for row in some}
             if len(numbers) < len(some) or numbers & seen:
                 raise Unusable(f"The table {name} has the same number twice.")
             seen |= numbers
             different = list(differences(name, some))
-            for kind, _, _, values in different:
+            for kind, _, values in different:
                 counts[kind] += 1
                 if name == RECORDS:
                     fields.update(values.keys())
             save(load, name, different)
-        gone = set(Row.objects.filter(table=name, gone_since=None).values_list("number", flat=True)) - seen
-        counts[Update.Kind.GONE] = len(gone)
-        mark_gone(load, name, sorted(gone))
+        now = timezone.now()
+        gone = ((Update.Kind.GONE, row._replace(gone_since=now), {}) for row in all_rows(name)
+                if row.number not in seen and not row.gone_since)
+        while some := list(islice(gone, ROWS_AT_ONCE)):
+            counts[Update.Kind.GONE] += len(some)
+            save(load, name, some)
         tables.append({"table": name, "rows": total, **{kind: counts[kind] for kind in Update.Kind.values}})
     return {"tables": tables, "fields": fields.most_common()}
 
@@ -256,7 +258,7 @@ def tables_of(load):
 
 
 def as_row(name, row):
-    """A row of the file as (its number, {column: value}), without what is not filled in."""
+    """A row of the file as a Row, so without what is not filled in."""
     number, *values = row
     number = whole(number)
     lowest = 1 if name == RECORDS else 0   # the number of a sample is its id here
@@ -269,23 +271,23 @@ def as_row(name, row):
             raise Unusable(f"The table {name}, row {number}: the text in {column} is damaged.")
         if column in PROJECT_NAMES and len(str(value)) > 255:
             raise Unusable(f"The table {name}, row {number}: the text in {column} is longer than 255 letters.")
-    return number, row
+    return Row(number, row)
 
 
 def differences(name, some):
-    """The rows that are not the same as ours: (what happened to it, its number, the row, {column: [what it was, what it is]})."""
-    ours = {row.number: row for row in Row.objects.filter(table=name, number__in=[number for number, _ in some])}
-    for number, row in some:
-        old = ours.get(number)
+    """The rows that are not the same as ours: (what happened to it, the row, {column: [what it was, what it is]})."""
+    ours = rows_with(name, [row.number for row in some])
+    for row in some:
+        old = ours.get(row.number)
         if old is None:
-            yield Update.Kind.ADDED, number, row, {}
+            yield Update.Kind.ADDED, row, {}
             continue
-        values = {column: [old.values.get(column), row.get(column)] for column in TABLES[name].columns
-                  if differ(old.values.get(column), row.get(column))}
+        values = {column: [old.values.get(column), row.values.get(column)] for column in TABLES[name].columns
+                  if differ(old.values.get(column), row.values.get(column))}
         if old.gone_since:
-            yield Update.Kind.BACK, number, row, values
+            yield Update.Kind.BACK, row, values
         elif values:
-            yield Update.Kind.UPDATED, number, row, values
+            yield Update.Kind.UPDATED, row, values
 
 
 def differ(old, new):
@@ -294,18 +296,10 @@ def differ(old, new):
 
 
 def save(load, name, different):
-    """Add these rows or bring them up to date, and keep what they were."""
-    Row.objects.bulk_create(
-        [Row(table=name, number=number, values=row) for _, number, row, _ in different],
-        update_conflicts=True, unique_fields=["table", "number"], update_fields=["values", "gone_since"])
-    Update.objects.bulk_create(
-        Update(load=load, table=name, number=number, kind=kind, values=values) for kind, number, _, values in different)
-
-
-def mark_gone(load, name, numbers):
-    Row.objects.filter(table=name, number__in=numbers).update(gone_since=timezone.now())
-    Update.objects.bulk_create(
-        (Update(load=load, table=name, number=number, kind=Update.Kind.GONE) for number in numbers), batch_size=ROWS_AT_ONCE)
+    """Add these rows or bring them up to date, and keep what they were. There is nothing to keep about a new one."""
+    put_rows(name, [row for _, row, _ in different])
+    Update.objects.bulk_create(Update(load=load, table=name, number=row.number, kind=kind, values=values)
+                               for kind, row, values in different if kind != Update.Kind.ADDED)
 
 
 # Then the samples
@@ -316,7 +310,7 @@ def make_samples():
     the lab's record number, a vial the lowest record number in it, and an event the number of its first vial. What people
     decided about the lab's names stays as well.
     """
-    reader = Reader(lambda name: Row.objects.filter(table=name).order_by("number").values_list("number", "values").iterator())
+    reader = Reader(all_rows)
     with connection.cursor() as cursor:
         for model in (Identification, Sample, Vial, Event):   # not TRUNCATE: people go on reading what was there
             cursor.execute(f"DELETE FROM {model._meta.db_table}")
@@ -324,12 +318,10 @@ def make_samples():
     ours = OurNames()
     names, _ = look_up_all(ours)
     to_decide = Counter()   # {a name that has no entry in our list yet: its samples}
-    rows = Row.objects.filter(table=RECORDS).order_by("values__uffeVialID", "number").iterator()
-    vials = (list(some) for _, some in groupby(rows, key=lambda row: vial_number(row.values) or f"record {row.number}"))
-    events, made = {}, Counter(projects=len(projects))
+    vials, events, made = iter(reader.vials), {}, Counter(projects=len(projects))
     while some := list(islice(vials, VIALS_AT_ONCE)):
-        new = {Event: [], Vial: [], Sample: [], Identification: []}
-        for event, vial, samples in map(reader.vial, some):
+        rows, new = rows_with(RECORDS, chain.from_iterable(some)), {Event: [], Vial: [], Sample: [], Identification: []}
+        for event, vial, samples in (reader.vial([rows[number] for number in numbers]) for numbers in some):
             number = samples[0][0].number
             event = Event(id=number, **event)
             first = events.setdefault(event.all_about_it, number) if event.is_known else number

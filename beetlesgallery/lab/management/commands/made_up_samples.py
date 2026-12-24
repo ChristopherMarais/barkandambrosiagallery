@@ -19,7 +19,7 @@ from django.core.management.base import BaseCommand, CommandError
 from beetlesgallery.beetles_app.models import Beetles
 from beetlesgallery.beetles_app.models import Taxon as Species
 from beetlesgallery.lab import editing, loading
-from beetlesgallery.lab.models import Load, Row, Sample
+from beetlesgallery.lab.models import Load, Sample
 from beetlesgallery.lab.testing import lab_file
 
 WITH_IMAGES, WITHOUT_IMAGES = 160, 140
@@ -50,7 +50,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         if not (settings.STAGING or settings.DEBUG):
             raise CommandError("Made-up samples are for the staging site or your own computer: nothing was changed.")
-        if Sample.objects.exists() or Row.objects.exists():
+        if Sample.objects.exists():
             raise CommandError("There are samples here already: nothing was changed.")
         tables = make_up(random.Random(898))   # the same ones every time
         for name, change in [("made-up samples 1.sqlite", None), ("made-up samples 2.sqlite", LATER)]:

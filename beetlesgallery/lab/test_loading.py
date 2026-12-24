@@ -1,6 +1,7 @@
 """Loading a copy of the lab's database (loading.py): what is taken from the file, what the check says, what loading does."""
 import gzip
 import json
+from functools import partial
 from unittest import mock
 
 from django.contrib.auth import get_user_model
@@ -10,7 +11,9 @@ from django.test import TestCase, override_settings
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE
 from beetlesgallery.beetles_app.test_error_report_contents import KeepsReports
 from beetlesgallery.lab import loading
-from beetlesgallery.lab.models import Event, Identification, Load, Project, Row, Sample, Update, Vial
+from beetlesgallery.lab.at_the_lab import TABLES
+from beetlesgallery.lab.models import Event, Identification, Load, Project, Sample, Update, Vial
+from beetlesgallery.lab.rows import Row, all_rows, put_rows, rows_with
 from beetlesgallery.lab.testing import lab_file, person
 from beetlesgallery.lab.visible import visible_samples
 
@@ -129,7 +132,8 @@ class ReadingTests(LoadingCase):
 
 class CheckTests(LoadingCase):
     def everything(self):
-        return [list(model.objects.order_by("id").values()) for model in (Row, Update, Event, Vial, Sample, Identification, Project)]
+        return [list(all_rows(table)) for table in TABLES] + [
+            list(model.objects.order_by("id").values()) for model in (Update, Event, Vial, Sample, Identification, Project)]
 
     def test_the_check_says_what_loading_would_do_and_does_nothing(self):
         self.load({"uffeID": 1, "locality": "Here", "scientificName": "Madeupus exemplum"}, {"uffeID": 2}, {"uffeID": 3})
@@ -236,7 +240,7 @@ class CheckTests(LoadingCase):
             loading.check(load.pk)
         load.refresh_from_db()
         self.assertEqual((load.state, load.problem), (State.FAILED, "The check stopped with an error."))
-        self.assertFalse(Row.objects.exists())
+        self.assertEqual(list(all_rows("resources")), [])
 
 
 class BringInTests(LoadingCase):
@@ -249,7 +253,7 @@ class BringInTests(LoadingCase):
                "coordinatePrecision": 0.0001, "minimumElevationInMeters": -3, "uffeIsPublic": 0, "uffeDaysUntilPublic": 0}
         self.load({"uffeID": 12, "county": None} | row, users=[{"id": 7, "userID": "ab", "userFullName": "Made Up", "password": "x"}],
                   uffePhotos=[{"uffePhotoID": 9, "photoFileName": "a.jpg"}])
-        self.assertEqual({(kept.table, kept.number): kept.values for kept in Row.objects.all()},
+        self.assertEqual({(table, kept.number): kept.values for table in TABLES for kept in all_rows(table)},
                          {("resources", 12): row, ("users", 7): {"userID": "ab", "userFullName": "Made Up"},
                           ("uffePhotos", 9): {"photoFileName": "a.jpg"}})
 
@@ -270,9 +274,10 @@ class BringInTests(LoadingCase):
         two = Sample.objects.select_related("vial__event").get(pk=2)
         self.assertEqual((two.gone_since, two.vial.event.locality), (None, "Found"))
 
-        self.assertEqual(self.history(1), [("added", {}), ("updated", {"locality": ["Here", "There"], "sex": [None, ""]}),
+        # That they were added is not written down: the first time that would be every row of the lab
+        self.assertEqual(self.history(1), [("updated", {"locality": ["Here", "There"], "sex": [None, ""]}),
                                            ("updated", {"county": [None, "Alachua"]})])
-        self.assertEqual(self.history(2), [("added", {}), ("gone", {}), ("back", {"locality": [None, "Found"]})])
+        self.assertEqual(self.history(2), [("gone", {}), ("back", {"locality": [None, "Found"]})])
 
     def test_a_private_record_that_is_gone_stays_private(self):
         """The rest of its vial is public without it. That says nothing about this one."""
@@ -295,7 +300,7 @@ class BringInTests(LoadingCase):
         load.refresh_from_db()
         self.assertEqual((load.state, load.problem, bytes(load.content)), (State.FAILED, "Loading stopped with an error.", b""))
         self.assertEqual(list(Sample.objects.order_by("id").values_list("id", "vial__event__locality")), [(1, "Here"), (2, "")])
-        self.assertEqual(Row.objects.get(number=1).values["locality"], "Here")
+        self.assertEqual(rows_with("resources", [1, 3]), {1: Row(1, {"locality": "Here", "uffeIsPublic": 1, "uffeDaysUntilPublic": 0})})
         self.assertFalse(load.updates.exists())
 
     def test_only_what_somebody_said_yes_to_is_loaded(self):
@@ -310,7 +315,7 @@ class BringInTests(LoadingCase):
         """Somebody else loaded a file between the check and the yes."""
         load = self.check({"resources": [{"uffeID": 1, "locality": "There"}]})
         self.assertEqual(self.counts(load), {"added": 1})
-        Row.objects.create(table="resources", number=1, values={"locality": "Here"})
+        put_rows("resources", [Row(1, {"locality": "Here"})])
         Load.move(load.pk, [State.CHECKED], State.LOADING)
         loading.bring_in(load.pk)
         load.refresh_from_db()
@@ -334,7 +339,8 @@ class ErrorReportTests(KeepsReports, LoadingCase):
         with self.assertLogs(loading.logger, "ERROR"):
             with mock.patch("beetlesgallery.lab.at_the_lab.Reader.collected", side_effect=lambda number, said: int(said["locality"])):
                 self.check(tables)
-            with mock.patch.object(loading, "samples_here", side_effect=lambda: Row.objects.create(number=1, values=private, table=None)):
+            refused = partial(Project.objects.create, name=private["uffeProject"], notes=None)   # its text has the whole row in it
+            with mock.patch.object(loading, "samples_here", side_effect=refused):
                 self.check(tables)
         self.assertEqual([report["exception"]["values"][-1]["type"] for report in self.sent], ["ValueError", "IntegrityError"])
         for report in self.sent:

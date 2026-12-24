@@ -18,7 +18,8 @@ from beetlesgallery.beetles_app.testing import PageBehaviourCase
 
 from . import editing, loading, names, old_site
 from .at_the_lab import NAMES, RECORDS, TABLES, lab_values
-from .models import Identification, Load, Name, Project, Row, Sample, SwitchDay, Update, Vial
+from .models import Identification, Load, Name, Project, Sample, SwitchDay, Update, Vial
+from .rows import Row, put_rows
 from .test_loading import LoadingCase
 from .testing import lab_file, make_species, person
 from .visible import read, visible_samples, with_everything
@@ -455,7 +456,7 @@ class PageTests(PageBehaviourCase):
         page = self.client.get(reverse("samples_data"))
         self.assertContains(page, "Nothing was added, updated or removed here since")
         self.assertContains(page, "Download</button>", 1)   # only the other one
-        Row.objects.create(table=RECORDS, number=1, values={"country": "Freedonia", "uffeIsPublic": 0})
+        put_rows(RECORDS, [Row(1, {"country": "Freedonia", "uffeIsPublic": 0})])
         vial = Vial.objects.create(event=editing.Event.objects.create(country="Freedonia"))
         Sample.objects.create(pk=1, vial=vial)
         editing.save_vial(vial.pk, {"country": ("Freedonia", "Sylvan\u00eda")}, self.loader)

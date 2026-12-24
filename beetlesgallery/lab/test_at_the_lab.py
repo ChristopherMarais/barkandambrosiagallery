@@ -2,7 +2,8 @@
 from datetime import date
 
 from beetlesgallery.lab.at_the_lab import FIELDS, LOOKED_AT, NO_PLACE, NUMBERS, ONLY_THERE, SAME, lab_values
-from beetlesgallery.lab.models import LONG_AGO, Event, Identification, Project, Row, Sample, Vial
+from beetlesgallery.lab.models import LONG_AGO, Event, Identification, Project, Sample, Vial
+from beetlesgallery.lab.rows import all_rows, rows_with
 from beetlesgallery.lab.test_loading import LoadingCase
 
 
@@ -37,7 +38,7 @@ class EveryFieldTests(AtTheLabCase):
         self.assertEqual({field: back[field] for field in same}, {field: row[field] for field in same})
         self.assertEqual((back["dateEntered"], back["basisOfRecord"]), ("2018-02-03", "PreservedSpecimen"))
         # What has no place in the tables is still in the lab's own row, and is said
-        self.assertEqual(Row.objects.get(table="resources").values, {field: value for field, value in row.items() if field != "uffeID"})
+        self.assertEqual(rows_with("resources", [12])[12].values, {field: value for field, value in row.items() if field != "uffeID"})
         self.assertEqual(dict(self.report["no_place"]), {FIELDS[field]: 1 for field in NO_PLACE})
         self.assertEqual(self.odd(), [])
 
@@ -132,7 +133,7 @@ class OneWayOfWritingTests(AtTheLabCase):
         samples = self.samples(*({"locality": way, "uffeLabNotes": way} for way in ways))
         self.assertEqual([sample.vial.event.locality for sample in samples], ["Old Mill Forest"] * 5 + ["Old Mill"])
         self.assertEqual([sample.vial.labNotes for sample in samples], [way.strip() for way in ways])   # notes stay as they are
-        self.assertEqual([row.values["locality"] for row in Row.objects.order_by("number")], ways)
+        self.assertEqual([row.values["locality"] for row in all_rows("resources")], ways)
 
     def test_a_space_between_two_digits_says_something(self):
         ways = ["Plot 1 1", "Plot 1 1", "Plot 1  1", "plot 11", "Plot 11", "Plot 11", "Road 7, 2 km", "Road 7, 2 km", "road7,2km"]

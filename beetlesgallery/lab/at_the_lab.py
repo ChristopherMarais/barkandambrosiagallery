@@ -85,7 +85,7 @@ OTHER_NAMES = {"fieldNumber": "uffeFieldVial", "preparations": "storageOrCulture
 LOOKED_AT = {"uffeID", "uffeVialID", "uffeIsPublic", "uffeDaysUntilPublic", "dateEntered", "uffeProject", "eventDate",
              "latestDateCollected", "recordedBy", "recordedByID", "identifiedBy", "identificationByID", "recordEnteredBy",
              "enteredByUser", "dateIdentified", "scientificName", "taxonID", "basisOfRecord", "occurrenceID"}
-# These say something about the row at the lab, not about the sample, and stay in Row:
+# These say something about the row at the lab, not about the sample, and stay there (rows.py):
 ONLY_THERE = {"editedByUser", "modified", "dateLastModified"}
 
 
@@ -113,6 +113,7 @@ LISTS = (("projects", "projectName", "uffeProject"), ("samplingProtocols", "samp
 NOT_RECORDED = {"not recorded", "not recroded", "not recored"}
 NOTHING = {*NOT_RECORDED, "unknown", "n/a", "na", "?"}   # as a word; in a remark, "unknown" is a remark
 LAB_DATE = re.compile(r"(\d{4})-(\d\d)-(\d\d)( [\d:.]+)?")
+TOO_HIGH = 2 ** 31   # for a number of the lab: our tables hold those below it
 
 
 def one_line(value):
@@ -146,7 +147,7 @@ def whole(value):
 def vial_number(row):
     """The number on the vial of this record, or None."""
     number = row.get("uffeVialID")
-    return number if type(number) is int and 0 < number < 2 ** 31 else None
+    return number if type(number) is int and 0 < number < TOO_HIGH else None
 
 
 def public_from(row):
@@ -167,32 +168,35 @@ def public_from(row):
 
 class Reader:
     """
-    Reads the records of the lab, vial by vial. On the way it writes down what a person should look at:
+    Reads the records of the lab, vial by vial: `vials` has the numbers of the records in each, by the number of the vial, and at
+    the end the records without one, each by itself. On the way it writes down what a person should look at:
       odd        [the record, the field, what is odd about it]
       disagree   [the vial, the fields that are not the same in all of its records]
       no_place   {a field that somebody at the lab filled in, but that is not in our tables: in how many records}
     """
 
     def __init__(self, rows):
-        """`rows(table)` gives the values of all rows of a table of the lab, with their number."""
+        """`rows(table)` gives all rows of a table of the lab, in the order of their numbers (rows.all_rows)."""
         self.odd, self.disagree, self.no_place = [], [], Counter()
-        self.names = {number: one_line(row.get("scientificName")) for number, row in rows(NAMES)}
+        self.names = {number: one_line(row.get("scientificName")) for number, row, _ in rows(NAMES)}
 
         people = defaultdict(set)   # two people have the same user name there
-        for _, row in rows("users"):
+        for _, row, _ in rows("users"):
             if name := one_line(row.get("userFullName")):
                 people[one_line(row.get("userID")).casefold()].add(name)
         self.people = {user: " or ".join(sorted(names)) for user, names in people.items()}
 
-        ways = defaultdict(Counter)
-        for _, row in rows(RECORDS):
+        ways, vials = defaultdict(Counter), defaultdict(list)
+        for number, row, _ in rows(RECORDS):
+            vials[vial_number(row) or TOO_HIGH + number].append(number)
             for field in WORDS & row.keys():
                 value = one_line(row[field])
                 ways[field, letters(value)][value] += 1
+        self.vials = [numbers for _, numbers in sorted(vials.items())]
         self.written = {what: counts.most_common(1)[0][0] for what, counts in ways.items()}
         self.projects = {}   # {the letters of a name: the project's fields}, first the lab's list and then what is not in it
         for table, column, field in LISTS:
-            for _, row in rows(table):
+            for _, row, _ in rows(table):
                 if value := one_line(row.get(column)):
                     self.written[field, letters(value)] = value
                     if table == "projects" and value.casefold() not in NOTHING:

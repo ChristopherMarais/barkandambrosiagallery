@@ -13,8 +13,9 @@ from beetlesgallery.beetles_app.models import Synonym, Taxon
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 from beetlesgallery.lab import names
 from beetlesgallery.lab.locking import Busy
-from beetlesgallery.lab.models import Identification, Load, Name, Row
+from beetlesgallery.lab.models import Identification, Load, Name
 from beetlesgallery.lab.names import OurNames
+from beetlesgallery.lab.rows import Row, put_rows
 from beetlesgallery.lab.test_loading import LoadingCase
 from beetlesgallery.lab.test_locking import SomebodyElse
 from beetlesgallery.lab.testing import make_sample, make_species
@@ -173,8 +174,7 @@ class NamesCase(TestCase):
         ours("Fictus sp. undetermined")
 
     def at_lab(self, number, written, **row):
-        Row.objects.update_or_create(table="taxa", number=number, defaults={
-            "values": {"scientificName": written, "taxonRank": "species", **row}})
+        put_rows("taxa", [Row(number, {"scientificName": written, "taxonRank": "species", **row})])
         names.look_again()
         name = Name.objects.get(pk=number)
         if not name.identifications.exists():
@@ -358,8 +358,8 @@ class OurListIsUpdatedTests(PageBehaviourCase):
     def setUp(self):
         super().setUp()
         self.minor, self.major = ours("Fictus minor"), ours("Fictus major")
-        for number, written in ((1, "Fictus minor"), (2, "Fictus novus")):
-            Row.objects.create(table="taxa", number=number, values={"scientificName": written, "taxonRank": "species"})
+        put_rows("taxa", [Row(number, {"scientificName": written, "taxonRank": "species"})
+                          for number, written in ((1, "Fictus minor"), (2, "Fictus novus"))])
         for name in names.look_up_all(OurNames())[1]:
             make_sample(name=name, taxon_id=name.taxon_id, scientificName=name.name)
         self.by_hand = Identification.objects.get(sample=make_sample(species="Fictus minor"))

@@ -197,9 +197,7 @@ def of_row(values):
 
 
 def updates(found):
-    """What happened to a vial and its beetles, at the lab and here, or nothing when the lab only ever added its rows."""
-    if all(update.load_id and update.kind == update.Kind.ADDED for update in found):
-        return []
+    """What happened to a vial and its beetles, at the lab and here."""
     return [{"when": update.made_at, "at_the_lab": update.load_id is not None, "by": update.by, "kind": update.get_kind_display(),
              "record": update.number if update.table != update.VIAL else None, "values": _what_changed(update), "why": update.why}
             for update in found]

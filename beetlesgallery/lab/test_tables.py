@@ -3,14 +3,14 @@ from datetime import date, datetime, timezone as dt_timezone
 from unittest import mock
 
 from django.apps import apps
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.test import SimpleTestCase, TestCase
 
-from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE
+from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_PRIVATE
 from beetlesgallery.beetles_app.management.commands.staging_prepare import LAB_PREFIX, empty_lab_tables
 from beetlesgallery.lab.models import Event, Identification, Project, Sample, Vial, days_in
 from beetlesgallery.lab.testing import make_sample, make_species, person
-from beetlesgallery.lab.visible import visible_samples
+from beetlesgallery.lab.visible import visible_samples, with_everything
 
 # https://dwc.tdwg.org/terms/ (December 2026): the terms for a record, occurrence, material, event, place and identification
 DARWIN_CORE = set("""
@@ -104,6 +104,34 @@ class WhatTheDatabaseGuardsTests(TestCase):
     def test_a_project_is_there_once_however_it_is_written(self):
         Project.objects.create(name="Old Mill")
         self.refused(lambda: Project.objects.create(name="old mill"))
+
+
+class IndexTests(TestCase):
+    def test_only_where_a_page_is_faster_with_it(self):
+        """
+        Django makes one for every link to another table by itself, and a second one when that is a text. Each takes room, and every load
+        makes it again. Those of what is there only once are left out here, and so is the history: that has the ones of its library.
+        """
+        with connection.cursor() as cursor:
+            cursor.execute(r"SELECT tablename, substring(indexdef FROM '\(.*') FROM pg_indexes WHERE tablename LIKE 'lab\_%' "
+                           r"AND tablename <> 'lab_historicalname' AND indexdef NOT LIKE 'CREATE UNIQUE%' ORDER BY 1, 2")
+            self.assertEqual(cursor.fetchall(), [
+                ("lab_identification", "(name_id)"),
+                ("lab_identification", "(sample_id) WHERE (NOT is_current)"),   # the current one is there only once
+                ("lab_identification", "(taxon_id)"),
+                ("lab_sample", "(vial_id)"),
+                ("lab_update", '("table", number)'),
+                ("lab_vial", "(event_id)"),
+            ])
+
+    def test_the_identifications_of_a_sample(self):
+        """The current one and the earlier ones have an index each. It is used only when the query says which of the two it wants."""
+        now = with_everything(visible_samples(person("reader", SAMPLES_BROWSE, SAMPLES_PRIVATE))).filter(pk=1)
+        before = Identification.objects.filter(sample__in=[1], is_current=False)
+        with connection.cursor() as cursor:
+            cursor.execute("SET LOCAL enable_seqscan = off")   # a few rows are quicker to read without an index
+        self.assertIn("lab_identification_that_counts", now.explain())
+        self.assertIn("lab_identification_before", before.explain())
 
 
 class SpeciesListTests(TestCase):
