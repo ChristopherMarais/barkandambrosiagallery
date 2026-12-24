@@ -12,6 +12,7 @@ from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_LOAD, SAMPL
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 from beetlesgallery.lab.models import Load, Sample
 from beetlesgallery.lab.tasks import bring_in_task, check_load_task
+from beetlesgallery.lab.test_names import ours
 from beetlesgallery.lab.testing import lab_file, person
 
 State = Load.State
@@ -112,6 +113,33 @@ class FromFileToSamplesTests(LoadPageCase):
         self.upload(lab_file({"resources": rows[:1]}))
         check_load_task(Load.objects.first().pk)
         self.assertNotContains(self.client.get(reverse("samples_load", args=[Load.objects.first().pk])), 'data-testid="load-look"')
+
+    def test_how_many_names_somebody_has_to_decide_about(self):
+        ours("Fictus minor")
+        taxa = [{"taxonID": 1, "scientificName": "Fictus minor"}, {"taxonID": 2, "scientificName": "Fictus minorr"}]
+        self.upload(lab_file({"resources": [{"uffeID": 1, "taxonID": 1}, {"uffeID": 2, "taxonID": 2}, {"uffeID": 3, "taxonID": 2}], "taxa": taxa}))
+        load, says = Load.objects.get(), "1 of them has an entry in our species list. For 1 name of the lab, with 2 samples, somebody has to say which entry it is."
+        check_load_task(load.pk)
+        self.assertContains(self.client.get(reverse("samples_load", args=[load.pk])), says)
+        self.do(load, "load")
+        bring_in_task(load.pk)
+        page = self.client.get(reverse("samples_load", args=[load.pk]))
+        self.assertContains(page, says)
+        self.assertNotContains(page, 'data-testid="to-names"')   # that takes "Edit samples"
+        self.client.force_login(self.superuser)
+        self.assertContains(self.client.get(reverse("samples_load", args=[load.pk])), 'data-testid="to-names"')
+
+    def test_an_email_address_as_a_user_name_is_not_shown_in_full(self):
+        self.client.force_login(person("ann@example.org", SAMPLES_LOAD))
+        self.upload()
+        load = Load.objects.get()
+        check_load_task(load.pk)
+        self.do(load, "load")
+        bring_in_task(load.pk)
+        for page in (reverse("samples_data"), reverse("samples_load", args=[load.pk])):
+            found = self.client.get(page).content.decode().partition("<main")[2]
+            self.assertIn("ann", found)
+            self.assertNotIn("ann@example.org", found)
 
     def test_a_file_with_nothing_new_says_so(self):
         for _ in range(2):

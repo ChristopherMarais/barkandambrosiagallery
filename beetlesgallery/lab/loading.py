@@ -329,7 +329,7 @@ def make_samples():
         for model, things in new.items():
             model.objects.bulk_create(things)
             made[model._meta.model_name] += len(things)
-    made.update(names_to_decide=len(to_decide), samples_to_decide=to_decide.total())
+    made.update(in_our_list=0, names_to_decide=len(to_decide), samples_to_decide=to_decide.total())   # also when it is 0
     return {"made": made, "no_place": reader.no_place.most_common(),
             **{name: {"count": len(found), "first": found[:LISTED]} for name, found in (("odd", sorted(reader.odd)), ("disagree", reader.disagree))}}
 

@@ -135,6 +135,7 @@ class ListTests(NamesPageCase):
 
     def test_fifty_on_a_page_in_the_same_number_of_queries(self):
         self.at_lab(1000, "Fictus minorr")
+        self.rows()   # the first time, more is looked up for the menus
         with CaptureQueriesContext(connection) as for_one:
             self.rows()
         Row.objects.bulk_create(Row(table="taxa", number=n, values={"scientificName": f"Fictus minorr Nobody {n}"}) for n in range(1, 60))

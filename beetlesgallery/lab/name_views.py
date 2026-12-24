@@ -48,11 +48,12 @@ def with_entries(found):
             "taxon__valid_species_id", "described_scientific_name", "described_scientific_name_authority"):
         older[species_id].append(" ".join(filter(None, name)))
     for name in found:
-        name.at_lab = at_lab.get(name.pk, {})
+        row = at_lab.get(name.pk, {})
+        name.rank = names.filled(row, "taxonRank").lower()
         name.entry = ours.get(name.taxon_id)
         name.offers = [(ours[one], names.older_name(name.name, ours[one], older[one])) for one in name.candidates
                        if one in ours and one != name.taxon_id]
-        accepted = names.filled(name.at_lab, "acceptedNameUsage")
+        accepted = names.filled(row, "acceptedNameUsage")
         name.also = accepted if names.as_species(accepted) != names.as_species(name.name) else ""
     return found
 

@@ -1,10 +1,10 @@
 {% load beetle_tags lab_names %}{# One name of the lab: what it is in our list, or the buttons to say so (lab/names.html, name_views.py). #}
 <li class="px-4 py-3" data-name="{{ name.pk }}"{% if counts %} data-counts="{{ counts }}"{% endif %} tabindex="-1">
   <div class="flex items-baseline justify-between gap-4">
-    <h2 class="min-w-0 break-words text-base font-semibold text-gray-900">{{ name.name|scientific:name.at_lab.taxonRank }}</h2>
+    <h2 class="min-w-0 break-words text-base font-semibold text-gray-900">{{ name.name|scientific:name.rank }}</h2>
     <p class="shrink-0 text-sm text-gray-500">{{ name.samples|digit_groups_text }} sample{{ name.samples|pluralize }}</p>
   </div>
-  {% if name.also %}<p class="text-sm text-gray-500 break-words">The lab also has it as {{ name.also|scientific:name.at_lab.taxonRank }}</p>{% endif %}
+  {% if name.also %}<p class="text-sm text-gray-500 break-words">The lab also has it as {{ name.also|scientific:name.rank }}</p>{% endif %}
   <p class="text-sm text-amber-800" role="alert" data-problem>{{ problem }}</p>
   {% if name.entry or name.decided_at %}
   <details class="group">

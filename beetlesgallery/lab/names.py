@@ -32,7 +32,7 @@ NO_EPITHET = {"sp", "spp", "cf", "aff", "nr", "indet", "undetermined", "unidenti
 # An epithet follows its genus (niger, nigra, nigrum), and people write -i and -ii for the same name
 ENDING = re.compile(r"(?:i?(?:us|a|um|or|is|e|i|ae)|er|e?ra|e?rum)$")
 YEAR = re.compile(r"\b(?:1[789]|20)\d\d\b")
-ALIKE = .85        # how much two epithets have to be alike: "longicorniss" and "longicornis" are
+ALIKE = .85        # how much two epithets have to be alike: "minorr" and "minor" are, "minor" and "major" are not
 YEARS_APART = 2    # for the same name: people do not agree on the year in which many a book came out
 
 
@@ -86,8 +86,22 @@ def is_species(row):
             and EPITHET.fullmatch(epithet[0]) is not None)
 
 
+def epithet_in(name):
+    return "".join(words(name)[1:2]).lower()
+
+
 def stem(epithet):
-    return ENDING.sub("", epithet.lower())
+    return ENDING.sub("", epithet)
+
+
+def alike(epithet, others):
+    """
+    The stems of those that are written almost like this epithet, the most alike first: compared as they are, and then without
+    their endings. Tried with typing errors in 3 000 of our names: this way 95 in 100 are found, and with the stems alone 82.
+    """
+    stems = {other: stem(other) for other in others}
+    found = [stems[other] for other in get_close_matches(epithet, stems, cutoff=ALIKE)]
+    return list(dict.fromkeys(found + get_close_matches(stem(epithet), set(stems.values()), cutoff=ALIKE)))
 
 
 def year_in(text):
@@ -112,7 +126,7 @@ class OurNames:
         self.before = defaultdict(set)     # {an older name: the species it was used for}
         self.years = defaultdict(set)      # {(a name, the species ID): the years in which it was given}
         self.epithets = defaultdict(set)   # {an epithet without its ending: (genus, year, species) of the names with it}
-        self.genera = defaultdict(set)     # {a genus: the epithets in it, now or before, without their ending}
+        self.genera = defaultdict(set)     # {a genus: the epithets in it, now or before}
         self.groups = {}                   # {a genus, tribe ...: the group}
         species = {}
         for species_id, name, author, *groups in Taxon.objects.order_by("-pk").values_list(
@@ -146,7 +160,7 @@ class OurNames:
     def _add_epithet(self, name, author, species):
         genus, epithet = name.lower().split()[:2]
         self.epithets[stem(epithet)].add((genus, year_in(author), species))
-        self.genera[genus].add(stem(epithet))
+        self.genera[genus].add(epithet)
 
     def find(self, row):
         """How one row of the lab's list was found in ours, and the species IDs that it can be, the best first."""
@@ -202,26 +216,25 @@ class OurNames:
 
     def _written_another_way(self, row):
         """
-        For a species that is not in our list by any of its names. Mostly it is there with another ending, with a letter more
-        or less, or in another genus. Another genus only counts in the same tribe, and when the years do not say otherwise:
-        tried on names that are in our list, by hiding them, in another tribe it was hardly ever the same beetle. The way it
-        is now, 92 in 100 of the suggestions were right (docs/samples.md).
+        For a species that is not in our list by any of its names. It can be there with another ending, in another genus of the
+        same tribe, or with a typing error, as long as the years do not say otherwise. These are suggestions for a person:
+        docs/samples.md says how often they are right.
         """
         name = filled(row, "scientificName")
         genus, epithet = as_species(name).split()
-        epithet, year, tribe = stem(epithet), year_in(name), filled(row, "taxonTribe")
+        year, tribe = year_in(name), filled(row, "taxonTribe")
+
+        def in_genus(stem):
+            return {known for known in self.epithets.get(stem, ()) if known[0] == genus}
 
         def of_the_year(names):
-            return {known for known in names if not (year and known[1] and abs(year - known[1]) > YEARS_APART)}
+            return in_order({species for _, given, species in names if not (year and given and abs(year - given) > YEARS_APART)})
 
-        def in_genus(epithet):
-            return {known for known in self.epithets.get(epithet, ()) if known[0] == genus}
-
-        found = in_genus(epithet)
-        for alike in get_close_matches(epithet, self.genera.get(genus, ()), cutoff=ALIKE):   # the most alike first
-            found = found or of_the_year(in_genus(alike))
-        found = found or of_the_year({known for known in self.epithets.get(epithet, ()) if tribe and known[2].tribe == tribe})
-        return in_order({species for _genus, _year, species in found})
+        if found := in_genus(stem(epithet)):
+            return in_order({species for *_, species in found})
+        moved = of_the_year({known for known in self.epithets.get(stem(epithet), ()) if tribe and known[2].tribe == tribe})
+        mistyped = next(filter(None, (of_the_year(in_genus(one)) for one in alike(epithet, self.genera.get(genus, ())))), [])
+        return list(dict.fromkeys(moved + mistyped))
 
 
 def older_name(said, entry, older):
@@ -229,13 +242,11 @@ def older_name(said, entry, older):
     Why an entry of ours is offered for a name: the one of its older names that looks like it, and is from about the same year.
     "" when that is the name it has now, or when there is none.
     """
-    ways = defaultdict(list)
-    for name in (entry.scientific_name, *older):
-        ways[stem("".join(words(name)[1:2]))].append(name)
-    for alike in get_close_matches(stem("".join(words(said)[1:2])), ways, n=1, cutoff=ALIKE):
-        if entry.scientific_name not in ways[alike]:
-            return min(ways[alike], key=lambda name: abs((year_in(name) or 0) - (year_in(said) or 0)))
-    return ""
+    looks_like = alike(epithet_in(said), [epithet_in(name) for name in (entry.scientific_name, *older) if epithet_in(name)])[:1]
+    if not looks_like or looks_like == [stem(epithet_in(entry.scientific_name))]:
+        return ""
+    return min((name for name in older if [stem(epithet_in(name))] == looks_like),
+               key=lambda name: abs((year_in(name) or 0) - (year_in(said) or 0)))
 
 
 # Keeping what was found

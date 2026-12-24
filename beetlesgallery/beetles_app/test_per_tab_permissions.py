@@ -50,6 +50,7 @@ class PerTabPermissionsTests(PageBehaviourCase):
             "Taxonomy: Edit",
             "Taxonomy: Data",
             "Samples: Browse",
+            "Samples: Names",
             "Samples: Data",
             "AI: Identify",
             "AI: Data",

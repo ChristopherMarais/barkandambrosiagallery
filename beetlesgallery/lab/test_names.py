@@ -78,7 +78,9 @@ class FindTests(TestCase):
 
     def test_written_another_way(self):
         self.assertFinds(self.find("Alius una"), OTHERWISE, "Alius unus")
-        self.assertFinds(self.find("Fictus longicorniss"), OTHERWISE, "Fictus longicornis")
+        for name in ("Fictus longicorniss", "Fictus lngicornis", "Fictus longicornus", "Fictus lonngicorne"):
+            self.assertFinds(self.find(name), OTHERWISE, "Fictus longicornis")
+        self.assertFinds(self.find("Fictus minorr"), OTHERWISE, "Fictus minor")
         self.assertFinds(self.find("Fictus longicorne", acceptedNameUsage="Novus longicornis"), OTHERWISE, "Fictus longicornis")
         self.assertFinds(self.find("Fictus longicorniss Nobody, 1950"), NOT_FOUND, "Fictus sp. undetermined")
 
@@ -87,6 +89,13 @@ class FindTests(TestCase):
         self.assertFinds(self.find("Alius longicornis (Nobody, 1901)", taxonTribe="Fictini"), OTHERWISE, "Fictus longicornis")
         for name, tribe in (("Alius longicornis", "Remotini"), ("Alius longicornis", None), ("Alius longicornis Nobody, 1950", "Fictini")):
             self.assertEqual(self.find(name, taxonTribe=tribe)[0], NOT_FOUND, (name, tribe))
+
+    def test_in_another_genus_or_with_a_typing_error(self):
+        """Nobody can say which of the two it is without looking, so both are offered."""
+        ours("Novus tumidus", tribe="Novini")
+        ours("Vetus timidus", tribe="Novini")
+        self.names = OurNames()
+        self.assertFinds(self.find("Vetus tumidus", taxonTribe="Novini"), OTHERWISE, "Novus tumidus", "Vetus timidus")
 
     def test_only_a_group(self):
         for name, rank in (("Fictus", "genus"), ("Fictus sp_1", "morphospecies"), ("Fictus sp. 3", None), ("Fictus X27", "species"),
@@ -336,10 +345,9 @@ class OurListIsUpdatedTests(PageBehaviourCase):
     def samples_of(self, number):
         return set(Identification.objects.filter(name=number).values_list("taxon__scientific_name", flat=True))
 
-    def merge(self, **more):
+    def merge(self, **extra):
         self.publish(kind="merge_species", target_id=self.minor.valid_species_id,
-                     fields={"merge_into_species_id": self.major.valid_species_id, **more},
-                     merge_into_species_id=self.major.valid_species_id, **more)
+                     fields={"merge_into_species_id": self.major.valid_species_id}, extra=extra)
         self.by_hand.refresh_from_db()
 
     def test_samples_of_a_species_that_becomes_part_of_another_one_follow(self):
@@ -368,7 +376,7 @@ class OurListIsUpdatedTests(PageBehaviourCase):
         self.assertEqual((self.samples_of(1), self.samples_of(2)), ({"Fictus minor"}, {"Fictus novus"}))
 
     def test_an_error_with_the_samples_does_not_stop_it(self):
-        with mock.patch.object(names, "OurNames", side_effect=RuntimeError("made up")), self.assertLogs("django.db", "ERROR"):
+        with mock.patch.object(names, "OurNames", side_effect=RuntimeError("made up")), self.assertLogs("django.test", "ERROR"):
             self.publish(kind="add_species", fields={"scientific_name": "Fictus novus", "subfamily": "Fictinae", "tribe": "Fictini"})
         self.assertTrue(Taxon.objects.filter(scientific_name="Fictus novus").exists())
         self.assertEqual(self.samples_of(2), {None})

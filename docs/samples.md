@@ -11,6 +11,7 @@ It is being built in small steps. This page says what is there now.
 |---|---|
 | Browse samples | The section, with the samples that are public |
 | See private samples | Also the samples that are not public, and the lab notes. Includes browsing |
+| Edit samples | Say which of our species a name of the lab is. Includes seeing private samples |
 | Load samples | Load a copy of the lab's database. Includes seeing private samples, because the file has all of them |
 
 - Only a superuser can give these, one person at a time. They cannot be opened to every account, and an access request
@@ -29,7 +30,8 @@ it, up to 95 MB.
 1. **Choose the file.** Only our tables and columns are taken out of it. The lab's passwords and email addresses are not
    copied, and the file itself is not kept.
 2. **Look at the check.** For every table: how many rows are new, updated, gone or back, and which fields are updated in
-   how many samples. Nothing is loaded yet. There is a warning when the file is older than the samples here, when more than
+   how many samples. Below that: how many samples get an entry of our species list, and how many names somebody has to
+   decide about. Nothing is loaded yet. There is a warning when the file is older than the samples here, when more than
    1 in 100 samples are missing from it, when more than 1 in 5 would be updated, and when the lab has a new column.
 3. **Load or discard it.** Loading does all of it or nothing. It compares again, in case something was updated in between.
 
@@ -67,6 +69,38 @@ At the lab, a row is one kind of beetle in one vial, and all about the vial and 
 `lab_values()` turns a sample into a row of the lab again. That is how the tests make sure that nothing gets lost without
 being said.
 
+## The lab's names and ours
+
+There is one species list, the gallery's. The lab has a list of its own, and its numbers say nothing about ours. So with every
+load, each name of the lab is looked up in our list (`names.py`). The answer is kept with the name, in `lab_name`, and all
+samples with that name follow. Our own list never gets anything from the lab by itself.
+
+| What is found | What happens |
+|---|---|
+| The same name, or an older name of one species | That is the entry. The year may be 2 off, because books do not agree on it |
+| Only a genus, subtribe, tribe or subfamily | The entry is that group's row in our list: "Xyleborus sp. undetermined" |
+| The same name with another year | A person decides: it can be another beetle with the same name |
+| An older name of several species, or one that the lab itself has under another species of ours | A person decides |
+| Almost the same: another ending, a typing error, or another genus of the same tribe | A person decides |
+| Nothing | A person decides. The only suggestion is the group that the lab has it in |
+
+**Samples, Names** has these names in three lists: To decide, Decided and Found. It takes the switch "Edit samples".
+
+- One answer for each name: a suggestion, an entry found with "Search our list", or "Not in our list". It can be undone, and
+  what was found for sure can be changed too. Who decided what, and when, is kept (`lab_historicalname`).
+- What a person decided stays, also with the next copy of the lab's database. What was found for sure stays as well, even
+  when that species gets another name here: the samples hold its species ID.
+- A name is asked again when its entry is gone from our list. After "Not in our list" it is asked again when there is
+  something new in our list that it can be.
+- A name that no sample has is not asked about.
+- When our list is updated, in the species editor or as a whole new table, all names are looked up again right after it.
+  Samples of a species that becomes part of another one follow at once (`beetles_app/species_list.py`).
+- Nobody can decide while a copy is checked or loaded, which is less than half a minute: the page says so (`locking.py`).
+
+How good the suggestions are was tried on our own list. Each of the 5 625 older names in it was hidden in turn: 56 in 100 got
+a suggestion, and in 87 in 100 of those the right species was among them. Of 3 000 names with a typing error in it, 96 in 100
+got a suggestion, nearly always the right one. That is why a person looks at them, and nothing is taken over by itself.
+
 ## The tables
 
 The section is its own Django app, `beetlesgallery/lab/` (`models.py`):
@@ -79,6 +113,7 @@ The section is its own Django app, `beetlesgallery/lab/` (`models.py`):
 | `lab_vial` | A vial with beetles from one event, with its host, project, owner and lab notes. A pin or a slide is one too, but has no number |
 | `lab_sample` | One kind of beetle in a vial: how many, sex, life stage |
 | `lab_identification` | What somebody says a sample is. One of them counts, the earlier ones stay |
+| `lab_name`, `lab_historicalname` | A name in the lab's own species list, which entry of ours it is, and who said so |
 | `lab_project` | A project of the lab |
 | `lab_row` | A row of the lab's own database, exactly as it last came. The tables above are made from these |
 | `lab_load`, `lab_update` | Which files were loaded, and what every row of the lab was before |
@@ -93,7 +128,8 @@ Rules for these tables:
 2. **The fields are called what [Darwin Core](https://dwc.tdwg.org/terms/) calls them**, the standard for collections, wherever
    it has a word for it. A test knows the terms, and the few names that are our own.
 3. **There is one species list, the gallery's.** An identification holds the species ID, like the images do. When only the
-   genus is known, it is the row "Xyleborus sp. undetermined". `scientificName` is the name as it was given at the time.
+   genus is known, it is the row "Xyleborus sp. undetermined". `scientificName` is the name as it was given at the time, and
+   it stays the way it was written.
 4. **Everything is written down once.** Two vials from the same event share its row, and the beetles of a vial share the vial.
 5. **One way of writing things.** A text that is not filled in is empty, never "not recorded". Dates are as precise as they are
    known: `2017`, `2017-06`, `2017-06-14`, or from one to another, `2017-06-14/2017-06-28` (ISO 8601). For searching, an event
