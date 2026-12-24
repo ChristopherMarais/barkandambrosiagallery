@@ -421,6 +421,11 @@ class NewVialForm(NewForm, VialForm):
     vials_of_the_event = 0   # there is nothing to choose: with another place or day it is another event
     can_repeat = True
 
+    def parts(self):
+        """In one like another most of it is filled in already, so what is different comes first."""
+        event, vial, *beetle = super().parts()
+        return (*beetle, vial, event) if self.of else (event, vial, *beetle)
+
     @property
     def then(self):
         """"like" when the next one is like this one. A button of the page says so, and the page keeps it while there are questions."""

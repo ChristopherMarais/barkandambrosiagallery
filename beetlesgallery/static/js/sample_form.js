@@ -60,6 +60,7 @@
   window.addEventListener('pageshow', function () { sent = false; });
   window.addEventListener('beforeunload', function (event) { if (unsaved) event.preventDefault(); });
 
-  const problem = form.querySelector('[aria-invalid="true"]');
-  if (problem) problem.focus();
+  // Start at the first question, and in something new at the first field
+  const first = form.querySelector('[aria-invalid="true"]') || (form.elements.once && form.querySelector('[data-field] input'));
+  if (first) first.focus();
 })();
