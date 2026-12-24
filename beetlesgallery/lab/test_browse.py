@@ -102,8 +102,7 @@ class SearchTests(BrowseCase):
 
     def test_species_of_our_list_and_names_that_are_not_in_it(self):
         response = self.get(self.browser)
-        page = reverse("species_page", args=["made-up Inventus quercinus"])
-        self.assertContains(response, f'href="{page}"')
+        self.assertContains(response, f'href="{reverse("taxonomy_browser")}?species=made-up%20Inventus%20quercinus"')
         self.assertContains(response, '<i>Inventus quercinus</i> <span class="font-normal text-gray-500">Nobody, 1900</span></a>')
         self.assertContains(response, "<i>Fictus minor</i>")
         self.assertContains(response, "not in our list<", count=1)
