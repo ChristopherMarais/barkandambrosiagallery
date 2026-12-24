@@ -127,7 +127,9 @@ People with "Edit samples" then have these buttons on the page of a vial:
 - **Public from a later day.** That day is after today. An older one is a typing mistake, and would make the vial public at once.
 - **Two people at once.** Only the fields that somebody changed are saved, so two people can work on the same vial. When both
   changed the same field, the second one is told what it says now, and decides. The page also says so before it saves when somebody
-  else identified the beetle again, or when more vials are from the event by now, and what is typed is about that.
+  else identified the beetle again, or when other vials are from the event by now, and what is typed is about that. All other fields
+  say what is there now when the page comes back. To look at what somebody typed and to save it is one step, and nobody else saves
+  anything in between.
 - **Back in the browser** shows what is there now, and not what somebody chose before (`autocomplete="off"` on the form).
 - **Names.** What somebody types is looked up in the same way as a name of the lab (see below). A name that is not in our list stays
   as it was typed, and waits in Samples, Names until somebody decides.
@@ -154,10 +156,13 @@ The same people have "Add a vial" in Samples, Browse, and on the page of a vial 
 - **Numbers.** A new vial gets the next free number, or the number that is on it already, or none: then it is a pin or a slide. No two
   vials have the same number. The number of a vial that became a pin or a slide is not given to another one, because it is still on a
   label somewhere, and images can have it. The page asks about such a number, and about one that is more than 100 above the highest.
+  The number that the vial itself has now does not count for that: it can be a typing mistake.
 - **Gaps.** Nothing has to be filled in, but the page asks once when the country, the day, the collector or the species is still
   empty. This is the moment that somebody knows.
-- **Not public** until somebody says so, unless it is like a vial that is public.
-- **Sent twice, added once.** Every form has a key, and `lab_update.once` keeps it.
+- **Not public** until somebody says so, unless it is like a vial that is public. Another beetle in a vial is as public as the vial:
+  the page says so, and says it again before it saves when that changed in the meantime.
+- **Sent twice, added once.** Every form has a key, and `lab_update.once` keeps it. That it is saved already is the first thing that
+  the page says then, before anything else that could be wrong.
 
 In the code: `new_vial`, `new_beetle` and `add` in `editing.py`, and `NewForm` in `forms.py`.
 
@@ -166,8 +171,8 @@ In the code: `new_vial`, `new_beetle` and `add` in `editing.py`, and `NewForm` i
 The same people have "Move to another vial" and "Remove" on the page of a vial, under "More" of a beetle.
 
 - **Move.** To a vial that is there, to a new one with the next free number, or out of the vial, to a pin or a slide. Of a vial that
-  is there, the page first says what is in it and what becomes different for this beetle: another collecting event, public or not.
-  A new vial gets all that is said about the old one; only how it is kept is asked for.
+  is there, the page first says what is in it and what becomes different for this beetle: another collecting event, and whether it
+  will be public, now or from a later day. A new vial gets all that is said about the old one; only how it is kept is asked for.
 - **Images.** The beetle keeps its record number, so images with that number go along. Images with the number of the vial do not,
   and the page says how many those are.
 - **An empty vial** keeps its number, and its updates say where the beetles went. Its page is for people with "See private samples".
@@ -175,7 +180,8 @@ The same people have "Move to another vial" and "Remove" on the page of a vial, 
 - **Remove.** For one that was entered twice, or is lost. The page asks for the reason. After that it is in no list, number, file or
   comparison, but it keeps its numbers, so that nothing else ever gets them.
 - **Finding it again.** Only people with "See private samples" can: at the bottom of the page of its vial, and with the filter "Only
-  removed" in Samples, Browse. "Put back" makes it what it was. What the lab removed before the switch day is there too.
+  removed" in Samples, Browse. "Put back" makes it what it was, as public as its vial is now, and the page says so. What the lab
+  removed before the switch day is there too.
 - **While somebody has a page open for it.** When the beetle was moved or removed in the meantime, the page says so before it saves
   anything, and all that they typed is still there. A page about the vial (to edit it, to add a beetle to it, or to add a vial like it)
   stays about that vial, wherever the beetle is now, and says which one to open again.
@@ -346,8 +352,9 @@ all samples.
 3. When it lists numbers at the end, look those samples up: see "Somebody goes on working there".
 
 All of it is loaded or nothing (`START TRANSACTION`, `COMMIT`), when its tables are of the usual kind (InnoDB). It can be loaded more
-than once, and every new file has all that the earlier ones had, so only the newest one matters. An older one after it does no harm:
-what is newer there stays. Only a sample that was added here and removed again comes back with it, until the next file is loaded.
+than once, and every new file has all that the earlier ones had, so only the newest one matters. Should an older one be loaded after
+it, then what was updated here since stays. But it can bring back a sample that was added here and removed again, a species name from
+before somebody decided about it, and a vial that was not public yet. Load the newest one once more, and all is right again.
 
 **What is in it.** It has private samples and lab notes, so it is not to be passed on.
 
@@ -363,10 +370,13 @@ what is newer there stays. Only a sample that was added here and removed again c
 - A vial that is public from a later day is private there until a file is loaded that was made after that day.
 
 **Somebody goes on working there.** Then both sites can use the same number for something else, or have another value for the same
-sample. Nothing of theirs is overwritten or deleted, and what they have deleted does not come back: the file goes by who edited a
-sample last, and when. At the end it lists the numbers that it has left alone. What was entered there has to be entered here too,
-because no copy of the lab's database is loaded any more after the switch day. When they gave the number of a species of ours to
-another one, our samples of it have its name there, but no number in the species list.
+sample. No sample that they added or edited is overwritten or deleted, and a sample of theirs that they have deleted does not come
+back: the file goes by who edited a sample last, and when. At the end it lists the numbers that it has left alone. What was entered
+there has to be entered here too, because no copy of the lab's database is loaded any more after the switch day. When they gave the
+number of a species of ours to another one, our samples of it have its name there, but no number in the species list.
+
+What was added here belongs to the gallery. A sample comes back with the next file, also when they have deleted it. A species says
+what the gallery says again, as long as it has the remark "Added in the gallery".
 
 **What does not fit.** The lab's columns have a certain width, and a longer text is cut off there: 32, 64, 100 or 255 letters. When
 its tables have the older kind of text (`utf8mb3`), an emoji becomes a question mark. The tables that the lab's site has made from

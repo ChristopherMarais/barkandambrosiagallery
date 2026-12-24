@@ -40,7 +40,8 @@ HEAD = """\
 -- Made on {day}. It has private samples and lab notes in it: do not pass it on.
 -- Make a backup of the lab's database first. Then: mysql --default-character-set=utf8mb4 <its name> < <this file>
 -- It can be loaded more than once, and a new file has all that the earlier ones had.
--- What somebody has added, edited or deleted there in the meantime stays that way. It lists the numbers when it is done.
+-- What somebody has added or edited there in the meantime stays that way, and samples of the lab that they deleted stay deleted.
+-- It lists the numbers when it is done.
 SET NAMES utf8mb4;
 SET SESSION time_zone = '+00:00';
 SET SESSION sql_mode = '';

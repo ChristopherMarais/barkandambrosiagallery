@@ -35,7 +35,7 @@ class SwitchDayTests(EditingCase):
         self.assertTrue(editing.go_back())
         for save in (lambda: editing.save_vial(sample.vial_id, {"country": ("Freedonia", "Sylvania")}, self.ann),
                      lambda: editing.save_beetle(sample.pk, {"sex": ("", "1 f")}, self.ann),
-                     lambda: editing.identify_again(sample.pk, {"scientificName": "Alius unus"}, self.ann, names.typed_here("Alius unus"), None)):
+                     lambda: editing.identify_again(sample.pk, {"scientificName": "Alius unus"}, self.ann, names.typed_here("Alius unus"))):
             self.assertRaises(Closed, save)
         self.assertEqual((Event.objects.get().country, Sample.objects.get().sex, Update.objects.count()), ("Freedonia", "", 0))
 
@@ -65,7 +65,7 @@ class SwitchDayTests(EditingCase):
                                                  "taxa": [{"taxonID": 50, "scientificName": "Fictus unus"}]}))
         loading.bring_in(Load.objects.create(file_name="copy.sqlite", content=content, report=report, state="loading").pk)
         editing.start(self.ann)
-        editing.identify_again(70, {"scientificName": "Fictus alter"}, self.ann, name=names.typed_here("Fictus alter"), seen=70)
+        editing.identify_again(70, {"scientificName": "Fictus alter"}, self.ann, name=names.typed_here("Fictus alter"))
         vial = Vial.objects.create(event=Event.objects.create())
         numbers = vial.event.pk, vial.pk, Sample.objects.create(vial=vial).pk, Sample.objects.get(pk=70).current.pk, Name.objects.latest("id").pk
         self.assertEqual(numbers, (71, 71, 71, 71, 51))
@@ -267,14 +267,14 @@ class BeetleTests(EditingCase):
 
 
 class IdentifiedAgainTests(EditingCase):
-    def again(self, sample, seen, **said):
-        editing.identify_again(sample.pk, said, self.ann, name=names.typed_here(said["scientificName"]), seen=seen)
+    def again(self, sample, **said):
+        editing.identify_again(sample.pk, said, self.ann, name=names.typed_here(said["scientificName"]))
 
     def test_what_it_was_said_to_be_before_stays(self):
         minor, unus = make_species("Fictus minor"), make_species("Alius unus")
         sample = make_sample(vial=1, species="Alius unus", identifiedBy="Doe, Jane", dateIdentified="2019", typeStatus="Paratype")
         before = sample.current
-        self.again(sample, before.pk, scientificName="Fictus minor", identifiedBy="Roe, Rick", dateIdentified="2021-05-06")
+        self.again(sample, scientificName="Fictus minor", identifiedBy="Roe, Rick", dateIdentified="2021-05-06")
         now, earlier = Sample.objects.get().current, Identification.objects.get(is_current=False)
         self.assertEqual((now.taxon, now.identifiedBy, now.dateIdentified, now.typeStatus), (minor, "Roe, Rick", "2021-05-06", ""))
         self.assertEqual((earlier.pk, earlier.taxon, earlier.identifiedBy, earlier.typeStatus), (before.pk, unus, "Doe, Jane", "Paratype"))
@@ -284,17 +284,8 @@ class IdentifiedAgainTests(EditingCase):
 
     def test_of_a_beetle_that_was_not_identified_yet(self):
         sample = make_sample(vial=1)
-        self.again(sample, None, scientificName="Fictus novus")
+        self.again(sample, scientificName="Fictus novus")
         self.assertEqual(Sample.objects.get().current.scientificName, "Fictus novus")
-
-    def test_somebody_else_was_first(self):
-        sample = make_sample(vial=1, species="Alius unus")
-        seen = sample.current.pk
-        self.again(sample, seen, scientificName="Fictus minor")
-        self.assertRaises(Clash, self.again, sample, seen, scientificName="Fictus novus")
-        self.assertRaises(Clash, self.again, sample, None, scientificName="Fictus novus")
-        self.assertEqual((Identification.objects.count(), Sample.objects.get().current.scientificName), (2, "Fictus minor"))
-        self.assertFalse(Name.objects.filter(name="Fictus novus").exists())
 
 
 class NameTests(TestCase):

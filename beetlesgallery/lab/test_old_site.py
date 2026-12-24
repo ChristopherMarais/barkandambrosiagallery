@@ -110,10 +110,11 @@ class OldSiteCase(LoadingCase):
         new = start()
         things = {type(thing): thing for thing in (new.vial.event, new.vial, new, new.current)}
         changes = {field: (getattr(things[editing.TABLE_OF[field]], field), value) for field, value in (values | {"scientificName": name}).items()}
-        return editing.add(start, changes, self.ann, name=names.typed_here(name) if name else None)
+        editing.add(new, changes, self.ann, name=names.typed_here(name) if name else None)
+        return new
 
     def move(self, number, to, **more):
-        editing.move(number, to, self.ann, seen=Sample.objects.get(pk=number).vial_id, **more)
+        editing.move(number, to, self.ann, **more)
 
     # The file
 
@@ -230,7 +231,7 @@ class UpdateTests(OldSiteCase):
     def test_identified_again(self):
         for name, by, on in (("Fictus novus", "Poe, Pat", "2027"), ("Alius unus", "", "")):
             said = {"scientificName": name, "identifiedBy": by, "dateIdentified": on}
-            editing.identify_again(1, said, self.ann, names.typed_here(name), Sample.objects.get(pk=1).current.pk)
+            editing.identify_again(1, said, self.ann, names.typed_here(name))
         there = self.bring_up_to_date()[1]
         self.assertEqual((there["scientificName"][1], there["previousIdentifications"]),
                          ("Alius unus", ("Fictus vetus", "Fictus vetus | Fictus minor, Roe, Rick, 2018-03 | Fictus novus, Poe, Pat, 2027")))
@@ -350,6 +351,12 @@ class LaterTests(OldSiteCase):
         editing.put_back(3, self.ann)
         self.assertEqual((list(self.bring_up_to_date()), self.others), ([3], []))
 
+    def test_they_deleted_one_that_was_added_here(self):
+        added = self.add(editing.new_vial, "Alius unus", number=editing.NEXT, country="Sylvania")
+        self.bring_up_to_date()
+        self.there_is(f"DELETE FROM resources WHERE uffeID = {added.pk}")
+        self.assertEqual((list(self.bring_up_to_date()), self.others), ([added.pk], []))
+
 
 class MoveTests(OldSiteCase):
     def test_to_another_vial(self):
@@ -413,7 +420,7 @@ class BackAgainTests(OldSiteCase):
         pin = self.add(partial(editing.new_vial, 9))
         self.move(pin.pk, 7)
         editing.remove(9, "Lost", self.ann)
-        editing.identify_again(4, {"scientificName": "Fictus minor"}, self.ann, names.typed_here("Fictus minor"), None)
+        editing.identify_again(4, {"scientificName": "Fictus minor"}, self.ann, names.typed_here("Fictus minor"))
         here, vials = self.all_here(), set(Vial.objects.exclude(samples=None).values_list("number", flat=True))
         self.assertEqual(len(here), 7)
         self.bring_up_to_date()

@@ -1,4 +1,5 @@
 """The pages to move a beetle to another vial, to remove one and to put it back, and where a removed one still shows."""
+from datetime import timedelta
 from unittest import mock
 
 from django.contrib.messages import get_messages
@@ -83,7 +84,7 @@ class AccessTests(MovePageCase):
 
     def test_while_a_copy_is_loaded(self):
         self.open(REMOVE, self.one)
-        with mock.patch.object(editing, "_saving", side_effect=Busy):
+        with mock.patch.object(editing.locking, "_lock", side_effect=Busy):
             self.send(why="Lost")
             self.assertEqual(self.problems(), {"": BUSY})
             self.assertEqual(self.put_back(), [BUSY])
@@ -93,6 +94,23 @@ class MovePageTests(MovePageCase):
     def move(self, sample=None, **typed):
         self.open(MOVE, sample or self.one)
         return self.send(**typed)
+
+    def test_nobody_saves_in_between(self):
+        """To look at what somebody typed and to save it is one step."""
+        for page, typed in ((MOVE, {"numbered": "none"}), (REMOVE, {"why": "Lost"})):
+            self.open(page, self.one)
+            self.assertSavedInOneStep(**typed)
+
+    def test_what_is_typed_in_a_box_that_nobody_sees(self):
+        """With another choice it is in nobody's way, and it is not used."""
+        self.move(numbered="this", number="x", preparations="pinned")
+        self.assertEqual(self.problems(), {"number": "Enter a whole number."})
+        self.send(numbered="next")
+        self.assertSaved("Moved to vial 8. Write this number on it.")
+        self.move(numbered="this", number="7", preparations="y" * 20)
+        self.send()
+        self.assertSaved("Moved to vial 7.")
+        self.assertEqual(Vial.objects.get(number=7).preparations, "")
 
     def test_which_vial(self):
         self.open(MOVE, self.one)
@@ -113,7 +131,7 @@ class MovePageTests(MovePageCase):
         self.assertContains(self.page, "In vial 7: <i>Alius unus</i>")
         self.assertEqual([strip_tags(problem) for problem in self.page.context["form"].errors["number"]], [
             "In vial 7: Alius unus", "It is from another collecting event: Chile, Doe, J.",
-            "It is not public, so this beetle will not be public any more."])
+            "This beetle will be not public, like that vial. Now it is public."])
         self.assertEqual(Sample.objects.get(pk=1).vial, self.one.vial)
         self.send()
         self.assertSaved("Moved to vial 7.")
@@ -142,7 +160,20 @@ class MovePageTests(MovePageCase):
 
     def test_to_a_public_one(self):
         self.move(self.far, number="5")
-        self.assertIn("It is public, so this beetle will be public too.", self.page.context["form"].errors["number"])
+        self.assertIn("This beetle will be public, like that vial. Now it is not public.", self.page.context["form"].errors["number"])
+
+    def test_to_one_that_will_be_public(self):
+        """Nobody has to find that out on the day itself."""
+        days = [timezone.now().date() + timedelta(days=days) for days in (9, 30)]
+        Vial.objects.filter(number=5).update(public_from=days[0])
+        self.move(self.far, number="5")
+        how = [f"public from {day(one.isoformat())}" for one in days]
+        self.assertIn(f"This beetle will be {how[0]}, like that vial. Now it is not public.", self.page.context["form"].errors["number"])
+        Vial.objects.filter(number=7).update(public_from=days[1])
+        self.send()   # by now that is another question
+        self.assertIn(f"This beetle will be {how[0]}, like that vial. Now it is {how[1]}.", self.page.context["form"].errors["number"])
+        self.send()
+        self.assertSaved("Moved to vial 5.")
 
     def test_a_new_vial(self):
         self.assertEqual(self.open(MOVE, self.one).initial["preparations"], "ethanol")
@@ -161,7 +192,7 @@ class MovePageTests(MovePageCase):
 
     def test_somebody_else_moves_it_in_the_meantime(self):
         self.open(MOVE, self.one)
-        editing.move(1, 7, self.superuser, seen=self.one.vial_id)
+        editing.move(1, 7, self.superuser)
         self.send(numbered="none")
         self.assertEqual(self.problems(), {"": "Somebody else moved it in the meantime. Now it is in vial 7."})
         self.assertEqual(Sample.objects.get(pk=1).vial, self.far.vial)
@@ -265,6 +296,13 @@ class RemovePageTests(MovePageCase):
     def test_a_private_one(self):
         self.remove(self.far)
         self.assertEqual(self.put_back(3), ["Record 3 is back."])
+
+    def test_one_that_will_be_public(self):
+        later = timezone.now().date() + timedelta(days=9)
+        for sample, like in ((self.far, ", like all of vial 7"), (make_sample(id=9), "")):
+            Vial.objects.filter(pk=sample.vial_id).update(public_from=later)
+            self.remove(sample)
+            self.assertEqual(self.put_back(sample.pk), [f"Record {sample.pk} is back. It is public from {day(later.isoformat())}{like}."])
 
     def test_the_list(self):
         reader = person("reader", SAMPLES_BROWSE)

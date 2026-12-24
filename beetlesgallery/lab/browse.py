@@ -60,7 +60,7 @@ def asked_number(text):
 
 def a_number(text):
     """A number of an address that a column can hold, else one that nothing has."""
-    return int(text) if text.isascii() and text.isdigit() and int(text) <= LARGEST else -1
+    return int(text) if text.isascii() and text.isdigit() and len(text) < 20 and int(text) <= LARGEST else -1   # Python reads no longer ones
 
 
 def search(rows, text, private):

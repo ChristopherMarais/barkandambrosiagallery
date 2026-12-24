@@ -5,8 +5,9 @@ That starts on the switch day. Until then samples are entered at the lab's own s
 loaded makes all samples again, so nobody can edit them here. After it no copies are loaded any more.
 
 People edit two things: a vial, with all about the collecting event it comes from, and a beetle in it, with what it is said to
-be. What they save is {field: (what it was when they saw it, what it should be)}, only of the fields they changed. So two people
-can work on the same vial. When both changed the same field the second one is told (Clash), and decides.
+be. What they save is {field: (what it is now, what it should be)}, only of the fields they changed. So two people can work on the
+same vial. When both changed the same field, forms.py tells the second one, who decides. To look at what somebody typed and to
+save it is one step for that, inside `saving`.
 Every save is written down as an Update: who, when, and what each value was before.
 
 What is new starts as a sample that is not in the database yet (new_vial, new_beetle). What people fill in are changes to that
@@ -50,15 +51,7 @@ class Closed(Exception):
 
 
 class Clash(Exception):
-    """Somebody else has changed the same field in the meantime."""
-
-
-class Again(Exception):
-    """This was added already: somebody pressed the button twice, or went back to the page. `sample` is what was added."""
-
-    def __init__(self, sample):
-        super().__init__(sample)
-        self.sample = sample
+    """This field says something else than whoever wants to change it thinks. That cannot happen to who looked inside `saving`."""
 
 
 # The switch day
@@ -99,8 +92,8 @@ def go_back():
 # Saving
 
 @contextmanager
-def _saving():
-    """One save at a time, and none while a copy is loaded."""
+def saving():
+    """One save at a time, and none while a copy is loaded. It can go around more than one of the functions below."""
     with locking.updating():
         if not SwitchDay.objects.select_for_update():
             raise Closed
@@ -130,11 +123,11 @@ def save_vial(pk, changes, by, only_this=False):
     Change a vial. What is said about its collecting event is the same for all vials from it, so they change too, unless this is
     about `only_this` one: then it gets an event of its own. Says how many vials are different now.
     """
-    with _saving():
-        vial = Vial.objects.select_related("event", "project").filter(pk=pk).first()
-        if vial is None:   # it was a pin, and in the meantime its beetle went to a vial
-            raise Clash("number")
+    with saving():
+        vial = Vial.objects.select_related("event", "project").get(pk=pk)
         event = vial.event
+        if changes.get("number", (None, None))[1] == NEXT:   # when it has the highest one, that is the next free one too
+            changes = {**changes, "number": (changes["number"][0], _next(vial))}
         values = _set(changes, event, vial)
         if not values:
             return 0
@@ -145,8 +138,6 @@ def save_vial(pk, changes, by, only_this=False):
                 event.pk, event._state.adding, others = None, True, []   # a copy of it, with what is different
             vial.event = _save_event(event)
         _save(vial)
-        if "number" in values:
-            values["number"][1] = vial.number
         Update.objects.bulk_create(
             [Update(table=Update.VIAL, number=vial.pk, kind=Update.Kind.UPDATED, values=values, by=by)]
             + [Update(table=Update.VIAL, number=other.pk, kind=Update.Kind.UPDATED, values=of_the_event, by=by) for other in others])
@@ -161,10 +152,15 @@ def _given_up():
     return Update.objects.filter(load=None, values__number__1=None)
 
 
-def highest():
-    """The highest vial number that there ever was."""
-    now = Vial.objects.filter(number__lt=TOO_LONG).aggregate(highest=Max("number"))["highest"] or 0
+def highest(but):
+    """The highest vial number that there ever was, but for the one that this vial has now: that can be a typing mistake."""
+    now = Vial.objects.filter(number__lt=TOO_LONG).exclude(pk=but.pk).aggregate(highest=Max("number"))["highest"] or 0
     return max(number for number in (now, *_given_up().values_list("values__number__0", flat=True)) if number < TOO_LONG)
+
+
+def _next(vial):
+    """The next free number, for this vial."""
+    return highest(but=vial) + 1
 
 
 def is_taken(number, vial):
@@ -180,7 +176,7 @@ def was_taken(number, vial):
 def _save(vial):
     """With a number that no other vial has, and its project."""
     if vial.number == NEXT:
-        vial.number = highest() + 1
+        vial.number = _next(vial)
     elif is_taken(vial.number, vial):
         raise Clash("number")
     if vial.project and vial.project._state.adding:
@@ -213,7 +209,7 @@ def save_beetle(pk, changes, by, name=None):
     Correct what is said about a beetle: how many, which sex and so on, and what it is and who says so. When the name given is
     among the changes, `name` is its Name (names.typed_here), or None when it is not identified. Says whether anything changed.
     """
-    with _saving():
+    with saving():
         sample = Sample.objects.get(pk=pk)
         said = sample.current or Identification(sample=sample)
         values = _set(changes, sample, said)
@@ -235,16 +231,14 @@ def save_beetle(pk, changes, by, name=None):
         return True
 
 
-def identify_again(pk, said, by, name, seen):
+def identify_again(pk, said, by, name):
     """
     Somebody looked at the beetle again. What they say counts from now on, {field: value} with the Name of what they typed, and
-    what it was said to be before stays as an earlier identification. `seen` is the id of the one that they saw, or None.
+    what it was said to be before stays as an earlier identification.
     """
-    with _saving():
+    with saving():
         sample = Sample.objects.get(pk=pk)
         before = sample.current
-        if (before and before.pk) != seen:
-            raise Clash("scientificName")
         name = names.keep(name)   # before anything about an identification: who decides about a name does it in that order too
         if before:
             Identification.objects.filter(pk=before.pk).update(is_current=False)
@@ -256,7 +250,7 @@ def identify_again(pk, said, by, name, seen):
 
 # Adding
 
-def new_vial(like=None, seen=None):
+def new_vial(like=None):
     """
     A beetle in a vial that is not here yet. `like` is the record number of a sample in another vial: then this one is from the
     same collecting event, and what nearly all vials from one event have in common is filled in.
@@ -264,25 +258,17 @@ def new_vial(like=None, seen=None):
     if like is None:
         whose = Vial.objects.exclude(rightsHolder="").values(*OWNER).annotate(times=Count("pk")).order_by("-times", *OWNER)
         return _new(Vial(number=NEXT, event=Event(), **(whose.values(*OWNER).first() or {})))
-    like = _still_there(like, seen)
+    like = Sample.objects.select_related("vial__event", "vial__project").get(pk=like)
     vial = Vial(event=like.vial.event, **{field: getattr(like.vial, field) for field in IN_COMMON})
     vial.number = like.vial.number and NEXT
     vial.public_from = timezone.now().date() if like.vial.is_public else like.vial.public_from
     return _new(vial, like)
 
 
-def new_beetle(beside, seen=None):
+def new_beetle(beside):
     """Another beetle in the vial of the sample with this record number."""
-    beside = _still_there(beside, seen)
+    beside = Sample.objects.select_related("vial__event").get(pk=beside)
     return _new(beside.vial, beside)
-
-
-def _still_there(pk, seen):
-    """This sample. `seen` is the id of the vial that they saw it in, if they saw it: what they add goes to that one."""
-    sample = Sample.objects.select_related("vial__event", "vial__project").get(pk=pk)
-    if seen not in (None, sample.vial_id):
-        raise Clash("number")
-    return sample
 
 
 def _new(vial, like=None):
@@ -292,15 +278,12 @@ def _new(vial, like=None):
     return sample
 
 
-def add(start, changes, by, name=None, once=None):
+def add(sample, changes, by, name=None, once=None):
     """
-    Add what `start()` gives, a new_vial or a new_beetle, with these changes to it. `name` is the Name of what the beetle is.
-    `once` is the key of the form it comes from: with the same key nothing is added twice. Returns the sample.
+    Add a sample that new_vial or new_beetle made, with these changes to it. `name` is the Name of what the beetle is. `once` is the
+    key of the form that it comes from: nothing else can be added with the same one.
     """
-    with _saving():
-        if before := once and Update.objects.filter(once=once).first():
-            raise Again(Sample.objects.select_related("vial").get(pk=before.number))
-        sample = start()
+    with saving():
         vial, event, said = sample.vial, sample.vial.event, sample.current
         values = _set(changes, event, vial, sample, said)
         if vial._state.adding:
@@ -316,31 +299,26 @@ def add(start, changes, by, name=None, once=None):
         if any(getattr(said, field) for field in OF_AN_IDENTIFICATION if field not in WHO_AND_WHEN):   # alone, these say nothing
             said.save()
         Update.objects.create(table=Update.BEETLE, number=sample.pk, kind=Update.Kind.ADDED, by=by, once=once)
-        return sample
 
 
 # To another vial, out, and back
 
-def move(pk, to, by, seen, preparations=""):
+def move(pk, to, by, preparations=""):
     """
     Put a beetle in another vial. `to` is the number of one that is there, or NEXT for a new one, or None for a pin or a slide.
     What is new comes from the same collecting event, and has all that was said about the vial, but `preparations`: how it is
-    kept now. `seen` is the id of the vial that they saw it in. Returns the sample.
+    kept now. Returns the sample.
     """
-    with _saving():
+    with saving():
         sample = Sample.objects.select_related("vial__event", "vial__project").get(pk=pk)
         before = sample.vial
-        if before.pk != seen or sample.gone_since:
-            raise Clash("number")
         if to in (NEXT, None):
             after = copy(before)
             after.pk, after._state.adding, after.number, after.preparations = None, True, to, preparations
             _save(after)
             Update.objects.create(table=Update.VIAL, number=after.pk, kind=Update.Kind.ADDED, by=by)
         else:
-            after = Vial.objects.select_related("event", "project").filter(number=to).first()
-            if after is None:
-                raise Clash("number")
+            after = Vial.objects.select_related("event", "project").get(number=to)
         sample.vial = after
         sample.save(update_fields=["vial"])
         said = [{field: readable(getattr(vial.event if field in OF_AN_EVENT else vial, field)) for field in OF_ITS_VIAL} for vial in (before, after)]
@@ -361,14 +339,14 @@ def remove(pk, why, by):
     Take a sample out, because it was entered twice, or it is lost. It is in no list and no count any more, but it keeps its
     numbers, so that nothing else ever gets them, and it can be put back.
     """
-    with _saving():
+    with saving():
         if Sample.objects.filter(pk=pk, gone_since=None).update(gone_since=timezone.now()):
             Update.objects.create(table=Update.BEETLE, number=pk, kind=Update.Kind.GONE, why=why, by=by)
 
 
 def put_back(pk, by):
     """Says whether it was out."""
-    with _saving():
+    with saving():
         was_out = Sample.objects.filter(pk=pk, gone_since__isnull=False).update(gone_since=None)
         if was_out:
             Update.objects.create(table=Update.BEETLE, number=pk, kind=Update.Kind.BACK, by=by)
