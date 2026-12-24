@@ -206,7 +206,7 @@ class NotAskedForTests(EditPageCase):
     def test_the_page_says_when_it_is_asked_for(self):
         self.open(VIAL, make_sample(vial=1))
         self.assertContains(self.page, 'data-field="public_day" data-when="public" data-is="later"')
-        self.assertContains(self.page, "data-when", 1)
+        self.assertContains(self.page, 'data-field="country">')
 
     def test_or_made_it_public(self):
         first, mine = (timezone.now().date() + timedelta(days=days) for days in (5, 7))
