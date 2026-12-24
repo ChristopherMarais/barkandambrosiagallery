@@ -14,11 +14,11 @@ from django.utils import timezone
 
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_LOAD, SAMPLES_PRIVATE
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
-from beetlesgallery.lab.darwin_core import (IDENTIFICATION, OCCURRENCE, country_code, everybody, when_parts,
-                                            write_archive)
+from beetlesgallery.lab.darwin_core import (IDENTIFICATION, OCCURRENCE, SEXES, STAGES, country_code, everybody,
+                                            in_standard_words, when_parts, write_archive)
 from beetlesgallery.lab.test_tables import DARWIN_CORE
 from beetlesgallery.lab.testing import make_sample, make_species, person
-from beetlesgallery.lab.visible import visible_samples
+from beetlesgallery.lab.visible import public_samples, visible_samples
 
 # The terms of https://dwc.tdwg.org/terms/ for a name, which the tables have no fields for
 OF_A_NAME = set("""kingdom phylum class order family subfamily tribe subtribe genus specificEpithet infraspecificEpithet
@@ -69,7 +69,7 @@ class ColumnTests(TestCase):
             associatedCollectors="Person, Two; Person, Three", trapType="Funnel", trapLure="Alcohol", trapSubstrate="Glycol",
             identifiedBy="Person, Four", dateIdentified="2018-01", typeStatus="paratype", identificationReferences="A key",
             identificationRemarks="Sure", verbatimIdentification="M. primus", entered_by="ENTERED-BY", entered_on=date(2020, 1, 1))
-        event, said = sample.vial.event, sample.current
+        said = sample.current
         name = {
             "verbatimIdentification": "M. primus", "scientificName": "Madeupus primus (Nobody, 1900)",
             "scientificNameAuthorship": "(Nobody, 1900)", "taxonRank": "species", "nomenclaturalCode": "ICZN",
@@ -81,7 +81,7 @@ class ColumnTests(TestCase):
         }
         expected = name | {
             "occurrenceID": f"UFIFAS:UFFE:{sample.pk}", "basisOfRecord": "PreservedSpecimen", "catalogNumber": str(sample.pk),
-            "otherCatalogNumbers": "Vial 12", "eventID": f"UFIFAS:UFFE:Event:{event.pk}", "accessRights": "",
+            "otherCatalogNumbers": "Vial 12", "eventID": f"UFIFAS:UFFE:Event:{sample.pk}", "accessRights": "",
             "individualCount": "3", "sex": "female", "lifeStage": "adult", "occurrenceRemarks": "A remark",
             "associatedOccurrences": "Another one", "fieldNumber": "F-1", "associatedTaxa": "Arbor ficta",
             "preparations": "Ethanol", "rightsHolder": "A holder", "ownerInstitutionCode": "OWN", "institutionCode": "INST",
@@ -95,7 +95,11 @@ class ColumnTests(TestCase):
             "countryCode": "VN", "year": "2017", "month": "6", "day": "14",
             "identificationID": f"UFIFAS:UFFE:Identification:{said.pk}",
         }
-        archive = archive_of(all_samples())
+        row, = archive_of(all_samples())["occurrence"]   # the public ones: other records can be private
+        self.assertEqual(row.pop("associatedOccurrences"), "")
+        archive = archive_of(all_samples(), with_private=True)
+        self.assertEqual({column: row[column] for column in expected if column != "associatedOccurrences"},
+                         {column: value for column, value in expected.items() if column != "associatedOccurrences"})
         row, = archive["occurrence"]
         other = json.loads(row.pop("dynamicProperties"))
         self.assertEqual(row, expected)
@@ -147,6 +151,26 @@ class ColumnTests(TestCase):
         row, = archive_of(all_samples())["occurrence"]
         self.assertEqual((row["scientificName"], row["taxonRank"], row["infraspecificEpithet"]),
                          ("Madeupus primus alter Nobody, 1901", "subspecies", "alter"))
+
+    def test_how_many_of_which_sex_and_stage(self):
+        make_sample(sex="1 f, 2 m", lifeStage="Adult", individualCount=0)
+        row, = archive_of(all_samples())["occurrence"]
+        self.assertEqual((row["sex"], row["lifeStage"]), ("female | male", "adult"))
+        self.assertEqual(json.loads(row["dynamicProperties"]), {"sexAsWritten": "1 f, 2 m"})
+        self.assertEqual(row["individualCount"], "")   # 0 would mean that it was looked for and not found
+
+    def test_an_event_is_called_after_its_first_sample_in_the_file(self):
+        """Its own number is the one of its first vial, and that one can be private."""
+        hidden = make_sample(id=100, public=False)
+        event = hidden.vial.event
+        for number in (101, 102):
+            sample = make_sample(id=number)
+            sample.vial.event = event
+            sample.vial.save()
+        event_ids = {row["eventID"] for row in archive_of(public_samples(all_samples()))["occurrence"]}
+        self.assertEqual(event_ids, {"UFIFAS:UFFE:Event:101"})
+        event_ids = {row["eventID"] for row in archive_of(all_samples(), with_private=True)["occurrence"]}
+        self.assertEqual(event_ids, {"UFIFAS:UFFE:Event:100"})
 
     def test_odd_texts(self):
         odd = 'a\ttab, a\nline, a\r\nbreak, "quotes" \'and\' \\t as written; Ångström 甲虫\u2028end'
@@ -223,7 +247,7 @@ class SmallThingsTests(SimpleTestCase):
         names = {"Japan": "JP", "USA": "US", "United States of America": "US", "U.S.A.": "US", "Vietnam": "VN", "Viet Nam": "VN",
                  "Laos": "LA", "Czech Republic": "CZ", "Czechia": "CZ", "Taiwan": "TW", "Russia": "RU", "UK": "GB",
                  "Cote d'Ivoire": "CI", "côte d’ivoire": "CI", "Trinidad and Tobago": "TT", "Saint Lucia": "LC",
-                 "South Korea": "KR", "papua  new guinea": "PG", "Congo": "", "Atlantis": "", "": ""}
+                 "South Korea": "KR", "papua  new guinea": "PG", "PNG": "PG", "Congo": "", "Atlantis": "", "": ""}
         for name, code in names.items():
             with self.subTest(name=name):
                 self.assertEqual(country_code(name), code)
@@ -237,6 +261,18 @@ class SmallThingsTests(SimpleTestCase):
             with self.subTest(when=when):
                 self.assertEqual(when_parts(when), parts)
 
+    def test_standard_words_for_sex_and_life_stage(self):
+        for words, cases in ((SEXES, {
+                "1 f": "female", "7m": "male", "2 F, 4 M": "female | male", "1m12f": "female | male", "3 males": "male",
+                "female, 16 m": "female | male", "1 m and 2 f": "female | male",
+                "": "", "1 m?": "1 m?", "1": "1", "worker": "worker", "f, unknown": "f, unknown"}), (STAGES, {
+                "Adult": "adult", "1adult1pupae2larvae": "adult | larva | pupa", "teneral adult": "adult",
+                "larvae and adults": "adult | larva", "2 dead adults, 10 larvae": "2 dead adults, 10 larvae",
+                "5adule 1 larva": "5adule 1 larva"})):
+            for text, expected in cases.items():
+                with self.subTest(text=text):
+                    self.assertEqual(in_standard_words(text, words), expected)
+
     def test_who_was_there(self):
         self.assertEqual(everybody("Person, One", "Person, Two;Person, One; "), "Person, One | Person, Two")
         self.assertEqual(everybody("", "Person, Two"), "Person, Two")
@@ -246,7 +282,7 @@ class SmallThingsTests(SimpleTestCase):
 class DownloadTests(PageBehaviourCase):
     def setUp(self):
         super().setUp()
-        self.public = make_sample(species="Madeupus primus", locality="Open place")
+        self.public = make_sample(species="Madeupus primus", locality="Open place", associatedOccurrences="Record 77")
         self.private = make_sample(species="Madeupus secretus", public=False, locality="Hidden place")
         self.later = make_sample()
         self.later.vial.public_from = timezone.now().date() + timedelta(days=1)
@@ -279,7 +315,9 @@ class DownloadTests(PageBehaviourCase):
             self.assertIn("1 sample of", archive["eml.xml"])
             self.assertNotIn("secretus", str(archive))
             self.assertNotIn("Hidden place", str(archive))
-            self.assertIn(f'samples_darwin_core_public_{timezone.now().date()}.zip', answer["Content-Disposition"])
+            self.assertNotIn("Record 77", str(archive))
+            self.assertNotIn("not public", archive["eml.xml"])
+            self.assertIn(f'samples_darwin_core_public_{timezone.localdate()}.zip', answer["Content-Disposition"])
         self.assertEqual(answer["Content-Type"], "application/zip")
         self.assertIn("no-cache", answer["Cache-Control"])
         # The same samples as somebody sees who may not see the private ones
@@ -293,7 +331,9 @@ class DownloadTests(PageBehaviourCase):
                          {self.public.occurrenceID: "", self.private.occurrenceID: "Not public",
                           self.later.occurrenceID: "Not public"})
         self.assertNotIn("Gone place", str(archive))
+        self.assertIn("Record 77", str(archive))
         self.assertIn("3 samples of", archive["eml.xml"])
+        self.assertIn("samples that are not public", archive["eml.xml"])
         self.assertIn("_all_", answer["Content-Disposition"])
 
     def test_nothing_else_can_be_asked_for(self):

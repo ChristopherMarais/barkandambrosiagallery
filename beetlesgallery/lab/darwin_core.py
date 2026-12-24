@@ -4,7 +4,8 @@ occurrence.txt (one line per sample), identification.txt (everything that was ev
 what the columns are (https://dwc.tdwg.org/text/), and eml.xml, which says what the whole is.
 
 Which samples go in is the caller's business (start at visible.visible_samples). What is written about them is listed here,
-column by column, so that a new field does not leave the site by itself. Lab notes never do.
+column by column, so that a new field does not leave the site by itself. Lab notes never do. In the archive of the public
+samples nothing points to a private one, just as on the pages of the section.
 """
 import io
 import json
@@ -21,6 +22,7 @@ from django.db import connection, transaction
 from beetlesgallery.beetles_app.game_taxa import is_placeholder_genus, is_placeholder_species
 
 from .models import Identification, Sample
+from .visible import read, with_everything
 
 PUBLISHER = "Bark and Ambrosia Beetle Gallery"
 TITLE = "Bark and ambrosia beetle samples"
@@ -43,26 +45,33 @@ OF_THE_EVENT = (
     "minimumElevationInMeters", "maximumElevationInMeters", "verbatimElevation")
 OF_THE_VIAL = ("fieldNumber", "associatedTaxa", "preparations", "rightsHolder", "ownerInstitutionCode", "institutionCode",
                "collectionCode")
-OF_THE_SAMPLE = ("individualCount", "sex", "lifeStage", "occurrenceRemarks", "associatedOccurrences")
 
 OCCURRENCE = ("occurrenceID", "basisOfRecord", "catalogNumber", "otherCatalogNumbers", "eventID", "accessRights",
-              *OF_THE_SAMPLE, *OF_THE_VIAL, "recordedBy", *OF_THE_EVENT, "countryCode", "year", "month", "day",
-              "identificationID", *NAME, *DETERMINATION, "dynamicProperties")
+              "individualCount", "sex", "lifeStage", "occurrenceRemarks", "associatedOccurrences", *OF_THE_VIAL, "recordedBy",
+              *OF_THE_EVENT, "countryCode", "year", "month", "day", "identificationID", *NAME, *DETERMINATION,
+              "dynamicProperties")
 # The first column of both files is the occurrence, which is what ties them together
 IDENTIFICATION = ("occurrenceID", "identificationID", *NAME, *DETERMINATION)
+
+# The lab writes "2 f, 1 m" and "1 adult, 6 larvae". In Darwin Core that is "female | male" and "adult | larva".
+SEXES = {"f": "female", "female": "female", "females": "female", "m": "male", "male": "male", "males": "male"}
+STAGES = {"adult": "adult", "adults": "adult", "mature": "adult", "teneral": "adult", "callow": "adult", "larva": "larva",
+          "larvae": "larva", "pupa": "pupa", "pupae": "pupa", "egg": "egg", "eggs": "egg"}
 
 # How people write countries, beside the names that come with the time zone database
 OTHER_NAMES = {
     "AS": ["American Samoa"], "BS": ["The Bahamas"], "BN": ["Brunei Darussalam"], "BO": ["Bolivia, Plurinational State of"],
     "CD": ["Democratic Republic of the Congo", "DR Congo", "DRC", "Congo-Kinshasa"],
     "CG": ["Republic of the Congo", "Congo-Brazzaville"], "CI": ["Ivory Coast"], "CV": ["Cabo Verde"], "CZ": ["Czechia"],
-    "FM": ["Federated States of Micronesia"], "GM": ["The Gambia"], "GB": ["United Kingdom", "UK", "Great Britain", "England", "Scotland", "Wales",
-                                                     "Northern Ireland"],
+    "FM": ["Federated States of Micronesia"], "GM": ["The Gambia"],
+    "GB": ["United Kingdom", "UK", "Great Britain", "England", "Scotland", "Wales", "Northern Ireland"],
     "IR": ["Islamic Republic of Iran"], "KP": ["North Korea"], "KR": ["South Korea", "Republic of Korea"],
     "LA": ["Lao", "Lao PDR", "Lao People's Democratic Republic"], "MK": ["Macedonia"], "MM": ["Myanmar", "Burma"],
-    "RE": ["La Reunion"], "RU": ["Russian Federation"], "SY": ["Syrian Arab Republic"], "SZ": ["Eswatini", "Swaziland"],
+    "PG": ["PNG"], "RE": ["La Reunion"], "RU": ["Russian Federation"], "SY": ["Syrian Arab Republic"],
+    "SZ": ["Eswatini", "Swaziland"],
     "TL": ["Timor-Leste"], "TR": ["Turkiye"], "TW": ["Taiwan, Province of China", "Chinese Taipei"],
-    "TZ": ["United Republic of Tanzania"], "VC": ["Saint Vincent and the Grenadines"], "US": ["USA", "U.S.A.", "US", "U.S.", "United States of America"],
+    "TZ": ["United Republic of Tanzania"], "US": ["USA", "U.S.A.", "US", "U.S.", "United States of America"],
+    "VC": ["Saint Vincent and the Grenadines"],
     "VE": ["Bolivarian Republic of Venezuela"], "VN": ["Viet Nam"], "WS": ["Samoa"],
 }
 
@@ -87,6 +96,14 @@ def _country_codes():
 def country_code(name):
     """The two letters of ISO 3166-1 for a country's name, or "" when we do not know it."""
     return _country_codes().get(_plain(name), "")
+
+
+def in_standard_words(text, words):
+    """The words for what is in the text. The text itself when there is anything else in it: a doubt, or a word we do not know."""
+    said = [word for word in re.findall(r"[^\W\d_]+|\?", text.casefold()) if word != "and"]
+    if not said or not words.keys() >= set(said):
+        return text
+    return " | ".join(sorted({words[word] for word in said}))
 
 
 def when_parts(event_date):
@@ -144,20 +161,24 @@ def said_in(identification):
             | {field: getattr(identification, field) for field in DETERMINATION})
 
 
-def occurrence_of(sample):
+def occurrence_of(sample, event_number, with_private):
     vial, event = sample.vial, sample.vial.event
     row = {
         "occurrenceID": sample.occurrenceID, "basisOfRecord": "PreservedSpecimen", "catalogNumber": sample.pk,
         "otherCatalogNumbers": f"Vial {vial.number}" if vial.number else "",
-        "eventID": f"{PREFIX}:Event:{event.pk}", "accessRights": "" if vial.is_public else "Not public",
+        "eventID": f"{PREFIX}:Event:{event_number}", "accessRights": "" if vial.is_public else "Not public",
+        "individualCount": sample.individualCount or None,   # a count of 0 would say that the species was not there
+        "sex": in_standard_words(sample.sex, SEXES), "lifeStage": in_standard_words(sample.lifeStage, STAGES),
+        "occurrenceRemarks": sample.occurrenceRemarks,
+        "associatedOccurrences": sample.associatedOccurrences if with_private else "",   # they can be private
         "recordedBy": everybody(event.recordedBy, event.associatedCollectors),
         "countryCode": country_code(event.country),
     }
-    for thing, fields in ((sample, OF_THE_SAMPLE), (vial, OF_THE_VIAL), (event, OF_THE_EVENT)):
+    for thing, fields in ((vial, OF_THE_VIAL), (event, OF_THE_EVENT)):
         row |= {field: getattr(thing, field) for field in fields}
     row |= when_parts(event.eventDate)
-    # Brought along by the query. Not sample.current: for a sample that was never identified, that asks the database again.
-    if current := vars(sample).get("current"):
+    current = sample.current
+    if current:
         row |= said_in(current)
     # What Darwin Core has no word for
     other = {"associatedCollectors": event.associatedCollectors, "trapType": event.trapType, "trapLure": event.trapLure,
@@ -166,6 +187,9 @@ def occurrence_of(sample):
     # With a name on the label and a name from our list, the name as it was given would be gone
     if current and current.scientificName not in (row["verbatimIdentification"], row["scientificName"]):
         other["nameAsGiven"] = current.scientificName
+    for field in ("sex", "lifeStage"):   # it can say how many of each
+        if row[field].casefold() != getattr(sample, field).casefold():
+            other[f"{field}AsWritten"] = getattr(sample, field)
     other = {key: value for key, value in other.items() if value}
     row["dynamicProperties"] = json.dumps(other, ensure_ascii=False) if other else ""
     return row
@@ -232,19 +256,22 @@ def eml(day, count, with_private, site):
 
 def write_archive(out, samples, *, day, with_private, site):
     """
-    Write the archive of these samples (from visible_samples, or narrowed from it) into the file `out`. A few queries, whatever their number, and the rows go
-    by one at a time. Says how many samples there are in it.
+    Write the archive of these samples (from visible_samples, or narrowed from it) into the file `out`. It takes a few queries,
+    whatever their number, and the rows go by one at a time. Says how many samples there are in it.
     """
     outermost = not connection.in_atomic_block
     with transaction.atomic():
         if outermost:   # both files from the same moment, even if a load ends in between
             with connection.cursor() as cursor:
                 cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        found = samples.select_related("vial__event", "vial__project", "current__taxon").order_by("pk")
+        found = read(with_everything(samples).order_by("pk").iterator(chunk_size=2000))
+        # An event is called after its first sample in the file: its own number can be the one of a private sample
+        events = {}
+        occurrences = (occurrence_of(sample, events.setdefault(sample.vial.event_id, sample.pk), with_private) for sample in found)
         identifications = (Identification.objects.filter(sample__in=samples.values("pk")).select_related("taxon")
                            .order_by("sample_id", "pk"))
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
-            count = _write(archive, "occurrence.txt", OCCURRENCE, map(occurrence_of, found.iterator(chunk_size=2000)))
+            count = _write(archive, "occurrence.txt", OCCURRENCE, occurrences)
             _write(archive, "identification.txt", IDENTIFICATION, (
                 {"occurrenceID": Sample(pk=one.sample_id).occurrenceID} | said_in(one)   # no need to read the sample
                 for one in identifications.iterator(chunk_size=2000)))

@@ -136,7 +136,8 @@ got a suggestion, nearly always the right one. That is why a person looks at the
 Samples, Data, "Darwin Core Archive" downloads a zip in the form that GBIF, iDigBio and other collections read
 (<https://dwc.tdwg.org/text/>). It is for the people with "Load samples".
 
-- **Public samples**: what somebody without "See private samples" sees. This is the one to pass on.
+- **Public samples**: what somebody without "See private samples" sees. This is the one to pass on. Nothing in it points to a
+  private sample: "Related samples" is left out, because those can be private ones.
 - **All samples**: the private ones too, with `accessRights` "Not public". For the lab's own use.
 
 A sample that is no longer at the lab is in neither. In the zip: `occurrence.txt` (one line per sample), `identification.txt`
@@ -147,12 +148,17 @@ What goes in which column (`darwin_core.py`; a new field is not exported until i
 
 - A field with a Darwin Core name keeps it.
 - `occurrenceID` is `UFIFAS:UFFE:<record number>`, `catalogNumber` the record number, `otherCatalogNumbers` "Vial 12", and
-  `eventID` `UFIFAS:UFFE:Event:<number>`. An event has the number of its first vial, so it can get another one when the lab
-  corrects where or when something was collected.
+  `eventID` `UFIFAS:UFFE:Event:<number>`, the lowest record number that the event has in the file. So it can become another one
+  when the lab corrects where or when something was collected, or when an earlier sample becomes public. Our own number of
+  the event is not used: that can be the record number of a private sample.
 - `scientificName` is the accepted name of our species list with its author, and the classification comes from there too. A
   name that is not in the list is written as it was given, without a classification.
-- `verbatimIdentification` is the name on the label, or else the name as given. When both are there and the name as given is neither of
-  the two names written, it is in `dynamicProperties`.
+- `verbatimIdentification` is the name on the label, or else the name as given. When both are there and the name as given is
+  neither of the two names written, it is in `dynamicProperties`.
+- `sex` and `lifeStage` have the standard words: "2 f, 1 m" becomes "female | male", which GBIF reads as mixed, and "1 adult,
+  6 larvae" becomes "adult | larva". What the lab wrote is then in `dynamicProperties`. A text with anything else in it, such
+  as a question mark, stays as it is.
+- `individualCount` is left out when it is 0. For Darwin Core that would mean that the species was looked for and not found.
 - `recordedBy` is the collector and then the others, with ` | ` between them.
 - `countryCode` is worked out from the country's name, and left empty when we do not know it (`country_code`).
 - Trap, lure, liquid, the others who collected (as the lab wrote them), project and where the vial is kept have no Darwin Core

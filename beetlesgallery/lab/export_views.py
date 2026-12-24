@@ -29,7 +29,7 @@ def samples_darwin_core(request):
     samples = to_take_out(request.user).get(which)
     if samples is None:
         return HttpResponseBadRequest("Choose the public samples or all samples.")
-    day = timezone.now().date()
+    day = timezone.localdate()
     # A temporary file that goes away by itself, never in a folder or bucket that others can read
     out = tempfile.TemporaryFile()
     write_archive(out, samples, day=day, with_private=which == "all", site=request.build_absolute_uri("/"))
