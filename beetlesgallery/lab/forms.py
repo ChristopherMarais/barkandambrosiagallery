@@ -855,11 +855,17 @@ class MoveForm(SampleForm):
 
     @property
     def subject(self):
-        """The vial that it is in."""
-        return {"vial": str(self.vial.pk)}
+        """The vial that it is in, and how many there are."""
+        return {"vial": str(self.vial.pk), "many": f"{self.count} {self.sample.sex}"}
 
     def news(self, what, changed):
-        return f"It was moved in the meantime. {now_it_is_in(self.vial)}"
+        if what == "vial":
+            return f"It was moved in the meantime. {now_it_is_in(self.vial)}"
+        if self.data.get("which") != "some":   # all of them are still all of them
+            return None
+        if self.count > 1:
+            return f"By now there are {self.count} in all{self.sample.sex and f': {self.sample.sex}'}. If your number is still right, press Move again."
+        return "By now this record does not say that there are several. Press Move again to move all of it."
 
     def meant(self, name):
         return ways_to_share(self.sample.sex, self.count, self.some[0]) if name == "sex" else super().meant(name)

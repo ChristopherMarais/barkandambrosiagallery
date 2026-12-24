@@ -289,6 +289,25 @@ class SomeOfThemTests(MovePageCase):
         self.assertEqual(Sample.objects.get(pk=1).individualCount, 3)
         self.assertEqual(Sample.objects.count(), 3)
 
+    def test_somebody_corrects_how_many_there_are(self):
+        """All of them are still all of them then. But some of them can be another part by now, or all."""
+        as_a_whole = "By now this record does not say that there are several. Press Move again to move all of it."
+        for count, sex, told, left in ((5, "3 f, 2 m", "By now there are 5 in all: 3 f, 2 m. If your number is still right, press Move again.", 4),
+                                       (4, "", "By now there are 4 in all. If your number is still right, press Move again.", 3),
+                                       (1, "1 f", as_a_whole, 0), (None, "", as_a_whole, 0)):
+            for which in ("all", "some"):
+                with self.subTest(count=count, which=which):
+                    sample = make_sample(vial=5, individualCount=3, sex="2 f, 1 m")
+                    self.open(MOVE, sample)
+                    Sample.objects.filter(pk=sample.pk).update(individualCount=count, sex=sex)
+                    self.send(which=which, individualCount="1", sex="1 f", numbered="next")
+                    if which == "some":
+                        self.assertEqual(self.problems(), {"": told})
+                        self.send()
+                    self.assertEqual(self.page.status_code, 302)
+                    in_vial_5 = Sample.objects.filter(vial__number=5, pk=sample.pk).values_list("individualCount", flat=True)
+                    self.assertEqual(list(in_vial_5), [left] if which == "some" and left else [])
+
     def test_what_may_not_be_right_for_each_of_them(self):
         Sample.objects.filter(pk=1).update(lifeStage="1 adult, 2 larvae", sex="")
         self.one.identifications.update(typeStatus="Holotype")
