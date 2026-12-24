@@ -450,7 +450,8 @@ class SearchTests(TestCase):
         self.assertEqual(self.found(" FICT  min "), ["Fictus minor"])
         self.assertEqual(self.found("alter"), ["Fictus minor (Vetus alter)"])
         self.assertEqual(self.found("vet alt"), ["Fictus minor (Vetus alter)"])
-        for nothing in ("", " ", "f", "fictus absens", "100%"):
+        self.assertEqual(self.found("(Vetus) alter,"), ["Fictus minor (Vetus alter)"])
+        for nothing in ("", " ", "f", "fictus absens", "ictus", "100%", "???"):
             self.assertEqual(self.found(nothing), [], nothing)
 
     def test_not_more_than_fit(self):

@@ -128,8 +128,10 @@ class ListTests(NamesPageCase):
     def test_find_a_name_in_a_list(self):
         self.at_lab(1, "Fictus minorr")
         self.at_lab(2, "Papilio absens")
-        self.assertEqual([row.split(" 1 ")[0] for row in self.rows(q=" papilio ")], ["Papilio absens"])
-        self.assertEqual(self.rows(q="nothing like it"), [])
+        for said in (" papilio ", "abs PAP", "(absens)"):
+            self.assertEqual([row.split(" 1 ")[0] for row in self.rows(q=said)], ["Papilio absens"], said)
+        for said in ("nothing like it", "apilio", "papilio minor", "???"):
+            self.assertEqual(self.rows(q=said), [], said)
         self.assertContains(self.answer, "No name in this list has these letters")
         self.rows(show="anything else", q="a\0b", page="x")   # and nobody can break it
 

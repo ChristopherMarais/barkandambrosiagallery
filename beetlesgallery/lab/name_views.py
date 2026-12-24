@@ -65,7 +65,7 @@ def samples_names(request):
     which, said = request.GET.get("show"), " ".join(request.GET.get("q", "").replace("\0", "").split())
     which = which if which in LISTS else "decide"
     found = in_list(which)
-    page = Paginator(found.filter(name__icontains=said) if said else found, PER_PAGE).get_page(request.GET.get("page"))
+    page = Paginator(found.filter(names.typed("name", said)) if said else found, PER_PAGE).get_page(request.GET.get("page"))
     return render(request, "lab/names.html", {
         "lists": [(key, LISTS[key][0], count) for key, count in counts().items()], "which": which, "about": LISTS[which][1],
         "said": said, "page": page, "names": with_entries(page),

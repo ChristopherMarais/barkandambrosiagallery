@@ -118,7 +118,7 @@ class FromFileToSamplesTests(LoadPageCase):
         ours("Fictus minor")
         taxa = [{"taxonID": 1, "scientificName": "Fictus minor"}, {"taxonID": 2, "scientificName": "Fictus minorr"}]
         self.upload(lab_file({"resources": [{"uffeID": 1, "taxonID": 1}, {"uffeID": 2, "taxonID": 2}, {"uffeID": 3, "taxonID": 2}], "taxa": taxa}))
-        load, says = Load.objects.get(), "1 of them has an entry in our species list. For 1 name of the lab, with 2 samples, somebody has to say which entry it is."
+        load, says = Load.objects.get(), "1 of them has an entry in our species list. For 1 name of the lab, with 2 samples, a person decides which entry it is."
         check_load_task(load.pk)
         self.assertContains(self.client.get(reverse("samples_load", args=[load.pk])), says)
         self.do(load, "load")

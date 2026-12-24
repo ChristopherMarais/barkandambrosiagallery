@@ -345,25 +345,28 @@ def look_again():
          .update(taxon=None))
 
 
-# Finding an entry of our list by hand
+# Finding a name by hand
+
+def typed(field, said):
+    """The names that somebody types a part of: each of their words is the start of a word in it, as in "xyl fer"."""
+    parts = re.findall(r"\w+(?:-\w+)*", said)[:5]
+    return Q(*(Q(**{f"{field}__iregex": rf"\m{part}"}) for part in parts)) if parts else Q(pk__in=[])
+
 
 def search(said, most=10):
     """
-    Entries of our list for what somebody types: [(the entry, the older name it was found by, or "")]. A word of the name has to
-    start with each of theirs: "xyl fer". For "Xyleborus", the row for one of which the species is not known comes first.
+    Entries of our list for what somebody types: [(the entry, the older name it was found by, or "")]. For "Xyleborus", the row
+    for one of which the species is not known comes first.
     """
     said = " ".join(said.split())
     if len(said) < 2:
         return []
 
-    def with_all_words(field):
-        return Q(*(Q(**{f"{field}__iregex": rf"\m{re.escape(word)}"}) for word in said.split()[:5]))
-
     def best_first(field):
         return Case(When(**{f"{field}__iexact": f"{said} sp. undetermined"}, then=0), When(**{f"{field}__istartswith": said}, then=1), default=2)
 
-    found = [(one, "") for one in Taxon.objects.filter(with_all_words("scientific_name"))
+    found = [(one, "") for one in Taxon.objects.filter(typed("scientific_name", said))
              .order_by(best_first("scientific_name"), "scientific_name")[:most]]
-    older = (Synonym.objects.filter(with_all_words("described_scientific_name")).exclude(taxon__in=[one.pk for one, _ in found])
+    older = (Synonym.objects.filter(typed("described_scientific_name", said)).exclude(taxon__in=[one.pk for one, _ in found])
              .order_by(best_first("described_scientific_name"), "described_scientific_name").select_related("taxon")[:most])
     return (found + [(one.taxon, one.described_scientific_name) for one in older])[:most]

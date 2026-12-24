@@ -83,7 +83,7 @@
   <div data-testid="load-made">
     <h2 class="section-heading">In the gallery</h2>
     <p class="max-w-2xl text-sm text-gray-700">{{ made.sample|digit_groups_text }} sample{{ made.sample|pluralize }} in {{ made.vial|digit_groups_text }} vial{{ made.vial|pluralize }}, pins and slides, from {{ made.event|digit_groups_text }} collecting event{{ made.event|pluralize }}.</p>
-    <p class="mt-1 max-w-2xl text-sm text-gray-700" data-testid="load-names">{{ made.in_our_list|digit_groups_text }} of them {{ made.in_our_list|pluralize:"has,have" }} an entry in our species list.{% if made.names_to_decide %} For {{ made.names_to_decide|digit_groups_text }} name{{ made.names_to_decide|pluralize }} of the lab, with {{ made.samples_to_decide|digit_groups_text }} sample{{ made.samples_to_decide|pluralize }}, somebody has to say which entry it is.{% endif %}</p>
+    <p class="mt-1 max-w-2xl text-sm text-gray-700" data-testid="load-names">{{ made.in_our_list|digit_groups_text }} of them {{ made.in_our_list|pluralize:"has,have" }} an entry in our species list.{% if made.names_to_decide %} For {{ made.names_to_decide|digit_groups_text }} name{{ made.names_to_decide|pluralize }} of the lab, with {{ made.samples_to_decide|digit_groups_text }} sample{{ made.samples_to_decide|pluralize }}, a person decides which entry it is.{% endif %}</p>
   </div>
 
   {% if odd.count or disagree.count or load.report.no_place %}
