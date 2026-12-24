@@ -140,13 +140,15 @@ def to_list(text, **asked):
 
 
 def place_to_list(event):
-    """The same as place(), and the state and the country lead to the samples from there."""
-    names = {name: name for name in (event.locality, event.county) if name}
+    """The same as place(), and the place, the state and the country lead to the samples from there."""
+    around = {name: text for name, text in (("country", event.country), ("state", event.stateProvince)) if text}
+    names = {event.locality: event.locality and to_list(event.locality, **around, place=event.locality)}
+    names.setdefault(event.county, event.county)   # it can have the same name
     if event.stateProvince:
-        names[event.stateProvince] = to_list(event.stateProvince, **{"country": event.country} if event.country else {}, state=event.stateProvince)
+        names[event.stateProvince] = to_list(event.stateProvince, **around)
     if event.country:
         names[event.country] = to_list(event.country, country=event.country)
-    return format_html_join(", ", "{}", ((name,) for name in names.values()))
+    return format_html_join(", ", "{}", ((name,) for name in names.values() if name))
 
 
 def called(sample):

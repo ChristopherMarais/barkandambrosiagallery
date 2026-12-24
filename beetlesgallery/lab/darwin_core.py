@@ -130,13 +130,16 @@ def _time_zones():
     return zones
 
 
+def degrees_apart(one, other):
+    """How far two places, as (latitude, longitude), are from each other along the globe."""
+    (north, east), (other_north, other_east) = (map(math.radians, place) for place in (one, other))
+    return math.degrees(math.acos(max(-1, min(1, math.sin(north) * math.sin(other_north)
+                                              + math.cos(north) * math.cos(other_north) * math.cos(east - other_east)))))
+
+
 def degrees_away(country, place):
-    """How far a place is from the nearest time zone of this country, along the globe. None when we do not know the country."""
-    def apart(one, other):
-        (north, east), (other_north, other_east) = (map(math.radians, place) for place in (one, other))
-        return math.degrees(math.acos(max(-1, min(1, math.sin(north) * math.sin(other_north)
-                                                  + math.cos(north) * math.cos(other_north) * math.cos(east - other_east)))))
-    return min((apart(place, zone) for zone in _time_zones().get(country_code(country), ())), default=None)
+    """How far a place is from the nearest time zone of this country. None when we do not know the country."""
+    return min((degrees_apart(place, zone) for zone in _time_zones().get(country_code(country), ())), default=None)
 
 
 def sexes(text):

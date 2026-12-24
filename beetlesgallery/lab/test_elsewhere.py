@@ -64,12 +64,12 @@ class ValuesOfAVialTests(ElsewhereCase):
         make_sample(id=2, vial=13, species="Alius unus", country="Sylvania", stateProvince="South", recordedBy="Nobody, Else",
                     associatedTaxa="Pinus", samplingProtocol="by hand", project="Others")
         found = {said: where for said, where in leads(self.vial(self.reader)).items() if where.startswith("/samples/?")}
-        self.assertEqual(found.keys(), {"North", "Freedonia & Co", "Doe, Jane", "O'Roe, Rick", "Quimby, Zed", "Quercus alba", "light trap",
+        self.assertEqual(found.keys(), {"Old Mill", "North", "Freedonia & Co", "Doe, Jane", "O'Roe, Rick", "Quimby, Zed", "Quercus alba", "light trap",
                                         "Oaks & pines"})
         for said, where in found.items():
             self.assertEqual(self.list_at(self.reader, where), {1}, said)
         self.assertEqual(parse_qs(urlsplit(found["North"]).query), {"country": ["Freedonia & Co"], "state": ["North"]})   # of that country
-        self.assertContains(self.vial(self.reader), "Old Mill, Acorn, <a ")   # these two are only text
+        self.assertContains(self.vial(self.reader), "Old Mill</a>, Acorn, <a ")   # the county is only text
 
     def test_what_people_wrote_stays_text(self):
         """Also in a link."""

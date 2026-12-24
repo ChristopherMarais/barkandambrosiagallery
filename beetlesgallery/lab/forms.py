@@ -19,12 +19,14 @@ import re
 from copy import copy
 from datetime import date, timedelta
 from hashlib import sha256
+from urllib.parse import urlencode
 from uuid import UUID, uuid4
 
 from django import forms
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Min
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.functional import cached_property
 from django.utils.html import format_html, format_html_join
@@ -32,11 +34,11 @@ from django.utils.text import get_text_list
 
 from beetlesgallery.beetles_app.models import Taxon
 
-from . import editing, links, names, shown
+from . import editing, links, names, places, shown
 from .at_the_lab import tidy
-from .darwin_core import country_code, degrees_away, full_state, how_many_of_each, share, tidy_sex, ways_to_share, with_a_sex
+from .darwin_core import country_code, full_state, how_many_of_each, share, tidy_sex, ways_to_share, with_a_sex
 from .models import Event, Identification, Project, Sample, Update, Vial, days_in
-from .templatetags.lab_names import species
+from .templatetags.lab_names import scientific, species
 from .written import AGAIN, COLUMNS, almost, as_others_wrote, written_before
 
 LARGEST = 2 ** 31 - 1   # that a number column can hold
@@ -51,8 +53,6 @@ EXAMPLES = {
     "public_day": "14 Jun 2030"}
 WHO_READS = {"labNotes": "Only for people who may see samples that are not public.", "fieldNotes": "As public as the vial."}
 NOT_PUBLIC = {"labNotes", "associatedOccurrences"}   # only people who may see private samples can read these
-NEAR = 3   # degrees, for two places in the same part of a country
-OUTSIDE = 25   # degrees from the nearest time zone of a country. In China that is 22 at most
 FAR = 100   # from the highest vial number so far
 MOST = 9_999_999   # for a vial number that somebody types. After the largest one that a column can hold there is no next one
 FIRST_YEAR = 1750   # nobody kept beetles with a date before that
@@ -256,6 +256,7 @@ class SampleForm(forms.Form):
     empty_when = {} # {a box that is filled in already: the choice with which that is not right}
     is_about_the_vial = False   # the one that the sample was in when they opened the page, and not the one that it is in by now
     can_wait = True   # until a sample that is removed is put back
+    user = None     # who types: what they may not see is not in a question (edit_views.py)
     stopped = ""    # why nothing can be saved now, whatever they typed
     then = ""       # what they want to do after this (NewForm)
     button, done = "Save", "saved"
@@ -434,7 +435,7 @@ class VialForm(SampleForm):
     """A vial, with all about the collecting event that it is from."""
     is_about_the_vial = True
     sections = (
-        ("Collecting event",   # the place first: the rest of where it is can come along with that (written.places_called)
+        ("Collecting event",   # the place first: the rest of where it is can come along with that (places.called)
          "locality country stateProvince county coordinates minimumElevationInMeters eventDate recordedBy associatedCollectors "
          "samplingProtocol trapType trapLure trapSubstrate fieldNotes",
          "coordinateUncertaintyInMeters geodeticDatum maximumElevationInMeters verbatimElevation verbatimEventDate samplingEffort "
@@ -495,6 +496,11 @@ class VialForm(SampleForm):
         return beetles_in(self.vial)
 
     @property
+    def entries(self):
+        """The entry of our species list for each beetle in the vial, or None."""
+        return [said and said.taxon for said in said_in(self.vial).values()]
+
+    @property
     def subject(self):
         return {"vials": fingerprint(self.vials, self.made_public_by), "beetles": " ".join(self.what_is_in_it), **super().subject}
 
@@ -527,9 +533,7 @@ class VialForm(SampleForm):
             self.look_at_number(said["number"])
         if "country" in changed:
             self.look_at_country(said["country"])
-        if {"coordinates", "country"} & changed and said.get("coordinates") and said.get("country"):
-            if (instead := look_at_place(said["country"], said["coordinates"], but=self.event)) is not None:
-                self.ask("coordinates", f"That does not look like a place in {said['country']}.", *map(shown.coordinates, instead))
+        self.look_at_place(said, changed)
         if "project" in changed and said["project"] and said["project"]._state.adding:
             self.ask("project", "There is no project with this name yet.", *almost(said["project"].name, written_before("project")))
         lowest, highest = said.get("minimumElevationInMeters"), said.get("maximumElevationInMeters")
@@ -542,6 +546,25 @@ class VialForm(SampleForm):
                 self.add_error("public_day", "Choose a day after today, or “Yes” to make it public now.")
         if changed & editing.OF_AN_EVENT and not self.errors:
             self.look_at_event(said, changed & editing.OF_AN_EVENT)
+
+    @property
+    def other_events(self):
+        """What was collected before, to compare with."""
+        return Event.objects.exclude(pk=self.event.pk)
+
+    def look_at_place(self, said, changed):
+        """The state in its country, the county in its state, and the coordinates in all of them. One question for each at a time."""
+        for name, around in (("stateProvince", "country"), ("county", "stateProvince")):
+            if {name, around} & changed and not {name, around} & {*self.errors} and (where := places.look_around(name, said, self.other_events)):
+                self.ask(name, f"So far {said[name]} was always in {' or '.join(where)}.")
+        if not said.get("coordinates"):
+            return
+        if {"coordinates", "country"} & changed and said.get("country"):
+            if (instead := places.look_at_country(said["country"], said["coordinates"], self.other_events)) is not None:
+                self.ask("coordinates", f"That does not look like a place in {said['country']}.", *map(shown.coordinates, instead))
+        if {"coordinates", "country", "stateProvince", "locality"} & changed and "coordinates" not in self.errors:
+            if odd := places.look_at_distance(said, self.other_events):
+                self.ask("coordinates", *odd)
 
     def look_at_event(self, said, changed):
         """When another event says the same, the two become one. After a typing mistake that is not what somebody wants."""
@@ -565,6 +588,11 @@ class VialForm(SampleForm):
                 links.page((links.VIAL, number)), number, listed(beetles_in(there).values()) or "it is empty."))
         elif editing.was_taken(number, self.vial):
             self.ask("number", "Another vial had this number before.")
+        elif images := links.species_of_vial(number, self.user):   # somebody took the photos before the vial was here, or it is not this vial
+            if all(links.compare(image.taxon, self.entries) == links.DIFFERENT for image in images):
+                self.ask("number", format_html("Images of a vial with this number show {}.", format_html_join(
+                    ", ", '<a href="{}" target="_blank" rel="noopener" class="underline hit-area">{}</a>',
+                    ((reverse("beetle_detail", args=[image.pk]), scientific(image.taxon.scientific_name, "species")) for image in images))))
         elif number > highest + FAR:
             self.ask("number", f"The highest number so far is {highest}.")
 
@@ -593,48 +621,38 @@ class VialForm(SampleForm):
         """Save it, and say what happened."""
         count = editing.save_vial(self.vial.pk, self.changes(), by, only_this=self.only_this)
         self.vial.refresh_from_db()
-        return f"Saved for all {count} vials of this event." if count > 1 else "Saved." if count else ""
+        said = f"Saved for all {count} vials of this event." if count > 1 else "Saved." if count else ""
+        if others := count and self.others_from_there():
+            place = self.initial["locality"]
+            return format_html('{} {} other vial{} from {} still say{} what this one said before. Do they need the same correction? '
+                               '<a href="{}?{}" class="underline hit-area">All samples from there</a>', said, others, "s" if others > 1 else "", place,
+                               "" if others > 1 else "s", reverse("samples"), urlencode({"place": place}))
+        return said
+
+    def others_from_there(self):
+        """How many vials from the same place, but of another event, still say what this one said before about where that is."""
+        was, changed = self.initial, {"locality", *places.AROUND} & {*self.changed_data}
+        if not changed or not was["locality"] or self.only_this:
+            return 0
+        same = {f"event__{name}": was[name] for name in {"locality", "country", "stateProvince", *changed}}
+        return Vial.objects.filter(samples__gone_since=None, **same).exclude(event=self.vial.event_id).distinct().count()
+
+
+def said_in(vial):
+    """What is in a vial now: {the record number: the identification that counts, or None}."""
+    records = vial.samples.filter(gone_since=None).order_by("pk").values_list("pk", flat=True)
+    said = {one.sample_id: one for one in Identification.objects.filter(sample__in=records, is_current=True).select_related("taxon")}
+    return {record: said.get(record) for record in records}
 
 
 def beetles_in(vial):
-    """What is in a vial now: {the record number: what it is said to be}."""
-    records = vial.samples.filter(gone_since=None).order_by("pk").values_list("pk", flat=True)
-    said = {one.sample_id: one for one in Identification.objects.filter(sample__in=records, is_current=True).select_related("taxon")}
-    return {record: species(said.get(record)) or "not identified" for record in records}
+    """The same in words: {the record number: what it is said to be}."""
+    return {record: species(said) or "not identified" for record, said in said_in(vial).items()}
 
 
 def listed(names):
     """Each of them once: "Fictus minor, not identified"."""
     return format_html_join(", ", "{}", ((name,) for name in dict.fromkeys(names)))
-
-
-def look_at_place(country, place, but):
-    """
-    What else could be meant by coordinates that do not look right for this country, in a list; None when they do. A sign that was
-    forgotten and the two the other way round are the mistakes that people make most; GBIF looks for them too. They show when the
-    other places of the country are where the same numbers would be that way, or when this is not even near the country.
-    """
-    others = Event.objects.filter(country=country).exclude(pk=but.pk)
-
-    def places_near(one):
-        latitude, longitude = one
-        return others.filter(decimalLatitude__range=(latitude - NEAR, latitude + NEAR),
-                             decimalLongitude__range=(longitude - NEAR, longitude + NEAR)).count()
-
-    def is_outside(one):
-        return (degrees_away(country, one) or 0) > OUTSIDE
-
-    latitude, longitude = place
-    ways = [(latitude, -longitude), (-latitude, longitude), (-latitude, -longitude)]
-    if abs(longitude) <= 90:
-        ways.append((longitude, latitude))
-    best = max(ways, key=places_near)
-    if places_near(best) > places_near(place):
-        return [best]
-    if not is_outside(place):
-        return None
-    nearest = min(ways, key=lambda one: degrees_away(country, one))
-    return [] if is_outside(nearest) else [nearest]
 
 
 WHAT_IT_IS = ("What it is", "scientificName identifiedBy dateIdentified identificationRemarks",
@@ -643,8 +661,13 @@ WHAT_IT_IS = ("What it is", "scientificName identifiedBy dateIdentified identifi
 
 class IdentifyingForm(SampleForm):
     """What a beetle is, and who says so."""
-    its_name = None   # the Name of what they wrote (names.typed_here); None when it is not identified
     if_again = "Save again to change that one."
+
+    @cached_property
+    def its_name(self):
+        """The Name of what they wrote (names.typed_here). None when it is not identified, or that is still the same."""
+        written = self.cleaned_data.get("scientificName")
+        return names.typed_here(written) if written and written != self.initial["scientificName"] else None
 
     @property
     def subject(self):
@@ -666,8 +689,7 @@ class IdentifyingForm(SampleForm):
 
     def look(self, said, changed):
         super().look(said, changed)
-        if "scientificName" in changed and said["scientificName"]:
-            self.its_name = its = names.typed_here(said["scientificName"])
+        if its := self.its_name:
             known = Taxon.objects.in_bulk(its.candidates, field_name="valid_species_id")
             instead = [names.full_name(known[one]) for one in its.candidates if one in known] or names.meant_by(said["scientificName"])
             if names.are_several(said["scientificName"]):
@@ -797,6 +819,15 @@ class NewVialForm(NewForm, VialForm):
     def can_be_blank(self):
         """One like another has something to say already."""
         return self.of is not None
+
+    @property
+    def entries(self):
+        return [self.its_name and self.its_name.taxon]
+
+    @property
+    def other_events(self):
+        """Also the one that it is from as long as nothing about that is changed."""
+        return Event.objects.all()
 
     def parts(self):
         """In one like another most of it is filled in already, so what is different comes first."""

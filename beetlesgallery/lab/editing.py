@@ -27,7 +27,7 @@ from django.utils import timezone
 
 from beetlesgallery.beetles_app.player_names import shown_name
 
-from . import locking, names, shown
+from . import links, locking, names, shown
 from .darwin_core import share
 from .models import LONG_AGO, Event, Identification, Load, Name, Project, Sample, SwitchDay, Update, Vial
 
@@ -161,8 +161,11 @@ def highest(but):
 
 
 def _next(vial):
-    """The next free number, for this vial."""
-    return highest(but=vial) + 1
+    """The next free number, for this vial. One that is on an image already is on a vial somewhere that is not here yet."""
+    number = highest(but=vial) + 1
+    while links.is_on_an_image(number):
+        number += 1
+    return number
 
 
 def is_taken(number, vial):

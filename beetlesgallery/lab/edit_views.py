@@ -16,7 +16,7 @@ from beetlesgallery.beetles_app.areas import SAMPLES_EDIT, area_required
 from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 from beetlesgallery.beetles_app.views import superuser_required
 
-from . import browse, editing, elsewhere, forms, links, shown, written
+from . import browse, editing, elsewhere, forms, links, places, shown, written
 from .locking import BUSY, Busy
 from .models import Vial
 from .templatetags.lab_names import species
@@ -37,6 +37,7 @@ def edit(request, number, form_class, title, about):
     def make_page(typed=None):
         sample = None if number is None else found(request, removed=True, pk=number)[0]
         form = form_class(sample, typed)
+        form.user = request.user
         its = {"vial": sample and shown.called(sample)}
         vial = typed and typed.get("vial") or sample and str(sample.vial_id)   # the one that it was in when they opened the page
         if sample and sample.gone_since:
@@ -186,9 +187,9 @@ def samples_written(request):
 @require_GET
 def samples_places(request):
     """Where the places with this name are, for who has typed one: the rest of the form can say the same."""
-    places = written.places_called(request.GET.get("called", "").replace("\0", ""))
+    found = places.called(request.GET.get("called", "").replace("\0", ""))
     return JsonResponse([{"text": ", ".join(place[name] for name in ("county", "stateProvince", "country", "coordinates") if name in place),
-                          "says": place} for place in places], safe=False)
+                          "says": place} for place in found], safe=False)
 
 
 @never_cache

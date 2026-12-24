@@ -56,6 +56,8 @@ list is shown as it was given, marked "not in our list".
   once, the way that most samples have it, and finds all of them (`written.meaning`).
 - **One collecting event.** `?event=123` shows all samples of the event that record 123 is from. It goes by a record, not
   by the event's own number, because that number can be the one of a private record.
+- **One place.** `?place=Old+Mill` shows all samples from exactly this place, whatever its capitals and spaces. The place on the page
+  of a vial leads there, together with its state and country.
 - **One name of the lab.** `?name=12` shows all samples with that name of the lab's own list. The numbers of samples in
   Samples, Names are links to it.
 - **Order.** Newest or oldest vial, species, collected latest, country, and with "See private samples" "Updated last": by
@@ -119,7 +121,7 @@ From the samples to the gallery:
 - **A species** leads to its page in the Taxonomy Browser, everywhere. On the page of a vial its subfamily, tribe and genus are
   under its name, each a link, with the number of images and of samples there are of that species. An entry of our list
   without genus and species has no link to images.
-- **Country, state, "how it was collected" and project** on the page of a vial lead to the samples with the same. **Collector
+- **Place, state, country, "how it was collected" and project** on the page of a vial lead to the samples with the same. **Collector
   and host** lead to those that have this text in theirs: a short name is also part of longer ones.
 - **A list about one species or group** starts with "More about ...": to the Taxonomy Browser and to its images.
 - **The box with the species** in the forms has "Not sure?" under it: the images of the sample, IBBI-AI, the identification
@@ -191,6 +193,9 @@ People with "Edit samples" then have these buttons on the page of a vial:
   - coordinates that would fit the other places in the country with another sign or the other way round, or that are more than 25
     degrees from the country. Where a country is, the time zone database says (`tzdata`, where the names of the countries come from
     too): it has a city for each time zone;
+  - a state that was always in another country so far, or a county that was always in another state;
+  - coordinates that are more than 10 km from where this place was so far, or more than 300 km from everything else in the state;
+  - the number of a vial that is on images already, when all of these show another species than what is in the vial;
   - a project that is not there yet;
   - a species name that is not in our list, or two of them in one box. A name that waits for a decision already is only asked about
     when there is something in our list that it can be;
@@ -214,11 +219,13 @@ People with "Edit samples" then have these buttons on the page of a vial:
   the browser kept as it was when they saved is fetched again.
 - **Names.** What somebody types is looked up in the same way as a name of the lab (see below). A name that is not in our list stays
   as it was typed, and waits in Samples, Names until somebody decides.
+- **A mistake that is there more than once.** Who corrects a place, or the country, state or county of it, then reads how many vials of
+  other events from there still say what this one said before, with a link to them. Nothing else changes by itself.
 - **What nobody touched stays as it is**, also when it is something from the lab that nobody could type here.
 - **Updates.** Every save is written down: who, when, and what each field was before.
 
-In the code: `forms.py` looks at what people type, `editing.py` saves it, and `shown.py` reads dates and coordinates. A new field
-of a table goes in one of the forms; a test fails when it is in none.
+In the code: `forms.py` looks at what people type, `places.py` knows where places are, `editing.py` saves it, and `shown.py` reads
+dates and coordinates. A new field of a table goes in one of the forms; a test fails when it is in none.
 
 ### Adding samples
 
@@ -238,7 +245,8 @@ The same people have "Add a vial" in Samples, Browse, and on the page of a vial 
 - **Numbers.** A new vial gets the next free number, or the number that is on it already, or none: then it is a pin or a slide. No two
   vials have the same number. The number of a vial that became a pin or a slide is not given to another one, because it is still on a
   label somewhere, and images can have it. The page asks about such a number, and about one that is more than 100 above the highest.
-  The number that the vial itself has now does not count for that: it can be a typing mistake.
+  The number that the vial itself has now does not count for that: it can be a typing mistake. A number that is on an image already is
+  not given out as the next one: a vial with that number is somewhere, and was not entered yet.
 - **Gaps.** Nothing has to be filled in, but the page asks once when the country, the day, the collector, the species or the number of
   beetles is still empty. This is the moment that somebody knows. A form that is still empty altogether is not saved.
 - **The same once more.** Two vials from one event often say exactly the same, so that is no question. But the page says which other one

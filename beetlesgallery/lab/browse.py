@@ -20,12 +20,12 @@ from .models import Event, Sample, Update, days_in
 from .names import ALMOST
 from .written import meaning
 
-FILTERS = ("event", "subfamily", "tribe", "genus", "species", "identification", "name", "country", "state", "collector", "host",
+FILTERS = ("event", "place", "subfamily", "tribe", "genus", "species", "identification", "name", "country", "state", "collector", "host",
            "project", "protocol", "kept", "from", "until", "images", "private", "removed", "mine")
 FOR_INSIDERS = ("private", "removed")   # only with "See private samples"
 FOR_EDITORS = ("mine",)                 # only with "Edit samples"
 NOT_PUBLIC = {"1": "Not public", "later": "Not public yet, from a later day"}   # the choices of the filter "private"
-LABELS = {"event": "Collecting event", "subfamily": "Subfamily", "tribe": "Tribe", "genus": "Genus", "species": "Species",
+LABELS = {"event": "Collecting event", "place": "Place", "subfamily": "Subfamily", "tribe": "Tribe", "genus": "Genus", "species": "Species",
           "identification": "Identification", "name": "Name at the lab", "country": "Country", "state": "State or province", "collector": "Collector",
           "host": "Host", "project": "Project", "protocol": "How it was collected", "kept": "Kept in",
           "from": "Collected from", "until": "Collected until", "images": "With images here", "private": "Public",
@@ -215,6 +215,8 @@ def narrow(rows, asked, visible, private, user):
             problems.append(f"Only the first {MOST_WORDS} words were searched for.")
     if "event" in asked:   # by one of its records: the event's own number could be that of a private record
         rows = rows.filter(vial__event__in=visible.filter(pk=a_number(asked["event"])).values("vial__event"))
+    if "place" in asked:
+        rows = rows.filter(vial__event__locality__iexact=" ".join(asked["place"].split()))
     for name, field in EXACT.items():
         if name in asked:
             rows = rows.filter(**{f"{field}__in": every_way(name, asked[name])} if name in PLACES else {field: asked[name]})

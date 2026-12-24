@@ -58,6 +58,7 @@
       </div>
       {% if asked.event %}<input type="hidden" name="event" value="{{ asked.event }}">{% endif %}
       {% if asked.name %}<input type="hidden" name="name" value="{{ asked.name }}">{% endif %}
+      {% if asked.place %}<input type="hidden" name="place" value="{{ asked.place }}">{% endif %}
       <div class="px-4 pb-4"><button type="submit" class="btn-primary min-h-11">Apply filters</button></div>
     </details>
   </form>

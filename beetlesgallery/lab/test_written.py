@@ -3,7 +3,7 @@ from django.test import TestCase
 
 from . import written
 from .testing import make_sample
-from .written import as_others_wrote, is_the_same_person, places_called, to_choose_from
+from .written import as_others_wrote, is_the_same_person, to_choose_from
 
 
 class ToChooseFromTests(TestCase):
@@ -132,33 +132,6 @@ class OtherWordsTests(TestCase):
                 make_sample(county=county)
         self.assertEqual(as_others_wrote("county", "Claytonn", ""), ("Claytonn", ["Clayton County"]))
         self.assertEqual(as_others_wrote("county", "Clayton Co.", ""), ("Clayton Co.", ["Clayton County"]))
-
-
-class PlacesTests(TestCase):
-    def there(self, times=1, **event):
-        for _ in range(times):
-            make_sample(locality="Old Mill", **event)
-
-    def test_the_rest_of_a_place(self):
-        self.there(3, country="Norway", stateProvince="Viken", county="Lier", decimalLatitude=59.8, decimalLongitude=10.25)
-        self.there(country="Norway", stateProvince="Viken", county="Lier", decimalLatitude=59.7, decimalLongitude=10.2)
-        self.there(2, country="Norway")   # the same one, with less said about it
-        self.there(country="Norway", stateProvince="Viken", county="Lier County")   # and here with a word more
-        self.there(country="United States", stateProvince="Ohio")
-        self.there()
-        make_sample(locality="Old Mill road", country="Chile")
-        lier = {"country": "Norway", "stateProvince": "Viken", "county": "Lier", "coordinates": "59.8, 10.25"}
-        for called in ("Old Mill", "  old   MILL "):
-            self.assertEqual(places_called(called), [lier, {"country": "United States", "stateProvince": "Ohio"}])
-        self.assertEqual(places_called("Old Mill", most=1), [lier])
-        make_sample(locality="Lone Mill")   # nothing else is known about it
-        for called in ("", "Old", "New Mill", "Lone Mill"):
-            self.assertEqual(places_called(called), [])
-
-    def test_only_a_few(self):
-        for country in ("Norway", "Sweden", "Finland", "Denmark"):
-            self.there(country=country)
-        self.assertEqual([place["country"] for place in places_called("Old Mill")], ["Denmark", "Finland", "Norway"])
 
 
 class ColumnsTests(TestCase):

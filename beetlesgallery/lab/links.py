@@ -134,6 +134,17 @@ def images_of_vial(number, user):
     return visible_images(user).filter(specimen__in=spellings({(VIAL, number)} if number else ()))
 
 
+def species_of_vial(number, user):
+    """What these images show: one image of each species."""
+    images = images_of_vial(number, user).exclude(taxon=None).select_related("taxon")
+    return [image for image in images.order_by("taxon__scientific_name", "id").distinct("taxon__scientific_name") if is_species(image.taxon)]
+
+
+def is_on_an_image(number):
+    """Whether somebody gave an image the number of this vial, whoever asks, and also when that was deleted: it is on a label somewhere."""
+    return Beetles.objects.annotate(specimen=SPECIMEN).filter(specimen__in=spellings({(VIAL, number)})).exists()
+
+
 def count_images(samples, user):
     """{record number: how many images there are of this sample}."""
     found = defaultdict(set)   # {number: its images}

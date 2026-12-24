@@ -11,7 +11,6 @@ from functools import lru_cache, partial
 from django.db.models import Count
 from django.db.models.functions import Lower
 
-from . import shown
 from .at_the_lab import OTHER_NAMES, WORDS, letters
 from .darwin_core import country_code
 from .models import Event, Identification, Project, Sample, Vial
@@ -21,7 +20,7 @@ COLUMNS = {field.name: field for model in (Event, Vial, Sample, Identification) 
 AGAIN = {name for name in COLUMNS if OTHER_NAMES.get(name, name) in WORDS} - {"scientificName"} | {"project"}
 PEOPLE = ("recordedBy", "associatedCollectors", "identifiedBy")   # the same names are in all of these, more than one with ";" in between
 OFTEN = 3   # what was written this many times is right. Something almost the same, that was not, may be a typing mistake
-ALIKE = 0.85   # and almost is this much (difflib). In 14 000 collecting events of the lab three of four such words were a mistake
+ALIKE = 0.85   # and almost is this much (difflib). Tried with the lab's own data: most of what this finds is a mistake
 KINDS_OF_PLACE = set("province provincia prov state estado district dist region prefecture department departamento county co".split())
 
 
@@ -200,27 +199,3 @@ def _as_others_called(text):
     is_clear = len(persons) == len([some for some in text.split(";") if some.strip()])   # nothing else is between them
     return (said if is_clear else text), ["; ".join(instead[0] if instead else person for person, instead in zip(persons, usual))
                                           ] if any(usual) or not is_clear else []
-
-
-# Places
-
-def places_called(locality, most=3):
-    """
-    Where the places with this name are, the most used one first: [{field: what it says}]. For who would otherwise type all of that
-    again. The coordinates are the ones that most of the collecting events there have.
-    """
-    locality, found, around = " ".join(locality.split()), [], ("country", "stateProvince", "county")
-    there = Event.objects.filter(locality__iexact=locality) if locality else Event.objects.none()
-    for where in there.values(*around).annotate(times=Count("pk")).order_by("-times", *around):
-        where.pop("times")
-        points = there.filter(**where).exclude(decimalLatitude=None).values_list("decimalLatitude", "decimalLongitude")
-        said = {name: value for name, value in where.items() if value}
-        means = {meaning(name, value) for name, value in said.items()}
-        is_new = not any(means <= {meaning(name, value) for name, value in one.items()} for one in found)
-        if said and is_new:   # else it is the same one, with less said about it
-            if point := points.annotate(times=Count("pk")).order_by("-times", "decimalLatitude", "decimalLongitude").first():
-                said["coordinates"] = shown.coordinates(point[:2])
-            found.append(said)
-            if len(found) == most:
-                break
-    return found
