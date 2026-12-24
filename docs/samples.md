@@ -40,7 +40,8 @@ our list".
 - **Filters.** Subfamily, tribe, genus and species of our list, "Not in our species list" or "Not identified", country,
   state, collector, host, project, how it was collected, kept in, collected from and until (a year or a date; a sample
   counts when its own period overlaps), with images here or without, and with "See private samples" only the ones that are
-  not public. What they offer is only what the person may see.
+  not public. What they offer is only what the person may see. The name of a species in our list finds that species with its
+  subspecies, and not another one that begins the same; a part of a name finds everything with those letters.
 - **One collecting event.** `?event=123` shows all samples of the event that record 123 is from. It goes by a record, not
   by the event's own number, because that number can be the one of a private record.
 - **One name of the lab.** `?name=12` shows all samples with that name of the lab's own list. The numbers of samples in
@@ -94,6 +95,36 @@ Who sees it:
 
 In the code: `lab/links.py`, `lab/compare_views.py` and `lab/templatetags/lab_links.py`. The images are found by an index that
 the gallery already had, so this stays quick with many images.
+
+## Links to the rest of the website
+
+From the samples to the gallery:
+
+- **A species** leads to its page in the Taxonomy Browser, everywhere. On the page of a vial its subfamily, tribe and genus are
+  under its name, each a link, with the number of images and of samples there are of that species.
+- **Country, state, collector, host, project and "how it was collected"** on the page of a vial lead to the samples with the
+  same.
+- **A list about one species or group** starts with "More about ...": to the Taxonomy Browser and to its images.
+- **The box with the species** in the forms has "Not sure?" under it: the images of the sample, IBBI-AI, the identification
+  key and the Taxonomy Browser, each beside the form. When only the group is known, the last two start there.
+- **Samples, Names:** each suggested species can be looked at in the Taxonomy Browser first.
+- **Images of a vial:** who may upload images reads there which specimen ID a photo needs to appear.
+
+From the gallery to the samples, only for people with "Browse samples":
+
+- **Taxonomy Browser:** the page of a species or a group says how many samples there are, from when to when, and how many from
+  each country. Not where facts are edited, and not for a subtribe, because the list has no filter for it.
+- **Images, Image browser:** a specimen ID that is the number of a sample leads to it.
+- **Images, Multi-validate:** "At the lab", with what the lab says the beetle is. In the colour of a warning when that is
+  another species.
+- **Images, Annotate:** what a specimen ID is at the lab, also while somebody types it (`/samples/of/?specimen=Vial_12`).
+
+A number on a link is the number of what is behind it, counted in the same way. A link is only there for who may open what is
+behind it, and a private sample leaves no trace in the pages of somebody without "See private samples". No cache on the way
+may keep a page of the gallery that can hold a sample (`no_cache_with_samples` in `beetles_app/areas.py`).
+
+In the code: `lab/elsewhere.py` for what the gallery has about a species, `lab/templatetags/lab_links.py` for what its pages say
+about samples.
 
 ## Editing samples
 

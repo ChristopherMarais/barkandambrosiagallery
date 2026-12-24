@@ -6,7 +6,7 @@
   function ask(url, specimen) {
     if (!answers.has(specimen)) {
       const answer = fetch(url + '?specimen=' + encodeURIComponent(specimen), { headers: { 'X-Silent-Loading': '1' } })
-        .then(function (response) { return response.ok ? response.text() : Promise.reject(); });
+        .then(function (response) { return response.ok && !response.redirected ? response.text() : Promise.reject(); });   // not the login page
       answer.catch(function () { answers.delete(specimen); });
       answers.set(specimen, answer);
     }

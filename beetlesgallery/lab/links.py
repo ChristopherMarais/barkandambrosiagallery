@@ -102,9 +102,8 @@ def by_specimen(specimen_ids, user):
     {specimen ID: its samples}, for a page with many images: only of those with a sample that this person may see. One query for
     all of them, and none when no specimen ID is a number of the lab.
     """
-    numbers = {text: read(text) for text in specimen_ids}
-    wanted, found = set(numbers.values()) - {None}, defaultdict(list)
-    for sample in samples_with(wanted, user) if wanted else ():
+    numbers, found = {text: read(text) for text in specimen_ids}, defaultdict(list)
+    for sample in samples_with(set(numbers.values()) - {None}, user):
         for number in numbers_of(sample):
             found[number].append(sample)
     return {text: found[number] for text, number in numbers.items() if number in found}

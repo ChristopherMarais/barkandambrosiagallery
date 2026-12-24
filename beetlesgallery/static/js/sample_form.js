@@ -24,7 +24,7 @@
       const mine = ++asked;
       waiting = setTimeout(function () {
         fetch(form.dataset.species + '?q=' + encodeURIComponent(species.value), quietly)
-          .then(function (answer) { return answer.ok ? answer.text() : ''; })
+          .then(function (answer) { return answer.ok && !answer.redirected ? answer.text() : ''; })   // not the login page
           .then(function (html) { if (mine === asked) found.innerHTML = html; })
           .catch(function () {});
       }, 200);

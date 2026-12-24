@@ -12,7 +12,8 @@ from django.urls import reverse
 from django.utils.html import strip_tags
 
 from beetlesgallery.beetles_app import areas
-from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_EDIT, SAMPLES_LOAD, SAMPLES_PRIVATE
+from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_EDIT, SAMPLES_LOAD, SAMPLES_PRIVATE, TAXONOMY_BROWSE
+from beetlesgallery.beetles_app.models import AreaGrant
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 from beetlesgallery.lab import name_views, names
 from beetlesgallery.lab.models import Name, Row
@@ -104,6 +105,23 @@ class ListTests(NamesPageCase):
         ])
         self.assertEqual(self.counts(), (6, 0, 1))
         self.assertContains(self.answer, f'href="{reverse("samples")}?name=3"')   # to its samples
+
+    def test_who_decides_can_look_at_a_species_first(self):
+        """Beside this page, at each one that the name can be, and at the one that it is."""
+        ours("Alius parvus", author="Other, 1900")
+        self.at_lab(1, "Fictus minor", acceptedNameUsage="Alius parvus")   # it can be two
+        self.at_lab(2, "Alius parvus")
+
+        def looks(which):
+            page = self.client.get(URL, {"show": which}).content.decode()
+            return re.findall(rf'<a href="{reverse("taxonomy_browser")}\?species=([^"]*)" target="_blank"', page)
+
+        there = {"decide": ["made-up%20Fictus%20minor", "made-up%20Alius%20parvus"], "found": ["made-up%20Alius%20parvus"]}
+        self.assertEqual({which: looks(which) for which in there}, there)
+        self.assertIn('aria-label="Look at Alius parvus in the Taxonomy browser"', self.say(1, taxon=ID + "Alius parvus").content.decode())
+        AreaGrant.objects.create(user=self.editor, area=TAXONOMY_BROWSE, allowed=False)
+        self.assertEqual((looks("decided"), looks("found")), ([], []))
+        self.assertNotIn("Look at ", self.say(1, undo="1").content.decode())
 
     def test_what_was_found_and_decided(self):
         self.at_lab(1, "Vetus parvus")

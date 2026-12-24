@@ -50,7 +50,7 @@
       row.inert = true;
       row.classList.add('opacity-60');
       fetch(form.action, { method: 'POST', body: data, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-        .then(function (answer) { return answer.ok ? answer.text() : Promise.reject(); })
+        .then(function (answer) { return answer.ok && !answer.redirected ? answer.text() : Promise.reject(); })   // not the login page
         .then(function (html) {
           const holder = document.createElement('ul');
           holder.innerHTML = html;
@@ -77,7 +77,7 @@
       waiting = setTimeout(function () {
         const mine = ++asked;
         fetch(list.dataset.species + '?q=' + encodeURIComponent(box.value), { headers: { 'X-Silent-Loading': '1' } })
-          .then(function (answer) { return answer.ok ? answer.text() : ''; })
+          .then(function (answer) { return answer.ok && !answer.redirected ? answer.text() : ''; })
           .then(function (html) {
             if (mine === asked) box.closest('details').querySelector('[data-found]').innerHTML = html;
           })

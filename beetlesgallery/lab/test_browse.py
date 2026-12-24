@@ -63,6 +63,14 @@ class SearchTests(BrowseCase):
             with self.subTest(**query):
                 self.assertEqual(self.found(**query), expected)
 
+    def test_a_species_of_our_list_is_not_another_that_begins_the_same(self):
+        """It is that one with its subspecies. A part of a name finds everything with it."""
+        for number, name in ((21, "Fictus pini"), (22, "Fictus pini minimus"), (23, "Fictus pinicola")):
+            make_sample(id=number, species=name)
+        for said, expected in (("Fictus pini", [22, 21]), (" fictus  PINI ", [22, 21]), ("Fictus pini minimus", [22]), ("Fictus pinicola", [23]),
+                               ("pini", [23, 22, 21]), ("Fictus pin", [23, 22, 21]), ("Fictus pinus", [])):
+            self.assertEqual(self.found(species=said), expected, said)
+
     def test_a_date_that_is_none_is_said_and_left_out(self):
         response = self.get(self.browser, **{"from": "last year"})
         self.assertContains(response, "write a year")
