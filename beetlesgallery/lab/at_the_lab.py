@@ -195,12 +195,12 @@ class Reader:
             for _, row in rows(table):
                 if value := one_line(row.get(column)):
                     self.written[field, letters(value)] = value
-                    if table == "projects":
+                    if table == "projects" and value.casefold() not in NOTHING:
                         self.projects.setdefault(letters(value), {
                             "name": value, "people": self.text("projectContributors", row.get("projectContributors")),
                             "notes": self.text("projectNotes", row.get("projectNotes"))})
         for (field, name), value in self.written.items():
-            if field == "uffeProject" and value.casefold() not in NOTHING:
+            if field == "uffeProject" and name and value.casefold() not in NOTHING:
                 self.projects.setdefault(name, {"name": value, "people": "", "notes": ""})
 
     def look(self, number, field, what):
