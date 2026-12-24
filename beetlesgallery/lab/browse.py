@@ -4,16 +4,17 @@ Finding samples: the search box, the filters and the order of the list.
 Everything here narrows the rows it is given, and those start at visible.visible_samples. So do the choices of the
 filters: a name, place or project that only private samples have is not offered to somebody who may not see them.
 """
+import json
 import re
 
-from django.db.models import Case, Count, F, IntegerField, Max, Min, OuterRef, Q, Subquery, Value, When
-from django.db.models.functions import Coalesce, Greatest, NullIf
+from django.db.models import Case, Count, F, FloatField, Func, IntegerField, Max, Min, Q, TextField, Value, When
+from django.db.models.functions import Cast, Coalesce, NullIf
 from django.utils import timezone
 
 from beetlesgallery.beetles_app.models import Taxon as Species
 
 from . import links, shown
-from .models import Update, days_in
+from .models import Sample, Update, days_in
 
 FILTERS = ("event", "subfamily", "tribe", "genus", "species", "identification", "name", "country", "state", "collector", "host",
            "project", "protocol", "kept", "from", "until", "images", "private", "removed", "mine")
@@ -35,9 +36,19 @@ SEARCHED = ("current__scientificName", "current__verbatimIdentification", "curre
             "vial__event__county", "vial__event__locality", "vial__event__recordedBy", "vial__event__associatedCollectors",
             "vial__associatedTaxa", "vial__project__name", "vial__fieldNumber", "occurrenceRemarks",
             "current__identificationRemarks", "vial__event__fieldNotes")
-def _updated(table, key):
-    """When this row was last saved here."""
-    return Subquery(Update.objects.filter(table=table, number=OuterRef(key)).values("number").annotate(last=Max("made_at")).values("last"))
+def updated_last():
+    """
+    When each sample was last saved here, the beetle or its vial, to order by: empty for one that never was. The times are read
+    once and go along as one value, because asking for each sample in turn takes the database most of a second.
+    """
+    saved = Update.objects.filter(load=None).order_by()
+    last = {number: when.timestamp() for number, when in saved.filter(table=Update.BEETLE).values_list("number").annotate(Max("made_at"))}
+    vials = dict(saved.filter(table=Update.VIAL).values_list("number").annotate(Max("made_at")))
+    for number, vial in Sample.objects.filter(vial_id__in=vials).values_list("pk", "vial_id"):
+        last[number] = max(last.get(number, 0), vials[vial].timestamp())
+    found = Func(Value(json.dumps(last)), Cast("pk", TextField()), template="(%(expressions)s)", arg_joiner="::jsonb ->> ",
+                 output_field=TextField())
+    return Cast(found, FloatField()).desc(nulls_last=True)
 
 
 SORTS_FOR_INSIDERS = ("updated",)
@@ -50,8 +61,7 @@ SORTS = {
                                        F("vial__event__last_day").desc(nulls_last=True), "-id")),
     "country": ("Country", (NullIf("vial__event__country", Value("")).asc(nulls_last=True), "vial__event__stateProvince",
                             "-id")),
-    "updated": ("Updated last", (Greatest(_updated(Update.BEETLE, "pk"), _updated(Update.VIAL, "vial_id")).desc(nulls_last=True),
-                                 F("vial__number").desc(nulls_last=True), "-id")),
+    "updated": ("Updated last", (F("vial__number").desc(nulls_last=True), "-id")),   # after updated_last()
 }
 A_NUMBER = re.compile(r"\s*(?:(vial|uffe)[\s_#:.\-]*)?(\d{1,19})\s*", re.IGNORECASE)   # Python does not read very long ones
 A_YEAR = re.compile(r"(1[89]|20)\d\d")
@@ -212,6 +222,8 @@ def narrow(rows, asked, visible, private, user):
 def ordered(rows, sort, asked):
     """In the chosen order; a number that was searched for shows its vial first."""
     order = SORTS[sort][1]
+    if sort == "updated":
+        order = (updated_last(), *order)
     number = asked_number(asked.get("q", ""))
     if number and number[1] <= LARGEST:
         vial_first = Case(When(vial__number=number[1], then=0), default=1, output_field=IntegerField())
