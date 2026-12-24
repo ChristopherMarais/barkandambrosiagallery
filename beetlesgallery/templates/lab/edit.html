@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}{{ title }} | Samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+
+{% block content %}
+<section class="max-w-4xl" data-testid="edit-page">
+  <h1 class="page-title">{{ title }}</h1>
+  <p class="page-intro max-w-2xl">{{ about }}</p>
+
+  <form method="post" id="sample-form" class="mt-5" novalidate data-written="{% url 'samples_written' %}" data-species="{% url 'samples_species' %}"{% if form.is_bound %} data-unsaved{% endif %}>
+    {% csrf_token %}
+    <button class="hidden" tabindex="-1" aria-hidden="true"></button>{# what Enter presses: without this it is the first suggestion #}
+    {% for name, written in form.sure.items %}<input type="hidden" name="sure-{{ name }}" value="{{ written }}">{% endfor %}
+    {% if not form.edits %}<input type="hidden" name="seen" value="{{ form.seen }}">{% endif %}
+
+    {% if form.errors %}
+    <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="alert" data-testid="not-saved">
+      <p class="font-semibold">Not saved yet.</p>
+      {% for error in form.non_field_errors %}<p>{{ error }}</p>{% empty %}<p>Please look at the marked field{{ form.errors|length|pluralize }}.</p>{% endfor %}
+    </div>
+    {% endif %}
+
+    {% for part in form.parts %}
+    <h2 class="section-heading mt-8">{{ part.title }}</h2>
+    <div class="card">
+      {% if forloop.first and form.vials_of_the_event > 1 %}
+      <fieldset class="mb-4 border-b border-gray-100 pb-3 text-sm text-gray-900" data-testid="which-vials">
+        <legend class="font-semibold text-gray-700">{{ form.vials_of_the_event }} vials are from this event. What you change here is for:</legend>
+        <label class="mr-6 inline-flex min-h-11 items-center gap-2"><input type="radio" name="only" value="" class="h-4 w-4 accent-gray-600"{% if not form.only_this %} checked{% endif %}>All of them</label>
+        <label class="inline-flex min-h-11 items-center gap-2"><input type="radio" name="only" value="this" class="h-4 w-4 accent-gray-600"{% if form.only_this %} checked{% endif %}>Only this one</label>
+      </fieldset>
+      {% endif %}
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {% for field in part.fields %}{% include "lab/includes/edit_field.html" %}{% endfor %}
+      </div>
+      {% if part.more %}
+      <details class="group mt-4 border-t border-gray-100"{% if part.is_open %} open{% endif %} data-testid="rarely">
+        <summary class="flex min-h-11 cursor-pointer items-center justify-between text-sm font-semibold text-gray-700">More fields <i class="fi fi-rr-angle-small-down text-gray-400 transition-transform group-open:rotate-180" aria-hidden="true"></i></summary>
+        <div class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {% for field in part.more %}{% include "lab/includes/edit_field.html" %}{% endfor %}
+        </div>
+      </details>
+      {% endif %}
+    </div>
+    {% endfor %}
+
+    <div class="mt-6 flex flex-wrap gap-2">
+      <button class="btn-primary h-11" data-testid="save">Save</button>
+      <a href="{{ back }}" class="btn-secondary h-11">Cancel</a>
+    </div>
+  </form>
+</section>
+<script src="{% static 'js/sample_form.js' %}" defer></script>
+{% endblock %}

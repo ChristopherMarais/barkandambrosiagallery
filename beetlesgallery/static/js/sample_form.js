@@ -1,0 +1,59 @@
+// The form to edit a sample (templates/lab/edit.html). It works without this: the server looks at everything again.
+(function () {
+  const form = document.getElementById('sample-form');
+  if (!form) return;
+  const quietly = { headers: { 'X-Silent-Loading': '1' } };
+
+  // What people wrote in a field before, to choose from: asked for once, when somebody gets there
+  form.addEventListener('focusin', function (event) {
+    const list = event.target.list;
+    if (!list || list.dataset.asked) return;
+    list.dataset.asked = 'yes';
+    fetch(form.dataset.written + '?field=' + encodeURIComponent(event.target.name), quietly)
+      .then(function (answer) { return answer.ok ? answer.json() : Promise.reject(); })
+      .then(function (written) { list.append(...written.map(function (text) { return new Option(text); })); })
+      .catch(function () { delete list.dataset.asked; });
+  });
+
+  // Our species list, while somebody types. What they pick comes in the box, and they can still change it.
+  const species = document.getElementById('id_scientificName'), found = form.querySelector('[data-found]');
+  if (species && found) {
+    let waiting, asked = 0;
+    species.addEventListener('input', function () {
+      clearTimeout(waiting);
+      const mine = ++asked;
+      waiting = setTimeout(function () {
+        fetch(form.dataset.species + '?q=' + encodeURIComponent(species.value), quietly)
+          .then(function (answer) { return answer.ok ? answer.text() : ''; })
+          .then(function (html) { if (mine === asked) found.innerHTML = html; })
+          .catch(function () {});
+      }, 200);
+    });
+    found.addEventListener('click', function (event) {
+      const button = event.target.closest('button');
+      if (!button) return;
+      event.preventDefault();
+      asked++;
+      species.value = button.dataset.name;
+      found.replaceChildren();
+      species.focus();
+    });
+  }
+
+  // The day from which it is public is only asked for when that is later
+  const isPublic = document.getElementById('id_public'), day = document.getElementById('id_public_day');
+  if (isPublic && day) {
+    const showDay = function () { day.closest('[data-field]').hidden = isPublic.value !== 'later'; };
+    isPublic.addEventListener('change', showDay);
+    showDay();
+  }
+
+  // Nobody loses what they typed by a click next to it
+  let unsaved = 'unsaved' in form.dataset;
+  form.addEventListener('input', function () { unsaved = true; });
+  form.addEventListener('submit', function () { unsaved = false; });
+  window.addEventListener('beforeunload', function (event) { if (unsaved) event.preventDefault(); });
+
+  const problem = form.querySelector('[aria-invalid="true"]');
+  if (problem) problem.focus();
+})();

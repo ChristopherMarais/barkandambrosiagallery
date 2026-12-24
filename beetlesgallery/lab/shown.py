@@ -16,7 +16,7 @@ LONG_MONTHS = ("January", "February", "March", "April", "May", "June", "July", "
                "November", "December")
 
 OURS = {field.name: str(field.verbose_name) for model in (Event, Vial, Sample, Identification) for field in model._meta.concrete_fields}
-OURS |= {"coordinates": "Coordinates", "public_from": "Public"}
+OURS |= {"coordinates": "Coordinates", "project": "Project", "public_from": "Public"}
 
 
 def _one_day(part):

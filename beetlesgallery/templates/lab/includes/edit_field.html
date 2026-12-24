@@ -1,0 +1,20 @@
+{% load lab_names %}{# One field of the form to edit a sample (SampleForm.parts). What is amber is a question: to save again is an answer to it. #}
+<div class="min-w-0{% if field.widget_type == "textarea" or field.name == "scientificName" %} sm:col-span-2{% endif %}" data-field="{{ field.name }}">
+  <label class="block text-sm font-semibold text-gray-700">{{ field.label }}
+    {{ field }}
+  </label>
+  {% with written=field.field.widget.attrs.list %}{% if written %}<datalist id="{{ written }}"></datalist>{% endif %}{% endwith %}
+  {% if field.name == "scientificName" %}<div data-found role="status"></div>{% endif %}
+  {% if field.errors %}
+  <div id="{{ field.auto_id }}_error" class="mt-1 text-sm {% if field.instead is None %}text-red-700{% else %}text-amber-800{% endif %}" data-testid="problem">
+    {% for error in field.errors %}<p>{{ error }}</p>{% endfor %}
+    {% if field.instead %}
+    <p class="mt-1">Did you mean:</p>
+    <div class="mt-1 flex flex-wrap gap-2">
+      {% for text in field.instead %}<button name="{{ field.html_name }}" value="{{ text }}" class="btn-secondary min-h-11 text-left"><span>{% if field.name == "scientificName" %}{{ text|scientific:"species" }}{% else %}{{ text }}{% endif %}</span></button>{% endfor %}
+    </div>
+    {% endif %}
+    {% if field.instead is not None %}<p class="mt-1">Or save again to keep what you wrote.</p>{% endif %}
+  </div>
+  {% endif %}
+</div>

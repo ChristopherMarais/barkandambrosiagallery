@@ -401,4 +401,6 @@ def search(said, most=10):
              .order_by(best_first("scientific_name"), "scientific_name")[:most]]
     older = (Synonym.objects.filter(typed("described_scientific_name", said)).exclude(taxon__in=[one.pk for one, _ in found])
              .order_by(best_first("described_scientific_name"), "described_scientific_name").select_related("taxon")[:most])
-    return (found + [(one.taxon, one.described_scientific_name) for one in older])[:most]
+    without_author = re.split(r"\s+(?=[A-Z(\d])", said, maxsplit=1)[0]
+    return (found + [(one.taxon, one.described_scientific_name) for one in older])[:most] or (
+        search(without_author, most) if without_author != said else [])
