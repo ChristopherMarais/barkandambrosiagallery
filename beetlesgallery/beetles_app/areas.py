@@ -264,7 +264,7 @@ INCLUDED = {
 }
 # The switches for the lab's samples are layers: {a switch: the one it does nothing without}. When that one was taken away
 # from somebody, this one is gone too, even if it was given. (Elsewhere the two are apart: annotating works without boxes.)
-NEEDED = {SAMPLES_PRIVATE: SAMPLES_BROWSE, SAMPLES_DOWNLOAD: SAMPLES_PRIVATE, SAMPLES_EDIT: SAMPLES_PRIVATE, SAMPLES_LOAD: SAMPLES_PRIVATE}
+NEEDED = {SAMPLES_PRIVATE: SAMPLES_BROWSE, SAMPLES_DOWNLOAD: SAMPLES_PRIVATE, SAMPLES_EDIT: SAMPLES_PRIVATE, SAMPLES_LOAD: SAMPLES_DOWNLOAD}
 # The "Staff" preset on the account page (what a curator usually needs); every box can still be changed one by one.
 # Before areas were granted one by one, a curator ("staff") had these.
 CURATOR_AREAS = [BOXES, ANNOTATE, VALIDATE, AI_RECOMMEND, UPLOAD, UPDATE, INTERACTIONS]

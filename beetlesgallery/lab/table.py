@@ -14,7 +14,6 @@ from .models import Event, Identification, Sample, Vial
 from .visible import read, with_everything
 
 AT_ONCE = 500
-MOST_LETTERS = 32767   # that Excel takes in one cell
 
 # These have a column of their own (row_of), or say something only to this site
 NOT_AS_IT_IS = {"id", "number", "vial", "event", "sample", "project", "public_from", "scientificName", "taxon", "name", "is_current",
@@ -75,12 +74,12 @@ def write_table(out, samples, link_of):
 
 
 def _write_row(sheet, line, values, form=None):
-    """Numbers as numbers, and all the rest as a text, also when it looks like a formula."""
+    """Numbers as numbers, and all the rest as a text, also when it looks like a formula. (Excel takes 32,767 letters of it.)"""
     for column, value in enumerate(values):
         if isinstance(value, (int, float)):
             sheet.write_number(line, column, value, form)
         elif value:
-            said = str(value)[:MOST_LETTERS]
+            said = str(value)
             if said.startswith("<r>"):   # xlsxwriter would take it for its own and write it into the file as it is
-                said = f" {said}"[:MOST_LETTERS]
+                said = f" {said}"
             sheet.write_string(line, column, said, form)

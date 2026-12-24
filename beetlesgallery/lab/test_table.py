@@ -151,9 +151,10 @@ class DownloadTests(PageBehaviourCase):
                         species=f"Madeupus {'abcde'[number % 5]}", eventDate=f"20{10 + number % 7}", recordedBy="Doe, Jane")
         make_sample(id=60, scientificName="Fictus minor")
         make_sample(id=61, country="Freedonia", gone_since=timezone.now())
-        for query, count in (({}, 56), ({"sort": "species"}, 56), ({"sort": "collected"}, 56), ({"sort": "nonsense"}, 56),
+        make_sample(id=990, vial=2000)   # there is a vial 990 too, and a search for that number shows it first
+        for query, count in (({}, 57), ({"sort": "species"}, 57), ({"sort": "collected"}, 57), ({"sort": "nonsense"}, 57),
                              ({"q": "freedonia", "sort": "oldest"}, 28), ({"country": "Sylvania", "private": "1"}, 9),
-                             ({"identification": "unlisted"}, 1), ({"q": "990"}, 1), ({"removed": "1"}, 1), ({"q": "nothing"}, 0)):
+                             ({"identification": "unlisted"}, 1), ({"q": "990"}, 2), ({"removed": "1"}, 1), ({"q": "nothing"}, 0)):
             with self.subTest(**query):
                 _, rows = self.take(**query)
                 numbers = [row["catalogNumber"] for row in rows]
