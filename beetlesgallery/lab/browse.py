@@ -42,7 +42,7 @@ SORTS = {
     "country": ("Country", (NullIf("vial__event__country", Value("")).asc(nulls_last=True), "vial__event__stateProvince",
                             "-id")),
 }
-A_NUMBER = re.compile(r"\s*(?:(vial|uffe)[\s_#:.\-]*)?(\d+)\s*", re.IGNORECASE)
+A_NUMBER = re.compile(r"\s*(?:(vial|uffe)[\s_#:.\-]*)?(\d{1,19})\s*", re.IGNORECASE)   # Python does not read very long ones
 A_YEAR = re.compile(r"(1[89]|20)\d\d")
 LARGEST = 2**31 - 1   # more than a number column can hold
 MOST_WORDS = 20       # that a search looks for: each of them is compared with everything a sample says
@@ -62,7 +62,7 @@ def asked_number(text):
 
 def a_number(text):
     """A number in an address or a form, else one that nothing has."""
-    return int(text) if text.isascii() and text.isdigit() and len(text) < 20 else -1   # Python does not read very long ones
+    return int(text) if text.isascii() and text.isdigit() and len(text) < 20 else -1
 
 
 def search(rows, text, private):

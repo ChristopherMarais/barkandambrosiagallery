@@ -158,9 +158,10 @@ People with "Edit samples" then have these buttons on the page of a vial:
 - **Public from a later day.** That day is after today. An older one is a typing mistake, and would make the vial public at once.
 - **Two people at once.** Only the fields that somebody changed are saved, so two people can work on the same vial. When both
   changed the same field, the second one is told what it says now, and decides. The page also says so before it saves when somebody
-  else identified the beetle again, or when other vials are from the event by now, and what is typed is about that. All other fields
-  say what is there now when the page comes back. To look at what somebody typed and to save it is one step, and nobody else saves
-  anything in between.
+  else identified the beetle again, when other vials are from the event by now, or when another beetle came into a vial that is made
+  public, and what is typed is about that. All other fields say what is there now when the page comes back, and who changes their mind
+  then changes that. To look at what somebody typed and to save it is one step, and nobody else saves anything in between.
+- **How many** is at least 1, or empty when nobody counted them. The lab has many samples with 0. Those stay as they are.
 - **Back in the browser** shows what is there now, and not what somebody chose before (`autocomplete="off"` on the form).
 - **Names.** What somebody types is looked up in the same way as a name of the lab (see below). A name that is not in our list stays
   as it was typed, and waits in Samples, Names until somebody decides.
@@ -213,9 +214,10 @@ The same people have "Move to another vial" and "Remove" on the page of a vial, 
 - **Finding it again.** Only people with "See private samples" can: at the bottom of the page of its vial, and with the filter "Only
   removed" in Samples, Browse. "Put back" makes it what it was, as public as its vial is now, and the page says so. What the lab
   removed before the switch day is there too.
-- **While somebody has a page open for it.** When the beetle was moved or removed in the meantime, the page says so before it saves
-  anything, and all that they typed is still there. A page about the vial (to edit it, to add a beetle to it, or to add a vial like it)
-  stays about that vial, wherever the beetle is now, and says which one to open again.
+- **While somebody has a page open for it.** When the beetle was removed in the meantime, the page says so before it saves anything,
+  and all that they typed is still there. When it was moved, that goes for a page about the vial (to edit it, to add a beetle to it, or
+  to add a vial like it): it stays about that vial, wherever the beetle is now, and says which one to open again. What is typed about
+  the beetle itself goes along with it.
 
 In the code: `move`, `remove` and `put_back` in `editing.py`, and `MoveForm` and `RemoveForm` in `forms.py`. `visible_samples` leaves
 the removed ones out, unless a page asks for them: `visible_samples(user, removed=True)`.

@@ -1,5 +1,6 @@
 """The pages to edit samples with: who may open them, what people type, and what the site asks them about it."""
 from datetime import date, timedelta
+from itertools import chain
 from unittest import mock
 
 from django.contrib.messages import get_messages
@@ -7,7 +8,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.html import escape
+from django.utils.html import conditional_escape, escape
 
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_EDIT, SAMPLES_LOAD, SAMPLES_PRIVATE
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
@@ -67,10 +68,10 @@ class EditPageCase(PageBehaviourCase):
         """{a field: what the page says about it}; "" for what is about all of it."""
         self.assertEqual(self.page.status_code, 200, "it was saved")
         self.assertContains(self.page, f"Not {self.page.context['form'].done} yet.")
-        found = {("" if name == "__all__" else name): " ".join(errors) for name, errors in self.page.context["form"].errors.items()}
-        for problem in found.values():
-            self.assertContains(self.page, escape(problem))
-        return found
+        found = {("" if name == "__all__" else name): list(errors) for name, errors in self.page.context["form"].errors.items()}
+        for problem in chain(*found.values()):
+            self.assertContains(self.page, conditional_escape(problem))
+        return {name: " ".join(errors) for name, errors in found.items()}
 
     def assertSaved(self, said="Saved."):
         self.assertEqual(self.page.status_code, 302, self.page.context and self.page.context["form"].errors)

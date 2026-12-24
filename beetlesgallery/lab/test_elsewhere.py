@@ -6,6 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 
 from beetlesgallery.beetles_app.areas import AI_IDENTIFY, BROWSE_IMAGES, DETAILS, SAMPLES_BROWSE, SAMPLES_EDIT, TAXONOMY_BROWSE, UPLOAD
 from beetlesgallery.beetles_app.models import AreaGrant
@@ -130,6 +131,7 @@ class AboutASpeciesTests(ElsewhereCase):
             make_beetle(taxon=self.minor)
             make_sample(species="Fictus minor", public=False)
         make_sample(vial=12, species="Fictus minor")
+        make_sample(species="Fictus minor", gone_since=timezone.now())   # nor is this one in the list
         self.assertEqual(self.about(self.reader)[0], "Madeupinae › Madeupini › Fictus 2 images")   # nothing about the private samples
         self.assertEqual(self.about(self.insider)[0], "Madeupinae › Madeupini › Fictus 2 images 3 samples")
         for key in (BROWSE_IMAGES, DETAILS):
@@ -145,7 +147,8 @@ class AboutASpeciesTests(ElsewhereCase):
             make_sample(species="Madeupini sp. undetermined")
         make_sample(vial=12, species="Madeupini sp. undetermined")
         make_sample(vial=13, species="Fictus sp. undetermined")
-        self.assertEqual(self.about(self.reader)[0], "Madeupinae › Madeupini")
+        self.assertEqual(self.about(self.reader), ("Madeupinae › Madeupini", {
+            "Madeupinae": "/taxonomy/?subfamily=Madeupinae", "Madeupini": "/taxonomy/?subfamily=Madeupinae&tribe=Madeupini"}))
         self.assertEqual(self.about(self.reader, 13)[0], "Madeupinae › Madeupini › Fictus")
 
     def test_an_entry_without_a_tribe(self):

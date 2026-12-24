@@ -8,14 +8,14 @@
 {% block content %}
 <section class="max-w-4xl" data-testid="edit-page">
   <h1 class="page-title">{{ title }}</h1>
-  <p class="page-intro max-w-2xl">{{ about }}</p>
+  {% if about %}<p class="page-intro max-w-2xl">{{ about }}</p>{% endif %}
 
   {# autocomplete: after Back the page has what it says now, and a browser must not put back what was chosen before #}
   <form method="post" id="sample-form" class="mt-5" novalidate autocomplete="off" data-written="{% url 'samples_written' %}" data-species="{% url 'samples_species' %}"{% if form.is_bound %} data-unsaved{% endif %}>
     {% csrf_token %}
     <button class="hidden" tabindex="-1" aria-hidden="true"></button>{# what Enter presses: without this it is the first suggestion #}
     <input type="hidden" name="sure" value="{{ form.sure|join:" " }}">
-    <input type="hidden" name="seen" value="{{ form.seen }}">
+    {% for what, then in form.seen.items %}<input type="hidden" name="seen-{{ what }}" value="{{ then }}">{% endfor %}
     {% if vial %}<input type="hidden" name="vial" value="{{ vial }}">{% endif %}
     {% if form.once %}<input type="hidden" name="once" value="{{ form.once }}">{% endif %}
     {% if form.can_repeat %}<input type="hidden" name="then" value="{{ form.then }}">{% endif %}

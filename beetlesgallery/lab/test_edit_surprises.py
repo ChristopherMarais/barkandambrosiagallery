@@ -117,7 +117,7 @@ class HandMadeTests(EditPageCase):
 
     def test_a_beetle_that_nobody_identified(self):
         self.open(IDENTIFY, make_sample(vial=1))
-        self.send(seen="5", scientificName="Fictus novus", identifiedBy="Doe, Jane")
+        self.send(**{"seen-said": "5"}, scientificName="Fictus novus", identifiedBy="Doe, Jane")
         self.assertEqual(list(self.problems()), ["scientificName"])
 
 
@@ -196,10 +196,9 @@ class NotAskedForTests(EditPageCase):
         self.open(VIAL, sample)
         editing.save_vial(sample.vial_id, {"public_from": (None, other)}, self.superuser)
         self.send(public="later")
-        self.assertEqual(self.problems(), {"public_day": "Choose the day."})
+        self.assertEqual(self.problems(), {
+            "public_day": f"Choose the day. Somebody else changed this to \u201c{shown.day(other.isoformat())}\u201d in the meantime."})
         self.send(public_day=mine.isoformat())
-        self.assertEqual(self.problems(), {"public_day": f"Somebody else changed this to \u201c{shown.day(other.isoformat())}\u201d in the meantime."})
-        self.send()
         self.assertSaved()
         self.assertEqual(Vial.objects.get().public_from, mine)
 

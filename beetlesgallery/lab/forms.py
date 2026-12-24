@@ -6,9 +6,11 @@ again. A form is ready for three surprises. Each time nothing is saved yet, and 
 
   - something looks like a mistake: ask() says so, and what it could be instead.
   - somebody else changed the same field since the page was opened: then it says what is there now.
-  - it is about something else by now: another identification counts, or other vials are from the event (`subject` and news()).
+  - it is about something else by now: another identification counts, other vials are from the event, or other beetles are in the
+    vial (`subject` and news()).
 
-What they did not touch says what is there now when the page comes back, and what they typed has to go with that.
+What they did not touch says what is there now when the page comes back, and what they typed has to go with that. What they were
+told is what they know from then on: when they change their mind, that is a change to what is there now.
 
 A vial or a beetle that is new starts as what editing.py makes of one that is there, and people change that (NewForm).
 """
@@ -39,7 +41,8 @@ COLUMNS = {field.name: field for model in (Event, Vial, Sample, Identification) 
 AGAIN = {name for name in COLUMNS if OTHER_NAMES.get(name, name) in WORDS} - {"scientificName"} | {"project"}
 LARGEST = 2 ** 31 - 1   # that a number column can hold
 LONGEST = Project._meta.get_field("name").max_length
-LIMITS = {"minimumElevationInMeters": (-500, 9000), "maximumElevationInMeters": (-500, 9000)}
+LIMITS = {"minimumElevationInMeters": (-500, 9000), "maximumElevationInMeters": (-500, 9000), "individualCount": (1, LARGEST)}
+TOO_LOW = {"individualCount": "Leave this empty when nobody counted them."}   # and with 0 there would be no beetle
 EXAMPLES = {
     "scientificName": "Species or genus", "coordinates": "29.6516, -82.3248", "sex": "1 f, 2 m", "lifeStage": "1 adult, 6 larvae",
     "eventDate": "14 Jun 2017, June 2017, 2017 or 14 to 28 Jun 2017", "dateIdentified": "14 Jun 2017, June 2017 or 2017"}
@@ -155,6 +158,8 @@ def field_for(name):
     if isinstance(COLUMNS[name], models.TextField):
         return Text(widget=forms.TextInput(attrs), is_words=name in AGAIN or name == "scientificName", **options)
     lowest, highest = LIMITS.get(name, (0, LARGEST))
+    if name in TOO_LOW:
+        options["error_messages"] = {"min_value": TOO_LOW[name]}
     # Not type="number": a browser sends nothing for a typing error in one, and then the field would be empty without a word
     return forms.IntegerField(widget=forms.TextInput(attrs), min_value=lowest, max_value=highest, **options)
 
@@ -182,7 +187,7 @@ class SampleForm(forms.Form):
     edits = True
     sections = ()   # (the title, the fields, and the ones that are rarely filled in)
     only_when = {}  # {a box that is not always asked for: (the field with a choice, the choices that need it)}
-    subject = ""    # what else it is about, now. The page brings back what that was when they opened it (seen)
+    subject = {}    # what else it is about, now: {what: a text}. The page brings back what that was when they opened it (seen)
     is_about_the_vial = False   # the one that the sample was in when they opened the page, and not the one that it is in by now
     can_wait = True   # until a sample that is removed is put back
     stopped = ""    # why nothing can be saved now, whatever they typed
@@ -253,26 +258,30 @@ class SampleForm(forms.Form):
             self.errors.pop(name, None)
             said[name] = self.initial[name]
             self.data[name] = self.data[first(name)] = self.as_typed(name)
-        changed = {name for name in self.changed_data if name in said}
-        for name in AGAIN & changed - {"project"}:
+        for name in AGAIN & {*said} - {"project"}:
             said[name] = spelled(name, said[name], self.initial[name])
+        changed = {name for name in said if said[name] != self.initial[name]}
         self.look(said, changed)
-        for name in changed:
+        for name in self.changed_data:
             self.look_who_was_first(name)
-        if self.seen != self.subject and (news := self.news({*self.changed_data})):
-            self.add_error(None, news)
-            self.seen = self.subject   # only when they know: until then this has to be told
+        for what, now in self.subject.items():
+            if self.seen[what] != now and (news := self.news(what, changed | {*self.errors})):
+                self.add_error(None, news)
+                self.seen[what] = now   # only when they know: until then this has to be told
 
     def look(self, said, changed):
-        """Look for mistakes in what they changed."""
+        """Look for mistakes in what will say something else than it does now."""
 
     @cached_property
     def seen(self):
         """The subject when they opened the page."""
-        return self.data.get("seen", "") if self.is_bound else self.subject
+        return {what: self.data.get(f"seen-{what}", "") if self.is_bound else now for what, now in self.subject.items()}
 
-    def news(self, changed):
-        """What to tell before this is saved, when it is about something else by now. Nothing when that makes no difference to it."""
+    def news(self, what, changed):
+        """
+        What to tell before this is saved, when `what` of the subject is something else by now. Nothing when that makes no
+        difference to what is `changed`, or wrong.
+        """
 
     def ask(self, name, question, *instead):
         """This looks like a mistake. When they save the same again, and it is still the same question, it is not."""
@@ -294,15 +303,21 @@ class SampleForm(forms.Form):
             return text
 
     def look_who_was_first(self, name):
-        """When somebody else changed the same since they opened the page, they have to know. A choice and its box are one thing."""
+        """
+        When somebody else changed the same since they opened the page, they have to know. A choice and its box are one thing. From
+        then on the page takes what is there now for what it was: they can change their mind.
+        """
         box = next((box for box, (choice, _) in self.only_when.items() if choice == name), name)
-        if name in self.cleaned_data and self.cleaned_data[name] != self.initial[name] and (
-                {name, box} & self.theirs and self.asks_for(name, self.initial)):   # else it is said at the choice
+        can_be_saved = name in self.cleaned_data
+        if can_be_saved and self.cleaned_data[name] == self.initial[name]:   # both want the same
+            self.data[self.add_initial_prefix(name)] = self.as_typed(name)
+        elif {name, box} & self.theirs and self.asks_for(name, self.initial):   # else it is said at the choice
             for one in (name, box):
                 self.data[self.add_initial_prefix(one)] = self.as_typed(one)
             now = self.as_typed(box if self.asks_for(box, self.initial) else name)
             now = shown.day(now.isoformat()) if isinstance(now, date) else dict(getattr(self.fields[name], "choices", ())).get(now, now)
-            self.questions.setdefault(name, ())
+            if can_be_saved:
+                self.questions.setdefault(name, ())
             self.add_error(name, "Somebody else made this empty in the meantime." if now in ("", None)
                            else f"Somebody else changed this to “{now}” in the meantime.")
 
@@ -325,8 +340,6 @@ class VialForm(SampleForm):
          "rightsHolder ownerInstitutionCode institutionCode collectionCode"))
     CHOICES = {"numbered": ((editing.NEXT, "The next free number"), ("this", "This number"), ("none", "None: a pin or a slide")),
                "public": (("no", "No"), ("yes", "Yes"), ("later", "From a later day"))}
-    only_when = {"number": ("numbered", "this"), "public_day": ("public", "later")}
-
     only_when = {"number": ("numbered", "this"), "public_day": ("public", "later")}
 
     def field_for(self, name):
@@ -359,15 +372,23 @@ class VialForm(SampleForm):
         """Whether what they say about the collecting event is only about this vial, and not about the others from it."""
         return self.data.get("only") == "this"
 
+    @cached_property
+    def beetles(self):
+        return beetles_in(self.vial)
+
     @property
     def subject(self):
-        return fingerprint(self.vials)
+        return {"vials": fingerprint(self.vials), "beetles": " ".join(map(str, self.beetles))}
 
-    def news(self, changed):
-        if changed & editing.OF_AN_EVENT and not self.only_this:
+    def news(self, what, changed):
+        if what == "vials" and changed & editing.OF_AN_EVENT and not self.only_this:
             if len(self.vials) > 1:
                 return f"{len(self.vials)} vials are from this event now. Choose for which of them this is, and save again."
             return "No other vial is from this event any more. Save again if this is for this one alone."
+        if what == "beetles" and "public" in changed:
+            came = listed(name for number, name in self.beetles.items() if str(number) not in self.seen[what].split())
+            return came and format_html("In the meantime this came into the vial: {}{} It will be as public as you say. Save again if that is right.",
+                                        came, "" if came.endswith(".") else ".")   # "Fictus sp." has one
 
     def look(self, said, changed):
         super().look(said, changed)
@@ -440,6 +461,18 @@ class VialForm(SampleForm):
         return f"Saved for all {count} vials of this event." if count > 1 else "Saved." if count else ""
 
 
+def beetles_in(vial):
+    """What is in a vial now: {the record number: what it is said to be}."""
+    records = vial.samples.filter(gone_since=None).order_by("pk").values_list("pk", flat=True)
+    said = {one.sample_id: one for one in Identification.objects.filter(sample__in=records, is_current=True).select_related("taxon")}
+    return {record: species(said.get(record)) or "not identified" for record in records}
+
+
+def listed(names):
+    """Each of them once: "Fictus minor, not identified"."""
+    return format_html_join(", ", "{}", ((name,) for name in dict.fromkeys(names)))
+
+
 def other_way_round(country, place, but):
     """
     The same numbers with another sign or in the other order, when that is where the other places of this country are, and what was
@@ -469,13 +502,13 @@ class IdentifyingForm(SampleForm):
     @property
     def subject(self):
         """The identification that counts."""
-        return str(self.sample.current.pk) if self.sample.current else ""
+        return {"said": str(self.sample.current.pk) if self.sample.current else ""}
 
-    def news(self, changed):
+    def news(self, what, changed):
         now = self.sample.current
         if now and changed & {*editing.OF_AN_IDENTIFICATION}:
-            return (f"Somebody else identified it in the meantime: {now.scientificName}{now.identifiedBy and ', '}{now.identifiedBy}. "
-                    f"{self.if_again}")
+            who = ", ".join(filter(None, (now.scientificName, now.identifiedBy)))
+            return f"Somebody else identified it in the meantime{who and f': {who}'}".rstrip(".") + f". {self.if_again}"
 
     def field_for(self, name):
         field = super().field_for(name)
@@ -512,7 +545,7 @@ class NewForm(BeetleForm):
     rest is saved the way the page shows it.
     """
     start = None
-    subject = ""
+    subject = {}
     is_about_the_vial = True
     gaps = ("scientificName",)   # to ask about when it stays empty: this is the moment that somebody knows
 
@@ -567,10 +600,10 @@ class NewBeetleForm(NewForm):
     @property
     def subject(self):
         """A beetle is as public as its vial."""
-        return shown.how_public(self.vial)
+        return {"public": shown.how_public(self.vial)}
 
-    def news(self, changed):
-        return f"By now {shown.called(self.of)} is {self.subject}, and that goes for this beetle too. Save again if that is right."
+    def news(self, what, changed):
+        return f"By now {shown.called(self.of)} is {self.subject[what]}, and that goes for this beetle too. Save again if that is right."
 
 
 class NewVialForm(NewForm, VialForm):
@@ -648,9 +681,9 @@ class MoveForm(SampleForm):
     @property
     def subject(self):
         """The vial that it is in."""
-        return str(self.vial.pk)
+        return {"vial": str(self.vial.pk)}
 
-    def news(self, changed):
+    def news(self, what, changed):
         return f"Somebody else moved it in the meantime. {now_it_is_in(self.vial)}"
 
     def look(self, said, changed):
@@ -669,8 +702,7 @@ class MoveForm(SampleForm):
 
     def about(self, to):
         """What somebody has to know about a vial to see whether it is the right one, and what the beetle gets from it."""
-        its = [species(sample.current) or "not identified" for sample in to.samples.filter(gone_since=None).order_by("pk")]
-        yield format_html("In vial {}: {}", to.number, format_html_join(", ", "{}", ((one,) for one in its)) or "nothing")   # a name can end with a full stop
+        yield format_html("In vial {}: {}", to.number, listed(beetles_in(to).values()) or "nothing")   # nothing comes after it: a name can end with a full stop
         if to.event_id != self.vial.event_id:
             about = ", ".join(filter(None, (shown.place(to.event), shown.day(to.event.eventDate), to.event.recordedBy)))
             yield f"It is from another collecting event: {about or 'nothing is written down about it'}"

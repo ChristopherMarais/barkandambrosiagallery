@@ -103,7 +103,7 @@ class SearchTests(BrowseCase):
             self.assertEqual(([line["sample"].pk for line in context["lines"]], context["problems"]), ([11], said))
 
     def test_a_huge_number_finds_nothing(self):
-        for huge in ("9" * 12, "9" * 30):
+        for huge in ("9" * 12, "9" * 30, "9" * 5000):
             for query in ({"q": huge}, {"q": f"vial {huge}"}, {"event": huge}, {"project": huge}, {"name": huge}):
                 self.assertContains(self.get(self.browser, **query), "Nothing found")
             self.assertEqual(self.found(page=huge), self.found())

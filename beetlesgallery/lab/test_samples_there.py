@@ -62,7 +62,7 @@ class SamplesOfATaxonTests(TaxonomyCase):
         self.tiny = make_species("Fictus minor minimus", species="minor", subspecies="minimus")
         make_sample(id=1, species="Fictus minor", country="Freedonia", eventDate="2017-06/2018-02-03")
         make_sample(id=2, species="Fictus minor")
-        make_sample(id=3, species="Fictus minor", country="Sylvania", eventDate="2019")
+        make_sample(id=3, species="Fictus minor", country="Sylvania", eventDate="2019/2020")
         make_sample(id=4, species="Fictus minor minimus", country="Freedonia & Co")
         make_sample(id=5, species="Fictus minorella", eventDate="2011")
         make_sample(id=6, species="Alius unus", country="Freedonia")
@@ -71,9 +71,9 @@ class SamplesOfATaxonTests(TaxonomyCase):
     def test_the_numbers_are_those_of_the_list(self):
         """Of the species with its subspecies, and of each group. Every link is followed."""
         for where, records, years in (
-                (self.minor.valid_species_id, [1, 2, 3, 4], "2017 to 2019"), (self.tiny.valid_species_id, [4], ""),
-                (("genus", "Fictus"), [1, 2, 3, 4, 5], "2011 to 2019"), (("tribe", "Madeupini"), [1, 2, 3, 4, 5, 6], "2011 to 2019"),
-                (("subfamily", "Madeupinae"), [1, 2, 3, 4, 5, 6], "2011 to 2019")):
+                (self.minor.valid_species_id, [1, 2, 3, 4], "2017 to 2020"), (self.tiny.valid_species_id, [4], ""),
+                (("genus", "Fictus"), [1, 2, 3, 4, 5], "2011 to 2020"), (("tribe", "Madeupini"), [1, 2, 3, 4, 5, 6], "2011 to 2020"),
+                (("subfamily", "Madeupinae"), [1, 2, 3, 4, 5, 6], "2011 to 2020")):
             found = self.leads(self.reader, where)
             [(see, address)] = [lead for lead in found.items() if lead[0].startswith("See ")]
             self.assertEqual(see, f"See all {len(records)} samples" if len(records) > 1 else "See the sample", where)
@@ -95,7 +95,7 @@ class SamplesOfATaxonTests(TaxonomyCase):
     def test_the_country_with_the_most_is_first(self):
         make_sample(id=8, species="Alius unus", country="Freedonia")
         self.assertEqual(self.part(self.reader, ("tribe", "Madeupini")),
-                         "Samples 7 samples See all 7 samples, collected 2011 to 2019 Freedonia 3 samples No country given 2 samples "
+                         "Samples 7 samples See all 7 samples, collected 2011 to 2020 Freedonia 3 samples No country given 2 samples "
                          "Freedonia & Co 1 sample Sylvania 1 sample")
 
     def test_many_countries(self):
