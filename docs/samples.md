@@ -34,8 +34,8 @@ our list".
   and the year it was collected. With "See private samples" also the lab notes.
 - **Filters.** Subfamily, tribe, genus and species of our list, "Not in our species list" or "Not identified", country,
   state, collector, host, project, how it was collected, kept in, collected from and until (a year or a date; a sample
-  counts when its own period overlaps), and with "See private samples" only the ones that are not public. What they offer
-  is only what the person may see.
+  counts when its own period overlaps), with images here or without, and with "See private samples" only the ones that are
+  not public. What they offer is only what the person may see.
 - **One collecting event.** `?event=123` shows all samples of the event that record 123 is from. It goes by a record, not
   by the event's own number, because that number can be the one of a private record.
 - **One name of the lab.** `?name=12` shows all samples with that name of the lab's own list. The numbers of samples in
@@ -51,6 +51,44 @@ when it is not in a vial with a number.
 How values are written (dates, places) is in one place, `lab/shown.py`, and the names of species in
 `lab/templatetags/lab_names.py`. The search and the filters are in `lab/browse.py`. Lab notes, from when a vial is public, the updates, the lab's row and "Related samples" (which names other
 records) are only for people with "See private samples".
+
+## Samples and images
+
+The specimen ID of an image can be a number of the lab: `Vial_12` is what is in vial 12, `UFFE 345` is record 345. Only a
+whole match counts. Capitals and zeros in front make no difference, and between the word and the number can be a space, an
+underscore, a colon or nothing. `Vial_12a` is not a number of the lab. The two are put together when somebody opens a page,
+so nothing is stored.
+
+- **On the page of an image:** the block "Sample", with the vial, the species at the lab, where, when and by whom it was
+  collected, and the host. When a vial has several kinds of beetles, the one of the image comes first and the others are
+  under "Also in this vial". When the lab has something else, the block starts with that.
+- **On the page of a vial or a record:** its images. The first 24, and the rest after "and ... more".
+- **In the list of samples:** a small picture with the number of images, which goes to them, and the filter "With images
+  here" (`?images=yes` or `?images=no`). An image of a vial counts for each beetle in it.
+- **Samples, Compare:** the beetles that are something else on the other side, one row for each specimen ID. Nothing can be
+  changed there.
+
+| List | In the gallery | At the lab |
+|---|---|---|
+| Different | A species | Another species, or only a group that this species is not in |
+| Only at the lab | No name, or only a group | A species |
+| Only here | A species | No name, only a group that this species is in, or a name that is not in our list |
+
+Both sides hold entries of our species list, so there is nothing to look up. A species and its subspecies are the same. A
+vial with several beetles agrees when one of them has our species. As long as one of them can still be the beetle of the image,
+it is not "Different" but "Only here". A name that waits for a decision in Samples, Names counts as not in our list: once
+somebody has decided, its rows are right by themselves.
+
+Who sees it:
+
+- Only people with "Browse samples". For everybody else the page of an image is what it was, without a question to the
+  database. For the people who do see samples no cache on the way may keep that page (`Cache-Control: no-store`).
+- A private sample is not in a block, a row or a number for somebody without "See private samples", and it is not compared.
+- Only images that the person may open in the gallery are shown and counted. Without that there is no filter either.
+- A sample that is gone at the lab is not compared, and not shown on the page of an image.
+
+In the code: `lab/links.py`, `lab/compare_views.py` and `lab/templatetags/lab_links.py`. The images are found by an index that
+the gallery already had, so this stays quick with many images.
 
 ## Loading a copy of the lab's database
 
