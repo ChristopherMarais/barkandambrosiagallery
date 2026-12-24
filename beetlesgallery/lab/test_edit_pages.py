@@ -221,7 +221,7 @@ class MistakesTests(EditPageCase):
         self.open(VIAL, sample)
         soon = timezone.localdate() + timedelta(days=40)
         for field, text, said in (
-                ("eventDate", "last week", "Write it like 14 Jun 2017, June 2017, 2017 or 14 to 28 Jun 2017."), ("eventDate", f"{soon:%Y-%m-%d}", "That day is still to come."),
+                ("eventDate", "last week", "Write it like 14 Jun 2017, Jun 2017 or 14-28 Jun 2017."), ("eventDate", f"{soon:%Y-%m-%d}", "That day is still to come."),
                 ("eventDate", "28 to 14 Jun 2017", "The last day is before the first."), ("coordinates", "103.715, 30.257", "The latitude comes first."),
                 ("eventDate", "6/7/2017", "This can be more than one day."), ("eventDate", "14 Jun 17", "Write the whole year."), ("eventDate", "31 Jun 2017", "There is no such day."),
                 ("eventDate", "1017", "That is too long ago."), ("coordinates", "somewhere", "Write it like 29.6516, -82.3248 or 29°39'06\"N 82°19'29\"W."),

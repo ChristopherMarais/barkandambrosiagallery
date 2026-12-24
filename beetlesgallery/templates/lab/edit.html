@@ -14,8 +14,8 @@
   {% if this_beetle %}<p class="mt-1 text-sm text-gray-700" data-testid="this-beetle">{% include "lab/includes/species.html" with said=this_beetle.current %}, {% if this_beetle.individualCount %}{{ this_beetle.individualCount|digit_groups_text }} beetle{{ this_beetle.individualCount|pluralize }}, {% endif %}{% if this_beetle.vial.number %}vial {{ this_beetle.vial.number }}, {% endif %}record {{ this_beetle.pk }}</p>{% endif %}
   {% if about %}<p class="page-intro max-w-2xl">{{ about }}</p>{% endif %}
 
-  {# autocomplete: after Back the page has what it says now, and a browser must not put back what was chosen before #}
-  <form method="post" id="sample-form" class="mt-5" novalidate autocomplete="off" data-written="{% url 'samples_written' %}" data-places="{% url 'samples_places' %}" data-species="{% url 'samples_species' %}" data-ready="{% url 'samples_ready' %}"{% if form.is_bound %} data-unsaved{% endif %}>
+  {# autocomplete: after Back the page has what it says now, and a browser must not put back what was chosen before. And no browser or phone corrects a name. #}
+  <form method="post" id="sample-form" class="mt-5" novalidate autocomplete="off" autocorrect="off" spellcheck="false" data-written="{% url 'samples_written' %}" data-places="{% url 'samples_places' %}" data-species="{% url 'samples_species' %}" data-ready="{% url 'samples_ready' %}"{% if form.is_bound %} data-unsaved{% endif %}>
     {% csrf_token %}
     <button class="hidden" tabindex="-1" aria-hidden="true"></button>{# what Enter presses: without this it is the first suggestion #}
     <input type="hidden" name="sure" value="{{ form.sure|join:" " }}">
@@ -45,7 +45,7 @@
       </fieldset>
       {% endif %}
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {% for field in part.fields %}{% include "lab/includes/edit_field.html" %}{% endfor %}
+        {% for field in part.fields %}{% include "lab/includes/edit_field.html" %}{% if field.name == form.help_after %}{% include "lab/includes/not_sure.html" with about=about_species %}{% endif %}{% endfor %}
       </div>
       {% if part.more %}
       <details class="group mt-4 border-t border-gray-100"{% if part.is_open %} open{% endif %} data-testid="rarely">
@@ -70,6 +70,7 @@
       <button{% if form.ways_on %} name="then" value=""{% endif %} class="btn-primary h-11" data-testid="save">{{ form.button }}</button>
       {% for then, words in form.ways_on %}<button name="then" value="{{ then }}" class="btn-secondary h-11" data-testid="save-then-{{ then }}">{{ words }}</button>{% endfor %}
       <a href="{{ back }}" class="btn-secondary h-11">Cancel</a>
+      {% if form.fields|length > 1 %}<p class="ml-auto hidden self-center text-xs text-gray-500 lg:block" data-testid="keys">Enter: next field. Ctrl and Enter: {{ form.button|lower }}.</p>{% endif %}
     </div>
   </form>
 </section>

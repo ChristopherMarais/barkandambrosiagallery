@@ -1,4 +1,7 @@
 """How dates and places are written on the pages of the samples, and read when somebody types them."""
+from datetime import date
+from unittest import mock
+
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
@@ -40,7 +43,7 @@ MEANT = {   # {what somebody types: what it can be, and what the page says about
     "2017-06-28 to 2017-06-14": ([], "The last day is before the first."), "Jul to Jun 2017": ([], "The last day is before the first."),
     "2018/2017": ([], "The last day is before the first."), "3 Mar 1985 to 28 Apr 1983": ([], "The last day is before the first."),
     "31 Jun 2017": ([], "There is no such day."), "30 Feb 2017 to 1 Jan 2016": ([], "There is no such day."), "13/14/2017": ([], "There is no such day."),
-    "June 17": ([], ""), "14 Jun": ([], ""), "17": ([], ""), "some day": ([], ""), "": ([], "")}
+    "17": ([], ""), "some day": ([], ""), "": ([], "")}
 
 PLACES = {
     (29.65, -82.32): ["29.65, -82.32", "29.65,-82.32", "29.65 -82.32", "+29.65; -82.32;", "29.65, −82.32", "29.65 N, 82.32 W", "29.65n 82.32w",
@@ -84,6 +87,18 @@ class DayTests(SimpleTestCase):
         for text, (days, why) in MEANT.items():
             with self.subTest(text=text):
                 self.assertEqual(([shown.day(when) for when in shown.days_meant(text)], shown.why_no_day(text)), (days, why))
+                self.assertIsNone(shown.read_day(text))
+
+    def test_without_a_year_it_is_the_last_one_that_there_was(self):
+        for today, text, days in (
+                ("2026-12-24", "20 Dec", ["20 Dec 2026"]), ("2026-12-20", "20 Dec", ["20 Dec 2026"]), ("2026-12-19", "20 Dec", ["20 Dec 2025"]),
+                ("2027-01-03", "20.xii", ["20 Dec 2026"]), ("2027-01-03", "Dec 20", ["20 Dec 2026", "December 2020"]),
+                ("2026-12-24", "14-28 Jun", ["14 Jun 2026 to 28 Jun 2026"]), ("2026-06-20", "14-28 Jun", ["14 Jun 2025 to 28 Jun 2025"]),
+                ("2026-12-24", "June", ["June 2026"]), ("2026-12-24", "Jun-17", ["17 Jun 2026", "June 2017"]), ("2026-12-24", "June '17", ["June 2017"]),
+                ("2026-12-24", "29 Feb", []), ("2026-12-24", "31 Jun", [])):
+            with self.subTest(today=today, text=text), mock.patch.object(shown.timezone, "localdate", return_value=date.fromisoformat(today)):
+                self.assertEqual([shown.day(when) for when in shown.days_meant(text)], days)
+                self.assertEqual(shown.why_no_day(text), "Write the year too." if days else "")
                 self.assertIsNone(shown.read_day(text))
 
     def test_two_digits_of_a_year_are_never_a_year_to_come(self):

@@ -235,8 +235,15 @@ class ToolsTests(ElsewhereCase):
         self.assertEqual(self.tools("samples_identify", 1), everywhere)
         make_beetle(taxon=self.minor, depicts_specimen="Vial_12")
         for page in ("samples_identify", "samples_edit_beetle"):
-            self.assertEqual(self.tools(page, 1), {"Its images": "/samples/vial/12/#sample-images"} | everywhere, page)
+            self.assertEqual(self.tools(page, 1), {"Images of this vial": "/samples/vial/12/#sample-images"} | everywhere, page)
         self.assertContains(self.vial(self.superuser), 'id="sample-images"')
+
+    def test_only_what_is_in_no_vial_has_images_of_its_own(self):
+        """An image of a vial can be one of another beetle in it."""
+        make_sample(id=1, country="Freedonia")
+        make_beetle(depicts_specimen="UFFE 1")
+        self.assertEqual(self.tools("samples_identify", 1)["Its images"], "/samples/record/1/#sample-images")
+        self.assertContains(self.page(self.superuser, reverse("samples_record", args=[1])), 'id="sample-images"')
 
     def test_a_photo_of_a_sample_is_not_kept(self):
         """It can be of one that is not public. The page of the AI has a tick for that, and who comes from here finds it ticked."""
@@ -252,13 +259,18 @@ class ToolsTests(ElsewhereCase):
         self.page(self.superuser, found)
 
     def test_for_a_beetle_that_is_not_there_yet_or_has_no_name(self):
-        """A beetle that is added beside another one is not that one: its species and images say nothing."""
+        """A beetle that is added beside another one is not that one: its species says nothing. But an image of the vial can be one of it."""
         make_sample(id=1, vial=12, species="Fictus sp. undetermined", country="Freedonia")
-        make_beetle(depicts_specimen="Vial_12")
         make_sample(id=2, vial=13, country="Freedonia")
+        make_sample(id=3, vial=14, country="Freedonia")
+        for specimen in ("Vial_12", "UFFE 3"):
+            make_beetle(depicts_specimen=specimen)
         everywhere = {self.AI: f"{reverse('tool_classify')}?keep_image=0", "Identification key": reverse("ai_key"), "Taxonomy browser": TAXONOMY}
-        for page, *args in (("samples_add_vial",), ("samples_add_beetle", 1), ("samples_identify", 2)):
-            self.assertEqual(self.tools(page, *args), everywhere, page)
+        for page, *args in (("samples_add_vial",), ("samples_identify", 2), ("samples_add_beetle", 2), ("samples_add_beetle", 3)):
+            self.assertEqual(self.tools(page, *args), everywhere, (page, args))
+        self.assertEqual(self.tools("samples_add_beetle", 1), {"Images of this vial": "/samples/vial/12/#sample-images"} | everywhere)
+        page = self.page(self.superuser, reverse("samples_add_vial"), like=1)   # that is another vial
+        self.assertEqual(leads(page, "tools"), everywhere)
 
     def test_only_where_a_species_is_asked_for(self):
         make_sample(id=1, vial=12, country="Freedonia")
@@ -268,9 +280,9 @@ class ToolsTests(ElsewhereCase):
     def test_only_the_tools_that_the_person_may_open(self):
         make_sample(id=1, vial=12, species="Fictus minor", country="Freedonia")
         make_beetle(taxon=self.minor, depicts_specimen="Vial_12")
-        everything = {"Its images", self.AI, "Taxonomy browser"}   # the key is still for superusers
+        everything = {"Images of this vial", self.AI, "Taxonomy browser"}   # the key is still for superusers
         self.assertEqual(self.tools("samples_identify", 1, user=person("editor", SAMPLES_EDIT, AI_IDENTIFY)).keys(), everything)
-        for key, tool in ((TAXONOMY_BROWSE, "Taxonomy browser"), (BROWSE_IMAGES, "Its images"), (AI_IDENTIFY, self.AI)):
+        for key, tool in ((TAXONOMY_BROWSE, "Taxonomy browser"), (BROWSE_IMAGES, "Images of this vial"), (AI_IDENTIFY, self.AI)):
             some = person(f"no {tool}", SAMPLES_EDIT, *{AI_IDENTIFY} - {key})
             AreaGrant.objects.create(user=some, area=key, allowed=False)
             self.assertEqual(self.tools("samples_identify", 1, user=some).keys(), everything - {tool})

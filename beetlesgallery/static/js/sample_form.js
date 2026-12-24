@@ -3,19 +3,26 @@
   const form = document.getElementById('sample-form');
   if (!form) return;
   const quietly = { headers: { 'X-Silent-Loading': '1' } };
-  const save = form.querySelector('[data-testid="save"]');
+  const save = form.querySelector('[data-testid="save"]'), bar = form.querySelector('[data-bar]');
   const ANY = ':is(input:not([type="hidden"]), textarea, select)', NOT_SHOWN = '[data-when][hidden], details:not([open])';
   const boxes = function () {
     return Array.from(form.querySelectorAll('[data-field] ' + ANY)).filter(function (box) { return !box.closest(NOT_SHOWN); });
   };
+  const tellAboutLogin = function (isGone) { bar.querySelector('[data-no-login]').hidden = !isGone; };
   const ask = function (address, name, said) {   // the answer, or null when that is not one: the login page, or no connection
     return fetch(address + '?' + name + '=' + encodeURIComponent(said), quietly)
-      .then(function (answer) { return answer.ok && !answer.redirected ? answer : null; })
+      .then(function (answer) {
+        tellAboutLogin(answer.redirected);
+        return answer.ok && !answer.redirected ? answer : null;
+      })
       .catch(function () { return null; });
   };
 
+  // This page came back with questions. Back, or to load it again, does not send all of it once more
+  if ('unsaved' in form.dataset) history.replaceState(null, '', location.href);
+
   // What still needs an answer, from the top of the page to the bottom. The bar with the buttons is always in view, and says it too.
-  const bar = form.querySelector('[data-bar]'), left = form.querySelector('[data-left]');
+  const left = form.querySelector('[data-left]');
   const problems = function () {
     return Array.from(form.querySelectorAll('[data-problem]')).filter(function (problem) { return !problem.closest('[data-when][hidden]'); });
   };
@@ -80,18 +87,21 @@
     box.addEventListener('input', function (event) {
       const said = box.value;
       clearTimeout(waiting);
-      if (!event.isTrusted) return;   // put() did it
       waiting = setTimeout(function () {
         ask(address, name, said).then(function (answer) { if (answer && box.value === said) found(answer); });
-      }, 200);
+      }, event.isTrusted ? 200 : 0);   // else put() did it, and nobody is typing
     });
   };
 
-  // Our species list. What they pick comes in the box, and they can still change it.
+  // Our species list. What they pick comes in the box, and they can still change it. What there is about the one in the box stands
+  // with the tools for who is not sure.
   const species = document.getElementById('id_scientificName'), found = form.querySelector('[data-found]');
   if (species && found) {
     whileTyping(species, form.dataset.species, 'q', function (answer) {
-      answer.text().then(function (html) { found.innerHTML = html; });
+      answer.text().then(function (html) {
+        found.innerHTML = html;
+        form.querySelector('[data-about]').replaceChildren(...found.querySelectorAll('[data-testid="about-asked"]'));
+      });
     });
     found.addEventListener('click', function (event) {
       const button = event.target.closest('button');
@@ -116,36 +126,101 @@
   }
 
   // Where a place is, when somebody was there before: then the rest of it comes along with one click. But not the coordinates when
-  // some are there: those are of this very spot.
+  // some are there: those are of this very spot. When there is only one place with this name, its country, state and county come along
+  // by themselves as soon as somebody goes on to another box. The page says so, and one click empties them again. When they correct the
+  // place, those of the right one come instead.
   const place = document.getElementById('id_locality'), there = form.querySelector('[data-there]');
+  let filled = [], fillIn = function () {};   // filled: [a box that was filled in by itself, what came in it]
   if (place && there) {
+    let known = [], from = '';   // the places with the name that is in the box, and the one that the boxes were filled in from
+    const line = function (text, look) {
+      return Object.assign(document.createElement('p'), { className: 'mt-2 w-full ' + look, textContent: text });
+    };
+    const button = function (text, act) {
+      const made = Object.assign(document.createElement('button'), { type: 'button', textContent: text, className: 'btn-secondary mt-1 min-h-11 text-left' });
+      made.addEventListener('click', act);
+      return made;
+    };
     const toFill = function (one) {   // [the box, what comes in it]
       return Object.entries(one.says).map(function (said) { return [document.getElementById('id_' + said[0]), said[1]]; })
         .filter(function (pair) { return pair[0].value !== pair[1] && !(pair[0].name === 'coordinates' && pair[0].value); });
     };
-    place.addEventListener('input', function () { there.replaceChildren(); });   // what is there is about another place
+    const goOn = function () {   // to the first empty box after the place
+      const empty = boxes().find(function (box) { return !box.value && box.compareDocumentPosition(place) & Node.DOCUMENT_POSITION_PRECEDING; });
+      (empty || place).focus();
+    };
+    const isTheSpot = function (one) { return toFill(one).every(function (pair) { return pair[0].name === 'coordinates'; }); };
+    const isStill = function (pair) { return pair[0].value === pair[1]; };   // what came in it by itself
+    const takeBack = function () {
+      filled.filter(isStill).forEach(function (pair) { put(pair[0], ''); });
+      filled = [];
+    };
+    const tell = function () {   // what came in the boxes by itself, and what else there is
+      const others = known.filter(function (one) { return toFill(one).length; });
+      there.replaceChildren(
+        ...filled.length ? [line('Filled in, as in other samples from ' + from + ': ' + filled.map(function (pair) { return pair[1]; }).reverse().join(', ') + '.', 'text-sm text-gray-700'),
+          button('Empty these again', function () {
+            const first = filled[0][0];
+            takeBack();
+            known = [];
+            tell();
+            first.focus();
+          })] : [],
+        ...others.every(isTheSpot) ? [] : [line('Written before. Choose one to fill in the rest:', 'text-xs text-gray-500')],
+        ...others.map(function (one) {
+          const isSpot = isTheSpot(one);
+          return button(isSpot ? 'Add coordinates ' + one.says.coordinates : one.text, function () {
+            if (!isSpot) takeBack();
+            toFill(one).forEach(function (pair) { put(pair[0], pair[1]); });
+            known = [];
+            tell();
+            goOn();
+          });
+        }));
+    };
+    const around = function () {   // the only place with this name
+      return known.length === 1 ? toFill(known[0]).filter(function (pair) { return pair[0].name !== 'coordinates'; }) : [];
+    };
+    fillIn = function () {   // true when it did
+      const isFree = ['country', 'stateProvince', 'county'].every(function (name) {
+        const box = document.getElementById('id_' + name);
+        return !box.value || filled.some(function (pair) { return pair[0] === box && isStill(pair); });
+      });
+      if (!isFree || !around().length) return false;
+      takeBack();
+      filled = around();
+      filled.forEach(function (pair) { put(pair[0], pair[1]); });
+      from = place.value.trim();
+      tell();
+      return true;
+    };
+    const wentOn = function () {   // to another box, and not to a button: who saves now, saves what they see
+      const box = document.activeElement;
+      if (sent || box === place || !boxes().includes(box) || !fillIn()) return;
+      if (filled.some(function (pair) { return pair[0] === box; })) box.select();   // what they type now comes instead
+    };
+    place.addEventListener('input', function () {   // what was offered is about another place
+      known = [];
+      tell();
+    });
+    form.addEventListener('focusin', wentOn);
     whileTyping(place, form.dataset.places, 'called', function (answer) {
       answer.json().then(function (places) {
-        const others = places.filter(function (one) { return toFill(one).length; });
-        const about = document.createElement('p');
-        about.className = 'mt-2 text-xs text-gray-500';
-        about.textContent = 'Written before. Choose one to fill in the rest:';
-        there.replaceChildren(...others.length ? [about] : [], ...others.map(function (one) {
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.className = 'btn-secondary mt-1 min-h-11 text-left';
-          button.textContent = one.text;
-          button.addEventListener('click', function () {
-            toFill(one).forEach(function (pair) { put(pair[0], pair[1]); });
-            there.replaceChildren();
-            const empty = boxes().find(function (box) { return !box.value && box.compareDocumentPosition(place) & Node.DOCUMENT_POSITION_PRECEDING; });
-            (empty || place).focus();
-          });
-          return button;
-        }));
+        known = places;
+        tell();
+        wentOn();   // when they were faster than the answer
       });
     });
   }
+
+  // Names of people from several cells or lines: a browser would make one person of them
+  form.addEventListener('paste', function (event) {
+    const box = event.target, text = event.clipboardData.getData('text').trim();
+    if (!box.matches('[data-people]') || !/[\r\n\t]/.test(text)) return;
+    event.preventDefault();
+    box.setRangeText(text.split(/[\s;]*[\r\n\t][\s;]*/).join('; '), box.selectionStart, box.selectionEnd, 'end');
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+  });
 
   // What a question offers comes in the box as well. It is not saved yet: that would be an answer to the other questions too.
   form.addEventListener('click', function (event) {
@@ -183,7 +258,8 @@
       form.requestSubmit(save);
     } else if (all.length > 1 && event.target.matches('input')) {
       event.preventDefault();
-      (all[at + 1] || save).focus();
+      if (event.target === place) fillIn();   // and nobody has to go through those boxes
+      (all.slice(at + 1).find(function (box) { return event.target !== place || !filled.some(function (pair) { return pair[0] === box; }); }) || save).focus();
     }
   });
 
@@ -198,7 +274,7 @@
       .catch(function () { return 'answer'; })
       .then(function (missing) {
         bar.querySelector('[data-no-answer]').hidden = missing !== 'answer';
-        bar.querySelector('[data-no-login]').hidden = missing !== 'login';
+        tellAboutLogin(missing === 'login');
         return !missing;
       });
   };

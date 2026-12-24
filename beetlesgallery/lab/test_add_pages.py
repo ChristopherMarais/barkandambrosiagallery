@@ -228,8 +228,7 @@ class OneLikeItTests(AddPageCase):
         self.assertNotContains(self.page, "Alius unus")
 
     def test_what_is_different_comes_first(self):
-        for like, titles in ((None, ["Collecting event", "This vial", "What it is", "The beetles"]),
-                             (self.there, ["What it is", "The beetles", "This vial", "Collecting event"])):
+        for like, titles in ((None, ["Collecting event", "This vial", "The beetles"]), (self.there, ["The beetles", "This vial", "Collecting event"])):
             form = self.add_page(like)
             self.assertEqual([part["title"] for part in form.parts()], titles)
             page = self.page.content.decode()

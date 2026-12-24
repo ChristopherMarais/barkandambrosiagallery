@@ -122,12 +122,16 @@ def samples_name(request, pk):
 @area_required(SAMPLES_EDIT)
 @require_GET
 def samples_species(request):
-    """What somebody types in a search box, looked up in our species list: a button for every entry."""
-    said = request.GET.get("q", "").replace("\0", "")
-    found = names.search(said)
-    almost = [] if found else names.written_almost_like(said)
-    in_genus = next((one for one, _ in found if one.genus and said.casefold().split()[0] == one.genus.casefold()), None)
+    """
+    What somebody types in a search box, looked up in our species list: a button for every entry, and links to what there is about the
+    species or the genus that is there already.
+    """
+    said = " ".join(request.GET.get("q", "").replace("\0", "").split())
+    decide = request.GET.get("decide") == "1"   # on Names a click decides, so there it is a button of its own
+    entry = names.entry_called(said)
+    is_chosen = entry and not decide and said == names.full_name(entry)   # what a click on a button has written
+    found = [] if is_chosen else names.search(said)
+    almost = [] if found or is_chosen else names.written_almost_like(said)
     return render(request, "lab/includes/species_found.html", {
-        "found": found or almost, "is_almost": bool(almost), "said": said, "in_genus": in_genus,
-        "decide": request.GET.get("decide") == "1",   # on Names a click decides, so there it is a button of its own
-        "its_page": in_genus and elsewhere.taxon_page("genus", in_genus, request.user)})
+        "found": found or almost, "is_almost": bool(almost), "said": said, "is_chosen": is_chosen, "decide": decide,
+        "about": elsewhere.of_a_name(said, request.user, entry)})

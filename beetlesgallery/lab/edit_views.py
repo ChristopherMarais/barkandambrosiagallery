@@ -46,11 +46,15 @@ def edit(request, number, form_class, title, about):
             was_in = Vial.objects.exclude(number=None).filter(pk=browse.a_number(vial)).first()
             its["vial"] = f"vial {was_in.number}" if was_in else f"record {number}"
             form.stopped = f"Record {number} was moved in the meantime. {forms.now_it_is_in(sample.vial)}{f' Open vial {was_in.number} again.' if was_in else ''}"
-        this_beetle = None if form.is_about_the_vial else sample
-        return {"form": form, "title": words(title, form, its), "back": links.page_of(sample) if sample else reverse("samples"), "vial": vial,
-                "tools": elsewhere.tools(request.user, this_beetle),   # beside the species, if the form asks for that
-                "this_beetle": this_beetle, "not_public": sample and not isinstance(form, forms.NewVialForm) and shown.not_public(sample.vial),
+        this_beetle, is_new = None if form.is_about_the_vial else sample, isinstance(form, forms.NewVialForm)
+        page = {"form": form, "title": words(title, form, its), "back": links.page_of(sample) if sample else reverse("samples"), "vial": vial,
+                "this_beetle": this_beetle, "not_public": sample and not is_new and shown.not_public(sample.vial),
                 "about": "" if form.stopped else words(about, form, its)}
+        if form.help_after:   # beside the species
+            box, said = form["scientificName"].value() or "", form.said
+            page |= {"tools": elsewhere.tools(request.user, this_beetle, None if is_new else form.vial),
+                     "about_species": elsewhere.of_a_name(box, request.user, said.taxon if box == said.scientificName else None)}
+        return page
 
     def next_page(form):
         """What they want to do after this. A pin or a slide has no place for another beetle."""
@@ -81,6 +85,12 @@ def edit(request, number, form_class, title, about):
         messages.error(request, page["form"].stopped)
         return redirect(page["back"])
     return render(request, "lab/edit.html", page)
+
+
+def these(form):
+    """What a record has: "beetle", or "12 beetles"."""
+    count = form.sample.individualCount or 0
+    return f"{digit_groups_text(count)} beetles" if count > 1 else "beetle"
 
 
 @never_cache
@@ -144,14 +154,14 @@ def samples_move(request, number):
         return (f"It is in vial {number} now." if number else "It is not in a vial now.") + (
             f" {digit_groups_text(images)} image{pluralize(images)} here {pluralize(images, 'has,have')} the number of this vial, and will not go along."
             if images else "")
-    return edit(request, number, forms.MoveForm, "Move beetle", about)
+    return edit(request, number, forms.MoveForm, lambda form: f"Move {these(form)}", about)
 
 
 @never_cache
 @area_required(SAMPLES_EDIT)
 @require_http_methods(["GET", "POST"])
 def samples_remove(request, number):
-    return edit(request, number, forms.RemoveForm, "Remove beetle",
+    return edit(request, number, forms.RemoveForm, lambda form: f"Remove {these(form)}",
                 "It will not be in any list or count. It keeps its numbers, and you can put it back.")
 
 

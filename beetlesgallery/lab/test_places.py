@@ -174,7 +174,8 @@ class OthersFromThereTests(EditPageCase):
         return str(said)
 
     def note(self, others, place, address):
-        return (f'Saved. {others} from {place} still {"says" if others.startswith("1 ") else "say"} what this one said before. Do they need the same correction? '
+        say, need = ("says", "Does it") if others.startswith("1 ") else ("say", "Do they")
+        return (f'Saved. {others} from {place} still {say} what this one said before. {need} need the same correction? '
                 f'<a href="{reverse("samples")}?place={address}" class="underline hit-area">All samples from there</a>')
 
     def test_they_are_counted(self):

@@ -16,7 +16,7 @@
         {% endfor %}
       </div>
     </div>
-    <form method="get" role="search" class="flex w-full sm:w-auto items-center gap-2">
+    <form method="get" role="search" class="flex w-full sm:w-auto items-center gap-2" autocorrect="off" spellcheck="false">
       <input type="hidden" name="show" value="{{ which }}">
       <input type="search" name="q" value="{{ said }}" placeholder="Find a name" aria-label="Find a name in this list" class="h-11 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900">
       <button class="btn-secondary h-11" aria-label="Search"><i class="fi fi-rr-search" aria-hidden="true"></i></button>

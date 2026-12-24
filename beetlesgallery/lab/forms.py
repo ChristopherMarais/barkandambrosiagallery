@@ -39,18 +39,23 @@ from .at_the_lab import tidy
 from .darwin_core import country_code, full_state, how_many_of_each, share, tidy_sex, ways_to_share, with_a_sex
 from .models import Event, Identification, Project, Sample, Update, Vial, days_in
 from .templatetags.lab_names import scientific, species
-from .written import AGAIN, COLUMNS, almost, as_others_wrote, written_before
+from .written import AGAIN, COLUMNS, PEOPLE, almost, as_others_wrote, written_before
 
 LARGEST = 2 ** 31 - 1   # that a number column can hold
 LONGEST = Project._meta.get_field("name").max_length
 LONGEST_LINE = 500   # letters. In the lab's records the longest one has 178, and each is compared with all that others wrote
 LIMITS = {"minimumElevationInMeters": (-500, 9000), "maximumElevationInMeters": (-500, 9000), "individualCount": (1, LARGEST)}
-NOT_A_COUNT = {"min_value": "Leave this empty when nobody counted them.",   # with 0 there would be no beetle
+NOT_A_COUNT = {"min_value": "At least 1, or empty when nobody counted them. When none is left, write that in the remarks.",   # 0 would be no beetle
                "invalid": "Write a whole number here. “About” can go in the remarks."}
+MANY = 500   # beetles of one kind in a vial. The lab has a few with more
 EXAMPLES = {
     "scientificName": "Species or genus", "coordinates": "29.6516, -82.3248", "sex": "1 f, 2 m", "lifeStage": "1 adult, 6 larvae",
-    "eventDate": "14 Jun 2017, June 2017, 2017 or 14 to 28 Jun 2017", "dateIdentified": "14 Jun 2017, June 2017 or 2017",
-    "public_day": "14 Jun 2030"}
+    "eventDate": "14 Jun 2017, Jun 2017 or 14-28 Jun 2017", "dateIdentified": "14 Jun 2017, Jun 2017 or 2017",
+    "public_day": "14 Jun 2030", "recordedBy": "For example: Doe, Jane", "associatedCollectors": "For example: Roe, Rick; Smith, Pat",
+    "identifiedBy": "For example: Doe, Jane", "preparations": "Ethanol, or on a pin", "storageLocation": "The museum or the room",
+    "rightsHolder": "Who decides about the data", "ownerInstitutionCode": "The institution they belong to",
+    "institutionCode": "The institution that keeps them", "collectionCode": "The collection there that they are in",
+    "associatedOccurrences": "For example: UFFE 12; UFFE 34"}
 WHO_READS = {"labNotes": "Only for people who may see samples that are not public.", "fieldNotes": "As public as the vial."}
 NOT_PUBLIC = {"labNotes", "associatedOccurrences"}   # only people who may see private samples can read these
 FAR = 100   # from the highest vial number so far
@@ -201,7 +206,8 @@ class InProject(Text):
 
 
 def notes():
-    return forms.Textarea({"class": INPUT, "rows": 3})
+    """Here a browser may look at the spelling. In all other boxes it may not: it would do that with names too (edit.html)."""
+    return forms.Textarea({"class": INPUT, "rows": 3, "spellcheck": "true", "autocorrect": "on"})
 
 
 def field_for(name):
@@ -212,6 +218,8 @@ def field_for(name):
         attrs["placeholder"] = EXAMPLES[name]
     if name in AGAIN:
         attrs["list"] = f"written-{name}"
+    if name in PEOPLE:
+        attrs |= {"data-people": "yes", "autocapitalize": "words"}
     if name in ("eventDate", "dateIdentified"):
         return Day(like=EXAMPLES[name], widget=forms.TextInput(attrs), **options)
     if name == "coordinates":
@@ -227,6 +235,7 @@ def field_for(name):
     lowest, highest = LIMITS.get(name, (0, LARGEST))
     if name == "individualCount":
         options["error_messages"] = NOT_A_COUNT
+        attrs["inputmode"] = "numeric"   # on a phone
     return (Metres if name.endswith("InMeters") else WholeNumber)(widget=forms.TextInput(attrs), min_value=lowest, max_value=highest, **options)
 
 
@@ -236,7 +245,8 @@ def choice(label, choices):
 
 
 def from_one(label):
-    return WholeNumber(label=label, required=False, min_value=1, max_value=MOST, widget=forms.TextInput({"class": ONE_LINE, "autocomplete": "off"}))
+    attrs = {"class": ONE_LINE, "autocomplete": "off", "inputmode": "numeric"}
+    return WholeNumber(label=label, required=False, min_value=1, max_value=MOST, widget=forms.TextInput(attrs))
 
 
 # Forms
@@ -257,6 +267,7 @@ class SampleForm(forms.Form):
     is_about_the_vial = False   # the one that the sample was in when they opened the page, and not the one that it is in by now
     can_wait = True   # until a sample that is removed is put back
     user = None     # who types: what they may not see is not in a question (edit_views.py)
+    help_after = "" # the field after which the page has what helps to say which species it is
     stopped = ""    # why nothing can be saved now, whatever they typed
     then = ""       # what they want to do after this (NewForm)
     button, done = "Save", "saved"
@@ -340,7 +351,7 @@ class SampleForm(forms.Form):
         took_an_offer = any(len(self.data.getlist(name)) > 1 for name in self.fields)   # what they typed, and the button of a question
         self.theirs = {name for name in self.fields if self.edits
                        and self.read(name, self.data.get(first(name))) != self.read(name, self.as_typed(name))}
-        self.data = self.data.copy()
+        self.typed, self.data = self.data, self.data.copy()
         self.answered, self.sure = [] if took_an_offer else self.sure, []   # it says nothing about the other questions
         for name in self.fields.keys() - {*self.to_save}:   # it says what is there now, also when nobody could type that here
             self.errors.pop(name, None)
@@ -388,13 +399,16 @@ class SampleForm(forms.Form):
                 return f"By now {shown.called(self.sample)} is {shown.how_public(self.vial)}, and so is what you write here. Save again if that is right."
         return None
 
-    def ask(self, name, question, *instead):
-        """This looks like a mistake. When they save the same again, and it is still the same question, it is not."""
+    def ask(self, name, question, *instead, hint=""):
+        """
+        This looks like a mistake. When they save the same again, and it is still the same question, it is not. A `hint` is no part of
+        the question.
+        """
         this = fingerprint(name, self.data.get(name), question, instead)
         self.sure.append(this)
         if this not in self.answered:
             self.questions[name] = instead
-            self.add_error(name, question)
+            self.add_error(name, [*([question] if isinstance(question, str) else question), *filter(None, [hint])])
 
     def as_typed(self, name):
         """What this field says now, the way somebody would type it."""
@@ -623,10 +637,11 @@ class VialForm(SampleForm):
         self.vial.refresh_from_db()
         said = f"Saved for all {count} vials of this event." if count > 1 else "Saved." if count else ""
         if others := count and self.others_from_there():
-            place = self.initial["locality"]
-            return format_html('{} {} other vial{} from {} still say{} what this one said before. Do they need the same correction? '
-                               '<a href="{}?{}" class="underline hit-area">All samples from there</a>', said, others, "s" if others > 1 else "", place,
-                               "" if others > 1 else "s", reverse("samples"), urlencode({"place": place}))
+            place, are_more = self.initial["locality"], others > 1
+            return format_html('{} {} from {} {} what this one said before. {} the same correction? '
+                               '<a href="{}?{}" class="underline hit-area">All samples from there</a>', said,
+                               f"{others} other vials" if are_more else "1 other vial", place, "still say" if are_more else "still says",
+                               "Do they need" if are_more else "Does it need", reverse("samples"), urlencode({"place": place}))
         return said
 
     def others_from_there(self):
@@ -653,10 +668,6 @@ def beetles_in(vial):
 def listed(names):
     """Each of them once: "Fictus minor, not identified"."""
     return format_html_join(", ", "{}", ((name,) for name in dict.fromkeys(names)))
-
-
-WHAT_IT_IS = ("What it is", "scientificName identifiedBy dateIdentified identificationRemarks",
-              "verbatimIdentification typeStatus identificationReferences")
 
 
 class IdentifyingForm(SampleForm):
@@ -704,13 +715,17 @@ class IdentifyingForm(SampleForm):
 
 
 class BeetleForm(IdentifyingForm):
-    """One kind of beetle in a vial: what is said to be known about it now."""
-    sections = (WHAT_IT_IS, ("The beetles", "individualCount sex lifeStage occurrenceRemarks", "associatedOccurrences"))
+    """One kind of beetle in a vial: what is said to be known about it now. What people know of nearly every one comes first."""
+    sections = (("The beetles", "scientificName individualCount sex identifiedBy dateIdentified identificationRemarks occurrenceRemarks",
+                 "lifeStage verbatimIdentification typeStatus identificationReferences associatedOccurrences"),)
+    help_after = "sex"
 
     def look(self, said, changed):
         super().look(said, changed)
         if "sex" in changed and said["sex"] and not tidy_sex(said["sex"]):
             self.ask("sex", f"Write it like {EXAMPLES['sex']}.")
+        if "individualCount" in changed and (said["individualCount"] or 0) > MANY:
+            self.ask("individualCount", f"More than {MANY} in one vial is rare.")
         if {"individualCount", "sex"} & changed and said.get("individualCount") and said.get("sex"):
             if (together := with_a_sex(said["sex"])) > said["individualCount"]:   # of some it is not known: that they are more is fine
                 self.ask("individualCount", f"“{said['sex']}” makes {together}.")
@@ -772,7 +787,10 @@ class NewForm(WithAKey, BeetleForm):
         for name in self.gaps:
             is_a_gap_there_too = self.of and name in editing.OF_AN_EVENT and name not in changed
             if name in said and not said[name] and not is_a_gap_there_too:
-                self.ask(name, "This is still empty.")
+                self.data[name] = ""   # they can have typed "unknown"
+                counted = with_a_sex(said.get("sex", "")) if name == "individualCount" else 0
+                self.ask(name, "This is still empty.", *([str(counted)] if counted else []),
+                         hint="Empty means unknown here." if self.typed.get(name, "").strip() else "")
 
     def look_who_was_first(self, name):
         if name in editing.OF_AN_EVENT:
@@ -796,7 +814,7 @@ class NewForm(WithAKey, BeetleForm):
 class NewBeetleForm(NewForm):
     """Another kind of beetle in the vial that `of` is in."""
     start = staticmethod(editing.new_beetle)
-    ways_on = (("beetle", "Save, then another beetle"),)
+    ways_on = (("beetle", "Save, then another beetle"), ("like", "Save, then a vial like it"))
 
     @property
     def subject(self):
@@ -861,12 +879,16 @@ class NewVialForm(NewForm, VialForm):
 class IdentificationForm(IdentifyingForm):
     """What somebody says that it is, who has looked at the beetle again."""
     edits = False
-    sections = (WHAT_IT_IS,)
+    sections = (("What it is", "scientificName identifiedBy dateIdentified identificationRemarks",
+                 "verbatimIdentification typeStatus identificationReferences"),)
+    help_after = "dateIdentified"
     if_again = "Save again if yours should count."
+    NEEDED = {"scientificName": "Write what it is, or at least which genus.", "identifiedBy": "Write who says so."}
 
     def field_for(self, name):
         field = super().field_for(name)
-        field.required = name in ("scientificName", "identifiedBy")
+        if name in self.NEEDED:
+            field.required, field.error_messages["required"] = True, self.NEEDED[name]
         return field
 
     def now(self, name):
@@ -1024,7 +1046,8 @@ class RemoveForm(SampleForm):
     sections = (("Reason", "why"),)
 
     def field_for(self, name):
-        return Text(label="Why it is removed", widget=forms.TextInput({"class": ONE_LINE, "autocomplete": "off", "placeholder": "Entered twice"}))
+        return Text(label="Why it is removed", error_messages={"required": "Write why it is removed."}, widget=forms.TextInput(
+            {"class": ONE_LINE, "autocomplete": "off", "placeholder": "For example: entered twice"}))
 
     def now(self, name):
         return ""

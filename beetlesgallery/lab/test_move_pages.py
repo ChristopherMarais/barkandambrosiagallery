@@ -416,7 +416,7 @@ class RemovePageTests(MovePageCase):
         self.assertContains(self.page, "Remove beetle</h1>")
         self.assertContains(self.page, 'data-testid="save">Remove</button>')
         self.send(why=" ")
-        self.assertEqual(self.problems(), {"why": "This field is required."})
+        self.assertEqual(self.problems(), {"why": "Write why it is removed."})
         self.assertContains(self.page, "Not removed yet.")
         self.send(why="Entered <b>twice</b>")
         self.assertSaved("Removed.")

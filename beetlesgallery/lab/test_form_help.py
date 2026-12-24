@@ -1,9 +1,8 @@
 """What the forms do so that people type less and make fewer mistakes: they say what can be meant, fill in what is known, and show what is left."""
+import re
+
 from django.contrib.messages import get_messages
 from django.urls import reverse
-
-from beetlesgallery.beetles_app.areas import TAXONOMY_BROWSE
-from beetlesgallery.beetles_app.models import AreaGrant
 
 from . import editing
 from .models import Event, Identification, Sample, Vial
@@ -142,20 +141,92 @@ class WhatIsLeftTests(AddPageCase):
         self.assertEqual(self.page.status_code, 302)
 
 
+class GapsTests(AddPageCase):
+    """What stays empty is asked about once."""
+
+    def test_unknown_is_the_same_as_empty(self):
+        for number, name in enumerate(("recordedBy", "scientificName", "country"), 1):
+            self.add_page()
+            self.send(**ALL_OF_IT | {name: " Unknown"})
+            self.assertEqual(self.problems(), {name: "This is still empty. Empty means unknown here."})
+            self.assertContains(self.page, "Save again to leave it empty.")
+            self.assertEqual(Form(self.page, "sample-form").values[name], "")
+            self.send()   # and that was the answer
+            self.assertSaved(f"Saved as vial {number}. Write this number on it.")
+        self.assertEqual([*Event.objects.order_by("pk").values_list("recordedBy", "country")], [("", "Norway"), ("Doe, Jane", "Norway"), ("Doe, Jane", "")])
+
+    def test_the_sexes_say_how_many_there_are_at_least(self):
+        for sex, offers in (("3f 2m", ["5"]), ("f", []), ("2 f, ?", ["2"])):
+            self.add_page()
+            self.send(**ALL_OF_IT | {"individualCount": "", "sex": sex})
+            if "sex" in self.problems():
+                self.send()
+            self.assertEqual(self.offers("individualCount"), offers, sex)
+        self.add_page()
+        self.send(**ALL_OF_IT | {"individualCount": "", "sex": "3f 2m"})
+        self.assertEqual(self.problems(), {"individualCount": "This is still empty."})
+        self.take("individualCount", "5")
+        self.send()
+        self.assertSaved("Saved as vial 1. Write this number on it.")
+        self.assertEqual(Sample.objects.values_list("individualCount", "sex").get(), (5, "3 f, 2 m"))
+
+    def test_an_identification_needs_two_things(self):
+        self.open(IDENTIFY, make_sample(vial=1))
+        self.send(scientificName="unknown")
+        self.assertEqual(self.problems(), {"scientificName": "Write what it is, or at least which genus.", "identifiedBy": "Write who says so."})
+
+
+class ManyTests(EditPageCase):
+    def test_so_many_in_one_vial_are_rare(self):
+        for typed, is_asked in (("500", False), ("501", True), ("12000", True)):
+            self.open(BEETLE, make_sample(vial=1))
+            self.send(individualCount=typed)
+            if is_asked:
+                self.assertEqual(self.problems(), {"individualCount": "More than 500 in one vial is rare."})
+                self.send()
+            self.assertSaved()
+
+    def test_nobody_is_asked_about_what_is_there_already(self):
+        self.open(BEETLE, make_sample(vial=1, individualCount=1200))
+        self.send(occurrenceRemarks="many")
+        self.assertSaved()
+
+
+class NothingCorrectedTests(AddPageCase):
+    """A browser or a phone that corrects the spelling makes another name of a name. In a note it may."""
+    def boxes(self, page):
+        return {name: whole for whole, name in re.findall(r'(<(?:input|textarea) [^>]*name="(\w+)"[^>]*>)', page.content.decode()) if 'type="hidden"' not in whole}
+
+    def test_no_name(self):
+        self.add_page()
+        self.assertRegex(self.page.content.decode(), '<form [^>]*id="sample-form"[^>]* autocorrect="off" spellcheck="false"')
+        boxes = self.boxes(self.page)
+        self.assertEqual({name for name, whole in boxes.items() if 'spellcheck="true"' in whole and 'autocorrect="on"' in whole},
+                         {"fieldNotes", "labNotes", "georeferenceRemarks", "occurrenceRemarks", "identificationRemarks"})
+        self.assertEqual({name for name, whole in boxes.items() if 'autocapitalize="words"' in whole}, {"recordedBy", "associatedCollectors", "identifiedBy"})
+        self.assertEqual({name for name, whole in boxes.items() if 'inputmode="numeric"' in whole}, {"number", "individualCount"})   # an elevation can be below 0
+
+    def test_nor_in_a_search(self):
+        make_sample(vial=1)
+        for address in (reverse("samples"), reverse("samples_names")):
+            self.assertRegex(self.client.get(address).content.decode(), r'<form [^>]*autocorrect="off" spellcheck="false"[^>]*>\s*(<div[^>]*>\s*|<input type="hidden"[^>]*>\s*)*<input type="search"')
+
+
 class GoingOnTests(AddPageCase):
     def assertGoesTo(self, page, number):
         self.assertRedirects(self.page, reverse(page, args=[number]), fetch_redirect_response=False)   # it would read the message
 
     def test_another_beetle_in_it(self):
         self.add_page()
-        for button in ("save-then-like", "save-then-beetle"):
-            self.assertContains(self.page, f'data-testid="{button}"')
+        self.assertContains(self.page, 'data-testid="save-then-')
+        self.assertContains(self.page, "Save, then one like it</button>")
+        self.assertContains(self.page, "Save, then another beetle in it</button>")
         self.send(**ALL_OF_IT, then="beetle")
         first = Sample.objects.get()
         self.assertGoesTo("samples_add_beetle", first.pk)
         self.page = self.client.get(self.page["Location"])
         self.assertContains(self.page, "Saved as vial 1. Write this number on it.")
-        self.assertNotContains(self.page, 'data-testid="save-then-like"')
+        self.assertContains(self.page, "Save, then another beetle</button>")
         self.send(scientificName="Fictus minorr", individualCount="2", then="beetle")
         self.take("scientificName", "Fictus minor")
         self.send()   # the page still knows it
@@ -165,6 +236,18 @@ class GoingOnTests(AddPageCase):
         self.send(**MINOR, then="")
         self.assertGoesTo("samples_vial", 1)
         self.assertEqual((Vial.objects.count(), Sample.objects.count()), (1, 3))
+
+    def test_from_the_last_beetle_of_a_vial_to_the_next_vial(self):
+        self.add_page()
+        self.send(**ALL_OF_IT, then="beetle")
+        self.page = self.client.get(self.page["Location"])
+        self.assertContains(self.page, "Save, then a vial like it</button>")
+        self.send(**MINOR, then="like")
+        self.assertRedirects(self.page, f"{ADD}?like={Sample.objects.latest('pk').pk}", fetch_redirect_response=False)
+        self.page = self.client.get(self.page["Location"])
+        self.assertContains(self.page, "From the same collecting event as vial 1")
+        self.send(**MINOR)
+        self.assertGoesTo("samples_vial", 2)
 
     def test_a_pin_holds_one(self):
         self.add_page()
@@ -219,7 +302,8 @@ class GoingOnTests(AddPageCase):
 class TitlesTests(EditPageCase):
     def test_what_the_page_is_about(self):
         sample = make_sample(vial=5, species="Fictus minor", individualCount=1200, public=False)
-        for page, title in ((BEETLE, "Edit beetle"), (IDENTIFY, "Identify again"), ("samples_move", "Move beetle"), ("samples_remove", "Remove beetle")):
+        many = f"1{self.group()}200 beetles"
+        for page, title in ((BEETLE, "Edit beetle"), (IDENTIFY, "Identify again"), ("samples_move", f"Move {many}"), ("samples_remove", f"Remove {many}")):
             self.open(page, sample)
             self.assertContains(self.page, f"{title}</h1>")
             self.assertContains(self.page, f'<i>Fictus minor</i>, 1&nbsp;200 beetles, vial 5, record {sample.pk}</p>'.replace("&nbsp;", self.group()))
@@ -227,6 +311,10 @@ class TitlesTests(EditPageCase):
         Vial.objects.filter(pk=sample.vial_id).update(public_from="2100-03-01")
         self.open(BEETLE, sample)
         self.assertContains(self.page, "Not public until 1 Mar 2100</span>")
+        for one in (make_sample(vial=6, individualCount=1), make_sample(vial=7)):
+            for page, title in (("samples_move", "Move beetle"), ("samples_remove", "Remove beetle")):
+                self.open(page, one)
+                self.assertContains(self.page, f"{title}</h1>")
         nameless = make_sample(vial=None, identificationRemarks="no idea")   # somebody wrote something about it, but no name
         self.open(IDENTIFY, nameless)
         self.assertContains(self.page, "Identify</h1>")
@@ -311,17 +399,6 @@ class LookUpTests(EditPageCase):
                 self.send(scientificName=said, identifiedBy="Doe, Jane")
                 self.assertEqual((self.problems(), self.offers("scientificName")), ({"scientificName": "This name is not in our species list."}, offers))
 
-    def test_the_genus_in_the_taxonomy_browser(self):
-        make_species("Fictus minor")
-        self.species("Fictus mi")
-        self.assertContains(self.page, 'data-testid="its-genus"')
-        self.assertContains(self.page, "genus=Fictus")
-        for said in ("Fict", "min", "Formica"):
-            self.species(said)
-            self.assertNotContains(self.page, 'data-testid="its-genus"')
-        AreaGrant.objects.create(user=self.ann, area=TAXONOMY_BROWSE, allowed=False)
-        self.species("Fictus mi")
-        self.assertNotContains(self.page, 'data-testid="its-genus"')   # who may not open it gets no link
 
 
 class SplitRecordsTests(EditPageCase):

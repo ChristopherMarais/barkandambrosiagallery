@@ -431,7 +431,7 @@ class OneEventTests(EditPageCase):
         self.assertSaved("There was nothing to save.")
 
     def test_not_when_it_is_no_more_than_a_likeness(self):
-        for typed in ({"eventDate": "June 2019"}, {"eventDate": "14 Jun 2019", "county": "Clay"}, {"preparations": "pinned"}):
+        for typed in ({"eventDate": "June 2019"}, {"eventDate": "14 Jun 2019", "samplingEffort": "a day"}, {"preparations": "pinned"}):
             self.open(VIAL, self.sample)
             self.send(**typed)
             self.assertSaved()
@@ -454,7 +454,7 @@ class OneEventTests(EditPageCase):
         make_sample(vial=Vial.objects.create(number=2, event=self.sample.vial.event).number)
         self.send(project="New survey")
         self.assertEqual(list(self.problems()), ["project"])
-        self.send(county="Clay")
+        self.send(samplingEffort="a day")
         self.assertEqual(list(self.problems()), [""])
         self.send()
         self.assertSaved("Saved for all 2 vials of this event.")
@@ -469,8 +469,8 @@ class OneEventTests(EditPageCase):
         """Then what is typed there is not for all of them that the page was about."""
         second = make_sample(vial=Vial.objects.create(number=2, event=self.sample.vial.event).number)
         self.open(VIAL, self.sample)
-        editing.save_vial(second.vial_id, {"county": ("", "Mud")}, self.superuser, only_this=True)
-        self.send(county="Clay")
+        editing.save_vial(second.vial_id, {"samplingEffort": ("", "a week")}, self.superuser, only_this=True)
+        self.send(samplingEffort="a day")
         self.assertEqual(self.problems(), {"": "No other vial is from this event any more. Save again if this is for this one alone."})
         self.send()
         self.assertSaved()

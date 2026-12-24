@@ -14,7 +14,7 @@ from beetlesgallery.beetles_app.models import Taxon
 from beetlesgallery.beetles_app.site_sections import BY_KEY, may_open
 from beetlesgallery.beetles_app.taxon_links import RANKS, taxon_url
 
-from . import browse, links
+from . import browse, links, names
 from .visible import visible_samples
 
 IDENTIFY, KEY = (next(tab for tab in BY_KEY["ai"].tabs if tab.key == key) for key in ("identify", "key"))
@@ -70,33 +70,55 @@ def of_entries(entries, user):
     return found
 
 
+def more_about(rank, entry, user):
+    """{"name", "rank", "page", "images": (how many, where)}, for an entry of our list or for the group with this rank that it is in."""
+    asked = as_images(entry) if rank == "species" else {rank: getattr(entry, rank)}
+    number, = count_each(links.visible_images(user), "image_asset", [Q(**{f"taxon__{name}": value for name, value in asked.items()})]
+                         ) if asked else [0]
+    return {"name": entry.scientific_name if rank == "species" else getattr(entry, rank), "rank": rank, "page": taxon_page(rank, entry, user),
+            "images": (number, f"{reverse('beetles_image_browser')}?{urlencode(asked)}")}
+
+
 def of_filters(asked, user):
-    """
-    For the species or the smallest group that the filters of the list ask for: {"name", "rank", "page", "images": (how many, where)}.
-    None when they ask for none, or for something that is not in our list.
-    """
+    """For the species or the smallest group that the filters of the list ask for. None when they ask for none that is in our list."""
     for rank, field in (("species", "scientific_name"), *((rank, rank) for rank in reversed(RANKS))):
         entry = rank in asked and Taxon.objects.filter(**{f"{field}__iexact": " ".join(asked[rank].split())}).first()
         if entry:
-            names = as_images(entry) if rank == "species" else {rank: getattr(entry, rank)}
-            number, = count_each(links.visible_images(user), "image_asset", [Q(**{f"taxon__{name}": value for name, value in names.items()})]
-                                 ) if names else [0]
-            return {"name": getattr(entry, field), "rank": rank, "page": taxon_page(rank, entry, user),
-                    "images": (number, f"{reverse('beetles_image_browser')}?{urlencode(names)}")}
+            return more_about(rank, entry, user)
     return None
 
 
-def tools(user, sample=None):
+def of_a_name(said, user, entry=None):
+    """
+    For the name in the box of a form, and with its samples too. `entry` is what it is in our list, when that is known already. Of a name
+    that is not in the list, or not ready yet, it is about the group that it begins with. None when there is none.
+    """
+    entry = entry or names.entry_called(said)
+    rank = "species" if links.is_species(entry) else ""
+    if not rank:
+        word = None if entry else (said.split() or [""])[0].casefold()   # None: the entry is that of a group
+        entry = entry or Taxon.objects.filter(genus__iexact=word).order_by("pk").first()
+        rank = next((rank for rank, name, _ in reversed(groups_of(entry, user) if entry else []) if word in (None, name.casefold())), "")
+    if not rank:
+        return None
+    found, visible = more_about(rank, entry, user), visible_samples(user)
+    asked = {rank: found["name"]}
+    return found | {"samples": (browse.narrow(visible, asked, visible, False, user)[0].count(), f"{reverse('samples')}?{urlencode(asked)}")}
+
+
+def tools(user, sample=None, vial=None):
     """
     [(what it is called, its address)]: what can help to say which species a beetle is. When only its group is known, the key and the
-    Taxonomy Browser start there.
+    Taxonomy Browser start there. A beetle that is not here yet has no sample, but it can have a `vial`.
     """
     entry = sample and sample.current and sample.current.taxon
     groups = groups_of(entry, user) if entry else []
     rank, group, its_page = groups[-1] if groups else ("", "", "")
     found = []
-    if sample and links.images_of([sample], user).exists():
-        found.append(("Its images", f"{links.page_of(sample)}#sample-images"))
+    number = vial and vial.number
+    if (links.images_of([sample], user) if sample else links.images_of_vial(number, user)).exists():   # those of a vial can be of another beetle in it
+        page = links.page((links.VIAL, number)) if number else links.page_of(sample)
+        found.append(("Images of this vial" if number else "Its images", f"{page}#sample-images"))
     if may_open(user, IDENTIFY):   # nothing of the lab gets into the gallery by accident: "Don't keep my image" is ticked there
         found.append(("IBBI-AI looks at a photo", f"{reverse(IDENTIFY.url_name)}?keep_image=0"))
     if may_open(user, KEY):

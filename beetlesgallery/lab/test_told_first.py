@@ -106,7 +106,7 @@ class ChangeOfMindTests(EditPageCase):
         self.open(VIAL, sample)
         self.somebody_makes_it(sample, eventDate="2021-06-14")
         self.send(eventDate="last week")
-        self.assertEqual(self.problems(), {"eventDate": f"Write it like 14 Jun 2017, June 2017, 2017 or 14 to 28 Jun 2017. {meantime('14 Jun 2021')}"})
+        self.assertEqual(self.problems(), {"eventDate": f"Write it like 14 Jun 2017, Jun 2017 or 14-28 Jun 2017. {meantime('14 Jun 2021')}"})
         self.assertNotContains(self.page, "Or save again to keep what you wrote.")
         self.send(eventDate="2019")
         self.assertSaved()
@@ -431,7 +431,7 @@ class WhatThePageSaysTests(AddPageCase):
         for typed in ("0", "-1"):
             self.open(BEETLE, make_sample(vial=2, individualCount=3))
             self.send(individualCount=typed)
-            self.assertEqual(self.problems(), {"individualCount": "Leave this empty when nobody counted them."})
+            self.assertEqual(self.problems(), {"individualCount": "At least 1, or empty when nobody counted them. When none is left, write that in the remarks."})
 
 
 class HandMadeTests(AddPageCase):

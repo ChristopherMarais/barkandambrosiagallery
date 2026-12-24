@@ -60,9 +60,13 @@ def read_day(text):
 
 
 def days_meant(text):
-    """What somebody can mean who has to say it more clearly: both days of 6/7/2017, and those of 7-Jun-17 or 17-06-14 with the whole year."""
-    if found := readings(text):
-        return found
+    """What somebody can mean who has to say it more clearly."""
+    return readings(text) or _of_a_short_year(text) or _without_a_year(text)
+
+
+def _of_a_short_year(text):
+    """The day in 7-Jun-17, and both of them in 17-06-14."""
+    found = []
     if year_last := re.fullmatch(SHORT_YEAR, text.strip()):
         found = readings(year_last[1] + _whole_year(year_last[2]))
     if year_first := re.fullmatch(YEAR_FIRST, text.strip()):
@@ -70,11 +74,23 @@ def days_meant(text):
     return list(dict.fromkeys(found))
 
 
+def _without_a_year(text):
+    """The last 20 Dec that there was. Only with a month in letters: "12" can be anything. June 17 can be in 2017 as well."""
+    today = timezone.localdate()
+    years = (today.year, today.year - 1) if re.search(r"[^\W\d_]", text) else ()
+    found = [when for year in years for when in readings(f"{text} {year}") if days_in(when)[1] <= today][:1]
+    if of_a_year := re.fullmatch(r"([^\W\d_]+[ .'-]+)(\d\d)", text.strip()):
+        found += readings(of_a_year[1].replace("'", "") + _whole_year(of_a_year[2]))
+    return found
+
+
 def why_no_day(text):
     """What is wrong with it, when that can be said."""
+    for meant, why in ((readings, "This can be more than one day."), (_of_a_short_year, "Write the whole year."),
+                       (_without_a_year, "Write the year too.")):
+        if meant(text):
+            return why
     ways = [*_ways_to_read(text, True), *_ways_to_read(text, False)]
-    if days_meant(text):
-        return "This can be more than one day." if readings(text) else "Write the whole year."
     if any(all(map(days_in, when.split("/"))) for when in ways):   # "28 to 14 Jun 2017"
         return "The last day is before the first."
     return "There is no such day." if ways else ""

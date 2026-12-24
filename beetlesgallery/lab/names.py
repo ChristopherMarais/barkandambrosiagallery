@@ -14,7 +14,7 @@ from html import unescape
 from typing import NamedTuple
 
 from django.db import transaction
-from django.db.models import Case, Q, When
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from beetlesgallery.beetles_app.game_taxa import is_placeholder_species
@@ -400,30 +400,48 @@ def look_again():
 # Finding a name by hand
 
 def typed(field, said):
-    """The names that somebody types a part of: each of their words is the start of a word in it, as in "xyl fer"."""
+    """
+    The names that somebody types a part of: each of their words is the start of a word in it, as in "xyl fer". The "X." of "X. ferr" is
+    the start of the genus.
+    """
     parts = re.findall(r"\w+(?:-\w+)*", said)[:5]
-    return Q(*(Q(**{f"{field}__iregex": rf"\m{part}"}) for part in parts)) if parts else Q(pk__in=[])
+    starts = ["^" if said.strip().startswith(f"{part}.") else r"\m" for part in parts[:1]] + [r"\m"] * len(parts[1:])
+    return Q(*(Q(**{f"{field}__iregex": start + part}) for start, part in zip(starts, parts))) if parts else Q(pk__in=[])
 
 
 def search(said, most=10):
     """
-    Entries of our list for what somebody types: [(the entry, the older name it was found by, or "")]. For "Xyleborus", the row
-    for one of which the species is not known comes first.
+    Entries of our list for what somebody types: [(the entry, the older name it was found by, or "")]. For "Xyleborus" the row for one of
+    which the species is not known comes first. Then what begins with these letters, and of that what most samples are.
     """
     said = " ".join(said.split())
     if len(said) < 2:
         return []
+    times = dict(Identification.objects.filter(is_current=True).exclude(taxon=None).values_list("taxon").annotate(Count("pk")))
 
-    def best_first(field):
-        return Case(When(**{f"{field}__iexact": f"{said} sp. undetermined"}, then=0), When(**{f"{field}__istartswith": said}, then=1), default=2)
+    def best(rows, name, species_id):
+        """The best of these rows, in this order."""
+        def order(row):
+            its = row[1].casefold()
+            return its != f"{said} sp. undetermined".casefold(), not its.startswith(said.casefold()), -times.get(row[2], 0), its, row[0]
+        first = [pk for pk, *_ in sorted(rows.filter(typed(name, said)).values_list("pk", name, species_id), key=order)[:most]]
+        return [*map(rows.in_bulk(first).get, first)]
 
-    found = [(one, "") for one in Taxon.objects.filter(typed("scientific_name", said))
-             .order_by(best_first("scientific_name"), "scientific_name")[:most]]
-    older = (Synonym.objects.filter(typed("described_scientific_name", said)).exclude(taxon__in=[one.pk for one, _ in found])
-             .order_by(best_first("described_scientific_name"), "described_scientific_name").select_related("taxon")[:most])
+    found = [(one, "") for one in best(Taxon.objects, "scientific_name", "valid_species_id")]
+    others = Synonym.objects.select_related("taxon").exclude(taxon__in=[one.pk for one, _ in found])
+    found += [(one.taxon, one.described_scientific_name) for one in best(others, "described_scientific_name", "taxon__valid_species_id")]
     without_author = re.split(r" (?=[A-Z(\d])", said, maxsplit=1)[0]
-    return (found + [(one.taxon, one.described_scientific_name) for one in older])[:most] or (
-        search(without_author, most) if without_author != said else [])
+    return found[:most] or (search(without_author, most) if without_author != said else [])
+
+
+def entry_called(said):
+    """The entry of our list that is written exactly like this, with its author or without. None for anything else."""
+    said = " ".join(said.split()).casefold()
+    start = " ".join(said.split()[:2])
+    if " " not in start:
+        return None
+    return next((one for one in Taxon.objects.filter(scientific_name__istartswith=start).order_by("pk")
+                 if said in (one.scientific_name.casefold(), full_name(one).casefold())), None)
 
 
 def written_almost_like(said, most=3):
@@ -444,7 +462,11 @@ def written_almost_like(said, most=3):
     return [(entry, "") for *_, entry in found[:most]]
 
 
-def meant_by(written):
-    """What a whole name with a typing error can be, as somebody would write it. For a genus alone that is not one of its species."""
+def meant_by(written, most=3):
+    """
+    What a name can be that is not in our list, as somebody would write it: a short one ("X. affinis"), or one with a typing error. For a
+    genus alone that is not one of its species.
+    """
     is_a_species = len(words(written)) > 1
-    return [full_name(one) for one, _ in written_almost_like(written) if bool(species_here(one.scientific_name)) == is_a_species]
+    found = is_a_species and search(written) or written_almost_like(written)
+    return [full_name(one) for one, _ in found if bool(species_here(one.scientific_name)) == is_a_species][:most]

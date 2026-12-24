@@ -15,7 +15,7 @@
   {% if nothing_loaded %}
   {% include "beetles/includes/empty_state.html" with icon="fi-rr-test-tube" text="No samples yet. They will appear here once the lab's data is loaded." testid="samples-empty" %}
   {% else %}
-  <form method="get" action="{% url 'samples' %}" id="sample-search" class="mt-5" data-testid="sample-search">
+  <form method="get" action="{% url 'samples' %}" id="sample-search" class="mt-5" autocorrect="off" spellcheck="false" data-testid="sample-search">
     <div class="flex items-center gap-2 max-w-2xl">
       <input type="search" name="q" value="{{ asked.q }}" aria-label="Search samples" placeholder="Vial, species, place, person, year" class="h-11 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-4 py-2 text-gray-900">
       <button type="submit" class="btn-main h-11"><i class="fi fi-rr-search" aria-hidden="true"></i> Search</button>
@@ -73,13 +73,7 @@
     <a href="{% url 'samples' %}" class="inline-flex min-h-11 sm:min-h-0 items-center text-sm text-gray-500 underline hover:text-gray-800 hit-area" data-testid="clear-search">Clear all</a>
   </div>
   {% endif %}
-  {% if about.page or about.images.0 %}
-  <p class="mt-3 flex flex-wrap items-center gap-x-4 text-sm text-gray-700" data-testid="about-asked">
-    <span>More about {{ about.name|scientific:about.rank }}:</span>
-    {% if about.page %}<a href="{{ about.page }}" class="inline-flex min-h-11 sm:min-h-0 items-center underline hover:text-gray-900">Taxonomy browser</a>{% endif %}
-    {% with number=about.images.0 %}{% if number %}<a href="{{ about.images.1 }}" class="inline-flex min-h-11 sm:min-h-0 items-center underline hover:text-gray-900">{{ number|digit_groups_text }} image{{ number|pluralize }}</a>{% endif %}{% endwith %}
-  </p>
-  {% endif %}
+  {% include "lab/includes/more_about.html" with space="mt-3" %}
 
   {% if no_vial and not unread %}
   <p class="mt-3 text-sm text-gray-700" data-testid="no-vial">{% if no_vial.url %}<a href="{{ no_vial.url }}" class="inline-flex min-h-11 sm:min-h-0 items-center underline hover:text-gray-900">{{ no_vial.vial }}</a>{% else %}{{ no_vial.vial }}{% endif %} {{ no_vial.record }}</p>
