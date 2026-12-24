@@ -101,7 +101,7 @@ class MovedTests(SurpriseCase):
             editing.move(1, 5, self.superuser)
 
     def test_what_no_page_of_ours_says(self):
-        for vial, status in (("", 302), ("x", 200), ("0", 200), ("9" * 30, 200), ("9" * 5000, 200), ('"><b>', 200)):
+        for vial, status in (("", 302), ("x", 200), ("0", 200), ("9" * 12, 200), ("9" * 30, 200), ("9" * 5000, 200), ('"><b>', 200)):
             self.open_it(VIAL)
             self.send(county="Clay", vial=vial)
             self.assertEqual(self.page.status_code, status, vial)
