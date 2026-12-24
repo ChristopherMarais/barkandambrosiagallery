@@ -20,6 +20,8 @@ It is being built in small steps. This page says what is there now.
   searches, links and numbers.
 - A vial is public from a certain day, or not at all. The beetles in it are as public as the vial. One that is no longer at
   the lab is never public.
+- The backups of the database (`.github/workflows/backup.yaml`) have all samples in them, the private ones and the lab notes
+  too. Whoever can open the folder with the backups can read those.
 
 In the code: whatever shows samples starts at `visible_samples(user)` in `beetlesgallery/lab/visible.py`.
 
@@ -51,8 +53,9 @@ A new file takes the place of one that is still waiting for an answer.
 
 ### What becomes of a row of the lab
 
-Every row is kept in `lab_row` as it came (only `"7"` and `7.0` become `7`), and `lab_update` keeps what it was before, with the file it came from. The
-samples are made from those rows, all of them again with every load (`loading.py`). Their numbers stay the same.
+Every row is kept in `lab_row` as it came (only `"7"` and `7.0` become `7`), and `lab_update` keeps what it was before, with
+the file it came from. The samples are made from those rows, all of them again with every load (`loading.py`). Their numbers
+stay the same.
 
 At the lab, a row is one kind of beetle in one vial, and all about the vial and the collecting is repeated in each row. So
 (`at_the_lab.py`):
