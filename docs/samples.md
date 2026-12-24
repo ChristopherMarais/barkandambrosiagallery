@@ -3,8 +3,6 @@
 The **Samples** section is the lab's sample database inside the gallery (issue #898): what is in each vial, and where,
 when and by whom it was collected. The samples are not public. Only people a superuser picks can see the section.
 
-It is being built in small steps. This page says what is there now.
-
 ## Who sees what
 
 | Switch (Account, Permissions) | What it gives |
