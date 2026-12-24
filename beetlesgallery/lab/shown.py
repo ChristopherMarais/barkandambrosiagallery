@@ -14,6 +14,11 @@ from .models import Event, Identification, Sample, Vial, days_in
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 LONG_MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
                "November", "December")
+ROMAN = ("i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii")   # the months on labels of insects
+
+MARKS = {ord(mark): ours for marks, ours in (("º˚◦", "°"), ("’‘′", "'"), ("”“″", '"'), ("−–", "-")) for mark in marks}
+LONGEST = 100   # characters: a date or a place on Earth is shorter
+HALF = r"""([-+]?\d+(?:\.\d+)?) ?(?:° ?(?:(\d+(?:\.\d+)?) ?'? ?(?:(\d+(?:\.\d+)?) ?" ?)?)?)?([NSEW])?"""   # 29.65 N, or 29°39'06"N
 
 OURS = {field.name: str(field.verbose_name) for model in (Event, Vial, Sample, Identification) for field in model._meta.concrete_fields}
 OURS |= {"coordinates": "Coordinates", "project": "Project", "public_from": "Public"}
@@ -35,33 +40,41 @@ def day(when):
 
 def read_day(text):
     """
-    The opposite: the way eventDate has it. Also "June 14, 2017", "14 to 28 Jun 2017" and the ISO way, "2017-06-14". None when it
-    is not a date. That goes for 6/7/2017 too: for some that is June, for others July.
+    The opposite: the way eventDate has it. Also for "June 14, 2017", "14-28 Jun 2017", "14.vi.2017" and the ISO way,
+    "2017-06-14". None when it is not a date. That goes for 6/7/2017 too: for some that is in June, for others in July.
     """
-    parts = [_pieces(part) for part in re.split(r"\s+to\s+|\s*/\s*|\s+[-\u2013]\s+", " ".join(text.split()), maxsplit=1)]
-    if None in parts:
+    text = " ".join(text.casefold().split())
+    if len(text) > LONGEST:
         return None
-    first, last = parts[0], parts[-1]
-    if first[2] and not first[1]:   # "14 to 28 Jun 2017"
-        first = (first[0], last[1], first[2])
-    first = (first[0] or last[0], *first[1:])
-    when = "/".join(dict.fromkeys("-".join(f"{piece:0{size}}" for piece, size in zip(part, (4, 2, 2)) if piece) for part in (first, last)))
-    whole = all(year and (month or not day) for year, month, day in (first, last))
-    return when if whole and days_in(when) else None
+    ways = [(text, text)] + [(text[:mark.start()], text[mark.end():]) for mark in re.finditer(r" ?(?:\bto\b|[-\u2013/]) ?", text)]
+    return next(filter(None, (_from_to(_pieces(first), _pieces(last)) for first, last in ways)), None)
 
 
 def _pieces(part):
-    """The (year, month, day) in a part of a date, None for each that is not there; or None when it is something else."""
-    if found := re.fullmatch(r"(\d{4})(?:-(\d\d)(?:-(\d\d))?)?", part):
-        return tuple(piece and int(piece) for piece in found.groups())
-    found = (re.fullmatch(r"(?P<day>\d{1,2})?(?: ?(?P<month>[a-z]{3,})\.?)?(?: (?P<year>\d{4}))?", part, re.IGNORECASE)
-             or re.fullmatch(r"(?P<month>[a-z]{3,})\.? (?P<day>\d{1,2})(?:,? (?P<year>\d{4}))?", part, re.IGNORECASE))
+    """The (year, month, day) in a part of a date, 0 for each that is not there; or None when it is something else."""
+    found = next(filter(None, (re.fullmatch(way, part) for way in (
+        r"(?P<year>\d{4})(?:-(?P<month>\d\d?)(?:-(?P<day>\d\d?))?)?",
+        r"(?P<day>\d\d?)?[ ,.-]*(?P<month>[a-z]+)?[ ,.-]*(?P<year>\d{4})?",
+        r"(?P<month>[a-z]+)[ .-]*(?P<day>\d\d?)(?:[ ,.-]+(?P<year>\d{4}))?"))), None)
     if not found:
         return None
-    month = [n for n, name in enumerate(LONG_MONTHS, 1) if found["month"] and name.casefold().startswith(found["month"].casefold())]
-    if found["month"] and not month:
+    month = found["month"] or "0"
+    if not month.isdigit():
+        names = [n for n, name in enumerate(LONG_MONTHS, 1) if len(month) > 2 and name.casefold().startswith(month)]
+        month = next(iter(names), ROMAN.index(month) + 1 if month in ROMAN else None)
+    return None if month is None else (int(found["year"] or 0), int(month), int(found["day"] or 0))
+
+
+def _from_to(first, last):
+    """The first and the last day as eventDate has them. In "14 to 28 Jun 2017", the one says for the other what is missing."""
+    if not first or not last:
         return None
-    return (found["year"] and int(found["year"]), month[0] if month else None, found["day"] and int(found["day"]))
+    year, month = first[0] or last[0], first[1] or first[2] and last[1]
+    parts = [(year, month, first[2]), (last[0], last[1] or last[2] and month, last[2])]
+    if not all(year and (month or not day) for year, month, day in parts):
+        return None
+    when = "/".join(dict.fromkeys("-".join(f"{piece:0{size}}" for piece, size in zip(part, (4, 2, 2)) if piece) for part in parts))
+    return when if days_in(when) else None
 
 
 def place(event):
@@ -75,13 +88,34 @@ def coordinates(place):
 
 
 def read_coordinates(text):
-    """The opposite, also for "29.65 N, 82.32 W". None when it is not a place on Earth."""
-    found = re.fullmatch(r"([-+]?\d+(?:\.\d+)?)\s*°?\s*([NS])?\s*[,;\s]\s*([-+]?\d+(?:\.\d+)?)\s*°?\s*([EW])?", text.strip(), re.IGNORECASE)
+    """
+    The opposite. Also for "N 29.65, W 82.32" and 29°39'06"N 82°19'29"W. None when it is not a place on Earth. It keeps 6
+    decimals, which is 10 cm: the many more that a map gives mean nothing.
+    """
+    text = " ".join(text.translate(MARKS).replace("''", '"').upper().split()).strip(" ,;")
+    if len(text) > LONGEST:
+        return None
+    text = re.sub(r"^([NSEW]) ?([^NSEW]+?)[ ,;]*([NSEW]) ?([^NSEW]+)$", r"\2\1 \4\3", text)   # the letters after the numbers
+    found = re.fullmatch(f"{HALF}[ ,;]+{HALF}", text)
     if not found:
         return None
-    latitude, longitude = (-abs(float(degrees)) if side and side in "SWsw" else float(degrees)
-                           for degrees, side in ((found[1], found[2]), (found[3], found[4])))
-    return (latitude, longitude) if abs(latitude) <= 90 and abs(longitude) <= 180 else None
+    halves = [(part[-1] or "", _degrees(*part)) for part in (found.groups()[:4], found.groups()[4:])]
+    if halves[0][0] in ("E", "W") and halves[1][0] in ("N", "S"):
+        halves.reverse()
+    (north, latitude), (east, longitude) = halves
+    if north not in "NS" or east not in "EW" or None in (latitude, longitude) or abs(latitude) > 90 or abs(longitude) > 180:
+        return None
+    return latitude, longitude
+
+
+def _degrees(degrees, minutes, seconds, side):
+    """South and west are below 0. None when it cannot be: 70 minutes, or -29.65 N."""
+    parts = [float(part) for part in (minutes, seconds) if part]
+    is_below = degrees.startswith("-")
+    if max(parts, default=0) >= 60 or parts and "." in degrees or is_below and side in ("N", "E"):
+        return None
+    found = round(abs(float(degrees)) + sum(part / 60 ** n for n, part in enumerate(parts, 1)), 6)
+    return -found if is_below or side in ("S", "W") else found
 
 
 def filled(thing, *names):
@@ -149,22 +183,26 @@ def of_row(values):
 
 
 def updates(found):
-    """
-    What happened to a vial and its beetles, at the lab and here, or nothing when the lab only ever added its rows. What
-    happened at the lab is in the lab's own words.
-    """
+    """What happened to a vial and its beetles, at the lab and here, or nothing when the lab only ever added its rows."""
     if all(update.load_id and update.kind == update.Kind.ADDED for update in found):
         return []
-    return [{"when": update.made_at, "kind": update.get_kind_display(), "record": update.number if update.table != update.VIAL else None,
-             "by": update.by, "at_the_lab": update.load_id is not None,
-             "values": [_update_of(name, was, became) for name, (was, became) in update.values.items()]}
+    return [{"when": update.made_at, "at_the_lab": update.load_id is not None, "by": update.by, "kind": update.get_kind_display(),
+             "record": update.number if update.table != update.VIAL else None, "values": _what_changed(update)}
             for update in found]
 
 
-def _update_of(name, was, became):
-    """(What people call the field, what it was, what it became), as text; "" for what was not filled in."""
-    if name == "public_from":
-        was, became = (f"from {day(value)}" if value and value != "always" else "yes" if value else "no" for value in (was, became))
-    elif name in ("eventDate", "dateIdentified"):
-        was, became = (day(str(value or "")) for value in (was, became))
-    return (OURS.get(name) or FIELDS.get(name, name), *("" if value is None else str(value) for value in (was, became)))
+def _what_changed(update):
+    """
+    [(what people call the field, what it was, what it became)], as text; "" for what was not filled in. Of what happened at the
+    lab, that is as the lab wrote it.
+    """
+    said, is_here = [], update.load_id is None
+    labels = OURS if is_here else FIELDS
+    for name in sorted(update.values, key=[*labels, *update.values].index):   # the database does not keep them in order
+        values = update.values[name]
+        if is_here and name == "public_from":
+            values = [f"from {day(value)}" if value and value != "always" else "yes" if value else "no" for value in values]
+        elif is_here and name in ("eventDate", "dateIdentified"):
+            values = [day(value) for value in values]
+        said.append((labels.get(name, name), *("" if value is None else str(value) for value in values)))
+    return said

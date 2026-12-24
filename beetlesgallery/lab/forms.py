@@ -33,6 +33,7 @@ EXAMPLES = {
     "scientificName": "Species or genus", "coordinates": "29.6516, -82.3248", "sex": "1 f, 2 m", "lifeStage": "1 adult, 6 larvae",
     "eventDate": "14 Jun 2017, June 2017, 2017 or 14 to 28 Jun 2017", "dateIdentified": "14 Jun 2017, June 2017 or 2017"}
 NEAR = 3   # degrees
+FIRST_YEAR = 1750   # nobody kept beetles with a date before that
 
 INPUT = "mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900"
 ONE_LINE = f"{INPUT} h-11"
@@ -78,9 +79,13 @@ class Day(Text):
 
     def validate(self, when):
         super().validate(when)
-        tomorrow = timezone.localdate() + timedelta(days=1)   # it is already that day in Asia
-        if when and days_in(when.split("/")[-1])[0] > tomorrow:
-            raise ValidationError("That day is still to come.")
+        if when:
+            first, _ = days_in(when)
+            last, _ = days_in(when.split("/")[-1])
+            if last > timezone.localdate() + timedelta(days=1):   # it is already tomorrow in Asia
+                raise ValidationError("That day is still to come.")
+            if first.year < FIRST_YEAR:
+                raise ValidationError("That is too long ago.")
 
     def prepare_value(self, value):
         return shown.day(value or "")

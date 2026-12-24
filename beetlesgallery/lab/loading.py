@@ -19,7 +19,6 @@ from itertools import groupby, islice
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
-from django.core.management.color import no_style
 from django.db import connection, transaction
 from django.db.models import Count, Max
 from django.db.models.fields.json import KT
@@ -173,9 +172,6 @@ def bring_in(pk):
             if load is None:   # discarded in the meantime, or done already
                 return
             Load.move(pk, [Load.State.LOADING], Load.State.LOADED, report=do(load))
-            with connection.cursor() as cursor:   # what is added here later gets the next number
-                for line in connection.ops.sequence_reset_sql(no_style(), [Event, Vial, Sample, Identification, Name]):
-                    cursor.execute(line)
     except Unusable as problem:
         Load.move(pk, [Load.State.LOADING], Load.State.FAILED, problem=str(problem))
     except Exception:

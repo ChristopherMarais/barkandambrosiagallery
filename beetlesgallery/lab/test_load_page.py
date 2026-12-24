@@ -10,6 +10,7 @@ from django.utils import timezone
 from beetlesgallery.beetles_app import areas
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_LOAD, SAMPLES_PRIVATE
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
+from beetlesgallery.lab import editing, loading
 from beetlesgallery.lab.models import Load, Sample
 from beetlesgallery.lab.tasks import bring_in_task, check_load_task
 from beetlesgallery.lab.test_names import ours
@@ -189,6 +190,16 @@ class FromFileToSamplesTests(LoadPageCase):
             self.assertEqual(self.upload().status_code, 403)
             page = self.client.get(reverse("samples_data"))
         self.assertContains(page, 'data-testid="not-on-staging"')
+        self.assertNotContains(page, 'id="samples-file"')
+
+    def test_not_after_the_switch_day(self):
+        """From then on samples are entered here, and a copy of the lab's database would undo that."""
+        editing.start()
+        answer = self.upload()
+        self.assertEqual((answer.status_code, answer.json()["error"]), (400, loading.ENDED))
+        self.assertFalse(Load.objects.exists())
+        page = self.client.get(reverse("samples_data"))
+        self.assertContains(page, "copies of the lab's database are not loaded any more")
         self.assertNotContains(page, 'id="samples-file"')
 
     def test_one_that_takes_long_can_be_discarded(self):

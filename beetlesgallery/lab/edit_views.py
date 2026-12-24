@@ -27,7 +27,8 @@ def edit(request, number, form_class, title, about):
             said = form.save(request.user)
         except editing.Clash:   # somebody saved in the moment since we looked: now the form sees it too
             form = form_class(found(request, pk=number)[0], request.POST)
-            form.is_valid()
+            if form.is_valid():
+                form.add_error(None, "Somebody else saved at the same moment. Please try again.")
         except Busy:
             form.add_error(None, BUSY)
         except editing.Closed:

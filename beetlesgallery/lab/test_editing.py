@@ -58,6 +58,18 @@ class SwitchDayTests(EditingCase):
         self.assertEqual([Load.objects.get(pk=load.pk).state for load in (waiting, done)], ["discarded", "loaded"])
         self.assertEqual(bytes(Load.objects.get(pk=waiting.pk).content), b"")
 
+    def test_our_numbers_go_on_from_those_of_the_lab(self):
+        """Also those of the names, and also when an older version of the site loaded the last copy."""
+        editing.go_back()
+        content, report = loading.take(lab_file({"resources": [{"uffeID": 70, "uffeVialID": 3, "taxonID": 50}],
+                                                 "taxa": [{"taxonID": 50, "scientificName": "Fictus unus"}]}))
+        loading.bring_in(Load.objects.create(file_name="copy.sqlite", content=content, report=report, state="loading").pk)
+        editing.start(self.ann)
+        editing.identify_again(70, {"scientificName": "Fictus alter"}, self.ann, name=names.typed_here("Fictus alter"), seen=70)
+        vial = Vial.objects.create(event=Event.objects.create())
+        numbers = vial.event.pk, vial.pk, Sample.objects.create(vial=vial).pk, Sample.objects.get(pk=70).current.pk, Name.objects.latest("id").pk
+        self.assertEqual(numbers, (71, 71, 71, 71, 51))
+
     def test_it_begins_once(self):
         since = SwitchDay.objects.get().since
         editing.start(person("ben"))

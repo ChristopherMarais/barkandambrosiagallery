@@ -221,8 +221,3 @@ class TheSameNumbersTests(AtTheLabCase):
         self.samples(*rows[:3], rows[3] | {"county": "New"}, projects=[{"projectID": 1, "projectName": "OLDER", "projectNotes": "new"}])
         self.assertEqual(numbers(), before)
         self.assertEqual(Project.objects.get(name="OLDER").notes, "new")
-
-    def test_what_is_added_here_later_gets_the_next_number(self):
-        self.samples({"scientificName": "Madeupus exemplum"}, {})
-        vial = Vial.objects.create(event=Event.objects.create())
-        self.assertEqual((vial.pk, Sample.objects.create(vial=vial).pk), (3, 3))

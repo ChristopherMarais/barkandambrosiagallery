@@ -4,12 +4,13 @@ from django.db import connection
 from django.test import SimpleTestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils.html import strip_tags
 
-from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_PRIVATE
+from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_EDIT, SAMPLES_PRIVATE
 from beetlesgallery.beetles_app.models import Taxon
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 
-from . import shown
+from . import editing, shown
 from .models import Event, Identification, Load, Row, Sample, Update, Vial
 from .testing import make_sample, person
 
@@ -162,6 +163,22 @@ class LabTests(VialCase):
             self.assertContains(response, text)
         self.assertNotContains(response, "Secret place")   # another vial's
         self.assertEqual([update["record"] for update in response.context["updates"]], [1, 1])
+
+    def test_who_updated_it_here(self):
+        """Of the vial and of the beetles in it, and in our words. What the lab did is there as well, next to it."""
+        editing.start()
+        ann = person("ann@example.org", SAMPLES_EDIT)
+        self.add("updated", {"sex": ["f", "2 f"]})
+        editing.save_vial(self.open.vial_id, {"eventDate": ("2019-06", "2019-06-14")}, ann)
+        editing.save_beetle(self.hidden.pk, {"sex": ("", "1 m")}, ann)
+        editing.save_beetle(self.open.pk, {"individualCount": (None, 2)}, ann)
+        page = self.vial(self.insider)
+        said = " ".join(strip_tags(page.content.decode().partition('data-testid="updates"')[2].partition("</ul>")[0]).split())
+        self.assertRegex(said, r"^> Updates \S+ \w+ \d+ \d\d:\d\d, ann, record 1: Updated Number of beetles: empty 2 "
+                               r"\S+ \w+ \d+ \d\d:\d\d, ann: Updated Collected on: June 2019 14 Jun 2019 "
+                               r"\S+ \w+ \d+ \d\d:\d\d, the lab, record 1: Updated Sex: f 2 f$")
+        self.assertNotContains(page, "ann@example.org")
+        self.assertNotContains(self.vial(), 'data-testid="updates"')
 
     def test_as_the_lab_wrote_it(self):
         Row.objects.create(table="resources", number=1, values={"uffeLabNotes": "as written", "sex": " 2F "})

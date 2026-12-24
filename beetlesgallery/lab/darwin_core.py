@@ -60,19 +60,23 @@ STAGES = {"adult": "adult", "adults": "adult", "mature": "adult", "teneral": "ad
 
 # How people write countries, beside the names that come with the time zone database
 OTHER_NAMES = {
-    "AS": ["American Samoa"], "BS": ["The Bahamas"], "BN": ["Brunei Darussalam"], "BO": ["Bolivia, Plurinational State of"],
+    "AE": ["UAE"], "AS": ["American Samoa"], "BS": ["The Bahamas"], "BN": ["Brunei Darussalam"],
+    "BO": ["Bolivia, Plurinational State of"], "BQ": ["Bonaire, Sint Eustatius and Saba"], "CC": ["Cocos Islands"],
     "CD": ["Democratic Republic of the Congo", "DR Congo", "DRC", "Congo-Kinshasa"],
+    "CF": ["Central African Republic"],
     "CG": ["Republic of the Congo", "Congo-Brazzaville"], "CI": ["Ivory Coast"], "CV": ["Cabo Verde"], "CZ": ["Czechia"],
-    "FM": ["Federated States of Micronesia"], "GM": ["The Gambia"],
+    "FK": ["Falkland Islands (Malvinas)"], "FM": ["Federated States of Micronesia"], "GM": ["The Gambia"],
     "GB": ["United Kingdom", "UK", "Great Britain", "England", "Scotland", "Wales", "Northern Ireland"],
     "IR": ["Islamic Republic of Iran"], "KP": ["North Korea"], "KR": ["South Korea", "Republic of Korea"],
-    "LA": ["Lao", "Lao PDR", "Lao People's Democratic Republic"], "MK": ["Macedonia"], "MM": ["Myanmar", "Burma"],
-    "PG": ["PNG"], "RE": ["La Reunion"], "RU": ["Russian Federation"], "SY": ["Syrian Arab Republic"],
-    "SZ": ["Eswatini", "Swaziland"],
+    "LA": ["Lao", "Lao PDR", "Lao People's Democratic Republic"], "MF": ["Saint Martin"], "MK": ["Macedonia"],
+    "MM": ["Myanmar", "Burma"], "PG": ["PNG"], "PS": ["State of Palestine"], "RE": ["La Reunion"], "RU": ["Russian Federation"],
+    "SJ": ["Svalbard and Jan Mayen Islands"], "SX": ["Sint Maarten"], "SY": ["Syrian Arab Republic"],
+    "SZ": ["Eswatini", "Swaziland"], "TC": ["Turks and Caicos Islands"], "TF": ["French Southern Territories"],
     "TL": ["Timor-Leste"], "TR": ["Turkiye"], "TW": ["Taiwan, Province of China", "Chinese Taipei"],
     "TZ": ["United Republic of Tanzania"], "US": ["USA", "U.S.A.", "US", "U.S.", "United States of America"],
-    "VC": ["Saint Vincent and the Grenadines"],
-    "VE": ["Bolivarian Republic of Venezuela"], "VN": ["Viet Nam"], "WS": ["Samoa"],
+    "VA": ["Holy See"], "VC": ["Saint Vincent and the Grenadines"], "VE": ["Bolivarian Republic of Venezuela"],
+    "VG": ["British Virgin Islands"], "VI": ["US Virgin Islands"], "VN": ["Viet Nam"], "WF": ["Wallis and Futuna Islands"],
+    "WS": ["Samoa"],
 }
 
 BREAKS = re.compile(r"[\t\n\v\f\r\x1c-\x1e\x85\u2028\u2029]+")   # everything that somebody takes for a new line or column

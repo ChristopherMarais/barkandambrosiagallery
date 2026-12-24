@@ -1,5 +1,6 @@
 """Made-up samples, for the tests of this app and for the command made_up_samples. (Not named test_*.py: it holds no tests.)"""
 import sqlite3
+from html.parser import HTMLParser
 
 from django.contrib.auth import get_user_model
 
@@ -68,3 +69,44 @@ def person(name, *switches):
     user = get_user_model().objects.create_user(name, password="pw")
     AreaGrant.objects.bulk_create([AreaGrant(user=user, area=key) for key in switches])
     return user
+
+
+class Form(HTMLParser):
+    """A form in a page, by its id. `values` is what a browser would send for it: {the name of a field: its value}."""
+
+    def __init__(self, page, id):
+        super().__init__()
+        self.id, self.values, self.offers = id, None, {}
+        self._text = self._select = None
+        self.feed(page.content.decode())
+        self.values = {name: value.replace("\n", "\r\n") for name, value in self.values.items()}
+
+    def handle_starttag(self, tag, attrs):
+        about = dict(attrs)
+        name = about.get("name")
+        if tag == "form":
+            self.values = {} if about.get("id") == self.id else self.values
+        elif self.values is None:
+            return
+        elif tag == "input" and name and (about.get("type") != "radio" or "checked" in about):
+            self.values[name] = about.get("value") or ""
+        elif tag == "textarea":
+            self._text = name
+            self.values[name] = ""
+        elif tag == "select":
+            self._select = name
+        elif tag == "option" and self._select and ("selected" in about or self._select not in self.values):
+            self.values[self._select] = about.get("value") or ""
+        elif tag == "button" and name:   # what the page offers instead of what they wrote
+            self.offers.setdefault(name, []).append(about.get("value"))
+
+    def handle_data(self, data):
+        if self._text:
+            self.values[self._text] += data
+
+    def handle_endtag(self, tag):
+        if tag == "textarea" and self._text:
+            self.values[self._text] = self.values[self._text].removeprefix("\n")   # that one belongs to the page
+            self._text = None
+        elif tag == "select":
+            self._select = None

@@ -12,10 +12,11 @@ Every save is written down as an Update: who, when, and what each value was befo
 from contextlib import contextmanager
 from datetime import date
 
-from django.db import transaction
+from django.core.management.color import no_style
+from django.db import connection, transaction
 
 from . import locking, names, shown
-from .models import LONG_AGO, Event, Identification, Load, Project, Sample, SwitchDay, Update, Vial
+from .models import LONG_AGO, Event, Identification, Load, Name, Project, Sample, SwitchDay, Update, Vial
 
 OF_AN_EVENT = {field.name for field in Event._meta.concrete_fields if field.editable and not field.primary_key} | {"coordinates"}
 OF_AN_IDENTIFICATION = [field.name for field in Identification._meta.concrete_fields
@@ -37,13 +38,20 @@ def is_open():
 
 
 def start(by=None):
-    """From now on samples are entered here. A copy that waits to be loaded is discarded."""
+    """
+    From now on samples are entered here, with numbers that go on from those of the lab. A copy that waits to be loaded is
+    discarded.
+    """
     with transaction.atomic():
         locking.for_a_load(wait=False)
         waiting = (Load.State.CHECKING, Load.State.CHECKED)
         for pk in Load.objects.filter(state__in=waiting).values_list("pk", flat=True):
             Load.move(pk, waiting, Load.State.DISCARDED)
-        SwitchDay.objects.get_or_create(defaults={"by": by})
+        _, is_new = SwitchDay.objects.get_or_create(defaults={"by": by})
+        if is_new:
+            with connection.cursor() as cursor:
+                for line in connection.ops.sequence_reset_sql(no_style(), [Event, Vial, Sample, Identification, Name]):
+                    cursor.execute(line)
 
 
 def can_go_back():

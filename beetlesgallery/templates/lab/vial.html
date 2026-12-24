@@ -88,7 +88,7 @@
     <ul class="divide-y divide-gray-100 text-sm">
       {% for update in updates %}
       <li class="py-2">
-        <p class="text-gray-500">{{ update.when|date:"j M Y H:i" }}{% if update.by %}, {{ update.by.username|player_name }}{% endif %}{% if update.record %}, record {{ update.record }}{% endif %}: {{ update.kind }}</p>
+        <p class="text-gray-500">{{ update.when|date:"j M Y H:i" }}{% if update.at_the_lab %}, the lab{% elif update.by %}, {{ update.by.username|player_name }}{% endif %}{% if update.record %}, record {{ update.record }}{% endif %}: {{ update.kind }}</p>
         {% for label, was, became in update.values %}
         <p class="whitespace-pre-line break-words text-gray-900"><strong>{{ label }}</strong>: {{ was|default:"empty" }} <i class="fi fi-rr-arrow-right text-xs text-gray-400" aria-label="became" role="img"></i> {{ became|default:"empty" }}</p>
         {% endfor %}
