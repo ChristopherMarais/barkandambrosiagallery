@@ -1,4 +1,5 @@
 """Samples, Names (name_views.py): who may open it, what is in the three lists, and deciding about a name."""
+import html
 import json
 import re
 
@@ -22,8 +23,8 @@ URL = "/samples/names/"
 FETCH = {"X-Requested-With": "XMLHttpRequest"}
 
 
-def text(html):
-    return " ".join(strip_tags(html.replace("<", " <")).split())
+def text(page):
+    return " ".join(strip_tags(page.replace("<", " <")).split())
 
 
 class NamesPageCase(PageBehaviourCase):
@@ -149,6 +150,24 @@ class ListTests(NamesPageCase):
         self.assertEqual(len(for_fifty), len(for_one))
         self.assertEqual(len(self.rows(page=2)), 10)
 
+    def test_the_next_page_skips_nothing(self):
+        """What somebody decides goes to another list. The next page goes on where this one ended all the same."""
+        Row.objects.bulk_create(Row(table="taxa", number=n, values={"scientificName": f"Papilio absens Nobody {n}"}) for n in range(1, 61))
+        names.look_again()
+        for name in Name.objects.all():
+            make_sample(name=name)
+        self.assertEqual(len(self.rows()), 50)
+        page = self.answer.content.decode()
+        for number in re.findall(r'data-name="(\d+)"', page):
+            self.say(number, taxon="")
+        following = html.unescape(re.search(r'href="(\?[^"]*page=2[^"]*)#names"', page)[1])
+        left = re.findall(r'data-name="(\d+)"', self.client.get(URL + following).content.decode())
+        self.assertEqual((len(left), Name.objects.filter(pk__in=left, decided_at=None).count()), (10, 10))
+        self.assertEqual(self.counts(), (10, 50, 0))
+        self.assertEqual(len(self.rows()), 10)   # opened anew, the list has only what is left
+        for since in ("x", "-1", "9" * 30):      # and nobody can break it
+            self.rows(since=since)
+
 
 class SayTests(NamesPageCase):
     def test_say_what_it_is(self):
@@ -197,7 +216,7 @@ class SayTests(NamesPageCase):
 
 class ItalicsTests(SimpleTestCase):
     def test_genus_and_species_are_in_italics(self):
-        for name, rank, html in (
+        for name, rank, expected in (
             ("Fictus minor Nobody, 1900", "species", "<i>Fictus minor</i> Nobody, 1900"),
             ("Fictus minor", "", "<i>Fictus minor</i>"),
             ("Fictus minor alter (Nobody, 1900)", "", "<i>Fictus minor alter</i> (Nobody, 1900)"),
@@ -212,4 +231,4 @@ class ItalicsTests(SimpleTestCase):
             ("", "", ""), (None, None, ""),
         ):
             shown = Template("{% load lab_names %}{{ name|scientific:rank }}").render(Context({"name": name, "rank": rank}))
-            self.assertEqual(shown, html, name)
+            self.assertEqual(shown, expected, name)

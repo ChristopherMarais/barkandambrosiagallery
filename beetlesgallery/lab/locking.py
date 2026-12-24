@@ -10,7 +10,7 @@ from .models import Row
 
 
 class Busy(Exception):
-    """A copy of the lab's database is being checked or loaded. That takes less than half a minute."""
+    """A copy of the lab's database is being checked or loaded, or all names are looked up again. That takes less than half a minute."""
 
 
 def _lock(how):
@@ -19,7 +19,10 @@ def _lock(how):
 
 
 def for_a_load():
-    """Inside the transaction of a load: one at a time, and nobody updates a sample until it is over."""
+    """
+    Inside the transaction of a load, or of whatever else goes through all of it: one at a time, and nobody updates a sample or
+    a name until it is over.
+    """
     _lock("SHARE ROW EXCLUSIVE MODE")
 
 
