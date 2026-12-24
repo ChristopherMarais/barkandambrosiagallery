@@ -70,7 +70,7 @@
       <select name="sort" form="sample-search" onchange="this.form.submit()" class="select-chevron h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900">
         {% for key, text in sorts %}<option value="{{ key }}"{% if key == sort %} selected{% endif %}>{{ text }}</option>{% endfor %}
       </select>
-      <noscript><button type="submit" form="sample-search" class="btn-secondary">Sort</button></noscript>
+      <noscript><button type="submit" form="sample-search" class="btn-secondary hit-area">Sort</button></noscript>
     </label>
   </div>
   <div class="table-scroll mt-3 rounded-xl border border-gray-200 bg-white">
