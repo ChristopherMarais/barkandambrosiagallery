@@ -159,7 +159,9 @@ def how_public(vial):
 
 
 def not_public(vial):
-    """What the badge of a vial that is not public says: with the day from which it will be, when there is one."""
+    """What the badge of a vial that is not public says, with the day from which it will be. "" for a public one: no badge."""
+    if vial.is_public:
+        return ""
     return f"Not public until {day(vial.public_from.isoformat())}" if vial.public_from else "Not public"
 
 

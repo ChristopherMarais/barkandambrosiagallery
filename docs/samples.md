@@ -30,8 +30,8 @@ In the code: whatever shows samples starts at `visible_samples(user)` in `beetle
 ## Finding samples
 
 **Samples** opens the list: one row for each kind of beetle in a vial, newest vial first, 50 a page, with how many there are
-and of which sex under the species. A species of our species list links to its page in the gallery. A name that is not in the list is shown as it was given, marked "not in
-our list".
+and of which sex under the species. A species of our species list links to its page in the gallery. A name that is not in the
+list is shown as it was given, marked "not in our list".
 
 - **The search box.** A number finds the vial with that number and the record with that number, the vial first.
   `vial 12` means only the vial, `UFFE 12` only the record. When no vial that they may see has the number, the list says so
@@ -39,13 +39,15 @@ our list".
   given or on the label), tribe, subfamily, country, state, county, place, collectors, host, project, field number, remarks,
   field notes, and the year it was collected. With "See private samples" also the lab notes. It looks for the first 20 words.
 - **A day in the search box.** A day, a month or a time from one to another among the words ("7 Jun 2017", `6/14/2017`,
-  `June 2017`) finds what was collected then, the longest run of words that reads as one. When it can be two days
-  (`6/7/2017`), both count, and the list says so. A year alone is a word like any other.
+  `June 2017`) finds what was collected then. It is the longest run of words that reads as one. When it can be two days
+  (`6/7/2017`), both count, and the list says so. A sample of which only the month is known is found by the month and not by a
+  day (the filters below count it). A day in a note is found the way it is written there. A year alone is a word like any other.
 - **Filters.** Subfamily, tribe, genus and species of our list, "Not in our species list" or "Not identified", country,
   state, collector, host, project, how it was collected, kept in, collected from and until (written like in the forms; a
   sample counts when its own period overlaps, and a day that cannot be read gives the reason, no list and no file), with
   images here or without, and with "See private samples" "Public": not public, or not yet but from a later day
-  (`?private=1`, `?private=later`), and only the removed ones. With "Edit samples" "Only what I entered or updated" (`?mine=1`). What they offer is only what the person may see. The name of a species in our list finds that species with its
+  (`?private=1`, `?private=later`), and only the removed ones. With "Edit samples" "Only what I entered or updated"
+  (`?mine=1`). What they offer is only what the person may see. The name of a species in our list finds that species with its
   subspecies, and not another one that begins the same; a part of a name finds everything with those letters.
 - **One collecting event.** `?event=123` shows all samples of the event that record 123 is from. It goes by a record, not
   by the event's own number, because that number can be the one of a private record.
@@ -154,7 +156,7 @@ People with "Edit samples" then have these buttons on the page of a vial:
 |---|---|
 | Edit, under "Collecting event" and "This vial" | Where, when and by whom it was collected, how it is kept, and whether it is public |
 | Edit, under a beetle | To correct what is written about it: the species, who said so, how many, sex, life stage |
-| Identify again | Somebody looked at the beetle again. That counts from now on. What it was said to be before stays, under "Earlier identifications" |
+| Identify again | Somebody looked at the beetle again. That counts from now on. What it was said to be before stays in the same card, under "Before" |
 
 - **One event, many vials.** What is said about a collecting event is the same for all vials from it, so a change is for all of
   them, unless somebody chooses "Only this one". That vial then gets an event of its own. When a correction makes two events the

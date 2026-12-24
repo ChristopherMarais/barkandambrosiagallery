@@ -8,7 +8,7 @@
   {% url 'samples' as samples_url %}{% include "beetles/includes/back_link.html" with url=samples_url label="All samples" %}
   <div class="flex flex-wrap items-center gap-3">
     <h1 class="page-title">{{ title }}</h1>
-    {% if private %}{% include "lab/includes/lock.html" with words=not_public %}{% endif %}
+    {% if not_public %}{% include "lab/includes/lock.html" %}{% endif %}
   </div>
   {% if where %}<p class="mt-1 break-words text-gray-900" data-testid="where">{{ where }}</p>{% endif %}
   <p class="page-intro">{% if vial.number is None %}Not in a vial.{% elif not count %}This vial is empty.{% else %}{{ count }} sample{{ count|pluralize }} in this vial.{% endif %}</p>

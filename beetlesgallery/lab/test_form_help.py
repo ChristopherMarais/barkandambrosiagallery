@@ -151,6 +151,13 @@ class TitlesTests(EditPageCase):
             self.assertContains(self.page, f"{title}</h1>")
             self.assertContains(self.page, f'<i>Fictus minor</i>, 1&nbsp;200 beetles, vial 5, record {sample.pk}</p>'.replace("&nbsp;", self.group()))
             self.assertContains(self.page, 'data-testid="not-public"')
+        Vial.objects.filter(pk=sample.vial_id).update(public_from="2100-03-01")
+        self.open(BEETLE, sample)
+        self.assertContains(self.page, "Not public until 1 Mar 2100</span>")
+        nameless = make_sample(vial=None, identificationRemarks="no idea")   # somebody wrote something about it, but no name
+        self.open(IDENTIFY, nameless)
+        self.assertContains(self.page, "Identify</h1>")
+        self.assertContains(self.page, "What it is, and who says so.")
         unknown = make_sample(vial=None)
         self.open(IDENTIFY, unknown)
         self.assertContains(self.page, "Identify</h1>")

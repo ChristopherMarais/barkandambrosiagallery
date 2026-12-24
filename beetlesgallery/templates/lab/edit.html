@@ -9,7 +9,7 @@
 <section class="max-w-4xl" data-testid="edit-page">
   <div class="flex flex-wrap items-center gap-3">
     <h1 class="page-title">{{ title }}</h1>
-    {% if private %}{% include "lab/includes/lock.html" %}{% endif %}
+    {% if not_public %}{% include "lab/includes/lock.html" %}{% endif %}
   </div>
   {% if this_beetle %}<p class="mt-1 text-sm text-gray-700" data-testid="this-beetle">{% include "lab/includes/species.html" with said=this_beetle.current %}, {% if this_beetle.individualCount %}{{ this_beetle.individualCount|digit_groups_text }} beetle{{ this_beetle.individualCount|pluralize }}, {% endif %}{% if this_beetle.vial.number %}vial {{ this_beetle.vial.number }}, {% endif %}record {{ this_beetle.pk }}</p>{% endif %}
   {% if about %}<p class="page-intro max-w-2xl">{{ about }}</p>{% endif %}

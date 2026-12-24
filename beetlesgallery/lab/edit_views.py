@@ -19,6 +19,7 @@ from beetlesgallery.beetles_app.views import superuser_required
 from . import browse, editing, elsewhere, forms, links, shown, written
 from .locking import BUSY, Busy
 from .models import Vial
+from .templatetags.lab_names import species
 from .views import found
 
 CLOSED = "Samples are still entered at the lab's own site, so they cannot be edited here yet."
@@ -47,7 +48,7 @@ def edit(request, number, form_class, title, about):
         this_beetle = None if form.is_about_the_vial else sample
         return {"form": form, "title": words(title, form, its), "back": links.page_of(sample) if sample else reverse("samples"), "vial": vial,
                 "tools": elsewhere.tools(request.user, this_beetle),   # beside the species, if the form asks for that
-                "this_beetle": this_beetle, "private": sample and not isinstance(form, forms.NewForm) and not sample.vial.is_public,
+                "this_beetle": this_beetle, "not_public": sample and not isinstance(form, forms.NewForm) and shown.not_public(sample.vial),
                 "about": "" if form.stopped else words(about, form, its)}
 
     def next_page(form):
@@ -118,7 +119,7 @@ def samples_edit_vial(request, number):
 def samples_edit_beetle(request, number):
     def about(form):
         return format_html('To correct what is written here. When somebody looked at the beetle again, <a href="{}" class="underline hit-area">identify it again</a>.',
-                           reverse("samples_identify", args=[number])) if form.sample.current else "What is known about it."
+                           reverse("samples_identify", args=[number])) if species(form.sample.current) else "What is known about it."
     return edit(request, number, forms.BeetleForm, "Edit beetle", about)
 
 
@@ -126,8 +127,8 @@ def samples_edit_beetle(request, number):
 @area_required(SAMPLES_EDIT)
 @require_http_methods(["GET", "POST"])
 def samples_identify(request, number):
-    return edit(request, number, forms.IdentificationForm, lambda form: "Identify again" if form.sample.current else "Identify",
-                lambda form: "This counts from now on. What it was said to be before stays as an earlier identification." if form.sample.current
+    return edit(request, number, forms.IdentificationForm, lambda form: "Identify again" if species(form.sample.current) else "Identify",
+                lambda form: "This counts from now on. What it was said to be before stays under “Before”." if species(form.sample.current)
                 else "What it is, and who says so.")
 
 

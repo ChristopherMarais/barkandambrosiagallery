@@ -36,21 +36,6 @@ SEARCHED = ("current__scientificName", "current__verbatimIdentification", "curre
             "vial__event__county", "vial__event__locality", "vial__event__recordedBy", "vial__event__associatedCollectors",
             "vial__associatedTaxa", "vial__project__name", "vial__fieldNumber", "occurrenceRemarks",
             "current__identificationRemarks", "vial__event__fieldNotes")
-def updated_last():
-    """
-    When each sample was last saved here, the beetle or its vial, to order by: empty for one that never was. The times are read
-    once and go along as one value, because asking for each sample in turn takes the database most of a second.
-    """
-    saved = Update.objects.filter(load=None).order_by()
-    last = {number: when.timestamp() for number, when in saved.filter(table=Update.BEETLE).values_list("number").annotate(Max("made_at"))}
-    vials = dict(saved.filter(table=Update.VIAL).values_list("number").annotate(Max("made_at")))
-    for number, vial in Sample.objects.filter(vial_id__in=vials).values_list("pk", "vial_id"):
-        last[number] = max(last.get(number, 0), vials[vial].timestamp())
-    found = Func(Value(json.dumps(last)), Cast("pk", TextField()), template="(%(expressions)s)", arg_joiner="::jsonb ->> ",
-                 output_field=TextField())
-    return Cast(found, FloatField()).desc(nulls_last=True)
-
-
 SORTS_FOR_INSIDERS = ("updated",)
 SORTS = {
     "newest": ("Newest vial", (F("vial__number").desc(nulls_last=True), "-id")),
@@ -90,7 +75,7 @@ def search(rows, text, private):
     """
     A number finds the vial and the record with that number ("vial 12" only the vial, "UFFE 12" only the record).
     Otherwise every word has to be somewhere in the sample ("georgia 2019": the year it was collected counts as well); in
-    the lab notes only for who may read them. A day among the words ("georgia 7 Jun 2017") is one when it was collected.
+    the lab notes only for who may read them. A day among the words ("georgia 7 Jun 2017") finds what was collected then.
     """
     if number := asked_number(text):
         kind, number = number
@@ -98,22 +83,37 @@ def search(rows, text, private):
             return rows.none()
         wanted = {"vial": Q(vial__number=number), "uffe": Q(pk=number)}
         return rows.filter(wanted.get(kind) or wanted["vial"] | wanted["uffe"])
-    fields, wanted = (*SEARCHED, "vial__labNotes") if private else SEARCHED, Q()
-    words = text.split()[:MOST_WORDS]
-    if day := day_in(words):
-        start, end, _, meant = day
-        overlaps = Q()
-        for first, last in map(days_in, meant):   # collected on one of these days, or over a time that has it
-            overlaps |= Q(vial__event__first_day__lte=last, vial__event__last_day__gte=first)
-        words, wanted = words[:start] + words[end:], overlaps
-    for word in words:
+    fields = (*SEARCHED, "vial__labNotes") if private else SEARCHED
+
+    def somewhere(said):
         found = Q()
         for field in fields:
-            found |= Q(**{f"{field}__icontains": word})
+            found |= Q(**{f"{field}__icontains": said})
+        return found
+
+    words, wanted = text.split()[:MOST_WORDS], Q()
+    if day := day_in(words):
+        start, end, typed, meant = day
+        wanted = somewhere(typed)   # a day can also stand in a note, the way it was typed
+        for when in meant:
+            wanted |= collected(when)
+        words = words[:start] + words[end:]
+    for word in words:
+        found = somewhere(word)
         if A_YEAR.fullmatch(word):
             found |= Q(vial__event__first_day__year=word) | Q(vial__event__last_day__year=word)
         wanted &= found
     return rows.filter(wanted)   # all in one filter: each filter would join the names of the samples again
+
+
+def collected(when):
+    """
+    Collected on this day or in this month (`when` is the way eventDate has it), or over a time that has it. Only where the day is
+    known as exactly as that: every day of a year would find all the samples of which only the year is known.
+    """
+    first, last = days_in(when)
+    exact = min(map(len, when.split("/")))   # 10 letters for a day, 7 for a month, 4 for a year
+    return Q(vial__event__first_day__lte=last, vial__event__last_day__gte=first, vial__event__eventDate__regex=f"^[^/]{{{exact}}}")
 
 
 def day_in(words):
@@ -217,6 +217,21 @@ def narrow(rows, asked, visible, private, user):
         rows = rows.filter(Q(pk__in=mine.filter(table=Update.BEETLE).values("number"))
                            | Q(vial__in=mine.filter(table=Update.VIAL).values("number")))
     return rows, problems
+
+
+def updated_last():
+    """
+    When each sample was last saved here, the beetle or its vial, to order by: empty for one that never was. The times are read
+    once and go along as one value, because asking for each sample in turn takes the database most of a second.
+    """
+    saved = Update.objects.filter(load=None).order_by()
+    last = {number: when.timestamp() for number, when in saved.filter(table=Update.BEETLE).values_list("number").annotate(Max("made_at"))}
+    vials = dict(saved.filter(table=Update.VIAL).values_list("number").annotate(Max("made_at")))
+    for number, vial in Sample.objects.filter(vial_id__in=vials).values_list("pk", "vial_id"):
+        last[number] = max(last.get(number, 0), vials[vial].timestamp())
+    found = Func(Value(json.dumps(last)), Cast("pk", TextField()), template="(%(expressions)s)", arg_joiner="::jsonb ->> ",
+                 output_field=TextField())
+    return Cast(found, FloatField()).desc(nulls_last=True)
 
 
 def ordered(rows, sort, asked):

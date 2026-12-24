@@ -104,7 +104,7 @@ def samples(request):
     pictures = links.count_images(by_number.values(), request.user)
     lines = [{"sample": sample, "images": pictures[sample.pk], "place": shown.place(sample.vial.event),
               "when": shown.day(sample.vial.event.eventDate), "how_many": how_many(sample),
-              "not_public": private and not sample.vial.is_public and shown.not_public(sample.vial)}
+              "not_public": shown.not_public(sample.vial)}
              for sample in (by_number[pk] for pk in numbers if pk in by_number)]   # a load in between can have hidden one
 
     offered = browse.choices(visible, asked)
@@ -233,8 +233,7 @@ def vial_page(request, vial, rows, title):
     for beetle in beetles:
         beetle["before"] = earlier[beetle["sample"].pk]
     others, listed = other_vials(request, vial)
-    context = {"title": title, "vial": vial, "private": private and not vial.is_public, "beetles": beetles,
-               "not_public": private and not vial.is_public and shown.not_public(vial), "where": shown.where_when_who(vial.event),
+    context = {"title": title, "vial": vial, "not_public": shown.not_public(vial), "beetles": beetles, "where": shown.where_when_who(vial.event),
                "event": shown.of_event(vial.event), "own": shown.of_vial(vial, private),
                "others": listed, "other_count": others, "count": len(there), "event_record": there[0] if there else None,
                "link": has_area(request.user, TAXONOMY_BROWSE), "can_edit": may_edit(request.user)}

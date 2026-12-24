@@ -11,6 +11,7 @@ from ..visible import visible_samples
 from .lab_names import species
 
 register = template.Library()
+register.filter("not_public", shown.not_public)
 
 MOST_IMAGES = 24     # as many as "Other images of this specimen" shows
 MOST_COUNTRIES = 8   # of the samples of a taxon, before "Show all"

@@ -48,7 +48,7 @@ class DayTests(BrowseCase):
         make_sample(id=1, vial=1, locality="Mill", eventDate="2017-06-07")
         make_sample(id=2, vial=2, locality="Mill", eventDate="2017-06-02/2017-06-14")
         make_sample(id=3, vial=3, locality="Mill", eventDate="2017-07-06")
-        make_sample(id=4, vial=4, locality="Mill", eventDate="2016-06-07", fieldNumber="7 Jun 2017")
+        make_sample(id=4, vial=4, locality="Mill", eventDate="2016-06-07", fieldNumber="Jun 7 2017 A")
         make_sample(id=5, vial=5, locality="Ford", eventDate="2017-06-07")
 
     def test_a_day_is_looked_for_among_the_days_of_collecting(self):
@@ -61,6 +61,25 @@ class DayTests(BrowseCase):
         self.assertEqual(set(self.found(q="2017-06-14")), {2})
         self.assertEqual(set(self.found(q="6/14/2017")), {2})
         self.assertEqual(set(self.found(q="June 2017 mill")), {1, 2})
+
+    def test_a_day_that_is_not_known_as_exactly_is_no_answer(self):
+        """Any day of 2017 would find all the samples that are only known to be from 2017."""
+        for number, when in enumerate(("2017", "2017-06", "2017-05/2017-08", "2016/2018", "2016-12-30/2017-07-01"), 10):
+            make_sample(id=number, vial=number, eventDate=when)
+        self.assertEqual(set(self.found(q="7 Jun 2017")), {1, 2, 5, 14})
+        self.assertEqual(set(self.found(q="5-9 Jun 2017")), {1, 2, 5, 14})
+        self.assertEqual(set(self.found(q="June 2017")), {1, 2, 5, 11, 12, 14})
+        self.assertEqual(set(self.found(q="2016-2018")), {1, 2, 3, 4, 5, 10, 11, 12, 13, 14})
+        self.assertEqual(set(self.found(**{"from": "7 Jun 2017", "until": "7 Jun 2017"})), {1, 2, 5, 10, 11, 12, 13, 14})   # what it can be
+
+    def test_a_day_in_a_text_is_found_the_way_it_is_typed(self):
+        make_sample(id=6, vial=6, occurrenceRemarks="photo on 3-Mar-2015, sent on")
+        make_sample(id=7, vial=7, labNotes="mailed 4-Mar-2015")
+        self.assertEqual(self.found(q="Jun 7 2017 A"), [4])
+        self.assertEqual(self.found(q="photo 3-Mar-2015"), [6])
+        self.assertEqual(self.found(q="3 Mar 2015"), [])
+        self.assertEqual(self.found(self.insider, q="4-Mar-2015"), [7])
+        self.assertEqual(self.found(q="4-Mar-2015"), [])   # the lab notes are not for everybody
 
     def test_a_year_alone_is_a_word_as_before(self):
         self.assertEqual(set(self.found(q="mill 2016")), {4})
