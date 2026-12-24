@@ -96,12 +96,12 @@ class ListTests(NamesPageCase):
         self.at_lab(8, "Fictus minor", acceptedNameUsage="Alius parvus")
         self.assertEqual(self.rows(), [
             "Fictus parvus Elder, 1850 3 samples Not found, but it looks like: Fictus minor Nobody, 1900 before: Vetus parvus Elder, 1850 "
-            "Not in our list Search our list",
-            "Fictus minorr 2 samples Not found, but it looks like: Fictus minor Nobody, 1900 Not in our list Search our list",
-            "Fictus absens Nobody 1 sample Not found. The group it is in: Fictus sp. undetermined Not in our list Search our list",
-            "Fictus minor 1 sample The lab also has it as Alius parvus It can be: Fictus minor Nobody, 1900 Alius parvus Other, 1900 "
-            "Not in our list Search our list",
-            "Fictus minor Nobody, 1950 1 sample The same name, but from another year: Fictus minor Nobody, 1900 Not in our list Search our list",
+            "It is this one Not in our list Search our list",
+            "Fictus minorr 2 samples Not found, but it looks like: Fictus minor Nobody, 1900 It is this one Not in our list Search our list",
+            "Fictus absens Nobody 1 sample Not found. The group it is in: Fictus sp. undetermined It is this one Not in our list Search our list",
+            "Fictus minor 1 sample The lab also has it as Alius parvus It can be: Fictus minor Nobody, 1900 It is this one Alius parvus Other, 1900 "
+            "It is this one Not in our list Search our list",
+            "Fictus minor Nobody, 1950 1 sample The same name, but from another year: Fictus minor Nobody, 1900 It is this one Not in our list Search our list",
             "Papilionidae 1 sample Not found. Not in our list Search our list",
         ])
         self.assertEqual(self.counts(), (6, 0, 1))
@@ -135,8 +135,8 @@ class ListTests(NamesPageCase):
             "Fictus 1 sample Fictus sp. undetermined Only the group is known Change",
             "Vetus parvus 1 sample Fictus minor Nobody, 1900 An older name Change"])
         decided = self.rows(show="decided")
-        self.assertRegex(decided[0], r"^Fictus minorr 1 sample Fictus minor Nobody, 1900 editor, \d+ \w+ \d{4} Change ")
-        self.assertRegex(decided[1], r"^Papilio absens 1 sample Not in our species list editor, \d+ \w+ \d{4} Change Undo Search our list$")
+        self.assertRegex(decided[0], r"^Fictus minorr 1 sample Fictus minor Nobody, 1900 editor, \d+ \w+ \d{4} Undo Change ")
+        self.assertRegex(decided[1], r"^Papilio absens 1 sample Not in our species list editor, \d+ \w+ \d{4} Undo Change Search our list$")
         self.assertEqual(self.counts(), (0, 2, 2))
         self.assertEqual(self.rows(), [])
         self.assertContains(self.answer, "Nothing to decide")

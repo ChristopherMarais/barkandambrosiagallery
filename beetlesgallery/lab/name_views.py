@@ -129,4 +129,5 @@ def samples_species(request):
     in_genus = next((one for one, _ in found if one.genus and said.casefold().split()[0] == one.genus.casefold()), None)
     return render(request, "lab/includes/species_found.html", {
         "found": found or almost, "is_almost": bool(almost), "said": said, "in_genus": in_genus,
+        "decide": request.GET.get("decide") == "1",   # on Names a click decides, so there it is a button of its own
         "its_page": in_genus and elsewhere.taxon_page("genus", in_genus, request.user)})

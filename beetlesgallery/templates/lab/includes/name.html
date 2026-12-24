@@ -7,11 +7,13 @@
   {% if name.also %}<p class="text-sm text-gray-500 break-words">The lab also has it as {{ name.also|scientific:name.rank }}</p>{% endif %}
   <p class="text-sm text-amber-800" role="alert" data-problem>{{ problem }}</p>
   {% if name.entry or name.decided_at %}
+  <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+    <span class="min-w-0 break-words text-gray-900" data-testid="name-is">{% if name.entry %}{{ name.entry|entry }}{% else %}Not in our species list{% endif %}</span>
+    <span class="text-gray-500">{% if name.decided_at %}{% if name.decided_by %}{{ name.decided_by.username|player_name }}, {% endif %}{{ name.decided_at|date:"j M Y" }}{% elif name.sure == name.taxon_id %}{{ name.get_found_display }}{% else %}Found earlier{% endif %}</span>
+    {% if name.decided_at %}<form method="post" action="{% url 'samples_name' name.pk %}">{% csrf_token %}<input type="hidden" name="stamp" value="{{ name.stamp }}"><button name="undo" value="1" class="btn-secondary min-h-11">Undo</button></form>{% endif %}
+  </div>
   <details class="group">
-    <summary class="flex min-h-11 sm:min-h-0 cursor-pointer list-none flex-wrap items-center gap-x-4 text-sm hit-area">
-      <span class="min-w-0 break-words text-gray-900" data-testid="name-is">{% if name.entry %}{{ name.entry|entry }}{% else %}Not in our species list{% endif %}</span>
-      <span class="inline-flex items-center gap-1 text-gray-500">{% if name.decided_at %}{% if name.decided_by %}{{ name.decided_by.username|player_name }}, {% endif %}{{ name.decided_at|date:"j M Y" }}{% elif name.sure == name.taxon_id %}{{ name.get_found_display }}{% else %}Found earlier{% endif %} <i class="fi fi-rr-angle-small-down transition-transform group-open:rotate-180" aria-hidden="true"></i><span class="sr-only">Change</span></span>
-    </summary>
+    <summary class="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm text-gray-500">Change <i class="fi fi-rr-angle-small-down transition-transform group-open:rotate-180" aria-hidden="true"></i></summary>
     {% include "lab/includes/name_choices.html" %}
   </details>
   {% else %}
