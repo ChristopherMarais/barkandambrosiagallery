@@ -49,13 +49,15 @@
     show();
   });
 
-  // Nobody loses what they typed by a click next to it, or saves the same twice by two clicks
+  // Nobody loses what they typed by a click next to it, or saves the same twice by two clicks. Who is still here some seconds after
+  // they pressed Save, stopped that: then all is as it was before.
   let unsaved = 'unsaved' in form.dataset, sent = false;
   form.addEventListener('input', function () { unsaved = true; });
   form.addEventListener('submit', function (event) {
-    if (sent) event.preventDefault();
+    if (sent) { event.preventDefault(); return; }
     unsaved = false;
     sent = true;
+    setTimeout(function () { unsaved = true; sent = false; }, 5000);
   });
   window.addEventListener('pageshow', function () { sent = false; });
   window.addEventListener('beforeunload', function (event) { if (unsaved) event.preventDefault(); });

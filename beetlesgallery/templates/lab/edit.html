@@ -10,11 +10,12 @@
   <h1 class="page-title">{{ title }}</h1>
   <p class="page-intro max-w-2xl">{{ about }}</p>
 
-  <form method="post" id="sample-form" class="mt-5" novalidate data-written="{% url 'samples_written' %}" data-species="{% url 'samples_species' %}"{% if form.is_bound %} data-unsaved{% endif %}>
+  {# autocomplete: after Back the page has what it says now, and a browser must not put back what was chosen before #}
+  <form method="post" id="sample-form" class="mt-5" novalidate autocomplete="off" data-written="{% url 'samples_written' %}" data-species="{% url 'samples_species' %}"{% if form.is_bound %} data-unsaved{% endif %}>
     {% csrf_token %}
     <button class="hidden" tabindex="-1" aria-hidden="true"></button>{# what Enter presses: without this it is the first suggestion #}
-    {% for name, written in form.sure.items %}<input type="hidden" name="sure-{{ name }}" value="{{ written }}">{% endfor %}
-    {% if not form.edits %}<input type="hidden" name="seen" value="{{ form.seen }}">{% endif %}
+    <input type="hidden" name="sure" value="{{ form.sure|join:" " }}">
+    <input type="hidden" name="seen" value="{{ form.seen }}">
     {% if form.once %}<input type="hidden" name="once" value="{{ form.once }}">{% endif %}
     {% if form.can_repeat %}<input type="hidden" name="then" value="{{ form.then }}">{% endif %}
 

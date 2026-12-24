@@ -36,6 +36,7 @@ OWNER = ("rightsHolder", "ownerInstitutionCode", "institutionCode", "collectionC
 # lab notes: nobody would notice a wrong one that came along by itself.
 IN_COMMON = ("project", "associatedTaxa", "preparations", "storageLocation", *OWNER)
 NEXT = "next"   # instead of a vial number: the next free one. Which one that is, is only known while the vial is saved
+TOO_LONG = 2 ** 31 - 1   # what the lab's own database made of a number that did not fit
 
 
 class Closed(Exception):
@@ -144,14 +145,28 @@ def save_vial(pk, changes, by, only_this=False):
         return 1 + len(others)
 
 
+def _given_up():
+    """
+    The updates of vials that became a pin or a slide. The number that such a vial had is on a label somewhere, and images can have
+    it. But one that somebody corrected was a typing mistake, and nobody has it.
+    """
+    return Update.objects.filter(load=None, values__number__1=None)
+
+
 def highest():
-    """The highest vial number so far."""
-    return Vial.objects.aggregate(highest=Max("number"))["highest"] or 0
+    """The highest vial number that there ever was."""
+    now = Vial.objects.filter(number__lt=TOO_LONG).aggregate(highest=Max("number"))["highest"] or 0
+    return max(number for number in (now, *_given_up().values_list("values__number__0", flat=True)) if number < TOO_LONG)
 
 
 def is_taken(number, vial):
     """Whether another vial than this one has the number."""
     return number is not None and Vial.objects.filter(number=number).exclude(pk=vial.pk).exists()
+
+
+def was_taken(number, vial):
+    """Whether another vial than this one had it before."""
+    return _given_up().filter(values__number__0=number).exclude(table=Update.VIAL, number=vial.pk).exists()
 
 
 def _save(vial):
@@ -161,20 +176,26 @@ def _save(vial):
     elif is_taken(vial.number, vial):
         raise Clash("number")
     if vial.project and vial.project._state.adding:
-        vial.project, _ = Project.objects.get_or_create(name__iexact=vial.project.name, defaults={"name": vial.project.name})
+        vial.project = Project.called(vial.project.name) or Project.objects.create(name=vial.project.name)
     vial.save()
 
 
-def _save_event(event):
-    """Save it. When another event says exactly the same, and enough to be sure, the vials belong to that one from now on."""
+def twin_of(event):
+    """Another event that says exactly the same, and enough to be sure that it is the same one. Else None."""
     event.derive()
-    if event.is_known:
-        same = {field.name: getattr(event, field.name) for field in Event._meta.concrete_fields if not field.primary_key}
-        if twin := Event.objects.filter(**same).exclude(pk=event.pk).order_by("pk").first():
-            if event.pk:
-                event.vials.update(event=twin)
-                event.delete()
-            return twin
+    if not event.is_known:
+        return None
+    same = {field.name: getattr(event, field.name) for field in Event._meta.concrete_fields if not field.primary_key}
+    return Event.objects.filter(**same).exclude(pk=event.pk).order_by("pk").first()
+
+
+def _save_event(event):
+    """Save it. When it has a twin, the vials belong to that one from now on."""
+    if twin := twin_of(event):
+        if event.pk:
+            event.vials.update(event=twin)
+            event.delete()
+        return twin
     event.save()
     return event
 
@@ -190,16 +211,18 @@ def save_beetle(pk, changes, by, name=None):
         values = _set(changes, sample, said)
         if not values:
             return False
+        # Of an identification only what is changed here: somebody can decide about its name at the same time
+        about_it = [field for field in values if field in OF_AN_IDENTIFICATION]
         if "scientificName" in values:
             was, said.name = said.taxon, name and names.keep(name)
             said.taxon = said.name and said.name.taxon
+            about_it += ["name", "taxon"]   # also when the species stays the same: what somebody decides now is about the old name
             if said.taxon != was:
                 values["taxon"] = [readable(was), readable(said.taxon)]
         if any(TABLE_OF[field] is Sample for field in values):
             sample.save()
-        if about_it := [field for field in values if TABLE_OF[field] is Identification]:
-            # Only what is changed here: somebody can decide about its name at the same time
-            said.save(update_fields=None if said._state.adding else [*about_it, "name"])
+        if about_it:
+            said.save(update_fields=None if said._state.adding else about_it)
         Update.objects.create(table=Update.BEETLE, number=pk, kind=Update.Kind.UPDATED, by=by, values=values)
         return True
 
@@ -214,9 +237,9 @@ def identify_again(pk, said, by, name, seen):
         before = sample.current
         if (before and before.pk) != seen:
             raise Clash("scientificName")
+        name = names.keep(name)   # before anything about an identification: who decides about a name does it in that order too
         if before:
             Identification.objects.filter(pk=before.pk).update(is_current=False)
-        name = names.keep(name)
         now = Identification.objects.create(sample=sample, name=name, taxon=name.taxon, **said)
         both = {field: [readable(getattr(one, field)) for one in (before or Identification(), now)] for field in OF_AN_IDENTIFICATION}
         Update.objects.create(table=Update.BEETLE, number=pk, kind=Update.Kind.UPDATED, by=by,
