@@ -92,7 +92,8 @@ class HandMadeTests(EditPageCase):
         self.page = self.client.post(self.page.request["PATH_INFO"], data)
 
     def test_without_the_fields(self):
-        for data in ({"county": "Clay"}, {"county": "Clay", "public_day": "soon"}, {"county": "Clay", "public_day": "soon", "initial-public_day": "soon"}):
+        for data in ({"county": "Clay"}, {"county": "Clay", "public_day": "soon"}, {"county": "Clay", "public_day": "soon", "initial-public_day": "soon"},
+                     {"public": "yes", "initial-public": "no", "public_day": "soon", "initial-public_day": "soon"}):
             Vial.objects.all().delete() if not Sample.objects.exists() else None
             with self.subTest(data=data):
                 self.post(VIAL, **data)
