@@ -371,6 +371,7 @@ class Update(models.Model):
     values = models.JSONField(default=dict)        # {the lab's name of a column, or our field: [what it was, what it became]}
     load = models.ForeignKey(Load, models.PROTECT, null=True, related_name="updates")   # empty: it happened here
     by = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, related_name="+")   # who saved it here
+    once = models.UUIDField(null=True, unique=True)   # the key of the form that a beetle was added with: it adds one, not two
     made_at = models.DateTimeField(default=timezone.now)
 
     class Meta:

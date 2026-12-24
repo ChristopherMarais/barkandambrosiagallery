@@ -36,6 +36,12 @@
     </article>
     {% endfor %}
   </div>
+  {% if can_edit %}
+  <div class="mt-4 flex flex-wrap gap-2" data-testid="add">
+    {% if vial.number is not None %}<a href="{% url 'samples_add_beetle' event_record %}" class="btn-secondary h-11">Add a beetle</a>{% endif %}
+    <a href="{% url 'samples_add_vial' %}?like={{ event_record }}" class="btn-secondary h-11">{% if vial.number is not None %}Add a vial like this{% else %}Add one like this{% endif %}</a>
+  </div>
+  {% endif %}
   {% images_of_samples beetles %}
 
   <h2 class="section-heading mt-8">Collecting event</h2>

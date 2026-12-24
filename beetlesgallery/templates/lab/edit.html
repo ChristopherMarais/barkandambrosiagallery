@@ -13,6 +13,8 @@
     <button class="hidden" tabindex="-1" aria-hidden="true"></button>{# what Enter presses: without this it is the first suggestion #}
     {% for name, written in form.sure.items %}<input type="hidden" name="sure-{{ name }}" value="{{ written }}">{% endfor %}
     {% if not form.edits %}<input type="hidden" name="seen" value="{{ form.seen }}">{% endif %}
+    {% if form.once %}<input type="hidden" name="once" value="{{ form.once }}">{% endif %}
+    {% if form.can_repeat %}<input type="hidden" name="then" value="{{ form.then }}">{% endif %}
 
     {% if form.errors %}
     <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="alert" data-testid="not-saved">
@@ -48,7 +50,8 @@
     {% endfor %}
 
     <div class="mt-6 flex flex-wrap gap-2">
-      <button class="btn-primary h-11" data-testid="save">Save</button>
+      <button{% if form.can_repeat %} name="then" value=""{% endif %} class="btn-primary h-11" data-testid="save">Save</button>
+      {% if form.can_repeat %}<button name="then" value="like" class="btn-secondary h-11" data-testid="save-then-like">Save, then one like it</button>{% endif %}
       <a href="{{ back }}" class="btn-secondary h-11">Cancel</a>
     </div>
   </form>

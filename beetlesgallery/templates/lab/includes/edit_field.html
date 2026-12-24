@@ -14,7 +14,7 @@
       {% for text in field.instead %}<button name="{{ field.html_name }}" value="{{ text }}" class="btn-secondary min-h-11 text-left"><span>{% if field.name == "scientificName" %}{{ text|scientific:"species" }}{% else %}{{ text }}{% endif %}</span></button>{% endfor %}
     </div>
     {% endif %}
-    {% if field.instead is not None %}<p class="mt-1">Or save again to keep what you wrote.</p>{% endif %}
+    {% if field.instead is not None %}<p class="mt-1">{% if field.value %}Or save again to keep what you wrote.{% else %}Save again to leave it empty.{% endif %}</p>{% endif %}
   </div>
   {% endif %}
 </div>

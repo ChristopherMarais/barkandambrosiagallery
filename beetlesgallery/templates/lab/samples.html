@@ -5,7 +5,10 @@
 
 {% block content %}
 <section data-testid="samples-page">
-  <h1 class="page-title">Samples</h1>
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h1 class="page-title">Samples</h1>
+    {% if can_edit %}<a href="{% url 'samples_add_vial' %}" class="btn-secondary h-11" data-testid="add-vial">Add a vial</a>{% endif %}
+  </div>
   <p class="page-intro max-w-2xl">The beetles in the lab's collection, and where and when they were collected.{% if staging %} On this staging site they are made up.{% endif %}</p>
 
   {% if nothing_loaded %}

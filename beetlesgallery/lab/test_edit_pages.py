@@ -25,13 +25,13 @@ IN_NO_FORM = {
     "decimalLatitude", "decimalLongitude",              # as "coordinates"
     "public_from",                                      # as "public" and "public_day"
     "taxon", "name", "is_current",                      # from the name, and from the order in which it was identified
-    "number", "gone_since", "entered_by", "entered_on",
+    "gone_since", "entered_by", "entered_on",
 }
 TYPED = {   # what somebody types, and what is kept of it. The other fields keep what is typed.
     "country": ("Norway", "Norway"), "coordinates": ("60.5 N, 10.25 E", (60.5, 10.25)), "eventDate": ("14-28 Jun 2017", "2017-06-14/2017-06-28"),
     "minimumElevationInMeters": ("-3", -3), "maximumElevationInMeters": ("150", 150), "coordinateUncertaintyInMeters": ("30", 30),
     "fieldNotes": ("one line\r\nand <b>another</b>", "one line\nand <b>another</b>"), "labNotes": ("  a \"note\" & more ", "a \"note\" & more"),
-    "project": ("old Survey", "Old survey"), "public": ("no", "no"), "public_day": ("", None),
+    "project": ("old Survey", "Old survey"), "public": ("no", "no"), "public_day": ("", None), "numbered": ("this", "this"), "number": ("7", 7),
     "scientificName": ("Fictus minor", "Fictus minor"), "dateIdentified": ("vii.2018", "2018-07"), "individualCount": ("12", 12),
     "associatedTaxa": ("  Pinus   sylvestris ", "Pinus sylvestris"),
 }
@@ -137,7 +137,7 @@ class EveryFieldTests(EditPageCase):
         there = {field.name for model in (Event, Vial, Sample, Identification) for field in model._meta.concrete_fields}
         shown = {*self.fields(forms.VialForm), *self.fields(forms.BeetleForm)}
         self.assertEqual(there - shown, IN_NO_FORM)
-        self.assertEqual(shown - there, {"coordinates", "public", "public_day"})
+        self.assertEqual(shown - there, {"coordinates", "public", "public_day", "numbered"})
         self.assertLessEqual(set(self.fields(forms.IdentificationForm)), shown)
 
     def test_all_can_be_filled_in_and_made_empty_again(self):
@@ -158,10 +158,10 @@ class EveryFieldTests(EditPageCase):
         self.assertEqual((Identification.objects.get().taxon, Update.objects.count()), (minor, 2))
         for page, form in ((VIAL, forms.VialForm), (BEETLE, forms.BeetleForm)):
             self.open(page, sample)
-            self.send(**{name: "" for name in self.fields(form) if name != "public"})
+            nothing = {"public": "no", "numbered": "none"} if page == VIAL else {}
+            self.send(**{name: nothing.get(name, "") for name in self.fields(form)})
             self.assertSaved()
-            self.assertEqual({name: value for name, value in self.open(page, Sample.objects.get()).initial.items() if value not in ("", None)},
-                             {"public": "no"} if page == VIAL else {})
+            self.assertEqual({name: value for name, value in self.open(page, Sample.objects.get()).initial.items() if value not in ("", None)}, nothing)
         self.assertEqual(Update.objects.count(), 4)
 
     def test_what_nobody_touched_is_not_in_the_way(self):

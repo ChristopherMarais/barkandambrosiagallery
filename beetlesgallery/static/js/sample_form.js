@@ -40,18 +40,24 @@
     });
   }
 
-  // The day from which it is public is only asked for when that is later
-  const isPublic = document.getElementById('id_public'), day = document.getElementById('id_public_day');
-  if (isPublic && day) {
-    const showDay = function () { day.closest('[data-field]').hidden = isPublic.value !== 'later'; };
-    isPublic.addEventListener('change', showDay);
-    showDay();
-  }
+  // The day from which it is public is only asked for when that is later, and a vial number when it is not the next free one
+  [['public', 'later', 'public_day'], ['numbered', 'this', 'number']].forEach(function ([choice, value, name]) {
+    const select = document.getElementById('id_' + choice), field = form.querySelector('[data-field="' + name + '"]');
+    if (!select || !field) return;
+    const show = function () { field.hidden = select.value !== value; };
+    select.addEventListener('change', show);
+    show();
+  });
 
-  // Nobody loses what they typed by a click next to it
-  let unsaved = 'unsaved' in form.dataset;
+  // Nobody loses what they typed by a click next to it, or saves the same twice by two clicks
+  let unsaved = 'unsaved' in form.dataset, sent = false;
   form.addEventListener('input', function () { unsaved = true; });
-  form.addEventListener('submit', function () { unsaved = false; });
+  form.addEventListener('submit', function (event) {
+    if (sent) event.preventDefault();
+    unsaved = false;
+    sent = true;
+  });
+  window.addEventListener('pageshow', function () { sent = false; });
   window.addEventListener('beforeunload', function (event) { if (unsaved) event.preventDefault(); });
 
   const problem = form.querySelector('[aria-invalid="true"]');

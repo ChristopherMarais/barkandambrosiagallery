@@ -8,19 +8,34 @@ People edit two things: a vial, with all about the collecting event it comes fro
 be. What they save is {field: (what it was when they saw it, what it should be)}, only of the fields they changed. So two people
 can work on the same vial. When both changed the same field the second one is told (Clash), and decides.
 Every save is written down as an Update: who, when, and what each value was before.
+
+What is new starts as a sample that is not in the database yet (new_vial, new_beetle). What people fill in are changes to that
+one, so that everything goes the same way (add).
 """
 from contextlib import contextmanager
 from datetime import date
 
 from django.core.management.color import no_style
 from django.db import connection, transaction
+from django.db.models import Count, Max
+from django.utils import timezone
+
+from beetlesgallery.beetles_app.player_names import shown_name
 
 from . import locking, names, shown
 from .models import LONG_AGO, Event, Identification, Load, Name, Project, Sample, SwitchDay, Update, Vial
 
-OF_AN_EVENT = {field.name for field in Event._meta.concrete_fields if field.editable and not field.primary_key} | {"coordinates"}
+# The table that each field is in. A place on Earth is one thing here (Event.coordinates)
+TABLE_OF = {field.name: table for table in (Event, Vial, Sample, Identification) for field in table._meta.concrete_fields} | {"coordinates": Event}
+OF_AN_EVENT = {field for field, table in TABLE_OF.items() if table is Event}
 OF_AN_IDENTIFICATION = [field.name for field in Identification._meta.concrete_fields
                         if field.name not in ("id", "sample", "name", "is_current")]
+WHO_AND_WHEN = ("identifiedBy", "dateIdentified")
+OWNER = ("rightsHolder", "ownerInstitutionCode", "institutionCode", "collectionCode")
+# What nearly all vials from one collecting event have in common. Not the species, the number of beetles, the field number or the
+# lab notes: nobody would notice a wrong one that came along by itself.
+IN_COMMON = ("project", "associatedTaxa", "preparations", "storageLocation", *OWNER)
+NEXT = "next"   # instead of a vial number: the next free one. Which one that is, is only known while the vial is saved
 
 
 class Closed(Exception):
@@ -29,6 +44,14 @@ class Closed(Exception):
 
 class Clash(Exception):
     """Somebody else has changed the same field in the meantime."""
+
+
+class Again(Exception):
+    """This was added already: somebody pressed the button twice, or went back to the page. `sample` is what was added."""
+
+    def __init__(self, sample):
+        super().__init__(sample)
+        self.sample = sample
 
 
 # The switch day
@@ -77,23 +100,22 @@ def _saving():
         yield
 
 
-def _set(changes, thing_of):
+def _set(changes, *things):
     """
-    Make these changes, to `thing_of(field)`. Returns the things that are different now, still to be saved, and
-    {field: [what it was, what it is now]}, as an Update keeps it.
+    Make these changes, each to the one of these things that has the field, and do not save them yet. Returns
+    {field: [what it was, what it is now]} of what is different now, as an Update keeps it.
     """
-    things, values = {}, {}
+    thing_of, values = {type(thing): thing for thing in things}, {}
     for field, (seen, wanted) in changes.items():
-        thing = thing_of(field)
+        thing = thing_of[TABLE_OF[field]]
         now = getattr(thing, field)
         if now == wanted:
             continue
         if now != seen:
             raise Clash(field)
         setattr(thing, field, wanted)
-        things[id(thing)] = thing
         values[field] = [readable(now), readable(wanted)]
-    return list(things.values()), values
+    return values
 
 
 def save_vial(pk, changes, by, only_this=False):
@@ -104,7 +126,7 @@ def save_vial(pk, changes, by, only_this=False):
     with _saving():
         vial = Vial.objects.select_related("event", "project").get(pk=pk)
         event = vial.event
-        _, values = _set(changes, lambda field: event if field in OF_AN_EVENT else vial)
+        values = _set(changes, event, vial)
         if not values:
             return 0
         of_the_event = {field: value for field, value in values.items() if field in OF_AN_EVENT}
@@ -113,13 +135,34 @@ def save_vial(pk, changes, by, only_this=False):
             if only_this and others:
                 event.pk, event._state.adding, others = None, True, []   # a copy of it, with what is different
             vial.event = _save_event(event)
-        if vial.project and vial.project._state.adding:
-            vial.project, _ = Project.objects.get_or_create(name__iexact=vial.project.name, defaults={"name": vial.project.name})
-        vial.save()
+        _save(vial)
+        if "number" in values:
+            values["number"][1] = vial.number
         Update.objects.bulk_create(
             [Update(table=Update.VIAL, number=vial.pk, kind=Update.Kind.UPDATED, values=values, by=by)]
             + [Update(table=Update.VIAL, number=other.pk, kind=Update.Kind.UPDATED, values=of_the_event, by=by) for other in others])
         return 1 + len(others)
+
+
+def highest():
+    """The highest vial number so far."""
+    return Vial.objects.aggregate(highest=Max("number"))["highest"] or 0
+
+
+def is_taken(number, vial):
+    """Whether another vial than this one has the number."""
+    return number is not None and Vial.objects.filter(number=number).exclude(pk=vial.pk).exists()
+
+
+def _save(vial):
+    """With a number that no other vial has, and its project."""
+    if vial.number == NEXT:
+        vial.number = highest() + 1
+    elif is_taken(vial.number, vial):
+        raise Clash("number")
+    if vial.project and vial.project._state.adding:
+        vial.project, _ = Project.objects.get_or_create(name__iexact=vial.project.name, defaults={"name": vial.project.name})
+    vial.save()
 
 
 def _save_event(event):
@@ -144,7 +187,7 @@ def save_beetle(pk, changes, by, name=None):
     with _saving():
         sample = Sample.objects.get(pk=pk)
         said = sample.current or Identification(sample=sample)
-        things, values = _set(changes, lambda field: said if field in OF_AN_IDENTIFICATION else sample)
+        values = _set(changes, sample, said)
         if not values:
             return False
         if "scientificName" in values:
@@ -152,10 +195,11 @@ def save_beetle(pk, changes, by, name=None):
             said.taxon = said.name and said.name.taxon
             if said.taxon != was:
                 values["taxon"] = [readable(was), readable(said.taxon)]
-        for thing in things:
-            # Of an identification only what is changed here: somebody can decide about its name at the same time
-            only = thing is said and not said._state.adding
-            thing.save(update_fields=[field for field in (*values, "name") if field in ("name", *OF_AN_IDENTIFICATION)] if only else None)
+        if any(TABLE_OF[field] is Sample for field in values):
+            sample.save()
+        if about_it := [field for field in values if TABLE_OF[field] is Identification]:
+            # Only what is changed here: somebody can decide about its name at the same time
+            said.save(update_fields=None if said._state.adding else [*about_it, "name"])
         Update.objects.create(table=Update.BEETLE, number=pk, kind=Update.Kind.UPDATED, by=by, values=values)
         return True
 
@@ -177,6 +221,68 @@ def identify_again(pk, said, by, name, seen):
         both = {field: [readable(getattr(one, field)) for one in (before or Identification(), now)] for field in OF_AN_IDENTIFICATION}
         Update.objects.create(table=Update.BEETLE, number=pk, kind=Update.Kind.UPDATED, by=by,
                               values={field: [was, became] for field, (was, became) in both.items() if was != became})
+
+
+# Adding
+
+def new_vial(like=None):
+    """
+    A beetle in a vial that is not here yet. `like` is the record number of a sample in another vial: then this one is from the
+    same collecting event, and what nearly all vials from one event have in common is filled in.
+    """
+    if like is None:
+        whose = Vial.objects.exclude(rightsHolder="").values(*OWNER).annotate(times=Count("pk")).order_by("-times", *OWNER)
+        return _new(Vial(number=NEXT, event=Event(), **(whose.values(*OWNER).first() or {})))
+    like = Sample.objects.select_related("vial__event", "vial__project").get(pk=like)
+    vial = Vial(event=like.vial.event, **{field: getattr(like.vial, field) for field in IN_COMMON})
+    vial.number = like.vial.number and NEXT
+    vial.public_from = timezone.now().date() if like.vial.is_public else like.vial.public_from
+    return _new(vial, like)
+
+
+def new_beetle(beside):
+    """Another beetle in the vial of the sample with this record number."""
+    beside = Sample.objects.select_related("vial__event").get(pk=beside)
+    return _new(beside.vial, beside)
+
+
+def _new(vial, like=None):
+    """Who says what it is, and since when, is nearly always the same for the next one."""
+    sample, said = Sample(vial=vial), like and like.current
+    sample.current = Identification(**{field: getattr(said, field) for field in WHO_AND_WHEN} if said else {})
+    return sample
+
+
+def add(start, changes, by, name=None, once=None):
+    """
+    Add what `start()` gives, a new_vial or a new_beetle, with these changes to it. `name` is the Name of what the beetle is.
+    `once` is the key of the form it comes from: with the same key nothing is added twice. Returns the sample.
+    """
+    with _saving():
+        if before := once and Update.objects.filter(once=once).first():
+            raise Again(Sample.objects.select_related("vial").get(pk=before.number))
+        sample = start()
+        vial, event, said = sample.vial, sample.vial.event, sample.current
+        values = _set(changes, event, vial, sample, said)
+        if vial._state.adding:
+            if event._state.adding or values.keys() & OF_AN_EVENT:
+                event.pk, event._state.adding = None, True
+                vial.event = _save_event(event)
+            _save(vial)
+            Update.objects.create(table=Update.VIAL, number=vial.pk, kind=Update.Kind.ADDED, by=by)
+        sample.entered_by, sample.entered_on = name_of(by), timezone.localdate()
+        sample.save()
+        said.sample, said.name = sample, name and names.keep(name)
+        said.taxon = said.name and said.name.taxon
+        if any(getattr(said, field) for field in OF_AN_IDENTIFICATION if field not in WHO_AND_WHEN):   # alone, these say nothing
+            said.save()
+        Update.objects.create(table=Update.BEETLE, number=sample.pk, kind=Update.Kind.ADDED, by=by, once=once)
+        return sample
+
+
+def name_of(user):
+    """The name of an account the way the lab writes names: "Doe, Jane"."""
+    return ", ".join(filter(None, (user.last_name, user.first_name))) or shown_name(user.username)
 
 
 def readable(value):

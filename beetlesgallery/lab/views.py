@@ -21,13 +21,18 @@ PER_PAGE = 50
 OTHER_VIALS = 20   # of the same collecting event, on the page of a vial; the list has all of them
 
 
+def may_edit(user):
+    """Whether this person can change samples here now, and add them."""
+    return has_area(user, SAMPLES_EDIT) and editing.is_open()
+
+
 @never_cache
 @area_required(SAMPLES_BROWSE)
 @require_GET
 def samples(request):
     """The list of samples, with a search box and filters that are all kept in the address."""
     private, images = has_area(request.user, SAMPLES_PRIVATE), links.sees_images(request.user)
-    link = has_area(request.user, TAXONOMY_BROWSE)
+    link, can_edit = has_area(request.user, TAXONOMY_BROWSE), may_edit(request.user)
     visible = visible_samples(request.user)
     asked = browse.read(request.GET)
     if not private:
@@ -45,7 +50,7 @@ def samples(request):
     else:
         counts = rows.aggregate(samples=Count("id"), vials=Count("vial__number", distinct=True))
         if not counts["samples"]:
-            return render(request, "lab/samples.html", {"nothing_loaded": True})
+            return render(request, "lab/samples.html", {"nothing_loaded": True, "can_edit": can_edit})
 
     # First which ones are on the page, then everything about those: sorting whole rows is three times as slow
     pages = Paginator(browse.ordered(rows, sort, asked).values_list("pk", flat=True), PER_PAGE)
@@ -80,7 +85,7 @@ def samples(request):
 
     return render(request, "lab/samples.html", {
         "counts": counts, "page": page, "lines": lines, "asked": asked, "chips": chips, "problems": problems,
-        "choices": offered, "private": private, "images": images, "link": link,
+        "choices": offered, "private": private, "images": images, "link": link, "can_edit": can_edit,
         "sorts": [(key, label) for key, (label, _) in browse.SORTS.items()], "sort": sort,
     })
 
@@ -121,7 +126,7 @@ def vial_page(request, rows, title):
     context = {"title": title, "vial": vial, "private": private and not vial.is_public, "beetles": beetles,
                "event": shown.of_event(vial.event), "own": shown.of_vial(vial, private), "earlier": earlier,
                "others": listed, "other_count": others, "event_record": numbers[0],
-               "link": has_area(request.user, TAXONOMY_BROWSE), "can_edit": has_area(request.user, SAMPLES_EDIT) and editing.is_open()}
+               "link": has_area(request.user, TAXONOMY_BROWSE), "can_edit": may_edit(request.user)}
     if private:
         context["updates"] = shown.updates(list(
             Update.objects.filter(Q(table__in=(RECORDS, Update.BEETLE), number__in=numbers) | Q(table=Update.VIAL, number=vial.pk))
