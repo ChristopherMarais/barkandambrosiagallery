@@ -7,6 +7,7 @@ Nothing is left out for being private: it is for people who may see all of that.
 """
 import xlsxwriter
 from django.utils import timezone
+from xlsxwriter.utility import xl_range
 
 from .darwin_core import DC, DWC, FROM_DUBLIN_CORE, OCCURRENCE, name_of
 from .models import Event, Identification, Sample, Vial
@@ -61,6 +62,7 @@ def write_table(out, samples, link_of):
         row = row_of(sample, link_of(sample))
         _write_row(sheet, count, (row[column] for column in COLUMNS))
     sheet.autofilter(0, 0, count, len(COLUMNS) - 1)
+    sheet.ignore_errors({"number_stored_as_text": xl_range(0, 0, count, len(COLUMNS) - 1)})   # no green corner on a field number
 
     sheet = book.add_worksheet("Columns")
     sheet.set_column(0, 1, 32)

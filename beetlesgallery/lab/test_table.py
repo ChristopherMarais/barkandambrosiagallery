@@ -1,5 +1,6 @@
 """What a search finds as a table for Excel (table.py): what is in each column, which samples, and who may take it."""
 import io
+import zipfile
 from datetime import date, datetime, timedelta, timezone as dt_timezone
 
 from django.db import connection
@@ -8,6 +9,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from openpyxl import load_workbook
+from openpyxl.utils import get_column_letter
 
 from beetlesgallery.beetles_app.areas import (
     SAMPLES_BROWSE, SAMPLES_DOWNLOAD, SAMPLES_EDIT, SAMPLES_LOAD, SAMPLES_PRIVATE)
@@ -101,11 +103,19 @@ class WhatIsInItTests(TestCase):
             row, = rows_in(table_of(make_sample(fieldNotes=start + "x" * 40000)))
             self.assertEqual(len(row["fieldNotes"]), 32767)
 
+    def test_how_it_opens(self):
+        """The headings and both numbers stay in view, each column has a filter, and Excel does not complain about numbers in texts."""
+        data = table_of(make_sample(vial=1), make_sample())
+        sheet, all_of_it = load_workbook(io.BytesIO(data))["Samples"], f"A1:{get_column_letter(len(table.COLUMNS))}3"
+        self.assertEqual((sheet.freeze_panes, sheet.auto_filter.ref), ("C2", all_of_it))
+        self.assertIn(f'<ignoredError sqref="{all_of_it}" numberStoredAsText="1"/>',
+                      zipfile.ZipFile(io.BytesIO(data)).read("xl/worksheets/sheet1.xml").decode())
+
     def test_a_sheet_says_what_the_columns_are(self):
         header, *rows = sheets(table_of())["Columns"]
         self.assertEqual(header, ["Column", "What it is", "Term of Darwin Core"])
         self.assertEqual([column for column, _, _ in rows], sheets(table_of())["Samples"][0])
-        self.assertEqual([column for column, what, _ in rows if not what], [])
+        self.assertEqual([column for column, what, _ in rows if not what or "_" in column], [])
         said = {column: (what, term) for column, what, term in rows}
         self.assertEqual(said["locality"], ("Place", "http://rs.tdwg.org/dwc/terms/locality"))
         self.assertEqual(said["rightsHolder"], ("Owner of the data", "http://purl.org/dc/terms/rightsHolder"))
