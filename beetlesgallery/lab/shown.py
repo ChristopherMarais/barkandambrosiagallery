@@ -83,6 +83,17 @@ def place(event):
     return ", ".join(dict.fromkeys(filter(None, (event.locality, event.county, event.stateProvince, event.country))))
 
 
+def called(sample):
+    """The vial that it is in, or else the sample itself: "vial 12" or "record 34"."""
+    return f"vial {sample.vial.number}" if sample.vial.number else f"record {sample.pk}"
+
+
+def how_public(vial):
+    """"public", "not public", or "public from 14 Jun 2027"."""
+    return ("not public" if vial.public_from is None else "public" if vial.is_public
+            else f"public from {day(vial.public_from.isoformat())}")
+
+
 def coordinates(place):
     """A place on Earth, (latitude, longitude) or None, as text: "29.65, -82.32"."""
     return ", ".join(format(Decimal(repr(degrees)), "f") for degrees in place) if place else ""

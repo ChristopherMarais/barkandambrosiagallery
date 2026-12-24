@@ -2,8 +2,6 @@
 The pages to edit samples with, and to add them (docs/samples.md, "Editing samples"). forms.py looks at what people type, and
 editing.py saves it.
 """
-from uuid import uuid4
-
 from django.contrib import messages
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import redirect, render
@@ -14,7 +12,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from beetlesgallery.beetles_app.areas import SAMPLES_EDIT, area_required
 from beetlesgallery.beetles_app.views import superuser_required
 
-from . import browse, editing, forms
+from . import browse, editing, forms, shown
 from .locking import BUSY, Busy
 from .views import found, page_of
 
@@ -23,36 +21,31 @@ CLOSED = "Samples are still entered at the lab's own site, so they cannot be edi
 
 def edit(request, number, form_class, title, about):
     """The page with this form, for the sample with this record number. A new vial can do without one: None."""
-    sample = None if number is None else found(request, pk=number)[0]
-    back = page_of(sample) if sample else reverse("samples")
-    if not editing.is_open():
-        messages.error(request, CLOSED)
-        return redirect(back)
-    its = {"vial": sample and name_of(sample), "record": f"record {number}"}
-    form = form_class(sample, request.POST if request.method == "POST" else None)
-    if form.is_valid():
-        try:
-            said = form.save(request.user)
-        except editing.Clash:   # somebody saved in the moment since we looked: now the form sees it too
-            form = form_class(sample and found(request, pk=number)[0], request.POST)
-            if form.is_valid():
-                form.add_error(None, "Somebody else saved at the same moment. Please try again.")
-        except editing.Again as before:
-            form.once = uuid4()
-            form.add_error(None, f"You have saved this already, as {name_of(before.sample)}. Save again to add one more.")
-        except Busy:
-            form.add_error(None, BUSY)
-        except editing.Closed:
-            form.add_error(None, CLOSED)
+    def look_up(typed=None):
+        sample = None if number is None else found(request, pk=number)[0]
+        return sample, page_of(sample) if sample else reverse("samples"), form_class(sample, typed)
+
+    try:
+        if request.method == "POST":
+            with editing.saving():   # already while we look at what they typed, so that nobody else changes anything in between
+                sample, back, form = look_up(request.POST)
+                if form.is_valid():
+                    messages.success(request, form.save(request.user) or "There was nothing to save.")
+                    return redirect(f"{reverse('samples_add_vial')}?like={form.sample.pk}" if form.then == "like" else page_of(form.sample))
+        elif editing.is_open():
+            sample, back, form = look_up()
         else:
-            messages.success(request, said or "There was nothing to save.")
-            return redirect(f"{reverse('samples_add_vial')}?like={form.sample.pk}" if form.then == "like" else page_of(form.sample))
+            raise editing.Closed
+    except editing.Closed:
+        messages.error(request, CLOSED)
+        return redirect(look_up()[1])
+    except Busy:
+        sample, back, form = look_up(request.POST)
+        form.add_error(None, BUSY)
+    its = {"vial": sample and shown.called(sample), "record": f"record {number}", "public": ""}
+    if sample and sample.vial.public_from:
+        its["public"] = f" It will be {shown.how_public(sample.vial)}, like all of {its['vial']}."
     return render(request, "lab/edit.html", {"form": form, "title": title.format(**its), "about": about.format(**its), "back": back})
-
-
-def name_of(sample):
-    """The vial that it is in, or else the sample itself."""
-    return f"vial {sample.vial.number}" if sample.vial.number else f"record {sample.pk}"
 
 
 @never_cache
@@ -70,7 +63,7 @@ def samples_add_vial(request):
 @area_required(SAMPLES_EDIT)
 @require_http_methods(["GET", "POST"])
 def samples_add_beetle(request, number):
-    return edit(request, number, forms.NewBeetleForm, "Add a beetle to {vial}", "Another kind of beetle in the same vial.")
+    return edit(request, number, forms.NewBeetleForm, "Add a beetle to {vial}", "Another kind of beetle in the same vial.{public}")
 
 
 @never_cache

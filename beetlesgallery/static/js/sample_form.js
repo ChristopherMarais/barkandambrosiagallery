@@ -40,12 +40,11 @@
     });
   }
 
-  // The day from which it is public is only asked for when that is later, and a vial number when it is not the next free one
-  [['public', 'later', 'public_day'], ['numbered', 'this', 'number']].forEach(function ([choice, value, name]) {
-    const select = document.getElementById('id_' + choice), field = form.querySelector('[data-field="' + name + '"]');
-    if (!select || !field) return;
-    const show = function () { field.hidden = select.value !== value; };
-    select.addEventListener('change', show);
+  // Some fields are only asked for with a certain choice in another one: a vial number when it is not the next free one
+  form.querySelectorAll('[data-when]').forEach(function (field) {
+    const choice = form.elements[field.dataset.when], choices = field.dataset.is.split(' ');
+    const show = function () { field.hidden = !choices.includes(choice.value); };
+    choice.addEventListener('change', show);
     show();
   });
 

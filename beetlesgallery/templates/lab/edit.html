@@ -29,9 +29,9 @@
     {% for part in form.parts %}
     <h2 class="section-heading mt-8 scroll-mt-32" id="{{ part.title|slugify }}">{{ part.title }}</h2>
     <div class="card">
-      {% if forloop.first and form.vials_of_the_event > 1 %}
+      {% if forloop.first and form.vials|length > 1 %}
       <fieldset class="mb-4 border-b border-gray-100 pb-3 text-sm text-gray-900" data-testid="which-vials">
-        <legend class="font-semibold text-gray-700">{{ form.vials_of_the_event }} vials are from this event. What you change here is for:</legend>
+        <legend class="font-semibold text-gray-700">{{ form.vials|length }} vials are from this event. What you change here is for:</legend>
         <div class="flex flex-wrap gap-x-6">
           <label class="inline-flex min-h-11 items-center gap-2"><input type="radio" name="only" value="" class="h-4 w-4 accent-gray-600"{% if not form.only_this %} checked{% endif %}>All of them</label>
           <label class="inline-flex min-h-11 items-center gap-2"><input type="radio" name="only" value="this" class="h-4 w-4 accent-gray-600"{% if form.only_this %} checked{% endif %}>Only this one</label>

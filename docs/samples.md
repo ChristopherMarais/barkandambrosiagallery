@@ -126,7 +126,9 @@ People with "Edit samples" then have these buttons on the page of a vial:
 - **Public from a later day.** That day is after today. An older one is a typing mistake, and would make the vial public at once.
 - **Two people at once.** Only the fields that somebody changed are saved, so two people can work on the same vial. When both
   changed the same field, the second one is told what it says now, and decides. The page also says so before it saves when somebody
-  else identified the beetle again, or when more vials are from the event by now, and what is typed is about that.
+  else identified the beetle again, or when other vials are from the event by now, and what is typed is about that. All other fields
+  say what is there now when the page comes back. To look at what somebody typed and to save it is one step, and nobody else saves
+  anything in between.
 - **Back in the browser** shows what is there now, and not what somebody chose before (`autocomplete="off"` on the form).
 - **Names.** What somebody types is looked up in the same way as a name of the lab (see below). A name that is not in our list stays
   as it was typed, and waits in Samples, Names until somebody decides.
@@ -153,10 +155,13 @@ The same people have "Add a vial" in Samples, Browse, and on the page of a vial 
 - **Numbers.** A new vial gets the next free number, or the number that is on it already, or none: then it is a pin or a slide. No two
   vials have the same number. The number of a vial that became a pin or a slide is not given to another one, because it is still on a
   label somewhere, and images can have it. The page asks about such a number, and about one that is more than 100 above the highest.
+  The number that the vial itself has now does not count for that: it can be a typing mistake.
 - **Gaps.** Nothing has to be filled in, but the page asks once when the country, the day, the collector or the species is still
   empty. This is the moment that somebody knows.
-- **Not public** until somebody says so, unless it is like a vial that is public.
-- **Sent twice, added once.** Every form has a key, and `lab_update.once` keeps it.
+- **Not public** until somebody says so, unless it is like a vial that is public. Another beetle in a vial is as public as the vial:
+  the page says so, and says it again before it saves when that changed in the meantime.
+- **Sent twice, added once.** Every form has a key, and `lab_update.once` keeps it. That it is saved already is the first thing that
+  the page says then, before anything else that could be wrong.
 
 In the code: `new_vial`, `new_beetle` and `add` in `editing.py`, and `NewForm` in `forms.py`.
 
