@@ -1,6 +1,7 @@
 """Who sees which samples (docs/samples.md): selected people only, and a private sample never shows, not even as a number."""
 from django.contrib.auth.models import AnonymousUser
 from django.urls import reverse
+from django.utils import timezone
 
 from beetlesgallery.beetles_app import access_switches, areas, site_sections
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_PRIVATE
@@ -36,6 +37,13 @@ class VisibleSamplesTests(PageBehaviourCase):
         make_sample(vial=7, public=False)
         also = make_sample(vial=7)
         self.assertNotIn(also, self.seen_by(person("reader", SAMPLES_BROWSE)))
+
+    def test_one_that_is_no_longer_at_the_lab_is_not_public(self):
+        """Its vial may have become public after it was taken out: that says nothing about this one."""
+        make_sample(vial=7)
+        gone = make_sample(vial=7, gone_since=timezone.now())
+        self.assertNotIn(gone, self.seen_by(person("reader", SAMPLES_BROWSE)))
+        self.assertIn(gone, self.seen_by(person("lab", SAMPLES_PRIVATE)))
 
     def test_what_a_sample_is_now_comes_with_it(self):
         make_sample(species="Madeupus primus", is_current=False).identifications.create(scientificName="Madeupus alter")
