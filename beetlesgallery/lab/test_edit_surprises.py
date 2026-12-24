@@ -132,6 +132,15 @@ class LaterDayTests(EditPageCase):
         self.assertSaved()
         self.assertEqual(Vial.objects.get().public_from, timezone.now().date())
 
+    def test_or_went_by(self):
+        """Nobody changed it, so it is no typing mistake."""
+        day = timezone.now().date() + timedelta(days=1)
+        self.open(VIAL, make_sample(vial=1, public_from=day))
+        with mock.patch.object(timezone, "now", return_value=timezone.now() + timedelta(days=2)):
+            self.send(county="Clay")
+            self.assertSaved()
+        self.assertEqual((Vial.objects.get().public_from, Event.objects.get().county), (day, "Clay"))
+
 
 class QuestionsTests(EditPageCase):
     def test_an_answer_is_to_one_question(self):

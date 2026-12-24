@@ -200,8 +200,7 @@ class SampleForm(forms.Form):
     @cached_property
     def changed_data(self):
         """What comes back the way it was is not changed, also when it is something that we cannot read."""
-        return [name for name in super().changed_data
-                if not self.edits or self.data.get(name) != self.data.get(self.add_initial_prefix(name))]
+        return [name for name in super().changed_data if self.data.get(name) != self.data.get(self.add_initial_prefix(name))]
 
     def clean(self):
         said = self.cleaned_data
@@ -330,7 +329,7 @@ class VialForm(SampleForm):
         if said.get("public") == "later" and "public_day" in said:
             if not said["public_day"]:
                 self.add_error("public_day", "Choose the day.")
-            elif {"public", "public_day"} & changed and said["public_day"] <= timezone.now().date():   # "2026" for 2027
+            elif "public_day" in changed and said["public_day"] <= timezone.now().date():   # "2026" for 2027
                 self.add_error("public_day", "Choose a day after today, or “Yes” to make it public now.")
         if changed & editing.OF_AN_EVENT and not self.errors:
             self.look_at_event(said, changed & editing.OF_AN_EVENT)
