@@ -123,9 +123,10 @@ def samples_remove(request, number):
 @require_POST
 def samples_put_back(request, number):
     sample = found(request, removed=True, pk=number)[0]
+    about = f" It is public{f', like all of vial {sample.vial.number}' if sample.vial.number else ''}." if sample.vial.is_public else ""
     try:
         if editing.put_back(sample.pk, request.user):
-            messages.success(request, f"Record {sample.pk} is back.")
+            messages.success(request, f"Record {sample.pk} is back.{about}")
     except (Busy, editing.Closed) as problem:
         messages.error(request, BUSY if isinstance(problem, Busy) else CLOSED)
     return redirect(page_of(sample))

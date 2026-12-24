@@ -11,7 +11,7 @@ It is being built in small steps. This page says what is there now.
 |---|---|
 | Browse samples | The section, with the samples that are public |
 | See private samples | Also the samples that are not public, and the lab notes. Includes browsing |
-| Edit samples | Add samples, correct what is written about them, and say which of our species a name is. Includes seeing private samples |
+| Edit samples | Add, correct, move and remove samples, and say which of our species a name is. Includes seeing private samples |
 | Load samples | Load a copy of the lab's database. Includes seeing private samples, because the file has all of them |
 
 - Only a superuser can give these, one person at a time. They cannot be opened to every account, and an access request
@@ -19,8 +19,8 @@ It is being built in small steps. This page says what is there now.
 - Taking a switch away from somebody takes away what includes it: without browsing there are no private samples either.
 - Somebody without "See private samples" gets no hint that there are more: a private sample is left out of lists,
   searches, links and numbers.
-- A vial is public from a certain day, or not at all. The beetles in it are as public as the vial. One that is no longer at
-  the lab is never public.
+- A vial is public from a certain day, or not at all. The beetles in it are as public as the vial. One that was removed, here
+  or at the lab, is never public.
 - The backups of the database (`.github/workflows/backup.yaml`) have all samples in them, the private ones and the lab notes
   too. Whoever can open the folder with the backups can read those.
 
@@ -89,7 +89,7 @@ Who sees it:
   database. For the people who do see samples no cache on the way may keep that page (`Cache-Control: no-store`).
 - A private sample is not in a block, a row or a number for somebody without "See private samples", and it is not compared.
 - Only images that the person may open in the gallery are shown and counted. Without that there is no filter either.
-- A sample that is gone at the lab is not compared, and not shown on the page of an image.
+- A sample that was removed is not compared, and not shown on the page of an image.
 
 In the code: `lab/links.py`, `lab/compare_views.py` and `lab/templatetags/lab_links.py`. The images are found by an index that
 the gallery already had, so this stays quick with many images.
@@ -149,6 +149,25 @@ The same people have "Add a vial" in Samples, Browse, and on the page of a vial 
 - **Sent twice, added once.** Every form has a key, and `lab_update.once` keeps it.
 
 In the code: `new_vial`, `new_beetle` and `add` in `editing.py`, and `NewForm` in `forms.py`.
+
+### Moving and removing samples
+
+The same people have "Move to another vial" and "Remove" on the page of a vial, under "More" of a beetle.
+
+- **Move.** To a vial that is there, to a new one with the next free number, or out of the vial, to a pin or a slide. Of a vial that
+  is there, the page first says what is in it and what becomes different for this beetle: another collecting event, public or not.
+  A new vial gets all that is said about the old one; only how it is kept is asked for.
+- **Images.** The beetle keeps its record number, so images with that number go along. Images with the number of the vial do not,
+  and the page says how many those are.
+- **An empty vial** keeps its number, and its updates say where the beetles went. Its page is for people with "See private samples".
+  Of a pin or a slide without a beetle nothing is left: what was written about it is with the beetle.
+- **Remove.** For one that was entered twice, or is lost. The page asks for the reason. After that it is in no list, number, file or
+  comparison, but it keeps its numbers, so that nothing else ever gets them.
+- **Finding it again.** Only people with "See private samples" can: at the bottom of the page of its vial, and with the filter "Only
+  removed" in Samples, Browse. "Put back" makes it what it was. What the lab removed before the switch day is there too.
+
+In the code: `move`, `remove` and `put_back` in `editing.py`, and `MoveForm` and `RemoveForm` in `forms.py`. `visible_samples` leaves
+the removed ones out, unless a page asks for them: `visible_samples(user, removed=True)`.
 
 ## Loading a copy of the lab's database
 
@@ -247,7 +266,7 @@ Samples, Data, "Darwin Core Archive" downloads a zip in the form that GBIF, iDig
   private sample: "Related samples" is left out, because those can be private ones.
 - **All samples**: the private ones too, with `accessRights` "Not public". For the lab's own use.
 
-A sample that is no longer at the lab is in neither. In the zip: `occurrence.txt` (one line per sample), `identification.txt`
+A sample that was removed is in neither. In the zip: `occurrence.txt` (one line per sample), `identification.txt`
 (every identification, the earlier ones too), `meta.xml` and `eml.xml`. Both files are tab-separated UTF-8; a tab or line break
 inside a value becomes a space. The file is made while you wait and is not kept.
 

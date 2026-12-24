@@ -209,7 +209,7 @@ class RemovePageTests(MovePageCase):
         self.assertContains(page, f"Removed on {today} by ann: Entered &lt;b&gt;twice&lt;/b&gt;</p>")
         self.assertContains(page, "Removed. Entered &lt;b&gt;twice")   # under Updates
         self.assertEqual([beetle["sample"].pk for beetle in page.context["beetles"]], [2, 1])
-        self.assertEqual(self.put_back(), ["Record 1 is back."])
+        self.assertEqual(self.put_back(), ["Record 1 is back. It is public, like all of vial 5."])
         self.assertRedirects(self.page, reverse("samples_vial", args=[5]))
         page = self.client.get(reverse("samples_vial", args=[5]))
         self.assertContains(page, "2 records in this vial.")
@@ -234,7 +234,11 @@ class RemovePageTests(MovePageCase):
         self.remove(make_sample(id=9))
         self.assertRedirects(self.page, reverse("samples_record", args=[9]))
         self.assertContains(self.client.get(reverse("samples_record", args=[9])), 'data-testid="removal"')
-        self.assertEqual(self.put_back(9), ["Record 9 is back."])
+        self.assertEqual(self.put_back(9), ["Record 9 is back. It is public."])
+
+    def test_a_private_one(self):
+        self.remove(self.far)
+        self.assertEqual(self.put_back(3), ["Record 3 is back."])
 
     def test_the_list(self):
         reader = person("reader", SAMPLES_BROWSE)

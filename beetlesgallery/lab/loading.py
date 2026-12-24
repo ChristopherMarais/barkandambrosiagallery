@@ -175,7 +175,7 @@ def warnings_about(report, here):
         said.append("This file is older than the samples here. Loading it brings old values back.")
     if records["gone"] > here["count"] * MANY_GONE:
         said.append(f"{digit_groups_text(records['gone'])} of the {digit_groups_text(here['count'])} samples here are not in this "
-                    "file. They stay here, marked as no longer at the lab.")
+                    "file. Loading it removes them here too. They come back with a file that has them.")
     if records["updated"] > here["count"] * MANY_UPDATED:
         said.append(f"{digit_groups_text(records['updated'])} of the {digit_groups_text(here['count'])} samples here would be "
                     "updated. That is a lot: is this the right file?")

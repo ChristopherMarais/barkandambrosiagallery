@@ -170,7 +170,7 @@ SWITCHES = (
            "samples", "browse", TICKED, SITE_TOOLS, site_tool=True),
     Switch(SAMPLES_PRIVATE, "See private samples", "Also see samples that are not public, and the lab notes (includes browsing samples).",
            "samples", "browse", TICKED, SITE_TOOLS, site_tool=True),
-    Switch(SAMPLES_EDIT, "Edit samples", "Add samples, correct what is written about them, and say which of our species a name is (includes seeing private samples).",
+    Switch(SAMPLES_EDIT, "Edit samples", "Add, correct, move and remove samples, and say which of our species a name is (includes seeing private samples).",
            "samples", "names", TICKED, SITE_TOOLS, site_tool=True),
     Switch(SAMPLES_LOAD, "Load samples", "Load a copy of the lab's database, after a check of what it updates (includes seeing private samples).",
            "samples", "data", TICKED, SITE_TOOLS, site_tool=True),
