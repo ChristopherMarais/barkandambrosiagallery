@@ -203,6 +203,13 @@ class MovePageTests(MovePageCase):
         self.assertSaved("Moved. Write UFFE 1 on its label.")
         self.assertEqual(Sample.objects.get(pk=1).vial.event, self.far.vial.event)
 
+    def test_there_is_less_to_choose_by_now(self):
+        """What is not in a vial any more cannot be taken out of it."""
+        self.open(MOVE, self.one)
+        editing.move(1, None, self.user)
+        self.send(numbered="none")
+        self.assertEqual(self.problems(), {"": "It was moved in the meantime. Now it is not in a vial.", "numbered": "Choose one of these."})
+
     def test_it_says_which_images_stay(self):
         for number in (5, 5, 7):
             make_beetle(depicts_specimen=f"Vial_{number}")

@@ -199,7 +199,8 @@ def field_for(name):
 
 
 def choice(label, choices):
-    return forms.ChoiceField(label=label, choices=choices, widget=forms.Select({"class": f"select-chevron {ONE_LINE}"}))
+    return forms.ChoiceField(label=label, choices=choices, widget=forms.Select({"class": f"select-chevron {ONE_LINE}"}),
+                             error_messages=dict.fromkeys(("required", "invalid_choice"), "Choose one of these."))
 
 
 def from_one(label):
