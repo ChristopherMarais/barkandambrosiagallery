@@ -1,5 +1,6 @@
 """The list of samples: search, filters, order, and that a private sample gives no hint of itself."""
 from datetime import timedelta
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.db import connection
@@ -10,8 +11,10 @@ from django.utils import timezone
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_PRIVATE
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 
-from .models import Name, Project
+from . import browse, views
+from .models import Name, Project, Vial
 from .testing import make_sample, make_species, person
+from .visible import visible_samples, with_everything
 
 
 class BrowseCase(PageBehaviourCase):
@@ -82,6 +85,15 @@ class SearchTests(BrowseCase):
         for text, expected in (("freedonia 2019", [11]), ("2018 pinus", [12]), ("freedonia 2018", [])):   # the year
             self.assertEqual(self.found(q=text), expected, text)
 
+    def test_very_many_words(self):
+        rows = visible_samples(self.browser)
+        joins = [str(browse.search(rows, words, False).query).count(" JOIN ") for words in ("mill", "mill doe acorn oaks")]
+        self.assertEqual(joins[0], joins[1])   # with a join for each word, the database soon needs minutes
+        for words, said in (("mill " * browse.MOST_WORDS, []),
+                            ("mill " * browse.MOST_WORDS + "pinus", ["Only the first 20 words were searched for."])):
+            context = self.get(self.browser, q=words).context
+            self.assertEqual(([line["sample"].pk for line in context["lines"]], context["problems"]), ([11], said))
+
     def test_a_huge_number_finds_nothing(self):
         huge = "9" * 30
         for query in ({"q": huge}, {"q": f"vial {huge}"}, {"event": huge}, {"project": huge}):
@@ -145,6 +157,15 @@ class SearchTests(BrowseCase):
         self.assertNotContains(self.get(self.browser, name="78"), "Occultus")
         self.assertContains(self.get(self.insider, name="78"), "Occultus absconditus")
         self.assertEqual(hidden.pk, 19)
+
+    def test_a_copy_is_loaded_in_between(self):
+        """The list is made with several queries. A sample that is not public any more after the first one is left out."""
+        def hide_one(samples):
+            Vial.objects.filter(number=500).update(public_from=None)
+            return with_everything(samples)
+
+        with mock.patch.object(views, "with_everything", hide_one):
+            self.assertEqual(self.found(), [12, 500])
 
     def test_as_many_queries_for_many_rows_as_for_few(self):
         self.client.force_login(self.insider)

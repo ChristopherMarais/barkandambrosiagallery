@@ -16,9 +16,13 @@ It is being built in small steps. This page says what is there now.
 
 - Only a superuser can give these, one person at a time. They cannot be opened to every account, and an access request
   cannot give them.
+- Taking a switch away from somebody takes away what includes it: without browsing there are no private samples either.
 - Somebody without "See private samples" gets no hint that there are more: a private sample is left out of lists,
   searches, links and numbers.
-- A vial is public from a certain day, or not at all. The beetles in it are as public as the vial.
+- A vial is public from a certain day, or not at all. The beetles in it are as public as the vial. One that is no longer at
+  the lab is never public.
+- The backups of the database (`.github/workflows/backup.yaml`) have all samples in them, the private ones and the lab notes
+  too. Whoever can open the folder with the backups can read those.
 
 In the code: whatever shows samples starts at `visible_samples(user)` in `beetlesgallery/lab/visible.py`.
 
@@ -31,7 +35,7 @@ our list".
 - **The search box.** A number finds the vial with that number and the record with that number, the vial first.
   `vial 12` means only the vial, `UFFE 12` only the record. Otherwise every word has to be found somewhere: the name (ours,
   and as given or on the label), tribe, subfamily, country, state, county, place, collectors, host, project, field number,
-  and the year it was collected. With "See private samples" also the lab notes.
+  and the year it was collected. With "See private samples" also the lab notes. It looks for the first 20 words.
 - **Filters.** Subfamily, tribe, genus and species of our list, "Not in our species list" or "Not identified", country,
   state, collector, host, project, how it was collected, kept in, collected from and until (a year or a date; a sample
   counts when its own period overlaps), with images here or without, and with "See private samples" only the ones that are
@@ -49,8 +53,8 @@ private samples" also get the "Updates", at the lab and here, and "As the lab wr
 when it is not in a vial with a number.
 
 How values are written (dates, places) is in one place, `lab/shown.py`, and the names of species in
-`lab/templatetags/lab_names.py`. The search and the filters are in `lab/browse.py`. Lab notes, from when a vial is public, the updates, the lab's row and "Related samples" (which names other
-records) are only for people with "See private samples".
+`lab/templatetags/lab_names.py`. The search and the filters are in `lab/browse.py`. Lab notes, from when a vial is public, the
+updates, the lab's row and "Related samples" (which names other records) are only for people with "See private samples".
 
 ## Samples and images
 
@@ -133,7 +137,7 @@ Until the switch day (see above) the samples come from the lab's own database. S
 of it, up to 95 MB.
 
 1. **Choose the file.** Only our tables and columns are taken out of it. The lab's passwords and email addresses are not
-   copied, and the file itself is not kept.
+   copied, and the file itself is not kept: it is in memory while it comes in, never on the disk.
 2. **Look at the check.** For every table: how many rows are new, updated, gone or back, and which fields are updated in
    how many samples. Below that: how many samples get an entry of our species list, and how many names somebody has to
    decide about. Nothing is loaded yet. There is a warning when the file is older than the samples here, when more than
@@ -150,11 +154,16 @@ A new file takes the place of one that is still waiting for an answer.
 - Tables and columns that we do not copy are listed under "Also in the file, but not copied", or as a warning. To copy one,
   add it to `TABLES` in `at_the_lab.py`. A column we leave out on purpose goes in `left_out` there.
 - `dateLastModified` is in UTC in the lab's own exports; its other times are local time.
+- A file that could keep the server busy is refused: a value of more than 1 MB, more than 300 million letters in all, or a
+  minute to read it. The lab's copy is far from all three (`LONGEST`, `MOST` and `SECONDS` in `loading.py`).
+- When the check or the load stops with an error, a report goes to Sentry (`docs/sentry.md`). It says where in the code that was
+  and which error, without its text: that could have something of a private sample in it.
 
 ### What becomes of a row of the lab
 
-Every row is kept in `lab_row` exactly as it came, and `lab_update` keeps what it was before, with the file it came from. The
-samples are made from those rows, all of them again with every load (`loading.py`). Their numbers stay the same.
+Every row is kept in `lab_row` as it came (only `"7"` and `7.0` become `7`), and `lab_update` keeps what it was before, with
+the file it came from. The samples are made from those rows, all of them again with every load (`loading.py`). Their numbers
+stay the same.
 
 At the lab, a row is one kind of beetle in one vial, and all about the vial and the collecting is repeated in each row. So
 (`at_the_lab.py`):
@@ -164,9 +173,11 @@ At the lab, a row is one kind of beetle in one vial, and all about the vial and 
 - Vials share a collecting event when everything about it is the same, and it is known where and when it was and who collected.
 - `2017-06-00` becomes `2017-06`. "Collected until" makes it a range. A range the wrong way round is turned round and listed.
 - "not recorded" and "unknown" become empty, but a remark stays as it is.
-- Values that differ only in capitals and spaces get the most common way of writing, or that of the lab's own list.
+- Values that differ only in capitals and spaces get the most common way of writing, or that of the lab's own list. A space
+  between two digits says something: "Plot 1 1" is not "Plot 11".
 - A name in place of a user name: "Collected by", "Identified by" and "Entered by" are always people.
-- A date that does not exist or a place that is not on Earth is left out and listed.
+- A date that does not exist or a place that is not on Earth is left out and listed. So are the time of a day of collecting, and
+  a number in the lab's species list that is not there.
 - A vial is public when all its records are marked public and their waiting time after entering is over. When that cannot be
   worked out, it stays private.
 - What only says something about the row at the lab, such as who edited it last, stays in `lab_row`.
@@ -200,7 +211,9 @@ with the name, in `lab_name`, and all samples with that name follow. Our own lis
 - A name that no sample has is not asked about.
 - When our list is updated, in the species editor or as a whole new table, all names are looked up again right after it.
   Samples of a species that becomes part of another one follow at once (`beetles_app/species_list.py`).
-- Nobody can decide while a copy is checked or loaded, which is less than half a minute: the page says so (`locking.py`).
+- Nobody can decide while a copy is checked or loaded, or while all names are looked up again. That is less than half a
+  minute, and the page says so (`locking.py`).
+- A name that somebody decides about stays in its place until the list is opened anew. So "Next" goes on where the page ended.
 
 How good the suggestions are was tried on our own list. Each of the 5 625 older names in it was hidden in turn: 56 in 100 got
 a suggestion, and in 87 in 100 of those the right species was among them. Of 3 000 names with a typing error in it, 96 in 100

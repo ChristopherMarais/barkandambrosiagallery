@@ -22,9 +22,15 @@ The release on each report is `APP_VERSION`, which the deploy already writes (`.
 
 ## What is sent, and what is not
 
-- Sent: the error and stack trace, the URL, the browser and OS, the release and environment.
-- Not sent: IP addresses, cookies, user names, request bodies (`send_default_pii=False`); Sentry's scrubber also
-  removes anything named like a password, token or key.
+- Sent: the error and where in the code it was, the address of the page, the browser and OS, the release and environment,
+  the queries before it (with `%s` for each value) and what our own code logged (the same).
+- Not sent: IP addresses, cookies, user names, forms, what somebody searched for (`?q=weevil` becomes `?q=`), the page they
+  came from, and the values the code was working with.
+- `send_default_pii=False` does only a part of that. Sentry then still sends the form, the search, the values in the code and
+  the header with the visitor's IP address from Cloudflare. `only_the_error()` in `sentry_setup.py` takes them out, and
+  `beetles_app/test_error_report_contents.py` looks at what is left. Do the same for anything new that is reported.
+- The first line of the error itself is sent, and an error can quote a value (`invalid literal for int(): 'abc'`). The lines
+  in which PostgreSQL shows the row or the query are taken off.
 - The privacy notice (`/privacy/`) shows an "Error reports" section only while `SENTRY_DSN` is set.
 - Not reported: requests for a host the site doesn't serve (Django's `DisallowedHost`, e.g. bots calling the server
   by its IP address). Django still refuses them; they are expected and would only bury real errors.
@@ -39,4 +45,5 @@ docker compose -f docker-compose.prod.yml exec web pixi run python manage.py she
 
 It shows up under Issues in Sentry within a minute.
 
-Code: `beetlesgallery/sentry_setup.py` (started from `settings.py`), tests in `beetles_app/test_sentry.py`.
+Code: `beetlesgallery/sentry_setup.py` (started from `settings.py`), tests in `beetles_app/test_sentry.py` and
+`beetles_app/test_error_report_contents.py`.

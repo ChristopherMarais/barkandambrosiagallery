@@ -21,8 +21,8 @@ from beetlesgallery.beetles_app.game_taxa import is_placeholder_species
 from beetlesgallery.beetles_app.models import Synonym, Taxon
 
 from .at_the_lab import NAMES, NOTHING, letters, one_line
-from .locking import updating
-from .models import Identification, Name, Row
+from .locking import for_a_load, updating
+from .models import Identification, Load, Name, Row
 
 Found = Name.Found
 
@@ -357,8 +357,8 @@ def _known(written, among=Name.objects):
 
 def our_list_updated(merged, **_):
     """Our list was updated (beetles_app/species_list.py). Samples of a species that is part of another one now follow at once."""
-    if not Identification.objects.exists():
-        return
+    if not Identification.objects.exists() and not Load.objects.filter(state=Load.State.LOADING).exists():
+        return   # no samples here, and none on their way whose names were looked up in the list as it was
     if merged:
         with updating(wait=True):
             for old, new in merged.items():
@@ -368,8 +368,9 @@ def our_list_updated(merged, **_):
 
 
 def look_again():
-    """Look up all names again, and let the samples follow."""
-    with updating(wait=True):
+    """Look up all names again, and let the samples follow. Nobody decides about a name in the meantime: that would be lost."""
+    with transaction.atomic():
+        for_a_load()
         for name in look_up_all(OurNames())[1]:
             samples_follow(name)
         # What somebody chose for one sample, and is not in our list any more
