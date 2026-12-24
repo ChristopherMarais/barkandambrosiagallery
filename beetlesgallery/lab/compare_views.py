@@ -77,7 +77,8 @@ def samples_compare(request):
     for sample in links.samples_with([row["number"] for row in page], request.user):
         for number in links.numbers_of(sample):
             samples[number].append(sample)
+    lines = [line(row, samples[row["number"]]) for row in page if samples[row["number"]]]   # a load in between can have hidden them
     return render(request, "lab/compare.html", {
         "views": [(key, label, len(rows[key])) for key, (label, _) in VIEWS.items()], "view": view, "about": VIEWS[view][1],
-        "page": page, "lines": [line(row, samples[row["number"]]) for row in page], "link": has_area(request.user, TAXONOMY_BROWSE),
+        "page": page, "lines": lines, "link": has_area(request.user, TAXONOMY_BROWSE),
     })
