@@ -17,7 +17,8 @@ It is being built in small steps. This page says what is there now.
   cannot give them.
 - Somebody without "See private samples" gets no hint that there are more: a private sample is left out of lists,
   searches, links and numbers.
-- A vial is public from a certain day, or not at all. The beetles in it are as public as the vial.
+- A vial is public from a certain day, or not at all. The beetles in it are as public as the vial. One that is no longer at
+  the lab is never public.
 
 In the code: whatever shows samples starts at `visible_samples(user)` in `beetlesgallery/lab/visible.py`.
 
