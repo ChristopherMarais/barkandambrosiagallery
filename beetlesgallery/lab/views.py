@@ -14,7 +14,8 @@ from beetlesgallery.beetles_app.areas import (
 
 from . import browse, editing, elsewhere, links, shown
 from .at_the_lab import RECORDS
-from .models import Identification, Row, Update, Vial
+from .models import Identification, Update, Vial
+from .rows import rows_with
 from .visible import read, visible_samples, with_everything
 
 PER_PAGE = 50   # in the list; the table for Excel (export_views.py) has all of them
@@ -166,8 +167,8 @@ def vial_page(request, vial, rows, title):
         context["updates"] = shown.updates(list(
             Update.objects.filter(Q(table__in=(RECORDS, Update.BEETLE), number__in=numbers) | Q(table=Update.VIAL, number=vial.pk))
             .select_related("by").order_by("-made_at", "-id")))
-        context["at_the_lab"] = [{"record": row.number, "values": shown.of_row(row.values)} for row in
-                                 Row.objects.filter(table=RECORDS, number__in=numbers).order_by("number")]
+        context["at_the_lab"] = [{"record": number, "values": shown.of_row(row.values)}
+                                 for number, row in sorted(rows_with(RECORDS, numbers).items())]
     return render(request, "lab/vial.html", context)
 
 

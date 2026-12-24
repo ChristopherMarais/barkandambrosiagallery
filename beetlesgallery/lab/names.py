@@ -22,7 +22,8 @@ from beetlesgallery.beetles_app.models import Synonym, Taxon
 
 from .at_the_lab import NAMES, NOTHING, letters, one_line
 from .locking import for_a_load, updating
-from .models import Identification, Load, Name, Row
+from .models import Identification, Load, Name
+from .rows import all_rows
 
 Found = Name.Found
 
@@ -276,7 +277,7 @@ def look_up_all(ours):
     """
     names, different = Name.objects.in_bulk(), []
     rows = {number: {"scientificName": name.name} for number, name in names.items()}
-    rows |= dict(Row.objects.filter(table=NAMES).values_list("number", "values"))
+    rows |= {number: row for number, row, _ in all_rows(NAMES)}
     for number, row in sorted(rows.items()):
         written, name = one_line(row.get("scientificName")), names.get(number)
         if name is None or letters(name.name) != letters(written):

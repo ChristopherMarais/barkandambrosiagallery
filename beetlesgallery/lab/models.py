@@ -14,6 +14,9 @@ or a day is None.
 
 The samples are not public. Every list, count, search and link starts at visible.visible_samples, and every table here starts
 with lab_, which keeps it off staging. No table outside this app may point to one of these.
+
+A column has an index only when a page is clearly faster with it. Django gives one to every link to another table, so most of
+those say db_index=False. Reading a whole table takes a few milliseconds here, and a load makes every index again.
 """
 import re
 from calendar import monthrange
@@ -45,8 +48,13 @@ def our_species():
     A row of the gallery's species list: a species, or "Xyleborus sp. undetermined" when only the genus is known. It holds the
     species ID, like the images do, and the database does not guard it: the list is sometimes made again from its files.
     """
-    return models.ForeignKey("beetles_app.Taxon", models.DO_NOTHING, to_field="valid_species_id", db_constraint=False,
+    return models.ForeignKey("beetles_app.Taxon", models.DO_NOTHING, to_field="valid_species_id", db_constraint=False, db_index=False,
                              null=True, blank=True, related_name="+", verbose_name="Species")
+
+
+def a_person():
+    """Who did something, for as long as the account is there."""
+    return models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, related_name="+", db_index=False)
 
 
 def days_in(when):
@@ -113,8 +121,8 @@ class Event(models.Model):
     # When
     eventDate = text("Collected on")   # as days_in reads it
     verbatimEventDate = text("Date as written")
-    first_day = models.DateField(null=True, editable=False, db_index=True)   # both from eventDate, by derive()
-    last_day = models.DateField(null=True, editable=False, db_index=True)
+    first_day = models.DateField(null=True, editable=False)   # both from eventDate, by derive()
+    last_day = models.DateField(null=True, editable=False)
 
     # Who, and how
     recordedBy = text("Collected by")
@@ -173,7 +181,7 @@ class Vial(models.Model):
     associatedTaxa = text("Host or other species")
     preparations = text("Kept in")
     storageLocation = text("Kept at")
-    project = models.ForeignKey(Project, models.PROTECT, null=True, blank=True, related_name="vials")
+    project = models.ForeignKey(Project, models.PROTECT, null=True, blank=True, related_name="vials", db_index=False)
     rightsHolder = text("Owner of the data")
     ownerInstitutionCode = text("Owner")
     institutionCode = text("Institution")
@@ -232,9 +240,9 @@ class Name(models.Model):
     taxon = our_species()   # empty: nobody has decided yet, or it is not in our list
     found = models.CharField(max_length=10, choices=Found.choices, default=Found.NOT_FOUND)
     candidates = models.JSONField(default=list)   # the species IDs of ours that it can be, the best first
-    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, related_name="+")
+    decided_by = a_person()
     decided_at = models.DateTimeField(null=True)
-    history = HistoricalRecords()   # of what people decided
+    history = HistoricalRecords(no_db_index=["taxon", "decided_by"])   # of what people decided
 
     def __str__(self):
         return self.name
@@ -256,7 +264,7 @@ class Identification(models.Model):
     What somebody says that a sample is. One of them counts (is_current) and the earlier ones stay. `taxon` is empty as long as
     the name given is not in our list, and it follows `name` for as long as there is one.
     """
-    sample = models.ForeignKey(Sample, models.CASCADE, related_name="identifications")
+    sample = models.ForeignKey(Sample, models.CASCADE, related_name="identifications", db_index=False)   # there are two below
     taxon = our_species()
     name = models.ForeignKey(Name, models.PROTECT, null=True, blank=True, related_name="identifications", editable=False)
     scientificName = text("Name as given")   # with its author, the way it was said at the time
@@ -270,6 +278,8 @@ class Identification(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["sample"], condition=Q(is_current=True), name="lab_identification_that_counts")]
+        indexes = [models.Index(fields=["sample"], condition=Q(is_current=False), name="lab_identification_before"),
+                   models.Index(fields=["taxon"], name="lab_identification_species")]   # Django itself makes two for a text
 
     def __str__(self):
         return self.scientificName or "Not identified"
@@ -282,7 +292,7 @@ class SwitchDay(models.Model):
     """
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     since = models.DateTimeField(default=timezone.now)
-    by = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, related_name="+")
+    by = a_person()
 
     class Meta:
         constraints = [models.CheckConstraint(name="lab_one_switch_day", condition=Q(id=1))]
@@ -293,21 +303,20 @@ class SwitchDay(models.Model):
 
 # How the samples of the lab's own database get here (loading.py)
 
-class Row(models.Model):
+class PackedRows(models.Model):
     """
-    A row of the lab's database, exactly as it last came. The tables above are made from these (at_the_lab.py), so what the lab
-    wrote can always be looked up. What is not filled in there is left out of `values`.
+    Up to 50 rows of the lab's database, exactly as they last came. The tables above are made from these (at_the_lab.py), so what
+    the lab wrote can always be looked up. Only rows.py packs and unpacks them, and it says why.
     """
     table = models.CharField(max_length=40)      # the lab's name of the table: "resources" has the samples
-    number = models.PositiveIntegerField()       # the lab's number of the row
-    values = models.JSONField()                  # {the lab's name of a column: the value}
-    gone_since = models.DateTimeField(null=True)
+    block = models.PositiveIntegerField()        # which 50: block 2 has the rows with the numbers 100 to 149
+    content = models.BinaryField()
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["table", "number"], name="lab_row_once")]
+        constraints = [models.UniqueConstraint(fields=["table", "block"], name="lab_packed_rows_once")]
 
     def __str__(self):
-        return f"{self.table} {self.number}"
+        return f"{self.table}, block {self.block}"
 
 
 class Load(models.Model):
@@ -332,7 +341,7 @@ class Load(models.Model):
     report = models.JSONField(default=dict)    # what loading does or did (loading.do)
     problem = models.TextField(blank=True)     # why it failed
     content = models.BinaryField(default=bytes)
-    by = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, related_name="+")
+    by = a_person()
     made_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -362,6 +371,7 @@ class Update(models.Model):
     """
     One thing that happened, kept for good. At the lab: to one of its rows, as far as a copy that was loaded shows it. Or here,
     when somebody saved something (editing.py): to a vial with all about its collecting event, or to a beetle in it.
+    A row that is new at the lab gets none: the report of the load counts those, and the row says who entered it and when.
     """
     VIAL, BEETLE = "vial", "beetle"
     class Kind(models.TextChoices):
@@ -370,17 +380,18 @@ class Update(models.Model):
         GONE = "gone", "Removed"
         BACK = "back", "Put back"
 
-    table = models.CharField(max_length=40)        # as in Row; or VIAL or BEETLE
+    table = models.CharField(max_length=40)        # as in PackedRows; or VIAL or BEETLE
     number = models.PositiveIntegerField()         # the lab's number of the row; or the id of our Vial or Sample
     kind = models.CharField(max_length=10, choices=Kind.choices)
     values = models.JSONField(default=dict)        # {the lab's name of a column, or our field: [what it was, what it became]}
     why = models.TextField(blank=True, default="") # it was removed here
-    load = models.ForeignKey(Load, models.PROTECT, null=True, related_name="updates")   # empty: it happened here
-    by = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, related_name="+")   # who saved it here
-    once = models.UUIDField(null=True, unique=True)   # the key of the form that a beetle was added with: it adds one, not two
+    load = models.ForeignKey(Load, models.PROTECT, null=True, related_name="updates", db_index=False)   # empty: it happened here
+    by = a_person()   # who saved it here
+    once = models.UUIDField(null=True)             # the key of the form that a beetle was added with: it adds one, not two
     made_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
+        constraints = [models.UniqueConstraint(fields=["once"], condition=Q(once__isnull=False), name="lab_update_once")]
         indexes = [models.Index(fields=["table", "number"], name="lab_update_of_a_row")]
 
     def __str__(self):

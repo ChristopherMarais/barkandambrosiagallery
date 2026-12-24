@@ -18,7 +18,8 @@ from beetlesgallery.beetles_app.models import Synonym, Taxon
 from . import elsewhere, names
 from .at_the_lab import NAMES
 from .locking import BUSY, Busy
-from .models import Name, Row
+from .models import Name
+from .rows import rows_with
 
 PER_PAGE = 50
 LISTS = {   # {which: (its label, the sentence above it)}
@@ -51,14 +52,14 @@ def counts():
 def with_entries(found):
     """These names, each with the lab's own row, its entry in our list, and the entries that it can be with the reason why."""
     found = list(found)
-    at_lab = dict(Row.objects.filter(table=NAMES, number__in=[name.pk for name in found]).values_list("number", "values"))
+    at_lab = rows_with(NAMES, [name.pk for name in found])
     ours = Taxon.objects.in_bulk({one for name in found for one in (name.taxon_id, *name.candidates) if one}, field_name="valid_species_id")
     older = defaultdict(list)
     for species_id, *name in Synonym.objects.filter(taxon__valid_species_id__in={one for name in found for one in name.candidates}).values_list(
             "taxon__valid_species_id", "described_scientific_name", "described_scientific_name_authority"):
         older[species_id].append(" ".join(filter(None, name)))
     for name in found:
-        row = at_lab.get(name.pk, {})
+        row = at_lab[name.pk].values if name.pk in at_lab else {}
         name.rank = names.filled(row, "taxonRank").lower()
         name.entry = ours.get(name.taxon_id)
         name.offers = [(ours[one], names.older_name(name.name, ours[one], older[one])) for one in name.candidates

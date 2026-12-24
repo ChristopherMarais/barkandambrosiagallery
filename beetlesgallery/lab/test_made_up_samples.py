@@ -10,7 +10,8 @@ from django.utils import timezone
 
 from beetlesgallery.beetles_app.models import Beetles
 from beetlesgallery.beetles_app.models import Taxon as Species
-from beetlesgallery.lab.models import Event, Load, Name, Row, Sample, Update, Vial
+from beetlesgallery.lab.models import Event, Load, Name, Sample, Update, Vial
+from beetlesgallery.lab.rows import all_rows
 from beetlesgallery.lab.testing import make_sample, person
 from beetlesgallery.lab.visible import visible_samples
 
@@ -58,8 +59,8 @@ class OnStagingTests(TestCase):
         self.assertTrue(Sample.objects.filter(identifications__scientificName="Madeupus").exists())
         self.assertEqual(set(Name.objects.values_list("found", flat=True)), {Name.Found.SAME, Name.Found.OTHERWISE, Name.Found.NOT_FOUND})
         self.assertTrue(Sample.objects.exclude(gone_since=None).exists())
-        self.assertEqual(set(Update.objects.filter(table="resources").values_list("kind", flat=True)), {"added", "updated", "gone"})
-        self.assertEqual(Row.objects.filter(table="users", values__userID="cexample").count(), 2)
+        self.assertEqual(set(Update.objects.filter(table="resources").values_list("kind", flat=True)), {"updated", "gone"})
+        self.assertEqual([row.values["userID"] for row in all_rows("users")].count("cexample"), 2)
         few, all_of_them = person("few", "samples_browse"), person("all", "samples_private")
         self.assertLess(visible_samples(few).count(), visible_samples(all_of_them).count())
 

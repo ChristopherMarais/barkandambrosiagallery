@@ -11,14 +11,15 @@ from a newer file. At its end the file lists what it left alone.
 """
 from itertools import islice
 
-from django.db.models import Max, Q
+from django.db.models import Max, Prefetch, Q
 
 from .at_the_lab import FIELDS, NAMES, RECORDS, SAME, Reader, lab_values, letters
 from .darwin_core import name_of
 from .loading import samples_here
 from .locking import one_moment
-from .models import Identification, Name, Row, Update
+from .models import Identification, Name, Update
 from .names import RANKS, filled, words
+from .rows import all_rows, rows_with
 from .visible import read, with_everything
 
 MARKS = {RECORDS: ("uffeID", "editedByUser", "gallery"), NAMES: ("taxonID", "taxonRemarks", "Added in the gallery")}   # of what comes from here
@@ -62,7 +63,7 @@ class SpeciesList:
     """The lab's species list, to say which row of it a sample belongs to. `added` is what is not in it yet, and who is one."""
 
     def __init__(self):
-        self.rows = dict(Row.objects.filter(table=NAMES, gone_since=None).values_list("number", "values"))
+        self.rows = {number: row for number, row, gone_since in all_rows(NAMES) if not gone_since}
         self.genera, self.of_ours, self.added = {}, {}, {}
         for number, row in sorted(self.rows.items(), reverse=True):   # of several the first one counts
             if filled(row, "taxonRank").lower() == "genus" and (genus := words(filled(row, "scientificName"))[:1]):
@@ -99,8 +100,7 @@ def record_of(sample, row, reader, species_list):
         here["project"] = letters(vial.project.name) if vial.project else ""
         different = [field for field, value in reader.read(sample.pk, row).items() if value != here[field]]
         record = row | {column: ours.get(column) for field in different for column in COLUMNS.get(field) or (SAME[field],)}
-    earlier = [", ".join(filter(None, (one.scientificName, one.identifiedBy, one.dateIdentified)))
-               for one in sample.identifications.all() if not one.is_current]
+    earlier = [", ".join(filter(None, (one.scientificName, one.identifiedBy, one.dateIdentified))) for one in sample.earlier]
     if earlier:
         record["previousIdentifications"] = " | ".join(filter(None, (record.get("previousIdentifications"), *earlier)))
     return record
@@ -181,19 +181,20 @@ def write(out, samples, *, since, day):
     """
     with one_moment():
         as_of, species_list, loaded, expected, projects = samples_here()["newest"], SpeciesList(), {}, [], set()
-        reader = Reader(lambda table: () if table == RECORDS else Row.objects.filter(table=table).values_list("number", "values"))
+        reader = Reader(lambda table: () if table == RECORDS else all_rows(table))
         last = {(table, number): at for table, number, at in   # when each beetle and each vial was updated last
                 Update.objects.filter(load=None).values_list("table", "number").annotate(at=Max("made_at"))}
         put_back = set(Update.objects.filter(table=Update.BEETLE, kind=Update.Kind.BACK).values_list("number", flat=True))
-        found = read(with_everything(touched(samples)).select_related("current__name").prefetch_related("identifications")
+        earlier = Prefetch("identifications", Identification.objects.filter(is_current=False).order_by("pk"), to_attr="earlier")
+        found = read(with_everything(touched(samples)).select_related("current__name").prefetch_related(earlier)
                      .order_by("pk").iterator(chunk_size=AT_ONCE))
         out.write(HEAD.format(since=since.isoformat(), day=day.isoformat()))
         while some := list(islice(found, AT_ONCE)):
-            theirs = dict(Row.objects.filter(table=RECORDS, number__in=[sample.pk for sample in some]).values_list("number", "values"))
+            theirs = rows_with(RECORDS, [sample.pk for sample in some])
             for sample in some:
                 when = max(last[thing] for thing in ((Update.BEETLE, sample.pk), (Update.VIAL, sample.vial_id)) if thing in last)
                 when = loaded[sample.pk] = f"{when:%Y-%m-%d %H:%M:%S}"   # in UTC, like in the lab's copies
-                row, untouched = theirs.get(sample.pk), is_ours(RECORDS, when)
+                row, untouched = theirs[sample.pk].values if sample.pk in theirs else None, is_ours(RECORDS, when)
                 if row and as_of:   # or it is the way it was in the last copy of the lab's database
                     untouched += f" OR dateLastModified <= {sql(as_of)}"
                 if sample.gone_since:

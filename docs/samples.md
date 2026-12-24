@@ -275,6 +275,9 @@ A new file takes the place of one that is still waiting for an answer.
 - The two steps run in the background, in the heavy queue (`tasks.py`), and take less than half a minute each. While one is
   busy its page says "Loading" and opens the result by itself. After 15 minutes it offers to discard it: then the server is busy,
   or the worker was stopped halfway. Stopped halfway means that nothing was loaded.
+- Every load makes all samples again, and Postgres keeps the room that the old ones took. So right after it the tables are made
+  small again (`tidy_up()` in `tasks.py`), and a page that needs one of them just then waits a moment. While somebody takes samples
+  out, which can take longer than that, the room stays until the next load.
 - Nothing can be loaded on the staging site. It has made-up samples instead (`docs/staging.md`). To get the same ones on your
   own computer: `python manage.py made_up_samples`, while there are no samples yet.
 - Tables and columns that we do not copy are listed under "Also in the file, but not copied", or as a warning. To copy one,
@@ -287,9 +290,12 @@ A new file takes the place of one that is still waiting for an answer.
 
 ### What becomes of a row of the lab
 
-Every row is kept in `lab_row` as it came (only `"7"` and `7.0` become `7`), and `lab_update` keeps what it was before, with
-the file it came from. The samples are made from those rows, all of them again with every load (`loading.py`). Their numbers
-stay the same.
+Every row is kept as it came (only `"7"` and `7.0` become `7`), in `lab_packedrows`. Up to 50 of them are packed together there,
+which takes a tenth of the room, and only `rows.py` has to know about it. `lab_update` keeps what happened to a row after that, and
+in which file: what was updated and what it was before, that it is gone, or back. That it is new is only counted, in the report of
+the load.
+
+The samples are made from the lab's rows, all of them again with every load (`loading.py`). Their numbers stay the same.
 
 At the lab, a row is one kind of beetle in one vial, and all about the vial and the collecting is repeated in each row. So
 (`at_the_lab.py`):
@@ -306,7 +312,7 @@ At the lab, a row is one kind of beetle in one vial, and all about the vial and 
   a number in the lab's species list that is not there.
 - A vial is public when all its records are marked public and their waiting time after entering is over. When that cannot be
   worked out, it stays private.
-- What only says something about the row at the lab, such as who edited it last, stays in `lab_row`.
+- What only says something about the row at the lab, such as who edited it last, stays in that row.
 
 `lab_values()` turns a sample into a row of the lab again. That is how the tests make sure that nothing gets lost without
 being said.
@@ -467,7 +473,7 @@ The section is its own Django app, `beetlesgallery/lab/` (`models.py`):
 | `lab_identification` | What somebody says a sample is. One of them counts, the earlier ones stay |
 | `lab_name`, `lab_historicalname` | A name in the lab's own species list, or one that somebody typed here, which entry of ours it is, and who said so |
 | `lab_project` | A project of the lab |
-| `lab_row` | A row of the lab's own database, exactly as it last came. The tables above are made from these |
+| `lab_packedrows` | Up to 50 rows of the lab's own database, exactly as they last came. The tables above are made from these |
 | `lab_load`, `lab_update` | Which files were loaded, and everything that was updated, at the lab and here, with what it was before |
 | `lab_switchday` | Since when samples are entered here. One row, or none |
 
@@ -488,6 +494,8 @@ Rules for these tables:
    known: `2017`, `2017-06`, `2017-06-14`, or from one to another, `2017-06-14/2017-06-28` (ISO 8601). For searching, an event
    also has the first and the last day of that.
 6. **A whole vial is public or private**: `public_from` is the day from which it is public, and empty when it is not.
+7. **An index only where a page is clearly faster with it.** Django gives one to every link to another table by itself, so most of
+   those say `db_index=False`. A test knows which ones there are.
 
 ## Tests
 

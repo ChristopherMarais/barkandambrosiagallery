@@ -11,7 +11,8 @@ from beetlesgallery.beetles_app.models import Taxon
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 
 from . import editing, shown
-from .models import Event, Identification, Load, Row, Sample, Update, Vial
+from .models import Event, Identification, Load, Sample, Update, Vial
+from .rows import Row, put_rows
 from .testing import make_sample, person
 
 
@@ -151,19 +152,15 @@ class LabTests(VialCase):
         load, _ = Load.objects.get_or_create(file_name="made-up")
         Update.objects.create(load=load, table="resources", number=number, kind=kind, values=values or {})
 
-    def test_only_added_is_not_shown(self):
-        self.add("added")
-        self.assertNotContains(self.vial(self.insider), 'data-testid="updates"')
-
     def test_what_it_was_and_became(self):
-        self.add("added")
+        self.assertNotContains(self.vial(self.insider), 'data-testid="updates"')
         self.add("updated", {"eventDate": ["2019-00-00", "2019-06-00"], "uffeLabNotes": [None, "newnote"]})
         self.add("updated", {"locality": ["Secret place", "Old Mill"]}, number=2)
         response = self.vial(self.insider)
         for text in ('data-testid="updates"', "Collected on", "2019-00-00", "Lab notes", "newnote", "empty"):
             self.assertContains(response, text)
         self.assertNotContains(response, "Secret place")   # another vial's
-        self.assertEqual([update["record"] for update in response.context["updates"]], [1, 1])
+        self.assertEqual([update["record"] for update in response.context["updates"]], [1])
 
     def test_who_updated_it_here(self):
         """Of the vial and of the beetles in it, and in our words. What the lab did is there as well, next to it."""
@@ -182,7 +179,7 @@ class LabTests(VialCase):
         self.assertNotContains(self.vial(), 'data-testid="updates"')
 
     def test_as_the_lab_wrote_it(self):
-        Row.objects.create(table="resources", number=1, values={"uffeLabNotes": "as written", "sex": " 2F "})
+        put_rows("resources", [Row(1, {"uffeLabNotes": "as written", "sex": " 2F "})])
         response = self.vial(self.insider)
         for text in ("As the lab wrote it", "as written", " 2F "):
             self.assertContains(response, text)
@@ -190,7 +187,7 @@ class LabTests(VialCase):
     def test_for_others_they_leave_no_trace(self):
         """A sample that is public now may have been private then."""
         self.add("updated", {"locality": ["Secret place", "Old Mill"]})
-        Row.objects.create(table="resources", number=1, values={"uffeLabNotes": "as written"})
+        put_rows("resources", [Row(1, {"uffeLabNotes": "as written"})])
         response = self.vial()
         for text in ('data-testid="updates"', "Secret place", "As the lab wrote it", "as written"):
             self.assertNotContains(response, text)

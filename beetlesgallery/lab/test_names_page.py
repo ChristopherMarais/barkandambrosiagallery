@@ -16,7 +16,8 @@ from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_EDIT, SAMPL
 from beetlesgallery.beetles_app.models import AreaGrant
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 from beetlesgallery.lab import name_views, names
-from beetlesgallery.lab.models import Name, Row
+from beetlesgallery.lab.models import Name
+from beetlesgallery.lab.rows import Row, put_rows
 from beetlesgallery.lab.test_names import ID, ours
 from beetlesgallery.lab.testing import make_sample, person
 from beetlesgallery.lab.visible import visible_samples
@@ -38,7 +39,7 @@ class NamesPageCase(PageBehaviourCase):
         ours("Fictus sp. undetermined", author="Fictus sp. undetermined")
 
     def at_lab(self, number, written, samples=1, **row):
-        Row.objects.create(table="taxa", number=number, values={"scientificName": written, "taxonRank": "species", **row})
+        put_rows("taxa", [Row(number, {"scientificName": written, "taxonRank": "species", **row})])
         names.look_again()
         name = Name.objects.get(pk=number)
         for _ in range(samples):
@@ -161,7 +162,7 @@ class ListTests(NamesPageCase):
         self.rows()   # the first time, more is looked up for the menus
         with CaptureQueriesContext(connection) as for_one:
             self.rows()
-        Row.objects.bulk_create(Row(table="taxa", number=n, values={"scientificName": f"Fictus minorr Nobody {n}"}) for n in range(1, 60))
+        put_rows("taxa", [Row(n, {"scientificName": f"Fictus minorr Nobody {n}"}) for n in range(1, 60)])
         names.look_again()
         for name in Name.objects.exclude(pk=1000):
             make_sample(name=name)
