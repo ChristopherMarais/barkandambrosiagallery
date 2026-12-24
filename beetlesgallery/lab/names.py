@@ -1,0 +1,358 @@
+"""
+Which of our species a name of the lab is (docs/samples.md, "The lab's names and ours").
+
+The lab has a species list of its own, and its numbers have nothing to do with ours. All there is to go by is the name: what
+a species is called here, what it was called before, and the ways in which people write the same name. OurNames looks that up.
+
+What is found is kept with the name (models.Name), and all samples with that name follow. When it is not sure a person decides,
+once for each name: decide(). When our own list is updated, everything is looked up again: look_again().
+"""
+import re
+from collections import defaultdict
+from difflib import get_close_matches
+from html import unescape
+from typing import NamedTuple
+
+from django.db import transaction
+from django.db.models import Case, Q, When
+from django.utils import timezone
+
+from beetlesgallery.beetles_app.game_taxa import is_placeholder_species
+from beetlesgallery.beetles_app.models import Synonym, Taxon
+
+from .at_the_lab import NAMES, NOTHING, letters, one_line
+from .locking import updating
+from .models import Identification, Name, Row
+
+Found = Name.Found
+
+RANKS = ("genus", "subtribe", "tribe", "subfamily")   # the groups in our list, the smallest first
+EPITHET = re.compile(r"(?:\d+-)?[a-z]+(?:-[a-z]+)*")   # "sp_12", "X27" and "cf." are not
+NO_EPITHET = {"sp", "spp", "cf", "aff", "nr", "indet", "undetermined", "unidentified", "unknown"}
+# An epithet follows its genus (niger, nigra, nigrum), and people write -i and -ii for the same name
+ENDING = re.compile(r"(?:i?(?:us|a|um|or|is|e|i|ae)|er|e?ra|e?rum)$")
+YEAR = re.compile(r"\b(?:1[789]|20)\d\d\b")
+ALIKE = .85        # how much two epithets have to be alike: "longicorniss" and "longicornis" are
+YEARS_APART = 2    # for the same name: people do not agree on the year in which many a book came out
+
+
+# Looking it up
+
+class Species(NamedTuple):
+    """One of our species, or a subspecies."""
+    id: str   # the species ID
+    name: str
+    tribe: str
+
+
+class Group(NamedTuple):
+    """A genus, subtribe, tribe or subfamily in our list."""
+    rank: str
+    name: str
+    id: str | None   # the species ID of its row for a beetle of which only the group is known: "Xyleborus sp. undetermined"
+
+
+def filled(row, column):
+    """What the lab filled in, or "" when that says nothing."""
+    value = one_line(row.get(column))
+    return "" if value.casefold() in NOTHING else value
+
+
+def words(name):
+    """The words of a name, without markup and without what is in brackets: an author, or a subgenus."""
+    return re.sub(r"<[^>]*>|\([^)]*\)", " ", unescape(name or "")).split()
+
+
+def as_species(name):
+    """A name as far as the species, for comparing: "genus epithet". A subspecies counts as its species."""
+    return " ".join(words(name)[:2]).lower()
+
+
+def species_here(name):
+    """The same for one of our names; empty for no name, or only a group ("Xyleborus sp. undetermined")."""
+    epithet = words(name)[1:2]
+    return as_species(name) if epithet and not is_placeholder_species(epithet[0]) else ""
+
+
+def is_species_itself(name):
+    """No for a subspecies. A species that has some is in our list as "Ips calligraphus calligraphus", and only so."""
+    return len(set(name.lower().split())) == 2
+
+
+def is_species(row):
+    """Whether a row of the lab's list says that it is a species."""
+    rank, epithet = filled(row, "taxonRank").lower() or "species", words(filled(row, "scientificName"))[1:2]
+    return (rank.startswith(("species", "subsp")) and bool(epithet) and epithet[0] not in NO_EPITHET
+            and EPITHET.fullmatch(epithet[0]) is not None)
+
+
+def stem(epithet):
+    return ENDING.sub("", epithet.lower())
+
+
+def year_in(text):
+    found = YEAR.search(text or "")
+    return int(found[0]) if found else None
+
+
+def in_order(species):
+    """By name, and each species once: a subspecies only when it is not about the species itself."""
+    found = {}
+    for one in sorted(species, key=lambda one: (as_species(one.name), not is_species_itself(one.name), one.name)):
+        found.setdefault(as_species(one.name), one)
+    return list(found.values())
+
+
+class OurNames:
+    """Our species list, read once, in two queries, to look up names of the lab."""
+
+    def __init__(self):
+        self.ids = set()                   # every species ID in our list
+        self.now = {}                      # {a name: the species}
+        self.before = defaultdict(set)     # {an older name: the species it was used for}
+        self.years = defaultdict(set)      # {(a name, the species ID): the years in which it was given}
+        self.epithets = defaultdict(set)   # {an epithet without its ending: (genus, year, species) of the names with it}
+        self.genera = defaultdict(set)     # {a genus: the epithets in it, now or before, without their ending}
+        self.groups = {}                   # {a genus, tribe ...: the group}
+        species = {}
+        for species_id, name, author, *groups in Taxon.objects.order_by("-pk").values_list(
+                "valid_species_id", "scientific_name", "scientific_name_authority", *RANKS):
+            self.ids.add(species_id)
+            for rank, group in zip(RANKS, groups):
+                if group:
+                    self._add_group(rank, group, species_id if (name or "").lower() == f"{group} sp. undetermined".lower() else None)
+            if species_here(name):
+                species[species_id] = Species(species_id, name, groups[RANKS.index("tribe")] or "")
+                for known in {name.lower(), species_here(name)} if is_species_itself(name) else {name.lower()}:
+                    self.now[known] = species[species_id]
+                    self._add_year(known, author, species_id)
+                self._add_epithet(name, author, species[species_id])
+        for species_id, name, author in Synonym.objects.values_list(
+                "taxon__valid_species_id", "described_scientific_name", "described_scientific_name_authority"):
+            if species_id in species and len((name or "").split()) > 1:
+                self.before[name.lower()].add(species[species_id])
+                self._add_year(name.lower(), author, species_id)
+                self._add_epithet(name, author, species[species_id])
+
+    def _add_group(self, rank, name, species_id):
+        """Our list also has a tribe in the place of a genus ("Ipini sp. undetermined"): the higher rank is the right one."""
+        known = self.groups.get(name.lower(), Group(rank, name, None))
+        self.groups[name.lower()] = Group(max(rank, known.rank, key=RANKS.index), known.name, species_id or known.id)
+
+    def _add_year(self, name, author, species_id):
+        if year := year_in(author):
+            self.years[name, species_id].add(year)
+
+    def _add_epithet(self, name, author, species):
+        genus, epithet = name.lower().split()[:2]
+        self.epithets[stem(epithet)].add((genus, year_in(author), species))
+        self.genera[genus].add(stem(epithet))
+
+    def find(self, row):
+        """How one row of the lab's list was found in ours, and the species IDs that it can be, the best first."""
+        found, species, fits = self._look_up(filled(row, "scientificName"))
+        if not species and not is_species(row):
+            return self._group(row)
+        # The lab's own list has the name it uses now, and the first one, for the same species
+        _, accepted, accepted_fits = self._look_up(filled(row, "acceptedNameUsage"))
+        if species and accepted:   # it says which of several is meant; or the two lists do not agree, and it can be either
+            species, fits = [one for one in species if one in accepted] or [*species, *accepted], fits or accepted_fits
+        elif not species:
+            found, species, fits = Found.OLDER, accepted, accepted_fits
+        if not species:
+            _, species, fits = self._look_up(filled(row, "originalNameUsage"))
+        if species:
+            return found if fits else Found.OTHER_YEAR, [one.id for one in species]
+        if species := self._written_another_way(row):
+            return Found.OTHERWISE, [one.id for one in species]
+        return Found.NOT_FOUND, self._group(row)[1]   # a species that we do not have: all there is to offer is its group
+
+    def _look_up(self, said):
+        """
+        (SAME or OLDER, the species of ours with this name, whether the year with it fits). The same name was sometimes given
+        to two kinds of beetle, and then the year says which one is meant.
+        """
+        year, said = year_in(said), words(said)
+        for length in (3, 2):   # the third word is a subspecies, or already the author
+            name = " ".join(said[:length]).lower()
+            now, before = [self.now[name]] if name in self.now else [], in_order(self.before.get(name, ()))
+            for found, species in ((Found.SAME, now), (Found.OLDER, before)):
+                if fitting := [one for one in species if self._fits(year, name, one.id)]:
+                    return found, fitting, True
+            if now or before:
+                return Found.SAME if now else Found.OLDER, list(dict.fromkeys(now + before)), False
+        return Found.NOT_FOUND, [], False
+
+    def _fits(self, year, name, species_id):
+        years = self.years.get((name, species_id))
+        return not year or not years or min(abs(year - known) for known in years) <= YEARS_APART
+
+    def _group(self, row):
+        """
+        For what is no species of ours: the smallest group of ours it is in that has a row "sp. undetermined". Sure when it was
+        found by its name. Where the lab has put it in its own list is only good for a suggestion: weevils of other
+        subfamilies are under Scolytinae there.
+        """
+        for how, column in ((Found.GROUP, "scientificName"), (Found.GROUP, "acceptedNameUsage"), (Found.NOT_FOUND, "taxonGenus"),
+                            (Found.NOT_FOUND, "taxonSubtribe"), (Found.NOT_FOUND, "taxonTribe"), (Found.NOT_FOUND, "taxonSubfamily")):
+            group = self.groups.get("".join(words(filled(row, column))[:1]).lower())
+            if group and group.id:
+                return how, [group.id]
+        return Found.NOT_FOUND, []
+
+    def _written_another_way(self, row):
+        """
+        For a species that is not in our list by any of its names. Mostly it is there with another ending, with a letter more
+        or less, or in another genus. Another genus only counts in the same tribe, and when the years do not say otherwise:
+        tried on names that are in our list, by hiding them, in another tribe it was hardly ever the same beetle. The way it
+        is now, 92 in 100 of the suggestions were right (docs/samples.md).
+        """
+        name = filled(row, "scientificName")
+        genus, epithet = as_species(name).split()
+        epithet, year, tribe = stem(epithet), year_in(name), filled(row, "taxonTribe")
+
+        def of_the_year(names):
+            return {known for known in names if not (year and known[1] and abs(year - known[1]) > YEARS_APART)}
+
+        def in_genus(epithet):
+            return {known for known in self.epithets.get(epithet, ()) if known[0] == genus}
+
+        found = in_genus(epithet)
+        for alike in get_close_matches(epithet, self.genera.get(genus, ()), cutoff=ALIKE):   # the most alike first
+            found = found or of_the_year(in_genus(alike))
+        found = found or of_the_year({known for known in self.epithets.get(epithet, ()) if tribe and known[2].tribe == tribe})
+        return in_order({species for _genus, _year, species in found})
+
+
+def older_name(said, entry, older):
+    """
+    Why an entry of ours is offered for a name: the one of its older names that looks like it, and is from about the same year.
+    "" when that is the name it has now, or when there is none.
+    """
+    ways = defaultdict(list)
+    for name in (entry.scientific_name, *older):
+        ways[stem("".join(words(name)[1:2]))].append(name)
+    for alike in get_close_matches(stem("".join(words(said)[1:2])), ways, n=1, cutoff=ALIKE):
+        if entry.scientific_name not in ways[alike]:
+            return min(ways[alike], key=lambda name: abs((year_in(name) or 0) - (year_in(said) or 0)))
+    return ""
+
+
+# Keeping what was found
+
+def settle(name, found, ids):
+    """
+    Put what is found now, OurNames.find(), next to what was said before. What a person decided stays, and so does what was
+    found for sure earlier. Unless that entry is gone from our list (`ids`), or somebody said that the name is not in our list,
+    and now there is something in it that it can be.
+    """
+    how, candidates = found
+    is_gone = name.taxon_id and name.taxon_id not in ids
+    is_new = not name.taxon_id and set(candidates) - set(name.candidates)
+    if is_gone or is_new:
+        name.taxon_id = name.decided_by = name.decided_at = None
+    name.found, name.candidates = how, candidates
+    if not name.decided_at:
+        name.taxon_id = name.sure or name.taxon_id
+    return name
+
+
+def look_up_all(ours):
+    """
+    Look up every name in the lab's list. Returns all of them, {the lab's number: the Name}, and those that are different now.
+    When the lab has given a number to another name, that one starts anew.
+    """
+    names, different = Name.objects.in_bulk(), []
+    for number, row in Row.objects.filter(table=NAMES).order_by("number").values_list("number", "values"):
+        written, name = one_line(row.get("scientificName")), names.get(number)
+        if name is None or letters(name.name) != letters(written):
+            name = names[number] = Name(id=number)
+        before = name.name, name.taxon_id, name.found, name.candidates, name.decided_at
+        name.name = written
+        settle(name, ours.find(row), ours.ids)
+        if name._state.adding or before != (name.name, name.taxon_id, name.found, name.candidates, name.decided_at):
+            different.append(name)
+    Name.objects.bulk_create(different, batch_size=500, update_conflicts=True, unique_fields=["id"],
+                             update_fields=["name", "taxon", "found", "candidates", "decided_by", "decided_at"])
+    return names, different
+
+
+def samples_follow(name):
+    name.identifications.update(taxon=name.taxon_id)
+
+
+# When a person decides
+
+class TooLate(Exception):
+    """Somebody else has decided since the page was opened."""
+
+
+def decide(pk, species_id, by, stamp):
+    """
+    A person says which entry of our list a name is, by its species ID; None when it is not in our list. All samples with the
+    name follow. `stamp` is the Name.stamp of what they saw.
+    """
+    _decide(pk, stamp, lambda name: (species_id, by, timezone.now()))
+
+
+def undo(pk, stamp):
+    """Take a decision back: what was found counts again."""
+    _decide(pk, stamp, lambda name: (name.sure, None, None))
+
+
+def _decide(pk, stamp, what):
+    with updating():
+        name = Name.objects.select_for_update().get(pk=pk)
+        if name.stamp != stamp:
+            raise TooLate
+        name.taxon_id, name.decided_by, name.decided_at = what(name)
+        name.save()
+        samples_follow(name)
+
+
+# When our own list is updated
+
+def our_list_updated(merged, **_):
+    """Our list was updated (beetles_app/species_list.py). Samples of a species that is part of another one now follow at once."""
+    if not Identification.objects.exists():
+        return
+    if merged:
+        with updating(wait=True):
+            for old, new in merged.items():
+                for model in (Name, Identification):
+                    model.objects.filter(taxon=old).update(taxon=new)
+    transaction.on_commit(look_again, robust=True)   # when this goes wrong, the list is still updated
+
+
+def look_again():
+    """Look up all names again, and let the samples follow."""
+    with updating(wait=True):
+        for name in look_up_all(OurNames())[1]:
+            samples_follow(name)
+        # What somebody chose for one sample, and is not in our list any more
+        (Identification.objects.exclude(taxon=None).exclude(taxon__in=Taxon.objects.values("valid_species_id"))
+         .update(taxon=None))
+
+
+# Finding an entry of our list by hand
+
+def search(said, most=10):
+    """
+    Entries of our list for what somebody types: [(the entry, the older name it was found by, or "")]. A word of the name has to
+    start with each of theirs: "xyl fer". For "Xyleborus", the row for one of which the species is not known comes first.
+    """
+    said = " ".join(said.split())
+    if len(said) < 2:
+        return []
+
+    def with_all_words(field):
+        return Q(*(Q(**{f"{field}__iregex": rf"\m{re.escape(word)}"}) for word in said.split()[:5]))
+
+    def best_first(field):
+        return Case(When(**{f"{field}__iexact": f"{said} sp. undetermined"}, then=0), When(**{f"{field}__istartswith": said}, then=1), default=2)
+
+    found = [(one, "") for one in Taxon.objects.filter(with_all_words("scientific_name"))
+             .order_by(best_first("scientific_name"), "scientific_name")[:most]]
+    older = (Synonym.objects.filter(with_all_words("described_scientific_name")).exclude(taxon__in=[one.pk for one, _ in found])
+             .order_by(best_first("described_scientific_name"), "described_scientific_name").select_related("taxon")[:most])
+    return (found + [(one.taxon, one.described_scientific_name) for one in older])[:most]

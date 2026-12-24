@@ -1,0 +1,105 @@
+"""Samples, Names: which entry of our species list a name of the lab is (docs/samples.md). The work is done in names.py."""
+import json
+from collections import defaultdict
+
+from django.contrib import messages
+from django.core.paginator import Paginator
+from django.db.models import Count
+from django.http import Http404, HttpResponseBadRequest
+from django.shortcuts import redirect, render
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_POST
+
+from beetlesgallery.beetles_app.areas import SAMPLES_EDIT, area_required
+from beetlesgallery.beetles_app.models import Synonym, Taxon
+
+from . import names
+from .at_the_lab import NAMES
+from .locking import Busy
+from .models import Name, Row
+
+PER_PAGE = 50
+LISTS = {   # {which: (its label, the sentence above it)}
+    "decide": ("To decide", "Say once what each of these names of the lab is in our species list, and all its samples follow."),
+    "decided": ("Decided", "The names of the lab that somebody decided about, the latest first."),
+    "found": ("Found", "The names of the lab that were found in our species list for sure."),
+}
+
+
+def in_list(which):
+    found = Name.objects.select_related("decided_by").annotate(samples=Count("identifications"))
+    if which == "decided":
+        return found.exclude(decided_at=None).order_by("-decided_at", "id")
+    found = found.filter(decided_at=None, samples__gt=0)   # a name that nobody used has nothing to decide
+    return found.exclude(taxon=None).order_by("name", "id") if which == "found" else found.filter(taxon=None).order_by("-samples", "name", "id")
+
+
+def counts():
+    return {which: in_list(which).count() for which in LISTS}
+
+
+def with_entries(found):
+    """These names, each with the lab's own row, its entry in our list, and the entries that it can be with the reason why."""
+    found = list(found)
+    at_lab = dict(Row.objects.filter(table=NAMES, number__in=[name.pk for name in found]).values_list("number", "values"))
+    ours = Taxon.objects.in_bulk({one for name in found for one in (name.taxon_id, *name.candidates) if one}, field_name="valid_species_id")
+    older = defaultdict(list)
+    for species_id, *name in Synonym.objects.filter(taxon__valid_species_id__in={one for name in found for one in name.candidates}).values_list(
+            "taxon__valid_species_id", "described_scientific_name", "described_scientific_name_authority"):
+        older[species_id].append(" ".join(filter(None, name)))
+    for name in found:
+        name.at_lab = at_lab.get(name.pk, {})
+        name.entry = ours.get(name.taxon_id)
+        name.offers = [(ours[one], names.older_name(name.name, ours[one], older[one])) for one in name.candidates
+                       if one in ours and one != name.taxon_id]
+        accepted = names.filled(name.at_lab, "acceptedNameUsage")
+        name.also = accepted if names.as_species(accepted) != names.as_species(name.name) else ""
+    return found
+
+
+@never_cache
+@area_required(SAMPLES_EDIT)
+@require_GET
+def samples_names(request):
+    which, said = request.GET.get("show"), " ".join(request.GET.get("q", "").replace("\0", "").split())
+    which = which if which in LISTS else "decide"
+    found = in_list(which)
+    page = Paginator(found.filter(name__icontains=said) if said else found, PER_PAGE).get_page(request.GET.get("page"))
+    return render(request, "lab/names.html", {
+        "lists": [(key, LISTS[key][0], count) for key, count in counts().items()], "which": which, "about": LISTS[which][1],
+        "said": said, "page": page, "names": with_entries(page),
+    })
+
+
+@area_required(SAMPLES_EDIT)
+@require_POST
+def samples_name(request, pk):
+    """Somebody says what a name is. The answer is the name as it is now, to take its place in the list."""
+    species_id, problem = request.POST.get("taxon"), ""   # "" is an answer too: it is not in our list
+    if "undo" not in request.POST and (species_id is None or species_id and not Taxon.objects.filter(valid_species_id=species_id).exists()):
+        return HttpResponseBadRequest("That is not in our species list.")
+    try:
+        if "undo" in request.POST:
+            names.undo(pk, request.POST.get("stamp", ""))
+        else:
+            names.decide(pk, species_id or None, request.user, request.POST.get("stamp", ""))
+    except Name.DoesNotExist:
+        raise Http404 from None
+    except names.TooLate:
+        problem = "Somebody else decided this in the meantime."
+    except Busy:
+        problem = "A copy of the lab's database is being checked or loaded. Please try again in half a minute."
+    if request.headers.get("X-Requested-With") != "XMLHttpRequest":
+        if problem:
+            messages.error(request, problem)
+        return redirect("samples_names")
+    [name] = with_entries(Name.objects.select_related("decided_by").annotate(samples=Count("identifications")).filter(pk=pk))
+    return render(request, "lab/includes/name.html", {"name": name, "problem": problem, "counts": json.dumps(counts())})
+
+
+@area_required(SAMPLES_EDIT)
+@require_GET
+def samples_species(request):
+    """What somebody types in a search box, looked up in our species list: a button for every entry."""
+    said = request.GET.get("q", "").replace("\0", "")
+    return render(request, "lab/includes/species_found.html", {"found": names.search(said), "said": said})

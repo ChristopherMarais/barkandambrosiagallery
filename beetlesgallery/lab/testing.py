@@ -25,9 +25,10 @@ def make_sample(vial=None, species=None, public=True, **fields):
     already, the sample goes into it. `species` is a name in the gallery's species list, which is added if it is not there.
     """
     def of(model):
-        return {field.name: fields.pop(field.name) for field in model._meta.concrete_fields if field.name in fields}
+        names = {name for field in model._meta.concrete_fields for name in (field.name, field.attname)}
+        return {name: fields.pop(name) for name in names & set(fields)}
 
-    said, own = of(Identification), of(Sample)
+    own, said = of(Sample), of(Identification)   # this order: "id" is the record number
     if species:
         said = {"taxon": make_species(species), "scientificName": species} | said
     found = Vial.objects.filter(number=vial).first() if vial else None

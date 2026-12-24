@@ -30,6 +30,7 @@ from .models import Beetles, SpeciesFeaturedImage, Synonym, Taxon, prune_stale_f
 from .player_names import shown_name
 from .scoped_access_models import TaxonAssignment
 from .species_draft_models import SpeciesDraftChange, SpeciesDraftSession, SpeciesVersionLog
+from .species_list import species_list_updated
 
 Kind = SpeciesDraftChange.Kind
 
@@ -1500,6 +1501,7 @@ def publish_draft(user, note: str) -> SpeciesVersionLog:
         synonym_mutated = any(c.kind in SYNONYM_CHANGE_KINDS for c in ordered_changes)
         kg_refresh_subjects = {}
         kg_refresh_groups = set()
+        merged = {}
 
         for ch in ordered_changes:
             after = ch.after or {}
@@ -1697,6 +1699,7 @@ def publish_draft(user, note: str) -> SpeciesVersionLog:
                 KnowledgeTaxon.objects.filter(subject=src_subj).delete()
                 touched_taxon_pks.add(dest_taxon.pk)
                 source_taxon.delete()
+                merged[source_vid] = dest_vid
 
             elif ch.kind == Kind.ADD_SYNONYM:
                 nid = ch.target_id
@@ -1784,6 +1787,7 @@ def publish_draft(user, note: str) -> SpeciesVersionLog:
             described_names_archive=described_names_archive,
         )
         session.delete()
+        species_list_updated.send(sender=SpeciesVersionLog, merged=merged)
 
     from . import knowledge_key_builder, taxonomy_cache
     from .context_processors import clear_species_ref_cache

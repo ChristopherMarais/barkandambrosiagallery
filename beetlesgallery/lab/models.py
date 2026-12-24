@@ -6,6 +6,8 @@ one kind of beetle in a vial, and an identification says which species it is and
 
     Event  1-n  Vial  1-n  Sample  1-n  Identification  n-1  the gallery's own species list
 
+What came from the lab's own database has a name of the lab's species list. A Name says which entry of ours that is.
+
 The fields are called what Darwin Core calls them, the standard for collections (https://dwc.tdwg.org/terms/), wherever it has
 a word for it. That is why they are not written the way Python names usually are. A text that is not filled in is "", a number
 or a day is None.
@@ -23,6 +25,7 @@ from django.db.models import Q
 from django.db.models.functions import Lower
 from django.utils import timezone
 from django.utils.functional import cached_property
+from simple_history.models import HistoricalRecords
 
 LONG_AGO = date(1900, 1, 1)   # for what has always been public
 PART = r"\d{4}(?:-\d\d(?:-\d\d)?)?"
@@ -35,6 +38,15 @@ def text(label, **options):
 
 def number(label, **options):
     return models.PositiveIntegerField(label, null=True, blank=True, **options)
+
+
+def our_species():
+    """
+    A row of the gallery's species list: a species, or "Xyleborus sp. undetermined" when only the genus is known. It holds the
+    species ID, like the images do, and the database does not guard it: the list is sometimes made again from its files.
+    """
+    return models.ForeignKey("beetles_app.Taxon", models.DO_NOTHING, to_field="valid_species_id", db_constraint=False,
+                             null=True, blank=True, related_name="+", verbose_name="Species")
 
 
 def days_in(when):
@@ -177,17 +189,50 @@ class Sample(models.Model):
         return f"UFIFAS:UFFE:{self.pk}"
 
 
+class Name(models.Model):
+    """
+    A name in the lab's species list, and which entry of ours it is (names.py). Its id is the lab's number for it. When that
+    cannot be found for sure, a person decides, once. All samples that came with the name have the same `taxon`.
+    """
+    class Found(models.TextChoices):
+        SAME = "same", "The same name"
+        OLDER = "older", "An older name"
+        GROUP = "group", "Only the group is known"
+        OTHER_YEAR = "year", "The same name from another year"
+        OTHERWISE = "otherwise", "Written another way"
+        NOT_FOUND = "not found", "Not found"
+
+    name = text("Name at the lab")
+    taxon = our_species()   # empty: nobody has decided yet, or it is not in our list
+    found = models.CharField(max_length=10, choices=Found.choices, default=Found.NOT_FOUND)
+    candidates = models.JSONField(default=list)   # the species IDs of ours that it can be, the best first
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, related_name="+")
+    decided_at = models.DateTimeField(null=True)
+    history = HistoricalRecords()   # of what people decided
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def sure(self):
+        """The species ID, when what was found needs nobody to look at it. Else None."""
+        certain = self.found in (self.Found.SAME, self.Found.OLDER, self.Found.GROUP) and len(self.candidates) == 1
+        return self.candidates[0] if certain else None
+
+    @property
+    def stamp(self):
+        """Goes along with a page, to notice that somebody else has decided since."""
+        return self.decided_at.isoformat() if self.decided_at else ""
+
+
 class Identification(models.Model):
     """
-    What somebody says that a sample is. One of them counts (is_current) and the earlier ones stay.
-
-    `taxon` is a row of the gallery's species list: a species, or "Xyleborus sp. undetermined" when only the genus is known. It
-    is empty as long as the name given is not in the list. It holds the species ID, like the images do, and the database
-    does not guard it: the species list is sometimes made again from its files.
+    What somebody says that a sample is. One of them counts (is_current) and the earlier ones stay. `taxon` is empty as long as
+    the name given is not in our list, and it follows `name` for as long as there is one.
     """
     sample = models.ForeignKey(Sample, models.CASCADE, related_name="identifications")
-    taxon = models.ForeignKey("beetles_app.Taxon", models.DO_NOTHING, to_field="valid_species_id", db_constraint=False,
-                              null=True, blank=True, related_name="+", verbose_name="Species")
+    taxon = our_species()
+    name = models.ForeignKey(Name, models.PROTECT, null=True, blank=True, related_name="identifications", editable=False)
     scientificName = text("Name as given")   # with its author, the way it was said at the time
     verbatimIdentification = text("Name on the label")
     typeStatus = text("Type status")

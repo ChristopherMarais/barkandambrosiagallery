@@ -286,6 +286,7 @@ class PerTabPermissionsTests(PageBehaviourCase):
             ("taxonomy", "edit", areas.FACTS, "taxonomy_edit", False),
             ("taxonomy", "data", areas.BULK_FACTS, "taxonomy_data", False),
             ("samples", "browse", areas.SAMPLES_BROWSE, "samples", False),
+            ("samples", "names", areas.SAMPLES_EDIT, "samples_names", False),
             ("samples", "data", areas.SAMPLES_LOAD, "samples_data", False),
             ("ai", "identify", areas.AI_IDENTIFY, "tool_classify", True),
             ("ai", "predictions", areas.PREDICTIONS, "upload_predictions", False),

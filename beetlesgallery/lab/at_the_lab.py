@@ -16,7 +16,7 @@ from django.utils import timezone
 
 from .models import LONG_AGO, Event, Identification, Sample, Vial, days_in
 
-RECORDS = "resources"
+RECORDS, NAMES = "resources", "taxa"
 
 # The fields of a record at the lab, in the lab's order, and what people call them
 FIELDS = {
@@ -60,7 +60,7 @@ class Table(NamedTuple):
 
 TABLES = {
     RECORDS: Table("samples", "uffeID", list(FIELDS)[1:]),
-    "taxa": Table("names in the lab's species list", "taxonID", """
+    NAMES: Table("names in the lab's species list", "taxonID", """
         scientificNameID acceptedNameUsageID parentNameUsageID originalNameUsageID nameAccordingToID namePublishedInID
         taxonConceptID scientificName acceptedNameUsage parentNameUsage originalNameUsage nameAccordingTo namePublishedIn
         namePublishedInYear higherClassification taxonKingdom taxonPhylum taxonClass taxonOrder taxonFamily taxonSubfamily
@@ -155,7 +155,7 @@ class Reader:
     def __init__(self, rows):
         """`rows(table)` gives the values of all rows of a table of the lab, with their number."""
         self.odd, self.disagree, self.no_place = [], [], Counter()
-        self.names = {number: one_line(row.get("scientificName")) for number, row in rows("taxa")}
+        self.names = {number: one_line(row.get("scientificName")) for number, row in rows(NAMES)}
 
         people = defaultdict(set)   # two people have the same user name there
         for _, row in rows("users"):
