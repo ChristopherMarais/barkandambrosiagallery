@@ -102,9 +102,9 @@ def narrow(rows, asked, visible, private):
             rows = rows.filter(**{field: asked[name]})
     if "species" in asked:
         rows = rows.filter(current__taxon__scientific_name__icontains=asked["species"].strip())
-    if asked.get("identification") == "unlisted":
-        rows = rows.filter(current__taxon__id=None).exclude(Q(current__id=None) | Q(
-            current__scientificName="", current__verbatimIdentification=""))
+    if asked.get("identification") == "unlisted":   # (said positively: exclude() takes the database 13 seconds)
+        rows = rows.filter(Q(current__scientificName__gt="") | Q(current__verbatimIdentification__gt=""),
+                           current__taxon__id=None)
     elif asked.get("identification") == "none":
         rows = rows.filter(Q(current__id=None) | Q(current__taxon__id=None, current__scientificName="",
                                                    current__verbatimIdentification=""))

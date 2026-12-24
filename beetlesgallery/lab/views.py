@@ -51,18 +51,24 @@ def samples(request):
     sort = sort if sort in browse.SORTS else "newest"
 
     rows, problems = browse.narrow(visible, asked, visible, private)
-    if "q" in asked:   # looking through all the text is the slow part: do it once, not for every count and page
-        rows = visible.filter(pk__in=list(rows.values_list("pk", flat=True)))
-    counts = rows.aggregate(samples=Count("id"), vials=Count("vial__number", distinct=True))
-    if not counts["samples"] and not asked:
-        return render(request, "lab/samples.html", {"nothing_loaded": True})
+    if asked:   # searching and filtering is the slow part: do it once, then count and page what it found
+        found_here = list(rows.values_list("pk", "vial__number"))
+        rows = visible.filter(pk__in=[pk for pk, _ in found_here])
+        counts = {"samples": len(found_here), "vials": len({number for _, number in found_here} - {None})}
+    else:
+        counts = rows.aggregate(samples=Count("id"), vials=Count("vial__number", distinct=True))
+        if not counts["samples"]:
+            return render(request, "lab/samples.html", {"nothing_loaded": True})
 
-    pages = Paginator(with_everything(browse.ordered(rows, sort, asked)), PER_PAGE)
+    # First which ones are on the page, then everything about those: sorting whole rows is three times as slow
+    pages = Paginator(browse.ordered(rows, sort, asked).values_list("pk", flat=True), PER_PAGE)
     pages.count = counts["samples"]   # counted already
     page = pages.get_page(request.GET.get("page"))
+    here = list(page.object_list)
+    by_number = {sample.pk: sample for sample in read(with_everything(visible.filter(pk__in=here)))}
     lines = [{"sample": sample, "name": shown.species(sample.current, link), "place": shown.place(sample.vial.event),
               "when": shown.day(sample.vial.event.eventDate), "private": private and not sample.vial.is_public}
-             for sample in read(page)]
+             for sample in (by_number[pk] for pk in here)]
 
     offered = browse.choices(visible, asked)
     chips = []
