@@ -17,10 +17,9 @@ from functools import lru_cache
 from importlib import resources
 from xml.sax.saxutils import escape, quoteattr
 
-from django.db import connection, transaction
-
 from beetlesgallery.beetles_app.game_taxa import is_placeholder_genus, is_placeholder_species
 
+from .locking import one_moment
 from .models import Identification, Sample
 from .visible import read, with_everything
 
@@ -266,11 +265,7 @@ def write_archive(out, samples, *, day, with_private, site):
     Write the archive of these samples (from visible_samples, or narrowed from it) into the file `out`. It takes a few queries,
     whatever their number, and the rows go by one at a time. Says how many samples there are in it.
     """
-    outermost = not connection.in_atomic_block
-    with transaction.atomic():
-        if outermost:   # both files from the same moment, even if a load ends in between
-            with connection.cursor() as cursor:
-                cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+    with one_moment():
         found = read(with_everything(samples).order_by("pk").iterator(chunk_size=2000))
         # An event is called after its first sample in the file: its own number can be the one of a private sample
         events = {}

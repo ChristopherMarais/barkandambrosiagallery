@@ -10,12 +10,12 @@ database knows when each sample was edited last. The file lists what it left alo
 """
 from itertools import islice
 
-from django.db import connection, transaction
 from django.db.models import Max, Q
 
 from .at_the_lab import FIELDS, NAMES, RECORDS, SAME, Reader, lab_values, letters
 from .darwin_core import name_of
 from .loading import samples_here
+from .locking import one_moment
 from .models import Identification, Name, Row, Update
 from .names import RANKS, filled, words
 from .visible import read, with_everything
@@ -152,11 +152,7 @@ def write(out, samples, *, since, day):
     Write the file into `out`, for these samples (from visible_samples, with the removed ones), a few at a time. Says how many
     of them somebody has touched here since the switch day.
     """
-    outermost = not connection.in_atomic_block
-    with transaction.atomic():
-        if outermost:   # all of it from the same moment
-            with connection.cursor() as cursor:
-                cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+    with one_moment():
         as_of, species_list, numbers, projects = samples_here()["newest"], SpeciesList(), [], set()
         reader = Reader(lambda table: () if table == RECORDS else Row.objects.filter(table=table).values_list("number", "values"))
         last = {(table, number): at for table, number, at in   # when each beetle and each vial was updated last

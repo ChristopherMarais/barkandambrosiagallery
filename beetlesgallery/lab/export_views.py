@@ -1,4 +1,4 @@
-"""Samples, Data: take samples out, as a Darwin Core Archive (darwin_core.py) or for the lab's old site (old_site.py; docs/samples.md)."""
+"""Take samples out: as a Darwin Core Archive (darwin_core.py), for the lab's old site (old_site.py), or as a table (table.py)."""
 import io
 import tempfile
 
@@ -9,11 +9,14 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
-from beetlesgallery.beetles_app.areas import SAMPLES_LOAD, area_required
+from beetlesgallery.beetles_app.areas import SAMPLES_DOWNLOAD, SAMPLES_LOAD, area_required
 
-from . import old_site
+from . import browse, old_site
 from .darwin_core import write_archive
+from .locking import one_moment
 from .models import SwitchDay
+from .table import in_order, write_table
+from .views import asked_for, page_of
 from .visible import public_samples, visible_samples
 
 
@@ -55,3 +58,18 @@ def samples_old_site(request):
     out.seek(0)
     return FileResponse(out.detach(), as_attachment=True, filename=f"samples_for_the_old_site_{day.isoformat()}.sql",
                         content_type="application/sql")
+
+
+@never_cache
+@area_required(SAMPLES_DOWNLOAD)
+@require_GET
+def samples_table(request):
+    """What the list of samples has for this address, with all of its pages, as a table for Excel."""
+    asked, visible, rows, _, sort = asked_for(request)
+    out = tempfile.TemporaryFile()
+    with one_moment():
+        numbers = list(browse.ordered(rows, sort, asked).values_list("pk", flat=True))
+        write_table(out, in_order(visible, numbers), lambda sample: request.build_absolute_uri(page_of(sample)))
+    out.seek(0)
+    return FileResponse(out, as_attachment=True, filename=f"samples_{timezone.localdate().isoformat()}.xlsx",
+                        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")

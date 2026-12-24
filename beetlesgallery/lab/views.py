@@ -17,13 +17,34 @@ from .at_the_lab import RECORDS
 from .models import Identification, Row, Update, Vial
 from .visible import read, visible_samples, with_everything
 
-PER_PAGE = 50
+PER_PAGE = 50   # in the list; the table for Excel (export_views.py) has all of them
 OTHER_VIALS = 20   # of the same collecting event, on the page of a vial; the list has all of them
 
 
 def may_edit(user):
     """Whether this person can change samples here now, and add them."""
     return has_area(user, SAMPLES_EDIT) and editing.is_open()
+
+
+def asked_for(request):
+    """
+    What the address of the list asks for: (the search and the filters, the samples to look among, the ones found, what could not be
+    understood, the order).
+    """
+    private, asked = has_area(request.user, SAMPLES_PRIVATE), browse.read(request.GET)
+    if not private:
+        for name in browse.FOR_INSIDERS:
+            asked.pop(name, None)
+    if not links.sees_images(request.user):
+        asked.pop("images", None)
+    visible = removed_samples(request.user) if "removed" in asked else visible_samples(request.user)
+    rows, problems = browse.narrow(visible, asked, visible, private, request.user)
+    sort = request.GET.get("sort", "")
+    return asked, visible, rows, problems, sort if sort in browse.SORTS else "newest"
+
+
+def removed_samples(user):
+    return visible_samples(user, removed=True).filter(gone_since__isnull=False)
 
 
 @never_cache
@@ -33,18 +54,7 @@ def samples(request):
     """The list of samples, with a search box and filters that are all kept in the address."""
     private, images = has_area(request.user, SAMPLES_PRIVATE), links.sees_images(request.user)
     link, can_edit = has_area(request.user, TAXONOMY_BROWSE), may_edit(request.user)
-    asked = browse.read(request.GET)
-    if not private:
-        for name in browse.FOR_INSIDERS:
-            asked.pop(name, None)
-    removed = visible_samples(request.user, removed=True).filter(gone_since__isnull=False)
-    visible = removed if "removed" in asked else visible_samples(request.user)
-    if not images:
-        asked.pop("images", None)
-    sort = request.GET.get("sort", "")
-    sort = sort if sort in browse.SORTS else "newest"
-
-    rows, problems = browse.narrow(visible, asked, visible, private, request.user)
+    asked, visible, rows, problems, sort = asked_for(request)
     if asked:   # searching and filtering is the slow part: do it once, then count and page what it found
         found_here = list(rows.values_list("pk", "vial__number"))
         rows = visible.filter(pk__in=[pk for pk, _ in found_here])
@@ -58,12 +68,12 @@ def samples(request):
     pages = Paginator(browse.ordered(rows, sort, asked).values_list("pk", flat=True), PER_PAGE)
     pages.count = counts["samples"]   # counted already
     page = pages.get_page(request.GET.get("page"))
-    here = list(page.object_list)
-    by_number = {sample.pk: sample for sample in read(with_everything(visible.filter(pk__in=here)))}
+    numbers = list(page.object_list)
+    by_number = {sample.pk: sample for sample in read(with_everything(visible.filter(pk__in=numbers)))}
     pictures = links.count_images(by_number.values(), request.user)
     lines = [{"sample": sample, "images": pictures[sample.pk], "place": shown.place(sample.vial.event),
               "when": shown.day(sample.vial.event.eventDate), "private": private and not sample.vial.is_public}
-             for sample in (by_number[pk] for pk in here if pk in by_number)]   # a load in between can have hidden one
+             for sample in (by_number[pk] for pk in numbers if pk in by_number)]   # a load in between can have hidden one
 
     offered = browse.choices(visible, asked)
     chips = []
@@ -85,12 +95,14 @@ def samples(request):
                 said = visible.filter(current__name=browse.a_number(said)).values_list("current__name__name", flat=True).first() or said
             chips.append({"label": browse.LABELS[name], "value": said, "without": without.urlencode()})
 
-    among_removed = request.GET.copy()
+    here = request.GET.copy()
+    here.pop("page", None)
+    among_removed, removed = here.copy(), removed_samples(request.user)
     among_removed["removed"] = "1"
     is_there = not lines and browse.narrow(removed, asked, removed, private, request.user)[0].exists()
     return render(request, "lab/samples.html", {
         "counts": counts, "page": page, "lines": lines, "asked": asked, "chips": chips, "problems": problems,
-        "among_removed": is_there and among_removed.urlencode(),
+        "here": here.urlencode(), "among_removed": is_there and among_removed.urlencode(),
         "choices": offered, "private": private, "images": images, "link": link, "can_edit": can_edit,
         "sorts": [(key, label) for key, (label, _) in browse.SORTS.items()], "sort": sort,
     })

@@ -11,8 +11,8 @@ The code asks one question, `has_area(user, key)` (`beetles_app/areas.py`):
 2. The switch was **given** to this person, or **taken away** from them: that decides. For the lab's samples one switch
    needs another: taking "Browse samples" away takes "See private samples" away too, even if that one was given (`NEEDED`).
 3. The person was given a switch that includes this one: yes. (Editing names and records includes boxes; bulk
-   validation includes validating one at a time; seeing private samples includes browsing them, and loading or
-   editing samples includes both.)
+   validation includes validating one at a time; seeing private samples includes browsing them, downloading, editing or
+   loading samples includes both, and loading includes downloading.)
 4. Otherwise the switch's **default** for the whole site:
    - "Visitors too": yes for everybody, signed in or not;
    - "Every account": yes for a signed-in account;

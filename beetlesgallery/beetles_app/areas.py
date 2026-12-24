@@ -54,7 +54,9 @@ GAME_PLAY, GAME_FLAG, GAME_STATISTICS, GAME_UNLOCKS, GAME_EXPERTISE, GAME_HISTOR
     "game_play", "game_flag", "game_statistics", "game_unlocks", "game_expertise", "game_history", "game_admin",
 )
 MY_DATA, ACCESS_REQUESTS = "my_data", "access_requests"
-SAMPLES_BROWSE, SAMPLES_PRIVATE, SAMPLES_EDIT, SAMPLES_LOAD = "samples_browse", "samples_private", "samples_edit", "samples_load"
+SAMPLES_BROWSE, SAMPLES_PRIVATE, SAMPLES_DOWNLOAD, SAMPLES_EDIT, SAMPLES_LOAD = (
+    "samples_browse", "samples_private", "samples_download", "samples_edit", "samples_load",
+)
 PATHOGENS_VIEW, PATHOGENS_DOWNLOAD, PATHOGENS_PROPOSALS = (
     "pathogens_view", "pathogens_download", "pathogens_proposals",
 )
@@ -170,9 +172,11 @@ SWITCHES = (
            "samples", "browse", TICKED, SITE_TOOLS, site_tool=True),
     Switch(SAMPLES_PRIVATE, "See private samples", "Also see samples that are not public, and the lab notes (includes browsing samples).",
            "samples", "browse", TICKED, SITE_TOOLS, site_tool=True),
+    Switch(SAMPLES_DOWNLOAD, "Download samples", "Download what a search in the samples finds as a table for Excel (includes seeing private samples).",
+           "samples", "browse", TICKED, SITE_TOOLS, site_tool=True),
     Switch(SAMPLES_EDIT, "Edit samples", "Add, correct, move and remove samples, and say which of our species a name is (includes seeing private samples).",
            "samples", "names", TICKED, SITE_TOOLS, site_tool=True),
-    Switch(SAMPLES_LOAD, "Load samples", "Load a copy of the lab's database, after a check of what it updates (includes seeing private samples).",
+    Switch(SAMPLES_LOAD, "Load samples", "Load a copy of the lab's database, after a check of what it updates, and take samples out (includes downloading and seeing private samples).",
            "samples", "data", TICKED, SITE_TOOLS, site_tool=True),
     Switch(AI_IDENTIFY, "Identify with IBBI-AI", "Upload or choose a photo to identify beetles with IBBI-AI.",
            "ai", "identify", VISITORS, PUBLIC),
@@ -243,7 +247,7 @@ GROUP_OF = {key: group_of(key) for key in KEYS}
 REQUESTABLE = [s.key for s in SWITCHES if s.default == TICKED and not s.site_tool]
 # Areas that come with another one: editing names and records includes boxes; bulk validation includes validating one at a time;
 # Facts from publications includes all seven per-category fact editing switches; seeing private samples includes browsing, and
-# editing samples and loading them each include both.
+# downloading, editing and loading samples each include both. Loading includes downloading: it also takes all samples out.
 INCLUDED = {
     BOXES: {ANNOTATE},
     VALIDATE: {BULK_VALIDATE},
@@ -254,12 +258,13 @@ INCLUDED = {
     FACTS_SIZE: {FACTS},
     FACTS_TRAITS: {FACTS},
     FACTS_DNA: {FACTS},
-    SAMPLES_BROWSE: {SAMPLES_PRIVATE, SAMPLES_EDIT, SAMPLES_LOAD},
-    SAMPLES_PRIVATE: {SAMPLES_EDIT, SAMPLES_LOAD},
+    SAMPLES_BROWSE: {SAMPLES_PRIVATE, SAMPLES_DOWNLOAD, SAMPLES_EDIT, SAMPLES_LOAD},
+    SAMPLES_PRIVATE: {SAMPLES_DOWNLOAD, SAMPLES_EDIT, SAMPLES_LOAD},
+    SAMPLES_DOWNLOAD: {SAMPLES_LOAD},
 }
 # The switches for the lab's samples are layers: {a switch: the one it does nothing without}. When that one was taken away
 # from somebody, this one is gone too, even if it was given. (Elsewhere the two are apart: annotating works without boxes.)
-NEEDED = {SAMPLES_PRIVATE: SAMPLES_BROWSE, SAMPLES_EDIT: SAMPLES_PRIVATE, SAMPLES_LOAD: SAMPLES_PRIVATE}
+NEEDED = {SAMPLES_PRIVATE: SAMPLES_BROWSE, SAMPLES_DOWNLOAD: SAMPLES_PRIVATE, SAMPLES_EDIT: SAMPLES_PRIVATE, SAMPLES_LOAD: SAMPLES_PRIVATE}
 # The "Staff" preset on the account page (what a curator usually needs); every box can still be changed one by one.
 # Before areas were granted one by one, a curator ("staff") had these.
 CURATOR_AREAS = [BOXES, ANNOTATE, VALIDATE, AI_RECOMMEND, UPLOAD, UPDATE, INTERACTIONS]
