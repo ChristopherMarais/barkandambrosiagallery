@@ -103,11 +103,14 @@ def country_code(name):
 
 
 def in_standard_words(text, words):
-    """The words for what is in the text. The text itself when there is anything else in it: a doubt, or a word we do not know."""
-    said = [word for word in re.findall(r"[^\W\d_]+|\?", text.casefold()) if word != "and"]
-    if not said or not words.keys() >= set(said):
+    """
+    The words for what is in the text; "2 f, 0 m" has only females. The text itself when there is anything else in it: a doubt,
+    or a word we do not know.
+    """
+    said = [(count, word) for count, word in re.findall(r"(\d*)\s*([^\W\d_]+|\?)", text.casefold()) if word != "and"]
+    if not said or not words.keys() >= {word for _, word in said}:
         return text
-    return " | ".join(sorted({words[word] for word in said}))
+    return " | ".join(sorted({words[word] for count, word in said if count.strip("0") or not count}))
 
 
 def when_parts(event_date):

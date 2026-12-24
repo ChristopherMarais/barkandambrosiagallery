@@ -14,6 +14,7 @@ import io
 import json
 import logging
 import sqlite3
+import time
 from collections import Counter
 from itertools import groupby, islice
 
@@ -27,7 +28,7 @@ from django.utils import timezone
 from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 
 from . import locking
-from .at_the_lab import OF_THE_NAME, OF_THE_SAMPLE, RECORDS, TABLES, Reader, vial_number
+from .at_the_lab import OF_THE_NAME, OF_THE_SAMPLE, PROJECT_NAMES, RECORDS, TABLES, WHOLE_NUMBERS, Reader, letters, vial_number, whole
 from .models import Event, Identification, Load, Name, Project, Row, Sample, SwitchDay, Update, Vial
 from .names import OurNames, look_up_all, settle
 
@@ -37,10 +38,17 @@ ROWS_AT_ONCE = VIALS_AT_ONCE = 500
 MANY_GONE, MANY_UPDATED = 0.01, 0.2   # parts of the samples here: more than this is worth a warning
 LISTED = 500                          # how many odd things a report names; it always says how many there are
 ENDED = "Samples are entered here now, so copies of the lab's database are not loaded any more."
+# A file can be made to become much more than it is, or to keep the server busy. The lab's own is far from all of these.
+LONGEST = 1_000_000                   # bytes in one value
+MOST = 300_000_000                    # letters in all that is taken
+SECONDS = 60                          # to read it
 
 
 class Unusable(Exception):
     """The file cannot be loaded. The text is for the person who uploaded it."""
+
+    def __init__(self, text):
+        super().__init__(text.replace("\0", " ")[:300])   # it can have a value of the file in it
 
 
 # 1. Take what we keep out of the file
@@ -69,14 +77,23 @@ def take(data):
     """What we keep of an SQLite file with the lab's database, packed, and what to know about the rest of it."""
     if not data.startswith(b"SQLite format 3\0"):
         raise Unusable("This is not an SQLite database.")
-    copy = sqlite3.connect(":memory:")
+    if data[18:20] == b"\2\2":   # it says that new values go to a second file first (WAL), and then SQLite does not open it in memory
+        data = data[:18] + b"\1\1" + data[20:]
+    copy, stop_at = sqlite3.connect(":memory:"), time.monotonic() + SECONDS
     try:
         copy.deserialize(data)
-        copy.execute("PRAGMA trusted_schema = OFF")   # nothing in somebody's file gets to run
+        copy.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, LONGEST)
+        copy.set_progress_handler(lambda: time.monotonic() > stop_at, 100_000)   # yes: stop
+        for rule in ("trusted_schema = OFF", "ignore_check_constraints = ON"):   # nothing in somebody's file gets to run
+            copy.execute(f"PRAGMA {rule}")
         if copy.execute("PRAGMA quick_check(1)").fetchone()[0] != "ok":
             raise Unusable("The file is damaged. Please make the copy again.")
         return pack(copy), about(copy)
+    except sqlite3.DataError as error:
+        raise Unusable("There is a value in the file that is too long.") from error
     except sqlite3.DatabaseError as error:
+        if time.monotonic() > stop_at:
+            raise Unusable("It takes too long to read the file.") from error
         raise Unusable("The file is damaged. Please make the copy again.") from error
     finally:
         copy.close()
@@ -84,7 +101,7 @@ def take(data):
 
 def pack(copy):
     """Our tables and columns: for each table a line [its name, the number of rows], and then a line for every row."""
-    packed, tables = io.BytesIO(), tables_in(copy)
+    packed, tables, left = io.BytesIO(), tables_in(copy), MOST
     with gzip.open(packed, "wt", encoding="utf-8", compresslevel=6) as out:
         for name, table in TABLES.items():
             if name not in tables:
@@ -98,9 +115,13 @@ def pack(copy):
             print(json.dumps([name, rows]), file=out)
             for row in copy.execute(f"""SELECT {', '.join(f'"{column}"' for column in columns)} FROM "{name}" """):
                 try:
-                    print(json.dumps(row, allow_nan=False), file=out)
+                    line = json.dumps(row, allow_nan=False)
                 except (TypeError, ValueError):
                     raise Unusable(f"The table {name} holds something that is not text or a number.") from None
+                print(line, file=out)
+                left -= len(line)
+                if left < 0:
+                    raise Unusable("There is more in the file than can be loaded.")
     return packed.getvalue()
 
 
@@ -116,7 +137,7 @@ def about(copy):
             quoted = name.replace('"', '""')
             if rows := copy.execute(f'SELECT count(*) FROM "{quoted}"').fetchone()[0]:
                 other_tables.append([name, rows])
-    return {"newest": newest, "new_columns": new_columns, "other_tables": other_tables}
+    return {"newest": newest and str(newest).replace("\0", " ")[:19], "new_columns": new_columns, "other_tables": other_tables}
 
 
 def tables_in(copy):
@@ -237,12 +258,17 @@ def tables_of(load):
 def as_row(name, row):
     """A row of the file as (its number, {column: value}), without what is not filled in."""
     number, *values = row
-    if type(number) is not int or not 0 <= number < 2 ** 31:
+    number = whole(number)
+    lowest = 1 if name == RECORDS else 0   # the number of a sample is its id here
+    if type(number) is not int or not lowest <= number < 2 ** 31:
         raise Unusable(f"The table {name} has a row with the number {number}.")
-    row = {column: value for column, value in zip(TABLES[name].columns, values) if value is not None}
+    row = {column: whole(value) if column in WHOLE_NUMBERS else value
+           for column, value in zip(TABLES[name].columns, values) if value is not None}
     for column, value in row.items():
         if isinstance(value, str) and "\0" in value:
             raise Unusable(f"The table {name}, row {number}: the text in {column} is damaged.")
+        if column in PROJECT_NAMES and len(str(value)) > 255:
+            raise Unusable(f"The table {name}, row {number}: the text in {column} is longer than 255 letters.")
     return number, row
 
 
@@ -336,10 +362,10 @@ def make_samples():
 
 def bring_projects_up_to_date(wanted):
     """{the letters of its name: our number for it}. They keep their numbers, because addresses of pages can have them."""
-    here = {project.name.casefold(): project for project in Project.objects.all()}
+    here = {letters(project.name): project for project in Project.objects.all()}
     ours = {}
     for name, values in wanted.items():
-        project = here.pop(values["name"].casefold(), None) or Project()
+        project = here.pop(name, None) or Project()
         for field, value in values.items():
             setattr(project, field, value)
         project.save()

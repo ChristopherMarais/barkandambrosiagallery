@@ -252,6 +252,18 @@ class OneLikeItTests(AddPageCase):
         self.assertRedirects(self.page, reverse("samples_vial", args=[7]))
         self.assertEqual((Event.objects.count(), Event.objects.get().vials.count()), (1, 3))
 
+    def test_there_is_nothing_to_choose_when_the_event_has_more_vials(self):
+        """With another day, the new vial is from another event. The others stay as they are."""
+        there = make_sample(vial=6, eventDate="2019", identifiedBy="Roe, Rick", dateIdentified="2020", species="Alius unus")
+        Vial.objects.filter(number=5).update(event=there.vial.event)
+        self.add_page(there)
+        self.assertNotContains(self.page, 'name="only"')
+        self.send(scientificName="Fictus minor", eventDate="2021")   # the day that it was identified on came along
+        self.assertEqual(self.problems(), {"dateIdentified": "That is before it was collected: 2021."})
+        self.send(dateIdentified="2022")
+        self.assertSaved("Saved as vial 7. Write this number on it.")
+        self.assertEqual([vial.event.eventDate for vial in Vial.objects.select_related("event").order_by("number")], ["2019", "2019", "2021"])
+
     def test_that_one_is_corrected_in_the_meantime(self):
         self.add_page(self.there)
         editing.save_vial(self.there.vial_id, {"country": ("Norway", "Sweden"), "locality": ("Old Mill", "New Mill")}, self.superuser)
