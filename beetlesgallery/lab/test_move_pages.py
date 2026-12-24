@@ -194,7 +194,7 @@ class MovePageTests(MovePageCase):
         self.open(MOVE, self.one)
         editing.move(1, 7, self.superuser)
         self.send(numbered="none")
-        self.assertEqual(self.problems(), {"": "Somebody else moved it in the meantime. Now it is in vial 7."})
+        self.assertEqual(self.problems(), {"": "It was moved in the meantime. Now it is in vial 7."})
         self.assertEqual(Sample.objects.get(pk=1).vial, self.far.vial)
         self.send()
         self.assertSaved("Moved. It is not in a vial any more.")

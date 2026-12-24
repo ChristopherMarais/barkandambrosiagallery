@@ -151,18 +151,30 @@ People with "Edit samples" then have these buttons on the page of a vial:
   14.vi.2017, but not 6/7/2017: that is in June for some and in July for others. Coordinates are 29.6516, -82.3248, or
   N 29.65 W 82.32, or 29°39'06"N 82°19'29"W.
 - **Questions.** What looks like a mistake is not saved yet. The page says what it is, and what it could be instead. To save again
-  is the answer that it is right. That goes for a country that is written another way here or that we do not know, for
-  coordinates that would fit the other places in the country with another sign or the other way round, for a project that is not
-  there yet, for a species name that is not in our list, and for a beetle that was identified before it was collected. An answer is
-  to that one question: when it became another one, because of what somebody else saved, the page asks again.
+  is the answer that it is right. The questions are about:
+  - a word that is almost the same as one that was written at least three times: "Stockhlom". Each of them is asked about once. With
+    another number in it ("Plot 2") it is another word;
+  - a country that is written another way here, or that we do not know;
+  - coordinates that would fit the other places in the country with another sign or the other way round, or that are more than 25
+    degrees from the country. Where a country is, the time zone database says (`tzdata`, where the names of the countries come from
+    too): it has a city for each time zone;
+  - a project that is not there yet;
+  - a species name that is not in our list. A name that waits for a decision already is only asked about when there is something in
+    our list that it can be;
+  - a beetle that was identified before it was collected, and more females and males than beetles.
+
+  An answer is to that one question: when it became another one, because of what somebody else saved, the page asks again. Which
+  questions there are, and how strict they are, was tried with all records of the lab: each has to be right most of the time, or
+  people stop to read them.
 - **Public from a later day.** That day is after today. An older one is a typing mistake, and would make the vial public at once.
 - **Two people at once.** Only the fields that somebody changed are saved, so two people can work on the same vial. When both
   changed the same field, the second one is told what it says now, and decides. The page also says so before it saves when somebody
-  else identified the beetle again, when other vials are from the event by now, or when another beetle came into a vial that is made
+  identified the beetle again, when other vials are from the event by now, or when another beetle came into a vial that is made
   public, and what is typed is about that. All other fields say what is there now when the page comes back, and who changes their mind
   then changes that. To look at what somebody typed and to save it is one step, and nobody else saves anything in between.
 - **How many** is at least 1, or empty when nobody counted them. The lab has many samples with 0. Those stay as they are.
-- **Back in the browser** shows what is there now, and not what somebody chose before (`autocomplete="off"` on the form).
+- **Back in the browser** shows what is there now, and not what somebody chose before (`autocomplete="off"` on the form). A page that
+  the browser kept as it was when they saved is fetched again.
 - **Names.** What somebody types is looked up in the same way as a name of the lab (see below). A name that is not in our list stays
   as it was typed, and waits in Samples, Names until somebody decides.
 - **What nobody touched stays as it is**, also when it is something from the lab that nobody could type here.

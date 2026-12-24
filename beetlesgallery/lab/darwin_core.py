@@ -9,9 +9,11 @@ samples nothing points to a private one, just as on the pages of the section.
 """
 import io
 import json
+import math
 import re
 import unicodedata
 import zipfile
+from collections import defaultdict
 from decimal import Decimal
 from functools import lru_cache
 from importlib import resources
@@ -99,6 +101,30 @@ def _country_codes():
 def country_code(name):
     """The two letters of ISO 3166-1 for a country's name, or "" when we do not know it."""
     return _country_codes().get(_plain(name), "")
+
+
+@lru_cache(maxsize=1)
+def _time_zones():
+    """{the two letters of a country: [(latitude, longitude)]} of the cities that its time zones are called after, in whole degrees."""
+    listed = (resources.files("tzdata") / "zoneinfo" / "zone.tab").read_text(encoding="utf-8")
+    zones = defaultdict(list)
+    for code, latitude, longitude in re.findall(r"^([A-Z]{2})\t([+-]\d\d)\d+([+-]\d{3})", listed, re.MULTILINE):
+        zones[code].append((int(latitude), int(longitude)))
+    return zones
+
+
+def degrees_away(country, place):
+    """How far a place is from the nearest time zone of this country, along the globe. None when we do not know the country."""
+    def apart(one, other):
+        (north, east), (other_north, other_east) = (map(math.radians, place) for place in (one, other))
+        return math.degrees(math.acos(max(-1, min(1, math.sin(north) * math.sin(other_north)
+                                                  + math.cos(north) * math.cos(other_north) * math.cos(east - other_east)))))
+    return min((apart(place, zone) for zone in _time_zones().get(country_code(country), ())), default=None)
+
+
+def with_a_sex(text):
+    """How many beetles "2 f, 1 m" is about."""
+    return sum(int(count) for count, word in re.findall(r"(\d+)\s*([^\W\d_]+)", text.casefold()) if word in SEXES)
 
 
 def in_standard_words(text, words):

@@ -15,6 +15,7 @@
     {% csrf_token %}
     <button class="hidden" tabindex="-1" aria-hidden="true"></button>{# what Enter presses: without this it is the first suggestion #}
     <input type="hidden" name="sure" value="{{ form.sure|join:" " }}">
+    {% if form.is_bound %}<input type="hidden" name="touched" value="{{ form.changed_data|join:" " }}">{% endif %}
     {% for what, then in form.seen.items %}<input type="hidden" name="seen-{{ what }}" value="{{ then }}">{% endfor %}
     {% if vial %}<input type="hidden" name="vial" value="{{ vial }}">{% endif %}
     {% if form.once %}<input type="hidden" name="once" value="{{ form.once }}">{% endif %}

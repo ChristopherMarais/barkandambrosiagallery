@@ -3,6 +3,7 @@ import io
 import json
 import zipfile
 from datetime import date, timedelta
+from importlib import resources
 from xml.etree import ElementTree
 
 from django.contrib.auth import get_user_model
@@ -14,8 +15,8 @@ from django.utils import timezone
 
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_LOAD, SAMPLES_PRIVATE
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
-from beetlesgallery.lab.darwin_core import (IDENTIFICATION, OCCURRENCE, SEXES, STAGES, country_code, everybody,
-                                            in_standard_words, when_parts, write_archive)
+from beetlesgallery.lab.darwin_core import (IDENTIFICATION, OCCURRENCE, SEXES, STAGES, _time_zones, country_code, degrees_away,
+                                            everybody, in_standard_words, when_parts, with_a_sex, write_archive)
 from beetlesgallery.lab.test_tables import DARWIN_CORE
 from beetlesgallery.lab.testing import make_sample, make_species, person
 from beetlesgallery.lab.visible import public_samples, visible_samples
@@ -251,6 +252,24 @@ class SmallThingsTests(SimpleTestCase):
         for name, code in names.items():
             with self.subTest(name=name):
                 self.assertEqual(country_code(name), code)
+
+    def test_how_far_a_place_is_from_a_country(self):
+        for country, place, least, most in (("Norway", (60, 10.7), 0, 2), ("USA", (21, -157.5), 0, 2), ("Fiji", (-17, -179.5), 0, 4),
+                                            ("Norway", (-60, 10.7), 118, 120), ("Norway", (-59, -170), 179, 180), ("China", (53.5, 123.3), 15, 24)):
+            with self.subTest(country=country, place=place):
+                self.assertTrue(least <= degrees_away(country, place) <= most, degrees_away(country, place))
+        self.assertIsNone(degrees_away("Atlantis", (0, 0)))
+        self.assertIsNone(degrees_away("", (0, 0)))
+
+    def test_each_country_with_a_time_zone_has_a_place(self):
+        listed = (resources.files("tzdata") / "zoneinfo" / "iso3166.tab").read_text(encoding="utf-8")
+        without = {line[:2] for line in listed.splitlines() if line and line[0] != "#"} - {*_time_zones()}
+        self.assertEqual(without, {"BV", "HM"})   # two islands where nobody lives
+
+    def test_how_many_females_and_males(self):
+        for text, count in {"2 f, 1 m": 3, "1f 1m": 2, "10 females": 10, "f": 0, "2?": 0, "": 0, "3 F and 2 larvae": 3}.items():
+            with self.subTest(text=text):
+                self.assertEqual(with_a_sex(text), count)
 
     def test_year_month_and_day_only_when_known(self):
         cases = {"": {}, "2017": {"year": 2017}, "2017-06": {"year": 2017, "month": 6},

@@ -106,7 +106,7 @@ def samples_name(request, pk):
     except Name.DoesNotExist:
         raise Http404 from None
     except names.TooLate:
-        problem = "Somebody else decided this in the meantime."
+        problem = "This was decided in the meantime."
     except Busy:
         problem = BUSY
     if request.headers.get("X-Requested-With") != "XMLHttpRequest":

@@ -214,7 +214,8 @@ class MistakesTests(EditPageCase):
         self.open(VIAL, sample)
         soon = timezone.localdate() + timedelta(days=40)
         for field, text, said in (
-                ("eventDate", "6/7/2017", "Write it like 14 Jun 2017, June 2017 or 2017."), ("eventDate", f"{soon:%Y-%m-%d}", "That day is still to come."),
+                ("eventDate", "6/7/2017", "Write it like 14 Jun 2017, June 2017, 2017 or 14 to 28 Jun 2017."), ("eventDate", f"{soon:%Y-%m-%d}", "That day is still to come."),
+                ("eventDate", "28 to 14 Jun 2017", "The last day is before the first."), ("coordinates", "103.715, 30.257", "The latitude comes first: 30.257, 103.715."),
                 ("eventDate", "1017", "That is too long ago."), ("coordinates", "somewhere", "Write it like 29.6516, -82.3248 or 29°39'06\"N 82°19'29\"W."),
                 ("minimumElevationInMeters", "a lot", "Enter a whole number."), ("minimumElevationInMeters", "9001", "less than or equal to 9000"),
                 ("coordinateUncertaintyInMeters", "-1", "greater than or equal to 0"), ("project", "x" * 256, "That is too long for a name.")):
@@ -280,6 +281,74 @@ class QuestionsTests(EditPageCase):
         self.open(VIAL, make_sample(vial=3))
         self.send(country="Freedonia")   # somebody did
         self.assertSaved()
+        self.open(VIAL, make_sample(vial=4))
+        self.send(country="Norwya")   # and one that is known is offered, unlike Freedonia for "Freedonya"
+        self.assertEqual(self.offers("country"), ["Norway"])
+        self.send(country="Freedonya")
+        self.assertEqual((self.problems(), self.offers("country")), ({"country": "We do not know this country."}, []))
+        for number in (5, 6, 7):
+            make_sample(vial=number, country="Norway")
+        self.send(country="Norwayy")   # it is said once
+        self.assertEqual((self.problems(), self.offers("country")), ({"country": "We do not know this country."}, ["Norway"]))
+
+    def test_a_word_that_is_almost_what_others_wrote(self):
+        """A typing mistake: who looks for the samples from Old Milltown does not find it."""
+        for number in (1, 2, 3):
+            make_sample(vial=number, locality="Old Milltown", stateProvince="Plot 1", recordedBy="Doe, Jane")
+        for number in (4, 5):
+            make_sample(vial=number, county="Clayton")
+        sample = make_sample(vial=6)
+        self.open(VIAL, sample)
+        self.send(locality="Old Miltown", recordedBy="Doe, Janne")
+        self.assertEqual(self.problems(), dict.fromkeys(("locality", "recordedBy"), "Nobody wrote it like this before."))
+        self.assertEqual((self.offers("locality"), self.offers("recordedBy")), (["Old Milltown"], ["Doe, Jane"]))
+        self.send(offer=("locality", "Old Milltown"))   # the one is a mistake, and the other is somebody else
+        self.assertSaved()
+        event = Vial.objects.get(number=6).event
+        self.assertEqual((event.locality, event.recordedBy), ("Old Milltown", "Doe, Janne"))
+        self.open(VIAL, make_sample(vial=7))
+        self.send(recordedBy="Doe, Janne")   # that was written before now
+        self.assertSaved()
+        for number in (8, 9, 10):
+            make_sample(vial=number, stateProvince="North Carolina")
+        for field, text in (("stateProvince", "Plot 2"), ("county", "Claytown"), ("stateProvince", "South Carolina")):
+            with self.subTest(field=field, text=text):   # another number, not written often, not that much alike
+                self.open(VIAL, sample)
+                self.send(**{field: text})
+                self.assertSaved()
+
+    def test_a_word_that_was_there_already_is_not_asked_about(self):
+        for number in (1, 2, 3):
+            make_sample(vial=number, locality="Old Milltown")
+        sample = make_sample(vial=4, locality="Old Miltown")
+        self.open(VIAL, sample)
+        self.send(county="Clay")
+        self.assertSaved()
+        self.open(VIAL, sample)
+        self.send(locality="old Miltown")   # and capitals are no other word
+        self.assertSaved()
+
+    def test_a_place_that_is_not_in_the_country(self):
+        """Also when it is the first one from there."""
+        sample = make_sample(vial=1)
+        for country, typed, instead in (("Chile", "33.5, 70.5", ["-33.5, -70.5"]), ("United States", "29.65, 82.32", ["29.65, -82.32"]),
+                                        ("United States", "-82.32, 29.65", ["29.65, -82.32"]), ("Norway", "10.5, 60.5", ["60.5, 10.5"]),
+                                        ("United States", "33.71, 14.36", []), ("United States", "84.57, -81.44", [])):
+            with self.subTest(country=country, typed=typed):
+                self.open(VIAL, sample)
+                self.send(country=country, coordinates=typed)
+                self.assertEqual((self.problems(), self.offers("coordinates")), ({"coordinates": f"That does not look like a place in {country}."}, instead))
+        self.send()   # they know better
+        self.assertSaved()
+
+    def test_a_place_at_the_edge_of_a_large_country(self):
+        for number, (country, typed) in enumerate((("China", "53.5, 123.3"), ("China", "18.2, 109.5"), ("Brazil", "5.2, -60.2"), ("Russia", "66.1, -169.7"),
+                                                   ("United States", "19.1, -155.7"), ("United States", "71.3, -156.8"), ("India", "8.1, 77.5"),
+                                                   ("Freedonia", "0, 0")), 1):
+            with self.subTest(country=country, typed=typed):
+                self.open(VIAL, make_sample(vial=number, country=country))
+                self.send(coordinates=typed)
+                self.assertSaved()
 
     def test_coordinates_that_lost_their_minus_sign_or_are_the_other_way_round(self):
         self.places("Chile", (-33.5, -70.5), (-34, -71), (-33, -70))
@@ -289,15 +358,22 @@ class QuestionsTests(EditPageCase):
                 self.open(VIAL, sample)
                 self.send(country="Chile", coordinates=typed)
                 self.assertEqual((self.problems(), self.offers("coordinates")),
-                                 ({"coordinates": "That is far from the other places in Chile."}, ["-33.5, -70.5"]))
+                                 ({"coordinates": "That does not look like a place in Chile."}, ["-33.5, -70.5"]))
         self.send(offer=("coordinates", "-33.5, -70.5"))
         self.assertSaved()
         self.assertEqual(Vial.objects.get(number=1).event.coordinates, (-33.5, -70.5))
 
-    def test_a_place_far_away_is_only_asked_about_when_it_can_be_that_mistake(self):
+    def test_a_sign_that_makes_a_small_difference(self):
+        """Near the equator only the other places tell."""
+        self.places("Ecuador", (-2, -79), (-2.5, -79.5))
+        self.open(VIAL, make_sample(vial=1))
+        self.send(country="Ecuador", coordinates="2.2, -79.2")
+        self.assertEqual((list(self.problems()), self.offers("coordinates")), (["coordinates"], ["-2.2, -79.2"]))
+
+    def test_a_place_far_from_the_others_is_only_asked_about_when_it_can_be_that_mistake(self):
         self.places("Chile", (-33.5, -70.5))
         sample = make_sample(vial=1)
-        for country, typed in (("Chile", "-53, -71"), ("Chile", "-33, -71"), ("Peru", "33.5, 70.5"), ("", "33.5, 70.5")):
+        for country, typed in (("Chile", "-53, -71"), ("Chile", "-33, -71"), ("", "33.5, 70.5")):
             self.open(VIAL, sample)
             self.send(country=country, coordinates=typed)
             self.assertSaved()
@@ -330,6 +406,9 @@ class QuestionsTests(EditPageCase):
         self.send()
         self.assertSaved()
         self.assertEqual(Vial.objects.get(number=2).project.name, "New survey")
+        self.open(VIAL, sample)
+        self.send(project="New surveys")   # one that is almost called this is enough
+        self.assertEqual(self.offers("project"), ["New survey"])
 
     def test_a_name_that_is_not_in_our_list(self):
         minor = make_species("Fictus minor", scientific_name_authority="Nobody, 1900")
@@ -351,6 +430,15 @@ class QuestionsTests(EditPageCase):
         self.assertEqual((Identification.objects.get().taxon, Name.objects.get(name="Fictus novus").taxon), (None, None))
         names = self.client.get(reverse("samples_names"))
         self.assertContains(names, "Fictus novus")
+        self.open(BEETLE, make_sample(vial=2))
+        self.send(scientificName="Fictus novus")   # that it is not in our list is known by now
+        self.assertSaved()
+        for number in (3, 4):
+            self.open(BEETLE, make_sample(vial=number))
+            self.send(scientificName="Fictus minorr")   # but this may still be a mistake
+            self.assertEqual(self.offers("scientificName"), ["Fictus minor Nobody, 1900"])
+            self.send()
+            self.assertSaved()
 
     def test_a_name_that_somebody_decided_about_is_no_question_any_more(self):
         Name.objects.create(name="Fictus novus", decided_at=timezone.now(), decided_by=self.superuser)   # it is not in our list
@@ -374,6 +462,21 @@ class QuestionsTests(EditPageCase):
         self.open(BEETLE, make_sample(vial=2))   # nobody knows when it was collected
         self.send(dateIdentified="2016")
         self.assertSaved()
+
+    def test_more_females_and_males_than_beetles(self):
+        sample = make_sample(vial=1)
+        for count, sex, together in (("2", "1 f, 2 m", 3), ("1", "1f 1m", 2), ("7", "8 females", 8)):
+            with self.subTest(sex=sex):
+                self.open(BEETLE, sample)
+                self.send(individualCount=count, sex=sex)
+                self.assertEqual(self.problems(), {"individualCount": f"\u201c{sex}\u201d makes {together}."})
+        self.send()
+        self.assertSaved()
+        for number, (count, sex) in enumerate((("3", "1 f, 2 m"), ("9", "1 f, 2 m"), ("", "1 f"), ("4", ""), ("1", "f?"), ("6", "2 f, 9 larvae")), 2):
+            with self.subTest(count=count, sex=sex):   # of some nobody looked
+                self.open(BEETLE, make_sample(vial=number))
+                self.send(individualCount=count, sex=sex, identificationRemarks="seen")
+                self.assertSaved()
 
     def test_what_others_wrote_is_spelled_the_same_way(self):
         for number in (1, 2):
@@ -490,8 +593,8 @@ class TwoPeopleTests(EditPageCase):
         editing.save_vial(sample.vial_id, {"country": ("Norway", "Sweden"), "eventDate": ("2017", ""), "public_from": (None, LONG_AGO)}, self.superuser)
         self.send(country="Finland", eventDate="2018", public="later", public_day="2050-01-01")
         self.assertEqual(self.problems(), {
-            "country": "Somebody else changed this to “Sweden” in the meantime.", "eventDate": "Somebody else made this empty in the meantime.",
-            "public": "Somebody else changed this to “Yes” in the meantime."})
+            "country": "This was changed to “Sweden” in the meantime.", "eventDate": "This was made empty in the meantime.",
+            "public": "This was changed to “Yes” in the meantime."})
         self.assertEqual(Vial.objects.get().event.country, "Sweden")
         self.send()   # now they know
         self.assertSaved()
@@ -539,7 +642,7 @@ class IdentifyAgainTests(EditPageCase):
                                name=Name(name="Fictus minor"))
         self.send(scientificName="Fictus novus", identifiedBy="Roe, Rick")
         problems = self.problems()
-        self.assertEqual(problems[""], "Somebody else identified it in the meantime: Fictus minor, Ames, Bo. Save again if yours should count.")
+        self.assertEqual(problems[""], "It was identified in the meantime: Fictus minor, Ames, Bo. Save again if yours should count.")
         self.assertEqual(set(problems), {"", "scientificName"})
         self.assertEqual(Identification.objects.count(), 2)
         self.send()

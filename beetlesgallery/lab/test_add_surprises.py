@@ -165,7 +165,7 @@ class TypedNumbersTests(AddPageCase):
             self.open(NUMBER, sample)
             editing.save_vial(sample.vial_id, {"number": (5, 12)}, self.superuser)
             self.send(numbered=choice)
-            self.assertEqual(self.problems(), {"numbered": "Somebody else changed this to \u201c12\u201d in the meantime."})
+            self.assertEqual(self.problems(), {"numbered": "This was changed to \u201c12\u201d in the meantime."})
             self.assertEqual(Form(self.page, "sample-form").values["number"], "12")
             self.send()
             self.assertSaved()

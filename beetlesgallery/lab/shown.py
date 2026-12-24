@@ -52,11 +52,20 @@ def read_day(text):
     The opposite: the way eventDate has it. Also for "June 14, 2017", "14-28 Jun 2017", "14.vi.2017" and the ISO way,
     "2017-06-14". None when it is not a date. That goes for 6/7/2017 too: for some that is in June, for others in July.
     """
+    return next(filter(days_in, _ways_to_read(text)), None)
+
+
+def is_backwards(text):
+    """Whether it is from one day to another that was before: "28 to 14 Jun 2017"."""
+    return read_day(text) is None and any(all(map(days_in, when.split("/"))) for when in _ways_to_read(text))
+
+
+def _ways_to_read(text):
+    """What it can mean, the way eventDate has it. Not all of these are days, or in the right order."""
     text = " ".join(text.casefold().split())
-    if len(text) > LONGEST:
-        return None
-    ways = [(text, text)] + [(text[:mark.start()], text[mark.end():]) for mark in re.finditer(r" ?(?:\bto\b|[-\u2013/]) ?", text)]
-    return next(filter(None, (_from_to(_pieces(first), _pieces(last)) for first, last in ways)), None)
+    if len(text) <= LONGEST:
+        ways = [(text, text)] + [(text[:mark.start()], text[mark.end():]) for mark in re.finditer(r" ?(?:\bto\b|[-\u2013/]) ?", text)]
+        yield from filter(None, (_from_to(_pieces(first), _pieces(last)) for first, last in ways))
 
 
 def _pieces(part):
@@ -82,8 +91,7 @@ def _from_to(first, last):
     parts = [(year, month, first[2]), (last[0], last[1] or last[2] and month, last[2])]
     if not all(year and (month or not day) for year, month, day in parts):
         return None
-    when = "/".join(dict.fromkeys("-".join(f"{piece:0{size}}" for piece, size in zip(part, (4, 2, 2)) if piece) for part in parts))
-    return when if days_in(when) else None
+    return "/".join(dict.fromkeys("-".join(f"{piece:0{size}}" for piece, size in zip(part, (4, 2, 2)) if piece) for part in parts))
 
 
 def place(event):

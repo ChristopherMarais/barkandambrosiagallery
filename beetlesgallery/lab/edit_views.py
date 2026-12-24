@@ -144,13 +144,12 @@ def samples_remove(request, number):
 def samples_put_back(request, number):
     sample = found(request, removed=True, pk=number)[0]
     try:
-        with editing.saving():   # what we say about it is still true when it is back
-            if editing.put_back(number, request.user):
-                sample = found(request, pk=number)[0]
-                vial, about = sample.vial, ""
-                if vial.public_from:
-                    about = f" It is {shown.how_public(vial)}{f', like all of vial {vial.number}' if vial.number else ''}."
-                messages.success(request, f"Record {number} is back.{about}")
+        if editing.put_back(number, request.user):
+            sample = found(request, removed=True, pk=number)[0]   # where it is now
+            vial, about = sample.vial, ""
+            if vial.public_from:
+                about = f" It is {shown.how_public(vial)}{f', like all of vial {vial.number}' if vial.number else ''}."
+            messages.success(request, f"Record {number} is back.{about}")
     except (Busy, editing.Closed) as problem:
         messages.error(request, BUSY if isinstance(problem, Busy) else CLOSED)
     return redirect(page_of(sample))
@@ -164,7 +163,7 @@ def samples_written(request):
     name = request.GET.get("field")
     if name not in forms.AGAIN:
         return HttpResponseBadRequest("There is nothing to choose from for this field.")
-    return JsonResponse(forms.written_before(name), safe=False)
+    return JsonResponse(list(forms.written_before(name)), safe=False)
 
 
 @superuser_required

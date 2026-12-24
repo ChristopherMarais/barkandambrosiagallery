@@ -14,8 +14,10 @@ told is what they know from then on: when they change their mind, that is a chan
 
 A vial or a beetle that is new starts as what editing.py makes of one that is there, and people change that (NewForm).
 """
+import re
 from copy import copy
 from datetime import date, timedelta
+from difflib import get_close_matches
 from hashlib import sha256
 from uuid import UUID, uuid4
 
@@ -32,7 +34,7 @@ from beetlesgallery.beetles_app.models import Taxon
 
 from . import editing, names, shown
 from .at_the_lab import OTHER_NAMES, WORDS, letters, tidy
-from .darwin_core import country_code
+from .darwin_core import country_code, degrees_away, with_a_sex
 from .models import Event, Identification, Project, Sample, Update, Vial, days_in
 from .templatetags.lab_names import species
 
@@ -46,8 +48,11 @@ TOO_LOW = {"individualCount": "Leave this empty when nobody counted them."}   # 
 EXAMPLES = {
     "scientificName": "Species or genus", "coordinates": "29.6516, -82.3248", "sex": "1 f, 2 m", "lifeStage": "1 adult, 6 larvae",
     "eventDate": "14 Jun 2017, June 2017, 2017 or 14 to 28 Jun 2017", "dateIdentified": "14 Jun 2017, June 2017 or 2017"}
-NEAR = 3   # degrees
+NEAR = 3   # degrees, for two places in the same part of a country
+OUTSIDE = 25   # degrees from the nearest time zone of a country. In China that is 22 at most
 FAR = 100   # from the highest vial number so far
+OFTEN = 3   # who writes almost the same as what was written this many times, maybe made a typing mistake
+ALIKE = 0.85   # and almost is this much (difflib). In 14 000 collecting events of the lab three of four such words were a mistake
 MOST = 9_999_999   # for a vial number that somebody types. After the largest one that a column can hold there is no next one
 FIRST_YEAR = 1750   # nobody kept beetles with a date before that
 
@@ -58,18 +63,31 @@ ONE_LINE = f"{INPUT} h-11"
 # What was written before
 
 def written_before(name):
-    """What people wrote in this field so far, the most used first."""
+    """{what people wrote in this field so far: how many times}, the most used first. Projects in the order of the alphabet."""
     if name == "project":
-        return list(Project.objects.order_by(Lower("name")).values_list("name", flat=True))
-    return list(COLUMNS[name].model.objects.exclude(**{name: ""}).values_list(name, flat=True)
-                .annotate(times=Count("pk")).order_by("-times", name))
+        return dict(Project.objects.order_by(Lower("name")).values_list("name").annotate(times=Count("vials")))
+    return dict(COLUMNS[name].model.objects.exclude(**{name: ""}).values_list(name).annotate(times=Count("pk")).order_by("-times", name))
 
 
-def spelled(name, text, before):
-    """This text, but with the capitals and spaces that others used for it. Unless those are what somebody wants to correct."""
-    if not text or letters(text) == letters(before):
-        return text
-    return next((written for written in written_before(name) if letters(written) == letters(text)), text)
+def as_others_wrote(name, text, now):
+    """
+    (This text, but with the capitals and spaces that others used for it. What it could be instead, when nobody wrote it before.)
+    Neither when somebody only corrects how it is written now.
+    """
+    if not text or letters(text) == letters(now):
+        return text, []
+    before = written_before(name)
+    known = next((written for written in before if letters(written) == letters(text)), None)
+    return (known, []) if known else (text, almost(text, (written for written, times in before.items() if times >= OFTEN)))
+
+
+def almost(text, others, alike=ALIKE):
+    """The one of the others that is written almost like this, in a list; or an empty one. "Plot 1" and "Plot 2" are not alike."""
+    def numbers(of):
+        return re.findall(r"\d+", of)
+
+    usual = {letters(other): other for other in others if numbers(other) == numbers(text)}
+    return [usual[found] for found in get_close_matches(letters(text), usual, 1, alike)]
 
 
 # Fields
@@ -86,11 +104,15 @@ class Text(forms.CharField):
 class Day(Text):
     """A day, a month or a year, or from one to another. In the tables it is the ISO way: "2017-06-14/2017-06-28"."""
 
+    def __init__(self, *, like, **options):
+        self.like = like
+        super().__init__(**options)
+
     def to_python(self, value):
         text = super().to_python(value)
         when = text and shown.read_day(text)
         if when is None:
-            raise ValidationError("Write it like 14 Jun 2017, June 2017 or 2017.")
+            raise ValidationError("The last day is before the first." if shown.is_backwards(text) else f"Write it like {self.like}.")
         return when
 
     def validate(self, when):
@@ -114,7 +136,9 @@ class Coordinates(Text):
         text = super().to_python(value)
         place = shown.read_coordinates(text) if text else None
         if text and not place:
-            raise ValidationError("Write it like 29.6516, -82.3248 or 29°39'06\"N 82°19'29\"W.")
+            other_way = shown.read_coordinates(",".join(text.split(",")[::-1]))
+            raise ValidationError(f"The latitude comes first: {shown.coordinates(other_way)}." if other_way
+                                  else "Write it like 29.6516, -82.3248 or 29°39'06\"N 82°19'29\"W.")
         return place
 
     def prepare_value(self, value):
@@ -148,7 +172,7 @@ def field_for(name):
     if name in AGAIN:
         attrs["list"] = f"written-{name}"
     if name in ("eventDate", "dateIdentified"):
-        return Day(widget=forms.TextInput(attrs), **options)
+        return Day(like=EXAMPLES[name], widget=forms.TextInput(attrs), **options)
     if name == "coordinates":
         return Coordinates(widget=forms.TextInput(attrs), **options)
     if name == "project":
@@ -198,6 +222,7 @@ class SampleForm(forms.Form):
     def __init__(self, sample, data=None):
         super().__init__(data)
         self.sample, self.vial, self.event, self.said = sample, sample.vial, sample.vial.event, sample.current or Identification()
+        self.alike = {}   # {a field with words that nobody wrote before: what was often written, and is almost the same}
         self.questions = {}   # {a field that is not saved yet: what it could be instead}
         self.sure = self.data.get("sure", "").split()   # the questions that they know already: we ask each only once
         for _, *some in self.sections:
@@ -231,9 +256,14 @@ class SampleForm(forms.Form):
 
     @cached_property
     def changed_data(self):
-        """What comes back the way it was is not changed, also when it is something that we cannot read."""
+        """
+        What comes back the way it was is not changed, also when it is something that we cannot read. But of what they had changed
+        when the page came back to them (`touched`), what it was once is a choice too: a change to what is there now.
+        """
         changed = {name for name in super().changed_data
                    if not self.edits or self.data.get(name) != self.data.get(self.add_initial_prefix(name))}
+        changed |= {name for name in self.data.get("touched", "").split()
+                    if name in self.fields and self.read(name, self.data.get(name)) != self.read(name, self.as_typed(name))}
         for box, (choice, _) in self.only_when.items():   # the two are one thing, and with another choice nobody sees the box
             if not self.asks_for(box, self.data):
                 changed.discard(box)
@@ -259,7 +289,7 @@ class SampleForm(forms.Form):
             said[name] = self.initial[name]
             self.data[name] = self.data[first(name)] = self.as_typed(name)
         for name in AGAIN & {*said} - {"project"}:
-            said[name] = spelled(name, said[name], self.initial[name])
+            said[name], self.alike[name] = as_others_wrote(name, said[name], self.initial[name])
         changed = {name for name in said if said[name] != self.initial[name]}
         self.look(said, changed)
         for name in self.changed_data:
@@ -271,6 +301,9 @@ class SampleForm(forms.Form):
 
     def look(self, said, changed):
         """Look for mistakes in what will say something else than it does now."""
+        for name, instead in self.alike.items():
+            if instead and name != "country":   # there is more to know about countries
+                self.ask(name, "Nobody wrote it like this before.", *instead)
 
     @cached_property
     def seen(self):
@@ -304,22 +337,22 @@ class SampleForm(forms.Form):
 
     def look_who_was_first(self, name):
         """
-        When somebody else changed the same since they opened the page, they have to know. A choice and its box are one thing. From
-        then on the page takes what is there now for what it was: they can change their mind.
+        When somebody else changed the same since they opened the page, they have to know. A choice and its box are one thing, and
+        this is said about it once: from then on the page takes what is there now for what it was.
         """
-        box = next((box for box, (choice, _) in self.only_when.items() if choice == name), name)
+        choice = self.only_when.get(name, [name])[0]
+        box = next((box for box, (its_choice, _) in self.only_when.items() if its_choice == choice), name)
         can_be_saved = name in self.cleaned_data
-        if can_be_saved and self.cleaned_data[name] == self.initial[name]:   # both want the same
-            self.data[self.add_initial_prefix(name)] = self.as_typed(name)
-        elif {name, box} & self.theirs and self.asks_for(name, self.initial):   # else it is said at the choice
-            for one in (name, box):
+        is_the_same = can_be_saved and self.cleaned_data[name] == self.initial[name]
+        if {choice, box} & self.theirs and not is_the_same and self.asks_for(name, self.initial):   # else it is said at the choice
+            for one in (choice, box):
                 self.data[self.add_initial_prefix(one)] = self.as_typed(one)
             now = self.as_typed(box if self.asks_for(box, self.initial) else name)
             now = shown.day(now.isoformat()) if isinstance(now, date) else dict(getattr(self.fields[name], "choices", ())).get(now, now)
             if can_be_saved:
                 self.questions.setdefault(name, ())
-            self.add_error(name, "Somebody else made this empty in the meantime." if now in ("", None)
-                           else f"Somebody else changed this to “{now}” in the meantime.")
+            self.add_error(name, "This was made empty in the meantime." if now in ("", None)
+                           else f"This was changed to “{now}” in the meantime.")
 
     def changes(self):
         """{field: (what it is now, what it should be)}, as editing.py wants it."""
@@ -397,10 +430,10 @@ class VialForm(SampleForm):
         if "country" in changed:
             self.look_at_country(said["country"])
         if {"coordinates", "country"} & changed and said.get("coordinates") and said.get("country"):
-            if other := other_way_round(said["country"], said["coordinates"], but=self.event):
-                self.ask("coordinates", f"That is far from the other places in {said['country']}.", shown.coordinates(other))
+            if (instead := look_at_place(said["country"], said["coordinates"], but=self.event)) is not None:
+                self.ask("coordinates", f"That does not look like a place in {said['country']}.", *map(shown.coordinates, instead))
         if "project" in changed and said["project"] and said["project"]._state.adding:
-            self.ask("project", "There is no project with this name yet.")
+            self.ask("project", "There is no project with this name yet.", *almost(said["project"].name, written_before("project")))
         lowest, highest = said.get("minimumElevationInMeters"), said.get("maximumElevationInMeters")
         if {"minimumElevationInMeters", "maximumElevationInMeters"} & changed and None not in (lowest, highest) and lowest > highest:
             self.add_error("maximumElevationInMeters", "This is lower than the elevation.")
@@ -442,7 +475,7 @@ class VialForm(SampleForm):
             if usual != country:
                 self.ask("country", "Here it is written another way.", usual)
         elif country and country not in used:
-            self.ask("country", "We do not know this country.")
+            self.ask("country", "We do not know this country.", *almost(country, filter(country_code, used), 0.75))   # "Norwya"
 
     def changes(self):
         changes, said, now = super().changes(), self.cleaned_data, self.vial.public_from
@@ -473,21 +506,33 @@ def listed(names):
     return format_html_join(", ", "{}", ((name,) for name in dict.fromkeys(names)))
 
 
-def other_way_round(country, place, but):
+def look_at_place(country, place, but):
     """
-    The same numbers with another sign or in the other order, when that is where the other places of this country are, and what was
-    typed is not. These are the mistakes that people make most with coordinates; GBIF looks for them too.
+    What else could be meant by coordinates that do not look right for this country, in a list; None when they do. A sign that was
+    forgotten and the two the other way round are the mistakes that people make most; GBIF looks for them too. They show when the
+    other places of the country are where the same numbers would be that way, or when this is not even near the country.
     """
     others = Event.objects.filter(country=country).exclude(pk=but.pk)
 
-    def places_near(latitude, longitude):
+    def places_near(one):
+        latitude, longitude = one
         return others.filter(decimalLatitude__range=(latitude - NEAR, latitude + NEAR),
                              decimalLongitude__range=(longitude - NEAR, longitude + NEAR)).count()
 
+    def is_outside(one):
+        return (degrees_away(country, one) or 0) > OUTSIDE
+
     latitude, longitude = place
-    best = max(((latitude, -longitude), (-latitude, longitude), (-latitude, -longitude), (longitude, latitude)),
-               key=lambda one: places_near(*one))
-    return best if places_near(*best) > places_near(*place) else None
+    ways = [(latitude, -longitude), (-latitude, longitude), (-latitude, -longitude)]
+    if abs(longitude) <= 90:
+        ways.append((longitude, latitude))
+    best = max(ways, key=places_near)
+    if places_near(best) > places_near(place):
+        return [best]
+    if not is_outside(place):
+        return None
+    nearest = min(ways, key=lambda one: degrees_away(country, one))
+    return [] if is_outside(nearest) else [nearest]
 
 
 WHAT_IT_IS = ("What it is", "scientificName identifiedBy dateIdentified identificationRemarks",
@@ -508,7 +553,7 @@ class IdentifyingForm(SampleForm):
         now = self.sample.current
         if now and changed & {*editing.OF_AN_IDENTIFICATION}:
             who = ", ".join(filter(None, (now.scientificName, now.identifiedBy)))
-            return f"Somebody else identified it in the meantime{who and f': {who}'}".rstrip(".") + f". {self.if_again}"
+            return f"It was identified in the meantime{who and f': {who}'}".rstrip(".") + f". {self.if_again}"
 
     def field_for(self, name):
         field = super().field_for(name)
@@ -520,10 +565,10 @@ class IdentifyingForm(SampleForm):
         super().look(said, changed)
         if "scientificName" in changed and said["scientificName"]:
             self.its_name = its = names.typed_here(said["scientificName"])
-            if not its.taxon_id and not its.decided_at:   # nor did anybody say before that it is not in our list
-                known = Taxon.objects.in_bulk(its.candidates, field_name="valid_species_id")
-                self.ask("scientificName", "This name is not in our species list.",
-                         *(names.full_name(known[one]) for one in its.candidates if one in known))
+            known = Taxon.objects.in_bulk(its.candidates, field_name="valid_species_id")
+            instead = [names.full_name(known[one]) for one in its.candidates if one in known]
+            if not its.taxon_id and not its.decided_at and (instead or its._state.adding):   # else it waits for a decision already
+                self.ask("scientificName", "This name is not in our species list.", *instead)
         when = said.get("eventDate", self.event.eventDate)
         collected, identified = days_in(when), days_in(said.get("dateIdentified", ""))
         if {"dateIdentified", "eventDate"} & changed and collected and identified and identified[1] < collected[0]:
@@ -533,6 +578,12 @@ class IdentifyingForm(SampleForm):
 class BeetleForm(IdentifyingForm):
     """One kind of beetle in a vial: what is said to be known about it now."""
     sections = (WHAT_IT_IS, ("The beetles", "individualCount sex lifeStage occurrenceRemarks", "associatedOccurrences"))
+
+    def look(self, said, changed):
+        super().look(said, changed)
+        if {"individualCount", "sex"} & changed and said.get("individualCount") and said.get("sex"):
+            if (together := with_a_sex(said["sex"])) > said["individualCount"]:   # of some it is not known: that they are more is fine
+                self.ask("individualCount", f"“{said['sex']}” makes {together}.")
 
     def save(self, by):
         return "Saved." if editing.save_beetle(self.sample.pk, self.changes(), by, name=self.its_name) else ""
@@ -684,7 +735,7 @@ class MoveForm(SampleForm):
         return {"vial": str(self.vial.pk)}
 
     def news(self, what, changed):
-        return f"Somebody else moved it in the meantime. {now_it_is_in(self.vial)}"
+        return f"It was moved in the meantime. {now_it_is_in(self.vial)}"
 
     def look(self, said, changed):
         super().look(said, changed)

@@ -210,7 +210,7 @@ class SayTests(NamesPageCase):
         self.at_lab(1, "Fictus minorr")
         self.say(1, taxon=ID + "Fictus minor")
         answer = self.say(1, taxon="")
-        self.assertContains(answer, "Somebody else decided this in the meantime.")
+        self.assertContains(answer, "This was decided in the meantime.")
         self.assertIn("Fictus minor Nobody, 1900 editor,", text(answer.content.decode()))
         self.assertEqual(Name.objects.get().taxon_id, ID + "Fictus minor")
 
@@ -227,7 +227,7 @@ class SayTests(NamesPageCase):
         for problem in (False, True):
             answer = self.client.post(reverse("samples_name", args=[1]), {"stamp": "", "taxon": ""}, follow=True)
             self.assertRedirects(answer, URL)
-            (self.assertContains if problem else self.assertNotContains)(answer, "Somebody else decided this")
+            (self.assertContains if problem else self.assertNotContains)(answer, "This was decided")
 
     def test_search_in_our_list(self):
         found = self.client.get(reverse("samples_species"), {"q": "vetus"})

@@ -29,11 +29,11 @@ def on(day):
 
 
 def meantime(now):
-    return f"Somebody else changed this to \u201c{now}\u201d in the meantime."
+    return f"This was changed to \u201c{now}\u201d in the meantime."
 
 
 class ChangeOfMindTests(EditPageCase):
-    """They were told what somebody else did, or that something else is wrong. What they choose then is a change to what is there now."""
+    """They were told that it is something else by now, or that something else is wrong. What they choose then is a change to that."""
     def somebody_makes_it(self, sample, **changes):
         for field, value in changes.items():
             vial = Vial.objects.get(pk=sample.vial_id)
@@ -62,15 +62,41 @@ class ChangeOfMindTests(EditPageCase):
         self.assertIsNone(Vial.objects.get().number)
 
     def test_both_wrote_the_same(self):
-        """That is nothing to tell. But then it is what is there, and what they opened the page with is a change to it."""
+        """That is nothing to tell, until one of them writes again what it was when they opened the page."""
         sample = make_sample(vial=1, country="Norway", eventDate="2019")
         self.open(VIAL, sample)
         self.somebody_makes_it(sample, country="Sweden")
         self.send(country="Sweden", eventDate="last week")
         self.assertEqual(list(self.problems()), ["eventDate"])
         self.send(country="Norway", eventDate="2020")
+        self.assertEqual(self.problems(), {"country": meantime("Sweden")})
+        self.send()
         self.assertSaved()
         self.assertEqual((Event.objects.get().country, Event.objects.get().eventDate), ("Norway", "2020"))
+
+    def test_the_page_came_back_and_then_somebody_changed_it(self):
+        """They typed something else, and then what it was. That is not the same as if they had never touched it."""
+        sample = make_sample(vial=1, country="Norway", public=False)
+        for touched in (True, False):
+            self.open(VIAL, sample)
+            self.send(**({"country": "Sweden", "public": "yes"} if touched else {}), eventDate="last week")
+            self.somebody_makes_it(sample, country="Denmark", public_from=LATER)
+            self.send(country="Norway", public="no", eventDate="2019")
+            if touched:
+                self.assertEqual(self.problems(), {"country": meantime("Denmark"), "public": meantime(shown.day(LATER.isoformat()))})
+                self.send()
+            self.assertSaved()
+            self.assertEqual((Event.objects.get().country, Vial.objects.get().public_from), ("Norway", None) if touched else ("Denmark", LATER))
+            self.somebody_makes_it(sample, country="Norway", public_from=None, eventDate="")
+
+    def test_what_nobody_can_read_can_stay_after_all(self):
+        """The lab wrote it like this. To type it again is no change, also when they had typed something else before."""
+        sample = make_sample(vial=1, eventDate="2017-06-31")
+        self.open(VIAL, sample)
+        self.send(eventDate="30 Jun 2017", minimumElevationInMeters="high")
+        self.send(eventDate="2017-06-31", minimumElevationInMeters="30")
+        self.assertSaved()
+        self.assertEqual((Event.objects.get().eventDate, Event.objects.get().minimumElevationInMeters), ("2017-06-31", 30))
 
     def test_with_something_that_nobody_can_read(self):
         """Both things are said at once: what is wrong with it, and that it is something else by now."""
@@ -78,7 +104,7 @@ class ChangeOfMindTests(EditPageCase):
         self.open(VIAL, sample)
         self.somebody_makes_it(sample, eventDate="2021-06-14")
         self.send(eventDate="last week")
-        self.assertEqual(self.problems(), {"eventDate": f"Write it like 14 Jun 2017, June 2017 or 2017. {meantime('14 Jun 2021')}"})
+        self.assertEqual(self.problems(), {"eventDate": f"Write it like 14 Jun 2017, June 2017, 2017 or 14 to 28 Jun 2017. {meantime('14 Jun 2021')}"})
         self.assertNotContains(self.page, "Or save again to keep what you wrote.")
         self.send(eventDate="2019")
         self.assertSaved()
@@ -98,9 +124,9 @@ class ChangeOfMindTests(EditPageCase):
     def after(self, form, **typed):
         """The form that comes back when they type this in it and save, without the rest of the page."""
         fields = "".join(str(form[name]) for name in ("public", "public_day", "eventDate"))
-        seen = {f"seen-{what}": then for what, then in form.seen.items()}
+        hidden = {f"seen-{what}": then for what, then in form.seen.items()} | {"touched": " ".join(form.changed_data) if form.is_bound else ""}
         sent = Form(HttpResponse(f'<form id="sample-form">{fields}</form>'), "sample-form").values
-        return forms.VialForm(Sample.objects.get(), sent | seen | typed)
+        return forms.VialForm(Sample.objects.get(), sent | hidden | typed)
 
     def test_whatever_happens(self):
         """All ways in which this can go. What the vial is in the end is what they chose last."""
@@ -142,6 +168,7 @@ class WhatIsInTheVialTests(AddPageCase):
         self.open(VIAL, self.sample)
         self.assertContains(self.page, "In it: <i>Fictus minor</i>, <i>Alius</i> sp., not identified</p>")
         editing.identify_again(self.sample.pk, {"scientificName": "Fictus novus"}, self.superuser, name=names.typed_here("Fictus novus"))
+        self.sample.identifications.create(scientificName="Secretus unus", is_current=False)
         self.open(VIAL, self.sample)
         self.assertContains(self.page, "In it: <i>Fictus novus</i>, <i>Alius</i> sp., not identified</p>")
         self.open(VIAL, make_sample(species="Fictus minor"))   # of a pin there is nothing to say
@@ -283,7 +310,7 @@ class WhatThePageSaysTests(AddPageCase):
                 self.open(name, sample)
                 Identification.objects.create(sample=sample, **said)
                 self.send(**typed)
-                self.assertEqual(self.problems(), {"": f"Somebody else identified it in the meantime{words} {answer}"})
+                self.assertEqual(self.problems(), {"": f"It was identified in the meantime{words} {answer}"})
 
     def test_nobody_counted_them(self):
         """With 0 there would be no beetle, and what we pass on leaves it out. What the lab has written down stays."""

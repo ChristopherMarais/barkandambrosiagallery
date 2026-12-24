@@ -51,7 +51,7 @@ class WhatTheBrowserDoesTests(EditPageCase):
         self.open(VIAL, sample)
         editing.save_vial(sample.vial_id, {"geodeticDatum": ("one\ntwo", "three")}, self.superuser)
         self.send(geodeticDatum="one\r\nfour")
-        self.assertEqual(self.problems(), {"geodeticDatum": "Somebody else changed this to \u201cthree\u201d in the meantime."})
+        self.assertEqual(self.problems(), {"geodeticDatum": "This was changed to \u201cthree\u201d in the meantime."})
         self.assertContains(self.page, '<textarea name="geodeticDatum"')
         self.send()
         self.assertSaved()
@@ -182,7 +182,7 @@ class NotAskedForTests(EditPageCase):
                 self.open(VIAL, sample)
                 editing.save_vial(sample.vial_id, {"public_from": (first, other)}, self.superuser)
                 self.send(public=choice)
-                self.assertEqual(self.problems(), {"public": f"Somebody else changed this to \u201c{shown.day(other.isoformat())}\u201d in the meantime."})
+                self.assertEqual(self.problems(), {"public": f"This was changed to \u201c{shown.day(other.isoformat())}\u201d in the meantime."})
                 self.assertEqual(Vial.objects.get().public_from, other)
                 self.assertEqual(Form(self.page, "sample-form").values["public_day"], other.isoformat())   # nobody typed the first one again
                 self.send()
@@ -197,7 +197,7 @@ class NotAskedForTests(EditPageCase):
         editing.save_vial(sample.vial_id, {"public_from": (None, other)}, self.superuser)
         self.send(public="later")
         self.assertEqual(self.problems(), {
-            "public_day": f"Choose the day. Somebody else changed this to \u201c{shown.day(other.isoformat())}\u201d in the meantime."})
+            "public_day": f"Choose the day. This was changed to \u201c{shown.day(other.isoformat())}\u201d in the meantime."})
         self.send(public_day=mine.isoformat())
         self.assertSaved()
         self.assertEqual(Vial.objects.get().public_from, mine)
@@ -213,7 +213,7 @@ class NotAskedForTests(EditPageCase):
         self.open(VIAL, sample)
         editing.save_vial(sample.vial_id, {"public_from": (first, timezone.now().date())}, self.superuser)
         self.send(public_day=mine.isoformat())
-        self.assertEqual(self.problems(), {"public": "Somebody else changed this to \u201cYes\u201d in the meantime."})
+        self.assertEqual(self.problems(), {"public": "This was changed to \u201cYes\u201d in the meantime."})
         self.send()
         self.assertSaved()
         self.assertEqual(Vial.objects.get().public_from, mine)
@@ -224,7 +224,7 @@ class NotAskedForTests(EditPageCase):
         self.open(VIAL, sample)
         editing.save_vial(sample.vial_id, {"public_from": (first, other)}, self.superuser)
         self.send(public_day=mine.isoformat())
-        self.assertEqual(self.problems(), {"public_day": f"Somebody else changed this to \u201c{shown.day(other.isoformat())}\u201d in the meantime."})
+        self.assertEqual(self.problems(), {"public_day": f"This was changed to \u201c{shown.day(other.isoformat())}\u201d in the meantime."})
         self.send()
         self.assertSaved()
         self.assertEqual(Vial.objects.get().public_from, mine)
@@ -241,7 +241,7 @@ class WhatIsThereNowTests(EditPageCase):
         self.open(VIAL, sample)
         editing.save_vial(sample.vial_id, {"minimumElevationInMeters": (99999, 30)}, self.superuser)
         self.send(minimumElevationInMeters="33")
-        self.assertEqual(self.problems(), {"minimumElevationInMeters": "Somebody else changed this to \u201c30\u201d in the meantime."})
+        self.assertEqual(self.problems(), {"minimumElevationInMeters": "This was changed to \u201c30\u201d in the meantime."})
         self.send()
         self.assertSaved()
         self.assertEqual((Event.objects.get().eventDate, Event.objects.get().minimumElevationInMeters), ("2017-06-30", 33))
@@ -264,11 +264,11 @@ class WhatIsThereNowTests(EditPageCase):
     def test_none_at_all_is_not_empty(self):
         """The lab has many samples with 0 beetles."""
         sample = make_sample(vial=1, individualCount=2)
-        for now, said in ((0, "changed this to \u201c0\u201d"), (None, "made this empty")):
+        for now, said in ((0, "changed to \u201c0\u201d"), (None, "made empty")):
             self.open(BEETLE, sample)
             editing.save_beetle(sample.pk, {"individualCount": (Sample.objects.get().individualCount, now)}, self.superuser)
             self.send(individualCount="3")
-            self.assertEqual(self.problems(), {"individualCount": f"Somebody else {said} in the meantime."})
+            self.assertEqual(self.problems(), {"individualCount": f"This was {said} in the meantime."})
 
     def test_what_is_typed_goes_with_it(self):
         """120 is higher than what the page said when they opened it, but not than what somebody else wrote since."""
@@ -497,7 +497,7 @@ class IdentifiedAgainTests(EditPageCase):
 
     def test_somebody_else_did_so_in_the_meantime(self):
         self.send(identificationRemarks="wing damaged", sex="1 f")
-        self.assertEqual(self.problems(), {"": "Somebody else identified it in the meantime: Fictus minor, Ames, Bo. Save again to change that one."})
+        self.assertEqual(self.problems(), {"": "It was identified in the meantime: Fictus minor, Ames, Bo. Save again to change that one."})
         self.assertEqual(self.remarks(), {"Doe, Jane": "", "Ames, Bo": ""})
         self.send()
         self.assertSaved()

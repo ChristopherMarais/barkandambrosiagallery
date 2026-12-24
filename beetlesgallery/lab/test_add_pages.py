@@ -259,7 +259,7 @@ class OneLikeItTests(AddPageCase):
         self.add_page(self.there)
         editing.save_vial(self.there.vial_id, {"country": ("Norway", "Sweden"), "locality": ("Old Mill", "New Mill")}, self.superuser)
         self.send(scientificName="Fictus minor", country="Finland")
-        self.assertEqual(self.problems(), {"country": "Somebody else changed this to “Sweden” in the meantime."})
+        self.assertEqual(self.problems(), {"country": "This was changed to “Sweden” in the meantime."})
         self.send(country="Sweden")
         self.assertSaved("Saved as vial 6. Write this number on it.")
         self.assertEqual(Vial.objects.get(number=6).event, Vial.objects.get(number=5).event)

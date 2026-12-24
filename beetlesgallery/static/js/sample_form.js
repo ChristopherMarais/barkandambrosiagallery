@@ -58,7 +58,13 @@
     sent = true;
     setTimeout(function () { unsaved = true; sent = false; }, 5000);
   });
-  window.addEventListener('pageshow', function () { sent = false; });
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted && sent) {   // back to a page that was saved, as the browser kept it: it has to say what is there now
+      unsaved = false;
+      location.replace(location.pathname + location.search);
+    }
+    sent = false;
+  });
   window.addEventListener('beforeunload', function (event) { if (unsaved) event.preventDefault(); });
 
   // Start at the first question, and in something new at the first field

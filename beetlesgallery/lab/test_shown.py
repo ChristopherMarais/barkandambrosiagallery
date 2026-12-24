@@ -59,6 +59,14 @@ class DayTests(SimpleTestCase):
             with self.subTest(text=text[:40]):
                 self.assertIsNone(shown.read_day(text))
 
+    def test_the_last_day_is_not_before_the_first(self):
+        for text in ("28 to 14 Jun 2017", "2017-06-28 to 2017-06-14", "Jul to Jun 2017", "2018/2017", "3 Mar 1985 to 28 Apr 1983"):
+            with self.subTest(text=text):
+                self.assertTrue(shown.is_backwards(text))
+        for text in ("14 to 28 Jun 2017", "14 Jun 2017", "", "6/7/2017", "30 Feb 2017 to 1 Jan 2016", "some day"):
+            with self.subTest(text=text):
+                self.assertFalse(shown.is_backwards(text))
+
 
 class PlaceTests(SimpleTestCase):
     def test_it_is_read_the_way_people_copy_it(self):
