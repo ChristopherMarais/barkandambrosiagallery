@@ -2,6 +2,7 @@
 import html
 import json
 import re
+from unittest import mock
 
 from django.db import connection
 from django.template import Context, Template
@@ -13,7 +14,7 @@ from django.utils.html import strip_tags
 from beetlesgallery.beetles_app import areas
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_EDIT, SAMPLES_LOAD, SAMPLES_PRIVATE
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
-from beetlesgallery.lab import names
+from beetlesgallery.lab import name_views, names
 from beetlesgallery.lab.models import Name, Row
 from beetlesgallery.lab.test_names import ID, ours
 from beetlesgallery.lab.testing import make_sample, person
@@ -152,20 +153,23 @@ class ListTests(NamesPageCase):
 
     def test_the_next_page_skips_nothing(self):
         """What somebody decides goes to another list. The next page goes on where this one ended all the same."""
-        Row.objects.bulk_create(Row(table="taxa", number=n, values={"scientificName": f"Papilio absens Nobody {n}"}) for n in range(1, 61))
-        names.look_again()
-        for name in Name.objects.all():
-            make_sample(name=name)
-        self.assertEqual(len(self.rows()), 50)
-        page = self.answer.content.decode()
-        for number in re.findall(r'data-name="(\d+)"', page):
-            self.say(number, taxon="")
-        following = html.unescape(re.search(r'href="(\?[^"]*page=2[^"]*)#names"', page)[1])
-        left = re.findall(r'data-name="(\d+)"', self.client.get(URL + following).content.decode())
-        self.assertEqual((len(left), Name.objects.filter(pk__in=left, decided_at=None).count()), (10, 10))
-        self.assertEqual(self.counts(), (10, 50, 0))
-        self.assertEqual(len(self.rows()), 10)   # opened anew, the list has only what is left
-        for since in ("x", "-1", "9" * 30):      # and nobody can break it
+        def numbers(page):
+            return [int(number) for number in re.findall(r'data-name="(\d+)"', page)]
+
+        for n in range(1, 8):
+            self.at_lab(n, f"Papilio absens {n}")
+            self.at_lab(n + 10, f"Fictus minor {n}")
+        with mock.patch.object(name_views, "PER_PAGE", 3):
+            for which, first in (("decide", 1), ("found", 11)):
+                page = self.client.get(URL, {"show": which}).content.decode()
+                self.assertEqual(numbers(page), [first, first + 1, first + 2])
+                for number in numbers(page):
+                    self.say(number, taxon="")
+                following = html.unescape(re.search(r'href="(\?[^"]*page=2[^"]*)#names"', page)[1])
+                self.assertEqual(numbers(self.client.get(URL + following).content.decode()), [first + 3, first + 4, first + 5])
+                self.assertEqual(numbers(self.client.get(URL, {"show": which}).content.decode()), [first + 3, first + 4, first + 5])
+        self.assertEqual(self.counts(), (4, 6, 4))
+        for since in ("x", "-1", "9" * 30):   # and nobody can break it
             self.rows(since=since)
 
 
