@@ -23,25 +23,31 @@ In the code: whatever shows samples starts at `visible_samples(user)` in `beetle
 
 ## Finding samples
 
-**Samples** opens the list: one row for each kind of beetle in a vial, newest vial first, 50 a page.
+**Samples** opens the list: one row for each kind of beetle in a vial, newest vial first, 50 a page. A species of our
+species list links to its page in the gallery. A name that is not in the list is shown as it was given, marked "not in
+our list".
 
 - **The search box.** A number finds the vial with that number and the record with that number, the vial first.
-  `vial 12` means only the vial, `UFFE 12` only the record. Otherwise every word has to be found somewhere: species (also
-  its genus and tribe), country, state, county, place, collectors, host, project, field number, and the year it was
-  collected. With "See private samples" also the lab notes.
-- **Filters.** Species or group, country, state, collector, host, project, how it was collected, kept in, collected from
-  and until (a year or a date; a sample counts when its own period overlaps), and with "See private samples" only the
-  ones that are not public. What they offer is only what the person may see.
+  `vial 12` means only the vial, `UFFE 12` only the record. Otherwise every word has to be found somewhere: the name (ours,
+  and as given or on the label), tribe, subfamily, country, state, county, place, collectors, host, project, field number,
+  and the year it was collected. With "See private samples" also the lab notes.
+- **Filters.** Subfamily, tribe, genus and species of our list, "Not in our species list" or "Not identified", country,
+  state, collector, host, project, how it was collected, kept in, collected from and until (a year or a date; a sample
+  counts when its own period overlaps), and with "See private samples" only the ones that are not public. What they offer
+  is only what the person may see.
+- **One collecting event.** `?event=123` shows all samples of the event that record 123 is from. It goes by a record, not
+  by the event's own number, because that number can be the one of a private record.
 - The search and the filters are in the address, so a list can be bookmarked or sent to somebody.
 
-**The page of a vial** (`/samples/vial/<number>/`) shows on top what its beetles share, then each kind of beetle, with
-"All fields". A value that is not the same for all of them is shown at each one instead. People with "See private samples"
-also get the "Updates" since it was first loaded. `/samples/record/<number>/` is the address of one record: it goes to the record on its vial's page, and
-shows it by itself when it has no vial.
+**The page of a vial** (`/samples/vial/<number>/`) shows, from the top: its beetles and what each is said to be, the
+collecting event, the other vials from that event, the vial's own fields and earlier identifications. People with "See
+private samples" also get the "Updates" of the lab's rows and "As the lab wrote it", the lab's own row as it last came.
+`/samples/record/<number>/` is the address of one record: it goes to the record on its vial's page, and shows it by itself
+when it is not in a vial with a number.
 
-How values are written (dates, names of people, what counts as not filled in) is in one place, `lab/shown.py`; the
-search and the filters are in `lab/browse.py`. Lab notes, the public mark, the waiting days and "Related samples" (which
-names other records) are only for people with "See private samples".
+How values are written (dates, species names, places) is in one place, `lab/shown.py`; the search and the filters are in
+`lab/browse.py`. Lab notes, from when a vial is public, the updates, the lab's row and "Related samples" (which names other
+records) are only for people with "See private samples".
 
 ## Loading a copy of the lab's database
 

@@ -63,7 +63,7 @@
 
   {% if lines %}
   <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
-    <p class="text-sm font-semibold text-gray-700" data-testid="samples-found">{{ counts.samples|digit_groups }} sample{{ counts.samples|pluralize }} in {{ counts.vials|digit_groups }} vial{{ counts.vials|pluralize }}</p>
+    <p class="text-sm font-semibold text-gray-700" data-testid="samples-found">{{ counts.samples|digit_groups }} sample{{ counts.samples|pluralize }}{% if counts.vials %} in {{ counts.vials|digit_groups }} vial{{ counts.vials|pluralize }}{% endif %}</p>
     <label class="flex items-center gap-2 text-sm text-gray-700">Sort by
       <select name="sort" form="sample-search" onchange="this.form.submit()" class="select-chevron h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900">
         {% for key, text in sorts %}<option value="{{ key }}"{% if key == sort %} selected{% endif %}>{{ text }}</option>{% endfor %}

@@ -126,6 +126,7 @@ def of_record(sample):
 
 def of_row(values):
     """A row of the lab, as it came: [(the lab's field in words, the value)], in the lab's order."""
+    values = {name: value for name, value in values.items() if value != ""}   # nothing to read
     said = [(label, values[name]) for name, label in FIELDS.items() if name in values]
     return said + [(name, value) for name, value in values.items() if name not in FIELDS]
 
