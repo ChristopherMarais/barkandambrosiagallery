@@ -59,6 +59,9 @@ End every task with a checklist report: one line per step, done or not needed an
   `docker compose -p bagtest -f docker-compose.yml run --rm web pixi run python manage.py test --noinput <modules>`,
   then `docker compose -p bagtest -f docker-compose.yml down -v`.
 - `manage.py test --parallel` can crash with "cannot pickle 'traceback' object" when a subTest fails; re-run without it to see the failure.
+- After changing a template, script or stylesheet, also run every test that reads the site's files as a whole
+  (`grep -rlE 'rglob\(|\.glob\(' beetlesgallery --include='test_*.py'`): they hold rules that a page's own tests do not know.
+- Tests that open a page use `PageBehaviourCase` (`beetles_app/testing.py`): CI does not run `collectstatic`.
 - Tests share one locmem cache: clear it in a test that reads cached Image Browser counts or filters, or it may see another test's.
 - Django writes invalid SQL for `OpClass` on an expression in a `GinIndex`: write such indexes as `RunSQL` (migration 0058).
 - Files are stored with LF in git and checked out with CRLF on Windows (`core.autocrlf`); keep a file's line endings when editing it.

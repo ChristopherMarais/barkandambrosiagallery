@@ -7,7 +7,7 @@ from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_PRIVATE
 from beetlesgallery.beetles_app.models import AreaGrant
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 from beetlesgallery.lab.testing import make_sample, person
-from beetlesgallery.lab.visible import visible_samples
+from beetlesgallery.lab.visible import read, visible_samples, with_everything
 
 
 class VisibleSamplesTests(PageBehaviourCase):
@@ -43,6 +43,14 @@ class VisibleSamplesTests(PageBehaviourCase):
                           visible_samples(self.superuser).select_related("current__taxon").order_by("id")],
                          [None, None, "Madeupus alter"])
 
+    def test_reading_all_of_them_is_one_query(self):
+        """Also for those that nobody has identified."""
+        make_sample(species="Madeupus primus", project="Made up")
+        samples = with_everything(visible_samples(self.superuser)).order_by("id")
+        with self.assertNumQueries(1):
+            self.assertEqual([(sample.current and sample.current.taxon.genus, sample.vial.project and sample.vial.project.name, sample.vial.event.country)
+                              for sample in read(samples)], [(None, None, ""), (None, None, ""), ("Madeupus", "Made up", "")])
+
     def test_an_account_that_is_switched_off_sees_nothing(self):
         user = person("gone", SAMPLES_PRIVATE)
         user.is_active = False
@@ -58,7 +66,7 @@ class PageTests(PageBehaviourCase):
 
     def numbers(self, user):
         counts = self.page(user).context["counts"]
-        return counts["samples"], counts["vials"], counts["names"]
+        return counts["samples"], counts["vials"]
 
     def test_who_may_open_it(self):
         self.assertRedirectsToLogin(self.client.get(self.url))
@@ -73,8 +81,8 @@ class PageTests(PageBehaviourCase):
         make_sample(vial=2, species="Madeupus alter", public=False)
         make_sample(public=False)
         reader = person("reader", SAMPLES_BROWSE)
-        self.assertEqual(self.numbers(reader), (2, 1, 2))
-        self.assertEqual(self.numbers(person("lab", SAMPLES_PRIVATE)), (4, 2, 2))
+        self.assertEqual(self.numbers(reader), (2, 1))
+        self.assertEqual(self.numbers(person("lab", SAMPLES_PRIVATE)), (4, 2))
 
     def test_only_private_samples_look_like_no_samples(self):
         reader = person("reader", SAMPLES_BROWSE)
@@ -83,7 +91,7 @@ class PageTests(PageBehaviourCase):
         with_private = self.page(reader).content.decode()
         for page in (without_any, with_private):
             self.assertIn('data-testid="samples-empty"', page)
-            self.assertNotIn('data-testid="samples-counts"', page)
+            self.assertNotIn('data-testid="samples-found"', page)
 
     def test_nothing_on_the_way_keeps_a_copy(self):
         self.assertIn("no-store", self.page(self.superuser)["Cache-Control"])

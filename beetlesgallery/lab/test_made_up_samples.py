@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from beetlesgallery.beetles_app.models import Beetles
 from beetlesgallery.beetles_app.models import Taxon as Species
-from beetlesgallery.lab.models import Event, Load, Row, Sample, Update, Vial
+from beetlesgallery.lab.models import Event, Load, Name, Row, Sample, Update, Vial
 from beetlesgallery.lab.testing import make_sample, person
 from beetlesgallery.lab.visible import visible_samples
 
@@ -47,8 +47,8 @@ class OnStagingTests(TestCase):
         self.assertGreater(Sample.objects.count(), 100)
 
     def test_there_is_something_of_everything(self):
-        for n in range(1, 13):
-            image(f"Vial_{n:05}", f"Madeupus species{n:02}")
+        for n, letter in enumerate("bcdfghjklmnp", 1):
+            image(f"Vial_{n:05}", f"Madeupus species{letter}")
         fill()
         self.assertTrue(Vial.objects.filter(public_from=None).exists())
         self.assertTrue(Vial.objects.filter(public_from__gt=timezone.now()).exists())
@@ -56,6 +56,7 @@ class OnStagingTests(TestCase):
         self.assertTrue(Event.objects.annotate(all_vials=Count("vials")).filter(all_vials__gt=1).exists())
         self.assertTrue(Event.objects.filter(first_day=None).exists())
         self.assertTrue(Sample.objects.filter(identifications__scientificName="Madeupus").exists())
+        self.assertEqual(set(Name.objects.values_list("found", flat=True)), {Name.Found.SAME, Name.Found.OTHERWISE, Name.Found.NOT_FOUND})
         self.assertTrue(Sample.objects.exclude(gone_since=None).exists())
         self.assertEqual(set(Update.objects.filter(table="resources").values_list("kind", flat=True)), {"added", "updated", "gone"})
         self.assertEqual(Row.objects.filter(table="users", values__userID="cexample").count(), 2)

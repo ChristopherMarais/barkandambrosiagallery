@@ -7,3 +7,9 @@ class LabConfig(AppConfig):
     name = 'beetlesgallery.lab'
     label = 'lab'
     verbose_name = "Samples"
+
+    def ready(self):
+        from beetlesgallery.beetles_app.species_list import species_list_updated
+
+        from .names import our_list_updated
+        species_list_updated.connect(our_list_updated, dispatch_uid="lab_samples_follow_our_species_list")

@@ -3,7 +3,8 @@ Fill the tables of the lab's samples with made-up ones, to try the Samples secti
 lab's own samples never go (docs/staging.md), or on your own computer.
 
 Some have the number of a specimen that has images here, so that there is something to see where samples and images meet.
-Most of these are the species of the image, a few are another species or only a genus. Everything else is invented.
+Most of these are the species of the image, a few are another species or only a genus. A few names have a typing error, or are
+of a species that does not exist, so that there is something to decide in Samples, Names. Everything else is invented.
 
 They come in as two copies of the lab's database, through the same loader as real ones, so they have a history too.
 """
@@ -70,20 +71,26 @@ def make_up(rng):
     own = count(OWN_NUMBERS)
     names, samples = {}, []
 
-    def named(one, only_genus=False):
+    def named(one, n=0):
         """The columns of a sample that say what it is. The name goes into the lab's species list as well."""
-        name = one.genus if only_genus else one.scientific_name
+        name, epithet = one.scientific_name, one.species
+        if n % 12 == 9:
+            name, epithet = one.genus, None
+        elif n % 24 == 15:
+            name, epithet = name + name[-1], epithet + epithet[-1]
+        elif n % 60 == 22:
+            name, epithet = f"{one.genus} exemplaris", "exemplaris"
         row = names.setdefault(name, {
-            "taxonID": len(names) + 1, "scientificName": name, "taxonRank": "genus" if only_genus else "species",
+            "taxonID": len(names) + 1, "scientificName": name, "taxonRank": "species" if epithet else "genus",
             "taxonSubfamily": one.subfamily, "taxonTribe": one.tribe, "taxonGenus": one.genus,
-            "specificEpithet": None if only_genus else one.species, "taxonomicStatus": "accepted"})
+            "specificEpithet": epithet, "taxonomicStatus": "accepted"})
         return {"taxonID": row["taxonID"], "scientificName": name}
 
     for n, (kind, number, of) in enumerate(pictured + [("vial", next(own), None) for _ in range(WITHOUT_IMAGES)]):
         beetles = [{"taxonID": 0}]   # no species: the only choice when the gallery has none either
         if species:
             one = with_pk[of] if of and n % 12 != 5 else rng.choice(species)   # now and then not what the image says
-            beetles = [named(one, only_genus=n % 12 == 9)]
+            beetles = [named(one, n)]
             if kind == "vial" and n % 6 == 0:
                 beetles.append(named(rng.choice(species)))
         if n % 4 != 3:   # and else it is another vial from the same time

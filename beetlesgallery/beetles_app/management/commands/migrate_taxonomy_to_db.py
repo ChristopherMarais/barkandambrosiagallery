@@ -8,6 +8,7 @@ from django.core.files.storage import default_storage
 from django.db import transaction, connection
 from django.conf import settings
 from beetlesgallery.beetles_app.models import Taxon, Synonym, CategoryMapping
+from beetlesgallery.beetles_app.species_list import species_list_updated
 
 class Command(BaseCommand):
     help = 'ETL Pipeline: Hydrates relational taxonomy tables from flat files and links Beetles.'
@@ -29,6 +30,7 @@ class Command(BaseCommand):
             self._hydrate_taxon_table()
             self._hydrate_synonym_table()
             self._link_beetles_to_taxon()
+            species_list_updated.send(sender=Taxon, merged={})
 
         from beetlesgallery.beetles_app import knowledge_key_builder
         from beetlesgallery.beetles_app.context_processors import clear_species_ref_cache

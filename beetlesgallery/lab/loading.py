@@ -27,8 +27,10 @@ from django.utils import timezone
 
 from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 
+from . import locking
 from .at_the_lab import OF_THE_NAME, OF_THE_SAMPLE, RECORDS, TABLES, Reader, vial_number
-from .models import Event, Identification, Load, Project, Row, Sample, Update, Vial
+from .models import Event, Identification, Load, Name, Project, Row, Sample, Update, Vial
+from .names import OurNames, look_up_all, settle
 
 logger = logging.getLogger(__name__)
 
@@ -182,8 +184,7 @@ def bring_in(pk):
 
 def do(load):
     """Bring everything up to date with the file, and say what happened."""
-    with connection.cursor() as cursor:   # one at a time. Others can go on reading.
-        cursor.execute(f"LOCK TABLE {Row._meta.db_table} IN SHARE ROW EXCLUSIVE MODE")
+    locking.for_a_load()
     here = samples_here()
     report = load.report | compare(load) | make_samples()
     connection.check_constraints()   # now, because the check never gets to the end where the database does it
@@ -285,13 +286,17 @@ def mark_gone(load, name, numbers):
 def make_samples():
     """
     Make the samples from the lab's rows, all of them again. Their numbers stay the same from one time to the next: a sample has
-    the lab's record number, a vial the lowest record number in it, and an event the number of its first vial.
+    the lab's record number, a vial the lowest record number in it, and an event the number of its first vial. What people
+    decided about the lab's names stays as well.
     """
     reader = Reader(lambda name: Row.objects.filter(table=name).order_by("number").values_list("number", "values").iterator())
     with connection.cursor() as cursor:
         for model in (Identification, Sample, Vial, Event):   # not TRUNCATE: people go on reading what was there
             cursor.execute(f"DELETE FROM {model._meta.db_table}")
     projects = bring_projects_up_to_date(reader.projects)
+    ours = OurNames()
+    names, _ = look_up_all(ours)
+    to_decide = Counter()   # {a name that has no entry in our list yet: its samples}
     rows = Row.objects.filter(table=RECORDS).order_by("values__uffeVialID", "number").iterator()
     vials = (list(some) for _, some in groupby(rows, key=lambda row: vial_number(row.values) or f"record {row.number}"))
     events, made = {}, Counter(projects=len(projects))
@@ -311,12 +316,20 @@ def make_samples():
             for row, said in samples:
                 new[Sample].append(Sample(id=row.number, vial_id=number, gone_since=row.gone_since,
                                           **{field: said[field] for field in OF_THE_SAMPLE}))
-                name = {field: said[field] for field in OF_THE_NAME}
-                if any(name.values()):
-                    new[Identification].append(Identification(id=row.number, sample_id=row.number, **name))
+                given = {field: said[field] for field in OF_THE_NAME}
+                if any(given.values()):
+                    name = names.get(row.values.get("taxonID"))   # or one that is not in the lab's list
+                    name = name or settle(Name(), ours.find({"scientificName": given["scientificName"]}), ours.ids)
+                    new[Identification].append(
+                        Identification(id=row.number, sample_id=row.number, name_id=name.pk, taxon_id=name.taxon_id, **given))
+                    if name.taxon_id:
+                        made["in_our_list"] += 1
+                    elif name.pk and not name.decided_at:
+                        to_decide[name.pk] += 1
         for model, things in new.items():
             model.objects.bulk_create(things)
             made[model._meta.model_name] += len(things)
+    made.update(in_our_list=0, names_to_decide=len(to_decide), samples_to_decide=to_decide.total())   # also when it is 0
     return {"made": made, "no_place": reader.no_place.most_common(),
             **{name: {"count": len(found), "first": found[:LISTED]} for name, found in (("odd", sorted(reader.odd)), ("disagree", reader.disagree))}}
 
