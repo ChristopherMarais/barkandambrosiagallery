@@ -13,7 +13,7 @@
     {% if name.decided_at %}<form method="post" action="{% url 'samples_name' name.pk %}">{% csrf_token %}<input type="hidden" name="stamp" value="{{ name.stamp }}"><button name="undo" value="1" class="btn-secondary min-h-11">Undo</button></form>{% endif %}
   </div>
   <details class="group">
-    <summary class="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm text-gray-500">Change <i class="fi fi-rr-angle-small-down transition-transform group-open:rotate-180" aria-hidden="true"></i></summary>
+    <summary class="inline-flex min-h-11 sm:min-h-0 cursor-pointer list-none items-center gap-1 text-sm text-gray-500 hit-area">Change <i class="fi fi-rr-angle-small-down transition-transform group-open:rotate-180" aria-hidden="true"></i></summary>
     {% include "lab/includes/name_choices.html" %}
   </details>
   {% else %}
