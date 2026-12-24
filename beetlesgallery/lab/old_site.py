@@ -50,9 +50,8 @@ START TRANSACTION;
 
 def touched(samples):
     """Those of these samples that somebody has added, updated, moved, removed or put back here."""
-    here = Update.objects.filter(load=None)
-    return samples.filter(Q(pk__in=here.filter(table=Update.BEETLE).values("number"))
-                          | Q(vial__in=here.filter(table=Update.VIAL).values("number")))
+    return samples.filter(Q(pk__in=Update.objects.filter(table=Update.BEETLE).values("number"))
+                          | Q(vial__in=Update.objects.filter(table=Update.VIAL).values("number")))
 
 
 # What the lab's tables should say
@@ -174,7 +173,7 @@ def write(out, samples, *, since, day):
                     "editedByUser": MARKS[RECORDS][2], "dateLastModified": f"{when:%Y-%m-%d %H:%M:%S}"}   # in UTC, like in the lab's copies
                 out.write(put(RECORDS, sample.pk, {column: record.get(column) for column in FIELDS if column != "uffeID"}, unless_since))
                 project = record.get("uffeProject")
-                if project and project != (row or {}).get("uffeProject") and letters(project) not in reader.projects:
+                if project and project != (row or {}).get("uffeProject"):   # somebody has chosen it here
                     projects.add(project[:64])   # there is no more room for it there
 
     for name in sorted(projects):

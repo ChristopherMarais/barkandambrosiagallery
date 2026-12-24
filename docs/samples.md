@@ -12,7 +12,7 @@ It is being built in small steps. This page says what is there now.
 | Browse samples | The section, with the samples that are public |
 | See private samples | Also the samples that are not public, and the lab notes. Includes browsing |
 | Edit samples | Add, correct, move and remove samples, and say which of our species a name is. Includes seeing private samples |
-| Load samples | Load a copy of the lab's database. Includes seeing private samples, because the file has all of them |
+| Load samples | Load a copy of the lab's database, and download samples as a file. Includes seeing private samples, because those files have all of them |
 
 - Only a superuser can give these, one person at a time. They cannot be opened to every account, and an access request
   cannot give them.
@@ -290,6 +290,47 @@ What goes in which column (`darwin_core.py`; a new field is not exported until i
 - Trap, lure, liquid, the others who collected (as the lab wrote them), project and where the vial is kept have no Darwin Core
   term: they are in `dynamicProperties`.
 - Lab notes, who entered a sample and the day from which it is public are never in it.
+
+## The lab's old site
+
+After the switch day nobody enters samples at the lab's own site any more, but people can go on looking things up there. To bring
+it up to date, Samples, Data, "The lab's old site" downloads a file with everything that was added, updated or removed here since
+the switch day. It is for the people with "Load samples". Before the switch day the button is not there: until then the old site has
+all samples.
+
+**Loading it.** The file is SQL for the lab's own database (MariaDB or MySQL), so somebody who can reach that database has to do it:
+
+1. Make a backup of the lab's database.
+2. `mysql --default-character-set=utf8mb4 <its name> < samples_for_the_old_site_2027-01-15.sql`
+3. When it lists numbers at the end, look those samples up: see "Somebody goes on working there".
+
+All of it is loaded or nothing (`START TRANSACTION`, `COMMIT`). It can be loaded more than once, and every new file has all that the
+earlier ones had, so only the newest one matters.
+
+**What is in it.** It has private samples and lab notes, so it is not to be passed on.
+
+- Only what somebody touched here. A sample that nobody touched since the switch day is not in the file.
+- What the lab wrote stays the way the lab wrote it, as long as it says the same as what is here: "unknown", `2017-06-00`, two
+  spaces, a place that is not on Earth. Only what is different becomes what the gallery says.
+- A sample that was added here has the record number that it has here. "Last updated by" is `gallery`.
+- A species is the lab's own entry for it, also when the lab writes it another way. One that the lab does not have is added to its
+  list, under its genus, with the remark "Added in the gallery".
+- Earlier identifications are in `previousIdentifications`, with ` | ` between them.
+- A sample that was removed here is deleted there. When it is put back here, the next file brings it back, with all that the lab
+  had written about it.
+- A vial that is public from a later day is private there until a file is loaded that was made after that day.
+
+**Somebody goes on working there.** Then both sites can use the same number for something else, or have another value for the same
+sample. Nothing of theirs is overwritten or deleted: the file goes by who edited a sample last, and when. At the end it lists the
+numbers that it has left alone. What was entered there has to be entered here too, because no copy of the lab's database is loaded
+any more after the switch day.
+
+**What does not fit.** The lab's columns have a certain width, and a longer text is cut off there: 32, 64, 100 or 255 letters. When
+its tables have the older kind of text (`utf8mb3`), an emoji becomes a question mark. The tables that the lab's site has made from
+its species list (`taxonChildLookup`, `taxaNestedSets` and so on) are not touched, and neither are its accounts and photos.
+
+In the code: `lab/old_site.py`. A field that is added here is in the file by itself when it has a column at the lab
+(`at_the_lab.py`).
 
 ## The tables
 
