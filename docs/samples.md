@@ -28,7 +28,7 @@ Until the lab enters its samples here, they come from its own database. Samples,
 it, up to 95 MB.
 
 1. **Choose the file.** Only our tables and columns are taken out of it. The lab's passwords and email addresses are not
-   copied, and the file itself is not kept.
+   copied, and the file itself is not kept: it is in memory while it comes in, never on the disk.
 2. **Look at the check.** For every table: how many rows are new, updated, gone or back, and which fields are updated in
    how many samples. Nothing is loaded yet. There is a warning when the file is older than the samples here, when more than
    1 in 100 samples are missing from it, when more than 1 in 5 would be updated, and when the lab has a new column.
@@ -43,10 +43,14 @@ A new file takes the place of one that is still waiting for an answer.
 - Tables and columns that we do not copy are listed under "Also in the file, but not copied", or as a warning. To copy one,
   add it to `TABLES` in `at_the_lab.py`. A column we leave out on purpose goes in `left_out` there.
 - `dateLastModified` is in UTC in the lab's own exports; its other times are local time.
+- A file that could keep the server busy is refused: a value of more than 1 MB, more than 300 million letters in all, or a
+  minute to read it. The lab's copy is far from all three (`LONGEST`, `MOST` and `SECONDS` in `loading.py`).
+- When the check or the load stops with an error, a report goes to Sentry (`docs/sentry.md`). It says where in the code that was
+  and which error, without its text: that could have something of a private sample in it.
 
 ### What becomes of a row of the lab
 
-Every row is kept in `lab_row` exactly as it came, and `lab_update` keeps what it was before, with the file it came from. The
+Every row is kept in `lab_row` as it came (only `"7"` and `7.0` become `7`), and `lab_update` keeps what it was before, with the file it came from. The
 samples are made from those rows, all of them again with every load (`loading.py`). Their numbers stay the same.
 
 At the lab, a row is one kind of beetle in one vial, and all about the vial and the collecting is repeated in each row. So
@@ -57,9 +61,11 @@ At the lab, a row is one kind of beetle in one vial, and all about the vial and 
 - Vials share a collecting event when everything about it is the same, and it is known where and when it was and who collected.
 - `2017-06-00` becomes `2017-06`. "Collected until" makes it a range. A range the wrong way round is turned round and listed.
 - "not recorded" and "unknown" become empty, but a remark stays as it is.
-- Values that differ only in capitals and spaces get the most common way of writing, or that of the lab's own list.
+- Values that differ only in capitals and spaces get the most common way of writing, or that of the lab's own list. A space
+  between two digits says something: "Plot 1 1" is not "Plot 11".
 - A name in place of a user name: "Collected by", "Identified by" and "Entered by" are always people.
-- A date that does not exist or a place that is not on Earth is left out and listed.
+- A date that does not exist or a place that is not on Earth is left out and listed. So are the time of a day of collecting, and
+  a number in the lab's species list that is not there.
 - A vial is public when all its records are marked public and their waiting time after entering is over. When that cannot be
   worked out, it stays private.
 - What only says something about the row at the lab, such as who edited it last, stays in `lab_row`.

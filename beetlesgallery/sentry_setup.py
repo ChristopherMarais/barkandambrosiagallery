@@ -15,6 +15,7 @@ import re
 from urllib.parse import parse_qsl, urlencode
 
 DISALLOWED_HOST_LOGGER = "django.security.DisallowedHost"
+PRIVATE = "beetlesgallery.lab"   # the lab's samples (docs/samples.md) are not public: of an error there, not even the text is sent
 HEADERS = {"User-Agent", "Host", "Content-Type", "Content-Length"}   # the only ones that are sent
 # After the first line of an error, PostgreSQL shows the row or the query that caused it, with the values in it
 VALUES_IN_AN_ERROR = re.compile(r"\n(?:DETAIL|CONTEXT|QUERY|HINT|LINE \d+):.*", re.DOTALL)
@@ -30,8 +31,11 @@ def only_the_error(event, hint=None):
         request["headers"] = {name: value for name, value in request["headers"].items() if name in HEADERS}
     if request.get("query_string"):   # "q=weevil&page=2" becomes "q=&page="
         request["query_string"] = urlencode([(name, "") for name, _ in parse_qsl(request["query_string"], keep_blank_values=True)])
-    for error in event.get("exception", {}).get("values", []):
-        error["value"] = VALUES_IN_AN_ERROR.sub("", error.get("value") or "")
+    errors = event.get("exception", {}).get("values", [])
+    places = [frame.get("module") or "" for error in errors for frame in (error.get("stacktrace") or {}).get("frames", [])]
+    is_private = any(place.startswith(PRIVATE) for place in places)
+    for error in errors:
+        error["value"] = "not sent" if is_private else VALUES_IN_AN_ERROR.sub("", error.get("value") or "")
     if said := event.get("logentry"):   # "Could not send %s", and only the numbers of what was in the place of %s
         said.pop("formatted", None)
         said["params"] = [value if isinstance(value, (int, float)) else "..." for value in said.get("params") or []]
