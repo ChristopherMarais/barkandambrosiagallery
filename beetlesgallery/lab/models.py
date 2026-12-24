@@ -194,7 +194,7 @@ class Sample(models.Model):
     associatedOccurrences = text("Related samples")
     entered_by = text("Entered by")
     entered_on = models.DateField("Entered on", null=True, blank=True)
-    gone_since = models.DateTimeField("No longer at the lab since", null=True, blank=True, editable=False)
+    gone_since = models.DateTimeField("Removed on", null=True, blank=True, editable=False)   # at the lab, or here
 
     def __str__(self):
         return f"{self.vial}, record {self.pk}"
@@ -362,13 +362,14 @@ class Update(models.Model):
     class Kind(models.TextChoices):
         ADDED = "added", "Added"
         UPDATED = "updated", "Updated"
-        GONE = "gone", "No longer at the lab"
-        BACK = "back", "Back at the lab"
+        GONE = "gone", "Removed"
+        BACK = "back", "Put back"
 
     table = models.CharField(max_length=40)        # as in Row; or VIAL or BEETLE
     number = models.PositiveIntegerField()         # the lab's number of the row; or the id of our Vial or Sample
     kind = models.CharField(max_length=10, choices=Kind.choices)
     values = models.JSONField(default=dict)        # {the lab's name of a column, or our field: [what it was, what it became]}
+    why = models.TextField(blank=True, default="") # it was removed here
     load = models.ForeignKey(Load, models.PROTECT, null=True, related_name="updates")   # empty: it happened here
     by = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, related_name="+")   # who saved it here
     once = models.UUIDField(null=True, unique=True)   # the key of the form that a beetle was added with: it adds one, not two

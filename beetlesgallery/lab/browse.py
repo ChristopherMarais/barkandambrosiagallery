@@ -14,11 +14,13 @@ from . import links
 from .models import days_in
 
 FILTERS = ("event", "subfamily", "tribe", "genus", "species", "identification", "name", "country", "state", "collector", "host",
-           "project", "protocol", "kept", "from", "until", "images", "private")
+           "project", "protocol", "kept", "from", "until", "images", "private", "removed")
+FOR_INSIDERS = ("private", "removed")   # only with "See private samples"
 LABELS = {"event": "Collecting event", "subfamily": "Subfamily", "tribe": "Tribe", "genus": "Genus", "species": "Species",
           "identification": "Identification", "name": "Name at the lab", "country": "Country", "state": "State or province", "collector": "Collector",
           "host": "Host", "project": "Project", "protocol": "How it was collected", "kept": "Kept in",
-          "from": "Collected from", "until": "Collected until", "images": "With images here", "private": "Only not public"}
+          "from": "Collected from", "until": "Collected until", "images": "With images here", "private": "Only not public",
+          "removed": "Only removed"}
 EXACT = {"subfamily": "current__taxon__subfamily", "tribe": "current__taxon__tribe", "genus": "current__taxon__genus__iexact",
          "country": "vial__event__country", "state": "vial__event__stateProvince",
          "protocol": "vial__event__samplingProtocol", "kept": "vial__preparations"}

@@ -35,8 +35,7 @@ def compare_all(user):
     here, at_lab = defaultdict(lambda: defaultdict(set)), defaultdict(set)   # {number: {entry of our list: images}}, {number: entries}
     for specimen_id, entry, image in links.lab_images(user).values_list("depicts_specimen", "taxon", "image_asset"):
         here[links.read(specimen_id)][entry].add(image)
-    samples = visible_samples(user).filter(gone_since=None)
-    for vial, record, entry in samples.values_list("vial__number", "pk", "current__taxon__id"):
+    for vial, record, entry in visible_samples(user).values_list("vial__number", "pk", "current__taxon__id"):
         for number in here.keys() & {(links.VIAL, vial), (links.RECORD, record)}:
             at_lab[number].add(entry)
     entries = Taxon.objects.in_bulk({entry for some in (*here.values(), *at_lab.values()) for entry in some if entry})

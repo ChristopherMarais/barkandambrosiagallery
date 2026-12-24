@@ -7,14 +7,17 @@ from uuid import uuid4
 from django.contrib import messages
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import redirect, render
+from django.template.defaultfilters import pluralize
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from beetlesgallery.beetles_app.areas import SAMPLES_EDIT, area_required
+from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 from beetlesgallery.beetles_app.views import superuser_required
 
 from . import browse, editing, forms
+from .links import count_images_of_vial
 from .locking import BUSY, Busy
 from .views import found, page_of
 
@@ -23,10 +26,10 @@ CLOSED = "Samples are still entered at the lab's own site, so they cannot be edi
 
 def edit(request, number, form_class, title, about):
     """The page with this form, for the sample with this record number. A new vial can do without one: None."""
-    sample = None if number is None else found(request, pk=number)[0]
+    sample = None if number is None else found(request, removed=True, pk=number)[0]
     back = page_of(sample) if sample else reverse("samples")
-    if not editing.is_open():
-        messages.error(request, CLOSED)
+    if not editing.is_open() or sample and sample.gone_since:
+        messages.error(request, f"Record {number} was removed. Put it back first." if editing.is_open() else CLOSED)
         return redirect(back)
     its = {"vial": sample and name_of(sample), "record": f"record {number}"}
     form = form_class(sample, request.POST if request.method == "POST" else None)
@@ -94,6 +97,38 @@ def samples_edit_beetle(request, number):
 def samples_identify(request, number):
     return edit(request, number, forms.IdentificationForm, "Identify {record} again",
                 "This counts from now on. What it was said to be before stays as an earlier identification.")
+
+
+@never_cache
+@area_required(SAMPLES_EDIT)
+@require_http_methods(["GET", "POST"])
+def samples_move(request, number):
+    """To another vial, or out of it."""
+    vial = found(request, removed=True, pk=number)[0].vial
+    about = "It is in {vial} now." if vial.number else "It is not in a vial now."
+    if images := count_images_of_vial(vial.number, request.user):
+        about += f" {digit_groups_text(images)} image{pluralize(images)} here {pluralize(images, 'has,have')} the number of this vial, and will not go along."
+    return edit(request, number, forms.MoveForm, "Move {record}", about)
+
+
+@never_cache
+@area_required(SAMPLES_EDIT)
+@require_http_methods(["GET", "POST"])
+def samples_remove(request, number):
+    return edit(request, number, forms.RemoveForm, "Remove {record}",
+                "It will not be in any list or count. It keeps its numbers, and you can put it back.")
+
+
+@area_required(SAMPLES_EDIT)
+@require_POST
+def samples_put_back(request, number):
+    sample = found(request, removed=True, pk=number)[0]
+    try:
+        if editing.put_back(sample.pk, request.user):
+            messages.success(request, f"Record {sample.pk} is back.")
+    except (Busy, editing.Closed) as problem:
+        messages.error(request, BUSY if isinstance(problem, Busy) else CLOSED)
+    return redirect(page_of(sample))
 
 
 @never_cache

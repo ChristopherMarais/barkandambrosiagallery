@@ -20,6 +20,7 @@ from django.db.models import Count
 from django.db.models.functions import Lower
 from django.utils import timezone
 from django.utils.functional import cached_property
+from django.utils.html import format_html, format_html_join
 
 from beetlesgallery.beetles_app.models import Taxon
 
@@ -27,6 +28,7 @@ from . import editing, names, shown
 from .at_the_lab import OTHER_NAMES, WORDS, letters, tidy
 from .darwin_core import country_code
 from .models import Event, Identification, Project, Sample, Vial, days_in
+from .templatetags.lab_names import species
 
 COLUMNS = {field.name: field for model in (Event, Vial, Sample, Identification) for field in model._meta.concrete_fields}
 # What people write again and again. They can choose from what was written before.
@@ -147,6 +149,15 @@ def field_for(name):
     return forms.IntegerField(widget=forms.TextInput(attrs), min_value=lowest, max_value=highest, **options)
 
 
+def choice(label, choices):
+    return forms.ChoiceField(label=label, choices=choices, widget=forms.Select({"class": f"select-chevron {ONE_LINE}"}))
+
+
+def vial_number():
+    return forms.IntegerField(label="Number on the vial", required=False, min_value=1, max_value=LARGEST,
+                              widget=forms.TextInput({"class": ONE_LINE, "autocomplete": "off"}))
+
+
 # Forms
 
 class SampleForm(forms.Form):
@@ -156,7 +167,11 @@ class SampleForm(forms.Form):
     """
     edits = True
     sections = ()   # (the title, the fields, and the ones that are rarely filled in)
+    only_when = {}  # {a field that is not always asked for: (the field with a choice, the choices that need it)}
     then = ""       # what they want to do after this
+    button = "Save"
+    if_right = "Or save again to keep what you wrote."   # under a question
+    seen = ""       # what they looked at when they opened the page, for a form that is about just that
 
     def __init__(self, sample, data=None):
         super().__init__(data)
@@ -182,7 +197,7 @@ class SampleForm(forms.Form):
         for title, often, *rarely in self.sections:
             fields, more = ([self[name] for name in " ".join(some).split()] for some in ([often], rarely))
             for field in (*fields, *more):
-                field.instead = self.questions.get(field.name)
+                field.instead, field.only_when = self.questions.get(field.name), self.only_when.get(field.name)
             yield {"title": title, "fields": fields, "more": more, "is_open": any(field.errors for field in more)}
 
     def clean(self):
@@ -240,13 +255,13 @@ class VialForm(SampleForm):
     CHOICES = {"numbered": ((editing.NEXT, "The next free number"), ("this", "This number"), ("none", "None: a pin or a slide")),
                "public": (("no", "No"), ("yes", "Yes"), ("later", "From a later day"))}
 
+    only_when = {"number": ("numbered", "this"), "public_day": ("public", "later")}
+
     def field_for(self, name):
         if name in self.CHOICES:
-            return forms.ChoiceField(label={"numbered": "Vial number", "public": "Public"}[name], choices=self.CHOICES[name],
-                                     widget=forms.Select({"class": f"select-chevron {ONE_LINE}"}))
+            return choice({"numbered": "Vial number", "public": "Public"}[name], self.CHOICES[name])
         if name == "number":
-            return forms.IntegerField(label="Number on the vial", required=False, min_value=1, max_value=LARGEST,
-                                      widget=forms.TextInput({"class": ONE_LINE, "autocomplete": "off"}))
+            return vial_number()
         if name == "public_day":
             return forms.DateField(label="Public from", required=False, widget=forms.DateInput({"class": ONE_LINE, "type": "date"}, "%Y-%m-%d"))
         return super().field_for(name)
@@ -467,3 +482,80 @@ class IdentificationForm(IdentifyingForm):
         said = {name: self.cleaned_data[name] for name in self.fields}
         editing.identify_again(self.sample.pk, said, by, name=self.its_name, seen=int(self.seen) if self.seen else None)
         return "Saved. What it was said to be before is under “Earlier identifications”." if self.seen else "Saved."
+
+
+class MoveForm(SampleForm):
+    """Which vial a beetle goes to."""
+    edits = False
+    button = "Move"
+    if_right = "If that is the right one, press Move again."
+    sections = (("Where it goes", "numbered number preparations"),)
+    only_when = {"number": ("numbered", "this"), "preparations": ("numbered", f"{editing.NEXT} none")}
+    WHERE = (("this", "To another vial"), (editing.NEXT, "To a new vial, with the next free number"), ("none", "Out of the vial, to a pin or a slide"))
+
+    def field_for(self, name):
+        if name == "numbered":
+            return choice("Move it", self.WHERE if self.vial.number else self.WHERE[:2])
+        return vial_number() if name == "number" else super().field_for(name)
+
+    def now(self, name):
+        return super().now(name) if name == "preparations" else None
+
+    @property
+    def seen(self):
+        """The vial that it was in when they opened the page. After a question about it: the one it is in now."""
+        return str(self.vial.pk)
+
+    def look(self, said, changed):
+        super().look(said, changed)
+        if said.get("numbered") != "this" or "number" not in said:
+            return
+        to = Vial.objects.select_related("event").filter(number=said["number"]).first()
+        if not said["number"]:
+            self.add_error("number", "Type the number.")
+        elif to is None:
+            self.add_error("number", "There is no vial with this number.")
+        elif to == self.vial:
+            self.add_error("number", "It is in this vial already.")
+        else:
+            self.ask("number", list(self.about(to)))
+
+    def about(self, to):
+        """What somebody has to know about a vial to see whether it is the right one, and what the beetle gets from it."""
+        its = [species(sample.current) or "not identified" for sample in to.samples.filter(gone_since=None).order_by("pk")]
+        yield format_html("In vial {}: {}.", to.number, format_html_join(", ", "{}", ((one,) for one in its)) or "nothing")
+        if to.event_id != self.vial.event_id:
+            about = ", ".join(filter(None, (shown.place(to.event), shown.day(to.event.eventDate), to.event.recordedBy)))
+            yield f"It is from another collecting event: {about or 'nothing is written down about it'}."
+        if to.is_public != self.vial.is_public:
+            yield "It is public, so this beetle will be public too." if to.is_public else "It is not public, so this beetle will not be public any more."
+
+    def clean(self):
+        super().clean()
+        if self.data.get("seen", "") != self.seen:
+            self.add_error(None, f"Somebody else moved it in the meantime. Now it is {f'in vial {self.vial.number}' if self.vial.number else 'not in a vial'}.")
+
+    def save(self, by):
+        said = self.cleaned_data
+        to = said["number"] if said["numbered"] == "this" else editing.NEXT if said["numbered"] == editing.NEXT else None
+        self.sample = editing.move(self.sample.pk, to, by, seen=int(self.seen), preparations=said["preparations"])
+        if to is None:
+            return "Moved. It is not in a vial any more."
+        return f"Moved to vial {self.sample.vial.number}." + (" Write this number on it." if to == editing.NEXT else "")
+
+
+class RemoveForm(SampleForm):
+    """Why a sample is taken out."""
+    edits = False
+    button = "Remove"
+    sections = (("Reason", "why"),)
+
+    def field_for(self, name):
+        return Text(label="Why it is removed", widget=forms.TextInput({"class": ONE_LINE, "autocomplete": "off", "placeholder": "Entered twice"}))
+
+    def now(self, name):
+        return ""
+
+    def save(self, by):
+        editing.remove(self.sample.pk, self.cleaned_data["why"], by)
+        return "Removed."

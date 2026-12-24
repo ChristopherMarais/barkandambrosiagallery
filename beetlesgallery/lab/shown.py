@@ -21,7 +21,7 @@ LONGEST = 100   # characters: a date or a place on Earth is shorter
 HALF = r"""([-+]?\d+(?:\.\d+)?) ?(?:° ?(?:(\d+(?:\.\d+)?) ?'? ?(?:(\d+(?:\.\d+)?) ?" ?)?)?)?([NSEW])?"""   # 29.65 N, or 29°39'06"N
 
 OURS = {field.name: str(field.verbose_name) for model in (Event, Vial, Sample, Identification) for field in model._meta.concrete_fields}
-OURS |= {"coordinates": "Coordinates", "project": "Project", "public_from": "Public"}
+OURS |= {"coordinates": "Coordinates", "project": "Project", "public_from": "Public", "vial": "Vial", "moved": "Moved"}
 
 
 def _one_day(part):
@@ -187,7 +187,7 @@ def updates(found):
     if all(update.load_id and update.kind == update.Kind.ADDED for update in found):
         return []
     return [{"when": update.made_at, "at_the_lab": update.load_id is not None, "by": update.by, "kind": update.get_kind_display(),
-             "record": update.number if update.table != update.VIAL else None, "values": _what_changed(update)}
+             "record": update.number if update.table != update.VIAL else None, "values": _what_changed(update), "why": update.why}
             for update in found]
 
 

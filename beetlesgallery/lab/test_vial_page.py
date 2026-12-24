@@ -123,9 +123,10 @@ class VialPageTests(VialCase):
 
     def test_a_sample_without_a_vial_and_one_that_is_gone(self):
         make_sample(id=7, species="Solus unus", gone_since="2026-01-01T00:00:00Z")
-        response = self.page(self.browser, "samples_record", 7)
-        for text in ("Record 7", "Not in a vial", "Solus unus", "No longer at the lab", 'id="record-7"'):
+        response = self.page(self.insider, "samples_record", 7)
+        for text in ("Record 7", "Not in a vial", "Solus unus", "Removed on 1 Jan 2026</p>", 'id="record-7"'):
             self.assertContains(response, text)
+        self.assertEqual(self.page(self.browser, "samples_record", 7).status_code, 404)
 
     def test_as_many_queries_for_a_full_vial_as_for_one_beetle(self):
         def queries():

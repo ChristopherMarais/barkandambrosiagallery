@@ -52,7 +52,7 @@
     {% endfor %}
 
     <div class="sticky bottom-4 z-20 mt-6 flex flex-wrap gap-2 rounded-xl border border-gray-200 bg-white/95 backdrop-blur-xs px-4 py-3 shadow-lg" data-testid="buttons">
-      <button{% if form.can_repeat %} name="then" value=""{% endif %} class="btn-primary h-11" data-testid="save">Save</button>
+      <button{% if form.can_repeat %} name="then" value=""{% endif %} class="btn-primary h-11" data-testid="save">{{ form.button }}</button>
       {% if form.can_repeat %}<button name="then" value="like" class="btn-secondary h-11" data-testid="save-then-like">Save, then one like it</button>{% endif %}
       <a href="{{ back }}" class="btn-secondary h-11">Cancel</a>
     </div>

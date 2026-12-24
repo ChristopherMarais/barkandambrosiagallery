@@ -11,8 +11,11 @@ Every save is written down as an Update: who, when, and what each value was befo
 
 What is new starts as a sample that is not in the database yet (new_vial, new_beetle). What people fill in are changes to that
 one, so that everything goes the same way (add).
+
+A beetle can go to another vial (move), and be taken out (remove) and put back. Nothing is ever deleted that somebody could miss.
 """
 from contextlib import contextmanager
+from copy import copy
 from datetime import date
 
 from django.core.management.color import no_style
@@ -28,6 +31,9 @@ from .models import LONG_AGO, Event, Identification, Load, Name, Project, Sample
 # The table that each field is in. A place on Earth is one thing here (Event.coordinates)
 TABLE_OF = {field.name: table for table in (Event, Vial, Sample, Identification) for field in table._meta.concrete_fields} | {"coordinates": Event}
 OF_AN_EVENT = {field for field, table in TABLE_OF.items() if table is Event}
+# All that is said about a beetle by the vial that it is in
+OF_ITS_VIAL = [field for field, table in TABLE_OF.items() if table in (Event, Vial) and field not in (
+    "number", "event", "decimalLatitude", "decimalLongitude", "first_day", "last_day")]
 OF_AN_IDENTIFICATION = [field.name for field in Identification._meta.concrete_fields
                         if field.name not in ("id", "sample", "name", "is_current")]
 WHO_AND_WHEN = ("identifiedBy", "dateIdentified")
@@ -278,6 +284,62 @@ def add(start, changes, by, name=None, once=None):
             said.save()
         Update.objects.create(table=Update.BEETLE, number=sample.pk, kind=Update.Kind.ADDED, by=by, once=once)
         return sample
+
+
+# To another vial, out, and back
+
+def move(pk, to, by, seen, preparations=""):
+    """
+    Put a beetle in another vial. `to` is the number of one that is there, or NEXT for a new one, or None for a pin or a slide.
+    What is new comes from the same collecting event, and has all that was said about the vial, but `preparations`: how it is
+    kept now. `seen` is the id of the vial that they saw it in. Returns the sample.
+    """
+    with _saving():
+        sample = Sample.objects.select_related("vial__event", "vial__project").get(pk=pk)
+        before = sample.vial
+        if before.pk != seen or sample.gone_since:
+            raise Clash("number")
+        if to in (NEXT, None):
+            after = copy(before)
+            after.pk, after._state.adding, after.number, after.preparations = None, True, to, preparations
+            _save(after)
+            Update.objects.create(table=Update.VIAL, number=after.pk, kind=Update.Kind.ADDED, by=by)
+        else:
+            after = Vial.objects.select_related("event", "project").filter(number=to).first()
+            if after is None:
+                raise Clash("number")
+        sample.vial = after
+        sample.save(update_fields=["vial"])
+        said = [{field: readable(getattr(vial.event if field in OF_AN_EVENT else vial, field)) for field in OF_ITS_VIAL} for vial in (before, after)]
+        Update.objects.create(table=Update.BEETLE, number=pk, kind=Update.Kind.UPDATED, by=by, values={
+            "vial": [str(before), str(after)], **{field: [one[field] for one in said] for field in OF_ITS_VIAL if said[0][field] != said[1][field]}})
+        if before.number is None and not before.samples.exists():   # it was on this pin alone, so what happened to the pin happened to it
+            Update.objects.filter(table=Update.VIAL, number=before.pk).exclude(kind=Update.Kind.ADDED).update(table=Update.BEETLE, number=pk)
+            before.delete()
+            if not before.event.vials.exists():
+                before.event.delete()
+        else:
+            Update.objects.create(table=Update.VIAL, number=before.pk, kind=Update.Kind.UPDATED, by=by, values={"moved": [f"Record {pk}", str(after)]})
+        return sample
+
+
+def remove(pk, why, by):
+    """
+    Take a sample out, because it was entered twice, or it is lost. It is in no list and no count any more, but it keeps its
+    numbers, so that nothing else ever gets them, and it can be put back.
+    """
+    with _saving():
+        if Sample.objects.filter(pk=pk, gone_since=None).update(gone_since=timezone.now()):
+            Update.objects.create(table=Update.BEETLE, number=pk, kind=Update.Kind.GONE, why=why, by=by)
+
+
+def put_back(pk, by):
+    """Says whether it was out."""
+    with _saving():
+        was_out = Sample.objects.filter(pk=pk, gone_since__isnull=False).update(gone_since=None)
+        if was_out:
+            Update.objects.create(table=Update.BEETLE, number=pk, kind=Update.Kind.BACK, by=by)
+        return bool(was_out)
 
 
 def name_of(user):

@@ -47,6 +47,9 @@
         <label class="flex min-h-11 items-center gap-2 text-sm text-gray-700">
           <input type="checkbox" name="private" value="1" class="h-4 w-4"{% if asked.private %} checked{% endif %}> Only the ones that are not public
         </label>
+        <label class="flex min-h-11 items-center gap-2 text-sm text-gray-700">
+          <input type="checkbox" name="removed" value="1" class="h-4 w-4"{% if asked.removed %} checked{% endif %}> Only the ones that were removed
+        </label>
         {% endif %}
       </div>
       {% if asked.event %}<input type="hidden" name="event" value="{{ asked.event }}">{% endif %}
@@ -99,6 +102,7 @@
   {% else %}
   {% url 'samples' as all_samples %}
   {% include "beetles/includes/empty_state.html" with icon="fi-rr-search" text="Nothing found." action_url=all_samples action_label="Clear the search" testid="samples-none" %}
+  {% if among_removed %}<p class="mt-3 text-center text-sm text-gray-700">But there is something <a href="?{{ among_removed }}" class="underline hit-area" data-testid="among-removed">among the samples that were removed</a>.</p>{% endif %}
   {% endif %}
   {% endif %}
 </section>

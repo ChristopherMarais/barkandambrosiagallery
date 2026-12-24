@@ -1,0 +1,292 @@
+"""The pages to move a beetle to another vial, to remove one and to put it back, and where a removed one still shows."""
+from unittest import mock
+
+from django.contrib.messages import get_messages
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.html import strip_tags
+
+from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_LOAD, SAMPLES_PRIVATE
+from beetlesgallery.beetles_app.testing import make_beetle
+
+from . import editing, name_views
+from .edit_views import CLOSED
+from .locking import BUSY, Busy
+from .models import Load, Name, Sample, Update, Vial
+from .shown import day
+from .test_edit_pages import EditPageCase
+from .testing import make_sample, person
+
+MOVE, REMOVE, BACK = "samples_move", "samples_remove", "samples_put_back"
+
+
+class MovePageCase(EditPageCase):
+    def setUp(self):
+        super().setUp()
+        self.one = make_sample(id=1, vial=5, species="Fictus minor", country="Norway", eventDate="2019-06-14", preparations="ethanol")
+        self.two = make_sample(id=2, vial=5)
+        self.far = make_sample(id=3, vial=7, public=False, species="Alius unus", country="Chile", recordedBy="Doe, Jane")
+
+    def seen(self, user, name, *numbers, **query):
+        """What somebody sees who opens this page."""
+        self.client.force_login(user)
+        page = self.client.get(reverse(name, args=numbers), query)
+        self.client.force_login(self.ann)
+        return page
+
+    def list(self, user=None, **query):
+        """The record numbers in the list of samples."""
+        self.page = self.seen(user or self.ann, "samples", **query)
+        return [line["sample"].pk for line in self.page.context["lines"]]
+
+    def put_back(self, number=1):
+        """The button on the page of the vial. Returns what the site says."""
+        self.page = self.client.post(reverse(BACK, args=[number]))
+        said = [str(message) for message in get_messages(self.page.wsgi_request)]
+        self.client.get(self.page["Location"])
+        return said
+
+
+class AccessTests(MovePageCase):
+    def test_only_for_people_who_may_edit(self):
+        editing.remove(2, "Lost", self.ann)
+        pages = [reverse(MOVE, args=[1]), reverse(REMOVE, args=[1]), reverse(BACK, args=[2])]
+        self.client.logout()
+        for page in pages:
+            self.assertRedirectsToLogin(self.client.post(page))
+        for user in (self.user, self.staff, person("reader", SAMPLES_BROWSE), person("lab", SAMPLES_PRIVATE), person("loader", SAMPLES_LOAD)):
+            self.client.force_login(user)
+            for page in pages:
+                for ask in (self.client.get, self.client.post):
+                    self.assertEqual(ask(page, {"why": "Lost", "numbered": "none"}).status_code, 403, (user, page))
+            for number in (5, 7):
+                page = self.client.get(reverse("samples_vial", args=[number])).content.decode()
+                for button in ("take-out", "put-back"):
+                    self.assertNotIn(f'data-testid="{button}"', page)
+        self.assertEqual((Sample.objects.filter(gone_since=None).count(), Vial.objects.count(), Update.objects.count()), (2, 2, 1))
+        self.client.force_login(self.ann)
+        self.assertEqual([self.client.get(page).status_code for page in pages], [200, 200, 405])
+        page = self.client.get(reverse("samples_vial", args=[5]))
+        self.assertContains(page, 'data-testid="take-out"', count=1)
+        self.assertContains(page, 'data-testid="put-back"', count=1)
+
+    def test_not_before_the_switch_day(self):
+        make_sample(id=4, vial=5, gone_since=timezone.now())
+        editing.go_back()
+        page = self.client.get(reverse("samples_vial", args=[5]))
+        for button in ("take-out", "put-back"):
+            self.assertNotContains(page, f'data-testid="{button}"')
+        for name in (MOVE, REMOVE):
+            self.assertRedirects(self.client.post(reverse(name, args=[1])), reverse("samples_vial", args=[5]))
+        self.assertEqual(self.put_back(4), [CLOSED])
+        self.assertFalse(Update.objects.exists())
+
+    def test_while_a_copy_is_loaded(self):
+        self.open(REMOVE, self.one)
+        with mock.patch.object(editing, "_saving", side_effect=Busy):
+            self.send(why="Lost")
+            self.assertEqual(self.problems(), {"": BUSY})
+            self.assertEqual(self.put_back(), [BUSY])
+
+
+class MovePageTests(MovePageCase):
+    def move(self, sample=None, **typed):
+        self.open(MOVE, sample or self.one)
+        return self.send(**typed)
+
+    def test_which_vial(self):
+        self.open(MOVE, self.one)
+        self.assertContains(self.page, "Move record 1</h1>")
+        self.assertContains(self.page, "It is in vial 5 now.")
+        for number, problem in (("", "Type the number."), ("99", "There is no vial with this number."), ("5", "It is in this vial already."),
+                                ("0", "Ensure this value is greater than or equal to 1."), ("x", "Enter a whole number.")):
+            self.send(numbered="this", number=number)
+            self.assertEqual(self.problems(), {"number": problem})
+        self.assertFalse(Update.objects.exists())
+
+    def test_it_says_what_vial_that_is(self):
+        self.move(number="7")
+        self.assertIn("If that is the right one, press Move again.", strip_tags(self.page.content.decode()))
+        self.assertContains(self.page, "In vial 7: <i>Alius unus</i>.")
+        self.assertEqual([strip_tags(problem) for problem in self.page.context["form"].errors["number"]], [
+            "In vial 7: Alius unus.", "It is from another collecting event: Chile, Doe, Jane.",
+            "It is not public, so this beetle will not be public any more."])
+        self.assertEqual(Sample.objects.get(pk=1).vial, self.one.vial)
+        self.send()
+        self.assertSaved("Moved to vial 7.")
+        self.assertRedirects(self.page, reverse("samples_vial", args=[7]))
+        self.assertEqual(Sample.objects.get(pk=1).vial, self.far.vial)
+        page = self.client.get(reverse("samples_vial", args=[7])).content.decode()
+        self.assertIn("<strong>Vial</strong>: Vial 5 ", page)
+        self.assertIn("<strong>Country</strong>: Norway ", page)
+
+    def test_another_number_is_another_question(self):
+        make_sample(id=8, vial=8)
+        self.move(number="7")
+        self.send(number="8")
+        self.assertIn("In vial 8: not identified.", strip_tags(self.page.content.decode()))
+        self.assertEqual(Sample.objects.get(pk=1).vial, self.one.vial)
+
+    def test_one_that_is_like_it(self):
+        """Nothing is said about what stays the same."""
+        other = make_sample(id=8, vial=8)
+        Vial.objects.filter(number=8).update(event=self.one.vial.event)
+        editing.remove(other.pk, "Lost", self.ann)
+        self.move(number="8")
+        self.assertEqual(list(self.page.context["form"].errors["number"]), ["In vial 8: nothing."])
+
+    def test_to_a_public_one(self):
+        self.move(self.far, number="5")
+        self.assertIn("It is public, so this beetle will be public too.", self.page.context["form"].errors["number"])
+
+    def test_a_new_vial(self):
+        self.assertEqual(self.open(MOVE, self.one).initial["preparations"], "ethanol")
+        self.send(numbered="next", number="7", preparations="pinned")   # the number that is still in the form says nothing then
+        self.assertSaved("Moved to vial 8. Write this number on it.")
+        self.assertRedirects(self.page, reverse("samples_vial", args=[8]))
+        self.assertEqual(Vial.objects.get(number=8).preparations, "pinned")
+
+    def test_to_a_pin(self):
+        self.move(numbered="none", preparations="pinned")
+        self.assertSaved("Moved. It is not in a vial any more.")
+        self.assertRedirects(self.page, reverse("samples_record", args=[1]))
+        self.open(MOVE, self.one)
+        self.assertContains(self.page, "It is not in a vial now.")
+        self.assertNotContains(self.page, 'value="none"')
+
+    def test_somebody_else_moves_it_in_the_meantime(self):
+        self.open(MOVE, self.one)
+        editing.move(1, 7, self.superuser, seen=self.one.vial_id)
+        self.send(numbered="none")
+        self.assertEqual(self.problems(), {"": "Somebody else moved it in the meantime. Now it is in vial 7."})
+        self.assertEqual(Sample.objects.get(pk=1).vial, self.far.vial)
+        self.send()
+        self.assertSaved("Moved. It is not in a vial any more.")
+        self.assertEqual(Sample.objects.get(pk=1).vial.event, self.far.vial.event)
+
+    def test_it_says_which_images_stay(self):
+        for number in (5, 5, 7):
+            make_beetle(depicts_specimen=f"Vial_{number}")
+        make_beetle(depicts_specimen="UFFE 1")
+        for sample, said in ((self.one, "It is in vial 5 now. 2 images here have the number of this vial, and will not go along."),
+                             (self.far, "It is in vial 7 now. 1 image here has the number of this vial, and will not go along.")):
+            self.open(MOVE, sample)
+            self.assertContains(self.page, said)
+
+    def test_an_empty_vial(self):
+        """For who sees private samples. Its updates say where the beetles are."""
+        self.move(self.far, numbered="next")
+        self.assertSaved("Moved to vial 8. Write this number on it.")
+        page = self.client.get(reverse("samples_vial", args=[7]))
+        for text in ("Vial 7</h1>", "This vial is empty.", "<strong>Moved</strong>: Record 3 ", "Vial 8", "Chile"):
+            self.assertContains(page, text)
+        for button in ("edit-event", "edit-vial", "add"):
+            self.assertNotContains(page, f'data-testid="{button}"')
+        Vial.objects.update(public_from="2020-01-01")
+        self.assertEqual(self.seen(person("reader", SAMPLES_BROWSE), "samples_vial", 7).status_code, 404)
+        for number in (6, int("9" * 30)):
+            self.assertEqual(self.client.get(reverse("samples_vial", args=[number])).status_code, 404)
+
+
+class RemovePageTests(MovePageCase):
+    def remove(self, sample=None, why="Entered twice"):
+        self.open(REMOVE, sample or self.one)
+        self.send(why=why)
+        self.assertSaved("Removed.")
+
+    def test_out_and_back(self):
+        self.open(REMOVE, self.one)
+        self.assertContains(self.page, "Remove record 1</h1>")
+        self.assertContains(self.page, 'data-testid="save">Remove</button>')
+        self.send(why=" ")
+        self.assertEqual(self.problems(), {"why": "This field is required."})
+        self.send(why="Entered <b>twice</b>")
+        self.assertSaved("Removed.")
+        self.assertRedirects(self.page, reverse("samples_vial", args=[5]))
+        page = self.client.get(reverse("samples_vial", args=[5]))
+        today = day(Sample.objects.get(pk=1).gone_since.date().isoformat())
+        self.assertContains(page, "1 record in this vial.")
+        self.assertContains(page, f"Removed on {today} by ann: Entered &lt;b&gt;twice&lt;/b&gt;</p>")
+        self.assertContains(page, "Removed. Entered &lt;b&gt;twice")   # under Updates
+        self.assertEqual([beetle["sample"].pk for beetle in page.context["beetles"]], [2, 1])
+        self.assertEqual(self.put_back(), ["Record 1 is back."])
+        self.assertRedirects(self.page, reverse("samples_vial", args=[5]))
+        page = self.client.get(reverse("samples_vial", args=[5]))
+        self.assertContains(page, "2 records in this vial.")
+        self.assertNotContains(page, 'data-testid="removal"')
+        self.assertContains(page, "record 1: Put back")
+        self.assertEqual(self.put_back(), [])   # two people pressed it
+
+    def test_who_still_sees_it(self):
+        reader, lab = person("reader", SAMPLES_BROWSE), person("lab", SAMPLES_PRIVATE)
+        self.remove(self.one)
+        self.remove(self.two)
+        for name, number in (("samples_vial", 5), ("samples_record", 1)):
+            self.assertEqual(self.seen(reader, name, number).status_code, 404)
+        page = self.seen(lab, "samples_vial", 5)
+        self.assertContains(page, "This vial is empty.")
+        self.assertContains(page, 'data-testid="removal"', count=2)
+        for button in ("put-back", "add", "edit-event", "edit-vial"):
+            self.assertNotContains(page, f'data-testid="{button}"')
+        self.assertRedirects(self.seen(lab, "samples_record", 1), "/samples/vial/5/#record-1", fetch_redirect_response=False)
+
+    def test_a_pin(self):
+        self.remove(make_sample(id=9))
+        self.assertRedirects(self.page, reverse("samples_record", args=[9]))
+        self.assertContains(self.client.get(reverse("samples_record", args=[9])), 'data-testid="removal"')
+        self.assertEqual(self.put_back(9), ["Record 9 is back."])
+
+    def test_the_list(self):
+        reader = person("reader", SAMPLES_BROWSE)
+        self.assertEqual((self.list(), self.list(reader)), ([3, 2, 1], [2, 1]))
+        self.assertNotContains(self.page, 'name="removed"')
+        self.remove()
+        self.assertEqual(self.list(reader), [2])
+        self.assertEqual(self.list(reader, removed="1"), [2])   # not a question that they can ask
+        self.assertEqual(self.list(), [3, 2])
+        self.assertContains(self.page, 'name="removed"')
+        self.assertEqual(self.page.context["counts"], {"samples": 2, "vials": 2})
+        self.assertEqual(self.list(removed="1"), [1])
+        self.assertEqual(self.page.context["counts"], {"samples": 1, "vials": 1})
+        self.assertContains(self.page, 'data-testid="gone"', count=1)
+        self.assertContains(self.page, "Only removed")
+        self.assertEqual(self.page.context["choices"]["country"], ["Norway"])
+        self.assertEqual(self.list(removed="1", country="Chile"), [])
+        self.assertNotContains(self.page, 'data-testid="among-removed"')
+
+    def test_somebody_looks_for_it(self):
+        reader = person("reader", SAMPLES_BROWSE)
+        self.remove()
+        self.assertEqual(self.list(q="Fictus minor"), [])
+        self.assertContains(self.page, 'href="?q=Fictus+minor&amp;removed=1"')
+        self.assertEqual(self.list(q="Fictus minor", removed="1"), [1])
+        self.assertEqual(self.list(q="Nothing like it"), [])
+        self.assertNotContains(self.page, 'data-testid="among-removed"')
+        self.assertEqual(self.list(reader, q="Fictus minor"), [])
+        self.assertNotContains(self.page, "removed")
+
+    def test_it_is_put_back_before_anything_else(self):
+        self.remove()
+        for page in ("samples_edit_vial", "samples_edit_beetle", "samples_identify", "samples_add_beetle", MOVE, REMOVE):
+            for ask in (self.client.get, self.client.post):
+                answer = ask(reverse(page, args=[1]), {"why": "Lost", "scientificName": "Fictus minor"})
+                self.assertRedirects(answer, reverse("samples_vial", args=[5]), fetch_redirect_response=False)
+                self.assertContains(self.client.get(answer["Location"]), "Record 1 was removed. Put it back first.")
+        self.assertEqual(Update.objects.count(), 1)
+
+    def test_the_lab_removed_it(self):
+        """Before the switch day, in a copy of its database."""
+        old = make_sample(id=9, vial=5, gone_since=timezone.now())
+        Update.objects.create(load=Load.objects.create(file_name="made-up"), table="resources", number=old.pk, kind="gone")
+        self.assertRegex(self.client.get(reverse("samples_vial", args=[5])).content.decode(), r"Removed on \d+ \w+ \d+ at the lab</p>")
+
+    def test_a_name_that_only_a_removed_one_has(self):
+        """Nobody has to decide about it."""
+        name = Name.objects.create(name="Fictus maior")
+        for sample in (self.one, self.far):
+            sample.identifications.update(name=name)
+        self.assertEqual([one.samples for one in name_views.in_list("decide")], [2])
+        self.remove()
+        self.assertEqual([one.samples for one in name_views.in_list("decide")], [1])
+        self.far.identifications.update(is_current=False)
+        self.assertEqual(list(name_views.in_list("decide")), [])

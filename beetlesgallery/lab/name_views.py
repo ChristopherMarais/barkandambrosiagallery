@@ -4,7 +4,7 @@ from collections import defaultdict
 
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
@@ -25,9 +25,12 @@ LISTS = {   # {which: (its label, the sentence above it)}
     "found": ("Found", "The names that were found in our species list for sure."),
 }
 
+# How many samples have a name now
+SAMPLES = Count("identifications", filter=Q(identifications__is_current=True, identifications__sample__gone_since=None))
+
 
 def in_list(which):
-    found = Name.objects.select_related("decided_by").annotate(samples=Count("identifications"))
+    found = Name.objects.select_related("decided_by").annotate(samples=SAMPLES)
     if which == "decided":
         return found.exclude(decided_at=None).order_by("-decided_at", "id")
     found = found.filter(decided_at=None, samples__gt=0)   # a name that nobody used has nothing to decide
@@ -94,7 +97,7 @@ def samples_name(request, pk):
         if problem:
             messages.error(request, problem)
         return redirect("samples_names")
-    [name] = with_entries(Name.objects.select_related("decided_by").annotate(samples=Count("identifications")).filter(pk=pk))
+    [name] = with_entries(Name.objects.select_related("decided_by").annotate(samples=SAMPLES).filter(pk=pk))
     return render(request, "lab/includes/name.html", {"name": name, "problem": problem, "counts": json.dumps(counts())})
 
 

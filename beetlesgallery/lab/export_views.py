@@ -14,10 +14,9 @@ from .visible import public_samples, visible_samples
 
 def to_take_out(user):
     """
-    {"public": samples to share with others, "all": private ones too, for the lab itself}. A sample that is no longer at the lab
-    is in neither: the lab took it out of its database.
+    {"public": samples to share with others, "all": private ones too, for the lab itself}. A sample that was removed is in neither.
     """
-    here = visible_samples(user).filter(gone_since=None)
+    here = visible_samples(user)
     return {"public": public_samples(here), "all": here}
 
 

@@ -72,8 +72,8 @@ def has_images(user):
 
 
 def samples_with(numbers, user):
-    """The samples with these numbers that this person may see and that are still at the lab, with everything."""
-    samples = visible.visible_samples(user).filter(with_numbers(numbers), gone_since=None)
+    """The samples with these numbers that this person may see, with everything."""
+    samples = visible.visible_samples(user).filter(with_numbers(numbers))
     return list(visible.read(visible.with_everything(samples).order_by("pk")))
 
 
@@ -85,6 +85,11 @@ def numbers_of(sample):
 def images_of(samples, user):
     """The images of these samples. Give it only samples this person may see: an image of another one would give it away."""
     return visible_images(user).filter(specimen__in=spellings(set().union(*map(numbers_of, samples))))
+
+
+def count_images_of_vial(number, user):
+    """How many images have the number of this vial, and not the one of a beetle in it."""
+    return visible_images(user).filter(specimen__in=spellings({(VIAL, number)})).values("image_asset").distinct().count() if number else 0
 
 
 def count_images(samples, user):

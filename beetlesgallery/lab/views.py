@@ -14,7 +14,7 @@ from beetlesgallery.beetles_app.areas import (
 
 from . import browse, editing, links, shown
 from .at_the_lab import RECORDS
-from .models import Identification, Row, Update
+from .models import Identification, Row, Update, Vial
 from .visible import read, visible_samples, with_everything
 
 PER_PAGE = 50
@@ -33,10 +33,12 @@ def samples(request):
     """The list of samples, with a search box and filters that are all kept in the address."""
     private, images = has_area(request.user, SAMPLES_PRIVATE), links.sees_images(request.user)
     link, can_edit = has_area(request.user, TAXONOMY_BROWSE), may_edit(request.user)
-    visible = visible_samples(request.user)
     asked = browse.read(request.GET)
     if not private:
-        asked.pop("private", None)
+        for name in browse.FOR_INSIDERS:
+            asked.pop(name, None)
+    removed = visible_samples(request.user, removed=True).filter(gone_since__isnull=False)
+    visible = removed if "removed" in asked else visible_samples(request.user)
     if not images:
         asked.pop("images", None)
     sort = request.GET.get("sort", "")
@@ -70,7 +72,7 @@ def samples(request):
             without = request.GET.copy()
             without.pop(name, None)
             without.pop("page", None)
-            said = "" if name == "private" else asked[name]
+            said = "" if name in browse.FOR_INSIDERS else asked[name]
             if name == "project":
                 said = dict(offered[name]).get(said, said)
             elif name == "identification":
@@ -83,18 +85,22 @@ def samples(request):
                 said = visible.filter(current__name=browse.a_number(said)).values_list("current__name__name", flat=True).first() or said
             chips.append({"label": browse.LABELS[name], "value": said, "without": without.urlencode()})
 
+    among_removed = request.GET.copy()
+    among_removed["removed"] = "1"
+    is_there = not lines and "removed" not in asked and browse.narrow(removed, asked, removed, private, request.user)[0].exists()
     return render(request, "lab/samples.html", {
         "counts": counts, "page": page, "lines": lines, "asked": asked, "chips": chips, "problems": problems,
+        "among_removed": is_there and among_removed.urlencode(),
         "choices": offered, "private": private, "images": images, "link": link, "can_edit": can_edit,
         "sorts": [(key, label) for key, (label, _) in browse.SORTS.items()], "sort": sort,
     })
 
 
-def found(request, **which):
+def found(request, removed=False, **which):
     """The visible samples with this number, or "not found": the same answer as for one this person may not see."""
     if max(which.values()) > browse.LARGEST:
         raise Http404
-    rows = list(read(with_everything(visible_samples(request.user).filter(**which)).order_by("id")))
+    rows = list(read(with_everything(visible_samples(request.user, removed).filter(**which)).order_by("id")))
     if not rows:
         raise Http404
     return rows
@@ -114,18 +120,25 @@ def other_vials(request, vial):
     return len(vials), vials[:OTHER_VIALS]
 
 
-def vial_page(request, rows, title):
-    """A vial with its beetles, where it is from, and what else was brought home then. Only what the person may see."""
+def vial_page(request, vial, rows, title):
+    """
+    A vial with its beetles, where it is from, and what else was brought home then. Only what the person may see. The beetles that
+    were removed come last.
+    """
     private = has_area(request.user, SAMPLES_PRIVATE)
-    vial, numbers = rows[0].vial, [sample.pk for sample in rows]
-    beetles = [{"sample": sample, "said": shown.of_beetle(sample, private), "record": shown.of_record(sample)} for sample in rows]
+    rows = sorted(rows, key=lambda sample: bool(sample.gone_since))
+    numbers, there = [sample.pk for sample in rows], [sample.pk for sample in rows if not sample.gone_since]
+    removals = {update.number: update for update in Update.objects.filter(
+        table__in=(RECORDS, Update.BEETLE), number__in=numbers[len(there):], kind=Update.Kind.GONE).select_related("by").order_by("made_at", "id")}
+    beetles = [{"sample": sample, "said": shown.of_beetle(sample, private), "record": shown.of_record(sample), "removal": removals.get(sample.pk)}
+               for sample in rows]
     earlier = [{"said": said, "on": shown.day(said.dateIdentified)}
                for said in Identification.objects.filter(sample__in=numbers, is_current=False)
                .select_related("taxon").order_by("sample_id", "-id")]
     others, listed = other_vials(request, vial)
     context = {"title": title, "vial": vial, "private": private and not vial.is_public, "beetles": beetles,
                "event": shown.of_event(vial.event), "own": shown.of_vial(vial, private), "earlier": earlier,
-               "others": listed, "other_count": others, "event_record": numbers[0],
+               "others": listed, "other_count": others, "count": len(there), "event_record": there[0] if there else None,
                "link": has_area(request.user, TAXONOMY_BROWSE), "can_edit": may_edit(request.user)}
     if private:
         context["updates"] = shown.updates(list(
@@ -140,14 +153,18 @@ def vial_page(request, rows, title):
 @area_required(SAMPLES_BROWSE)
 @require_GET
 def vial(request, number):
-    return vial_page(request, found(request, vial__number=number), f"Vial {number}")
+    """Also one that is empty now, for who sees private samples: its updates say where the beetles are."""
+    empty = has_area(request.user, SAMPLES_PRIVATE) and number <= browse.LARGEST and (
+        Vial.objects.select_related("event", "project").filter(number=number, samples=None).first())
+    rows = [] if empty else found(request, removed=True, vial__number=number)
+    return vial_page(request, empty or rows[0].vial, rows, f"Vial {number}")
 
 
 @never_cache
 @area_required(SAMPLES_BROWSE)
 @require_GET
 def record(request, number):
-    rows = found(request, pk=number)
+    rows = found(request, removed=True, pk=number)
     if rows[0].vial.number is not None:
         return redirect(f"{reverse('samples_vial', args=[rows[0].vial.number])}#record-{rows[0].pk}")
-    return vial_page(request, found(request, vial=rows[0].vial_id), f"Record {number}")
+    return vial_page(request, rows[0].vial, found(request, removed=True, vial=rows[0].vial_id), f"Record {number}")
