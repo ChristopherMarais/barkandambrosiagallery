@@ -11,8 +11,9 @@ It is being built in small steps. This page says what is there now.
 |---|---|
 | Browse samples | The section, with the samples that are public |
 | See private samples | Also the samples that are not public, and the lab notes. Includes browsing |
+| Download samples | What a search finds as a table for Excel. Includes seeing private samples, because it has all that is said about them |
 | Edit samples | Add, correct, move and remove samples, and say which of our species a name is. Includes seeing private samples |
-| Load samples | Load a copy of the lab's database, and download samples as a file. Includes seeing private samples, because those files have all of them |
+| Load samples | Load a copy of the lab's database, and take all samples out as a file. Includes downloading and seeing private samples, because those files have all of them |
 
 - Only a superuser can give these, one person at a time. They cannot be opened to every account, and an access request
   cannot give them.
@@ -259,8 +260,35 @@ got a suggestion, nearly always the right one. That is why a person looks at the
 
 ## Taking samples out
 
+| What | Where | Who, and what for |
+|---|---|---|
+| A table for Excel | Samples, Browse, "Download" | People with "Download samples": to count, sort or print what a search found |
+| A Darwin Core Archive | Samples, Data | People with "Load samples": for GBIF, iDigBio and other collections |
+| A file for the lab's old site | Samples, Data | People with "Load samples": see "The lab's old site" |
+
+Each of them is made while you wait, from what the samples say at that one moment, and it is not kept. For all samples of the lab
+that takes 10 to 15 seconds.
+
+### A table for Excel
+
+"Download" above the list of samples gives an Excel file of what the list shows, with all of its pages and in the same order. It has
+one row for each sample with everything that is said about it, the lab notes too. So it is not to be passed on. It has a switch of
+its own, because a file gets around more easily than a page.
+
+- The columns are called what the fields are called here, so most of them are terms of Darwin Core. The second sheet, "Columns",
+  says what each of them is.
+- `scientificName` is the accepted name of our species list with its author. A name that is not in the list is written as it was
+  given, and then `taxonID` is empty.
+- It has what a sample is said to be now. The earlier identifications are in the Darwin Core Archive.
+- A number is a number. Everything else is a text, also when it looks like a formula, a link or a date.
+- Samples that were removed are in it only when the list shows those.
+
+In the code: `lab/table.py`. A field that is added to one of the tables gets a column by itself.
+
+### A Darwin Core Archive
+
 Samples, Data, "Darwin Core Archive" downloads a zip in the form that GBIF, iDigBio and other collections read
-(<https://dwc.tdwg.org/text/>). It is for the people with "Load samples".
+(<https://dwc.tdwg.org/text/>).
 
 - **Public samples**: what somebody without "See private samples" sees. This is the one to pass on. Nothing in it points to a
   private sample: "Related samples" is left out, because those can be private ones.
@@ -268,7 +296,7 @@ Samples, Data, "Darwin Core Archive" downloads a zip in the form that GBIF, iDig
 
 A sample that was removed is in neither. In the zip: `occurrence.txt` (one line per sample), `identification.txt`
 (every identification, the earlier ones too), `meta.xml` and `eml.xml`. Both files are tab-separated UTF-8; a tab or line break
-inside a value becomes a space. The file is made while you wait and is not kept.
+inside a value becomes a space.
 
 What goes in which column (`darwin_core.py`; a new field is not exported until it is listed there):
 
