@@ -53,7 +53,7 @@ class WhatTheBrowserDoesTests(EditPageCase):
         self.assertEqual((Event.objects.get().geodeticDatum, Event.objects.get().eventDate), ("three", "2017"))
 
     def test_an_old_way_to_break_a_line(self):
-        """An old Mac wrote "\\r". No browser sends that back, but the text can still be changed."""
+        """An old Mac wrote "\\r". A browser sends back the usual one, and that is no change that somebody made."""
         sample = make_sample(vial=1, labNotes="one\rtwo")
         self.open(VIAL, sample)
         self.send(county="Clay")
@@ -140,6 +140,12 @@ class LaterDayTests(EditPageCase):
             self.send(county="Clay")
             self.assertSaved()
         self.assertEqual((Vial.objects.get().public_from, Event.objects.get().county), (day, "Clay"))
+
+    def test_a_day_that_nobody_can_read(self):
+        """A browser that does not know what a date is lets people type anything."""
+        self.open(VIAL, make_sample(vial=1, public=False))
+        self.send(public="later", public_day="soon")
+        self.assertEqual(self.problems(), {"public_day": "Enter a valid date."})
 
 
 class QuestionsTests(EditPageCase):
@@ -228,6 +234,13 @@ class OneEventTests(EditPageCase):
         self.assertEqual(self.offers("country"), [])
         self.send()
         self.assertSaved()
+
+    def test_an_event_is_not_joined_to_itself(self):
+        """Two people make the same correction. The second one has nothing left to do, and nothing to answer."""
+        self.open(VIAL, self.sample)
+        editing.save_vial(self.sample.vial_id, {"county": ("", "Clay")}, self.superuser)
+        self.send(county="Clay")
+        self.assertSaved("There was nothing to save.")
 
     def test_not_when_it_is_no_more_than_a_likeness(self):
         for typed in ({"eventDate": "June 2019"}, {"eventDate": "14 Jun 2019", "county": "Clay"}, {"preparations": "pinned"}):

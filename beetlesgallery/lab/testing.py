@@ -1,4 +1,5 @@
 """Made-up samples, for the tests of this app and for the command made_up_samples. (Not named test_*.py: it holds no tests.)"""
+import re
 import sqlite3
 from html.parser import HTMLParser
 
@@ -79,7 +80,7 @@ class Form(HTMLParser):
         self.id, self.values, self.offers = id, None, {}
         self._text = self._select = None
         self.feed(page.content.decode())
-        self.values = {name: value.replace("\n", "\r\n") for name, value in self.values.items()}
+        self.values = {name: re.sub(r"\r\n?|\n", "\r\n", value) for name, value in self.values.items()}
 
     def handle_starttag(self, tag, attrs):
         about = dict(attrs)
