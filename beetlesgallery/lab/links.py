@@ -111,11 +111,12 @@ def by_specimen(specimen_ids, user):
 
 def in_short(number, samples):
     """What has this number, for one line on a page about something else: these samples, each kind of beetle once."""
-    kinds = {}
+    kinds, vial = {}, samples[0].vial.number
     for one in samples:
         said = one.current
         kinds.setdefault(said and (said.taxon_id or said.scientificName or said.verbatimIdentification or None), said)
-    return {"page": page(number), "called": f"{'Vial' if number[0] == VIAL else 'Record'} {number[1]}",
+    called = f"Vial {number[1]}" if number[0] == VIAL else f"Record {number[1]}{f', in vial {vial}' if vial else ''}"
+    return {"page": page(number), "called": called,
             "kinds": list(kinds.values())[:MOST_KINDS], "more": len(kinds) - MOST_KINDS}
 
 

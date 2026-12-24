@@ -2,7 +2,6 @@
 from datetime import timedelta
 from unittest import mock
 
-from django.contrib.messages import get_messages
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import strip_tags
@@ -43,7 +42,7 @@ class MovePageCase(EditPageCase):
     def put_back(self, number=1):
         """The button on the page of the vial. Returns what the site says."""
         self.page = self.client.post(reverse(BACK, args=[number]))
-        said = [str(message) for message in get_messages(self.page.wsgi_request)]
+        said = self.told()
         self.client.get(self.page["Location"])
         return said
 

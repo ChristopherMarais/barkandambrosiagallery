@@ -4,7 +4,7 @@ from urllib.parse import urlencode
 from django import template
 from django.utils.html import format_html
 
-from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_EDIT, TAXONOMY_BROWSE, UPLOAD, has_area
+from beetlesgallery.beetles_app.areas import ANNOTATE, SAMPLES_BROWSE, SAMPLES_EDIT, TAXONOMY_BROWSE, UPLOAD, has_area
 
 from .. import browse, links, shown
 from ..visible import visible_samples
@@ -79,15 +79,19 @@ def lab_says(image, at_lab):
 def images_of_samples(context, beetles):
     """
     On the page of a vial or a record (`beetles` in lab/vial.html): its images, as far as this person may see them. Also when
-    the vial is empty: the images that still have its number are to be corrected. Who may upload images or edit samples reads how
-    one gets here.
+    the vial is empty: the images that still have its number are to be corrected. One of a species that is not among these beetles
+    says so (`is_another`). Who may upload images or edit samples reads how one gets here.
     """
     request, samples, number = context["request"], [beetle["sample"] for beetle in beetles], context["vial"].number
     found = links.images_of(samples, request.user) if samples else links.images_of_vial(number, request.user)
     images = list(found.select_related("image_asset", "taxon").order_by("image_asset", "id").distinct("image_asset"))   # one with two beetles once
     shown_here = len(images) if request.GET.get("images") == "all" else MOST_IMAGES
+    for image in images:
+        of = links.read(image.depicts_specimen)
+        at_lab = [one.current and one.current.taxon for one in samples if not one.gone_since and of in links.numbers_of(one)]
+        image.is_another = bool(at_lab) and links.compare(image.taxon, at_lab) == links.DIFFERENT
     upload = has_area(request.user, UPLOAD)
-    return {"images": images[:shown_here], "more": len(images) - shown_here, "upload": upload,
+    return {"images": images[:shown_here], "more": len(images) - shown_here, "upload": upload, "annotate": has_area(request.user, ANNOTATE),
             "specimen_id": (upload or has_area(request.user, SAMPLES_EDIT)) and context["count"] and links.for_a_photo(
                 (links.VIAL, number) if number else (links.RECORD, samples[0].pk))}
 

@@ -17,7 +17,8 @@ when and by whom it was collected. The samples are not public. Only people a sup
   cannot give them.
 - Taking a switch away from somebody takes away what includes it: without browsing there are no private samples either.
 - Somebody without "See private samples" gets no hint that there are more: a private sample is left out of lists,
-  searches, links and numbers. The list tells them that they see the samples that are public, whether there are others or not.
+  searches, links and numbers. The list tells them that they see the samples that are public and whom to ask for the others, whether
+  there are any or not.
 - A vial is public from a certain day, or not at all. The beetles in it are as public as the vial. One that was removed, here
   or at the lab, is never public.
 - The backups of the database (`.github/workflows/backup.yaml`) have all samples in them, the private ones and the lab notes
@@ -35,7 +36,7 @@ list is shown as it was given, marked "not in our list".
   `vial 12` means only the vial, `UFFE 12` only the record. When no vial that they may see has the number, the list says so
   first, and in which vial the record with it is. When the number can be a year too, a link leads to the samples of that year.
   Several numbers (`12, 13` or `vials 12, 13`) find all of them, and the list says which ones are not there. A vial that was
-  looked for by its number opens at the top of its page, and the row of another list at its beetle.
+  looked for by its number opens at the top of its page, and the row of another list at its beetle, with a line around it.
 - **Words.** Otherwise every word has to be found somewhere: the name (ours, and as given or on the label), tribe, subfamily, country,
   state, county, place, collectors, host, project, field number, remarks, and field notes. With "See private samples" also
   the lab notes. It looks for the first 20 words; commas between them do not matter. `X. affinis` is every *affinis* of a genus
@@ -83,10 +84,11 @@ whole match counts. Capitals and zeros in front make no difference, and between 
 underscore, a colon or nothing. `Vial_12a` is not a number of the lab. The two are put together when somebody opens a page,
 so nothing is stored.
 
-- **On the page of an image:** the block "Sample", with the vial, the species at the lab, where, when and by whom it was
-  collected, and the host. When a vial has several kinds of beetles, the one of the image comes first and the others are
-  under "Also in this vial". When the lab has something else, the block starts with that.
-- **On the page of a vial or a record:** its images. The first 24, and the rest after "and ... more".
+- **On the page of an image:** the block "Sample", with the vial (or the record, and the vial that it is in), the species at the lab,
+  where, when and by whom it was collected, and the host. When a vial has several kinds of beetles, the one of the image comes first
+  and the others are under "Also in this vial". When the lab has something else, the block starts with that.
+- **On the page of a vial or a record:** its images. The first 24, and the rest after "and ... more". Under an image of a species that is
+  none of its beetles stands "The lab has another species".
 - **In the list of samples:** a small picture with the number of images, which goes to them, and the filter "With images
   here" (`?images=yes` or `?images=no`). An image of a vial counts for each beetle in it.
 - **Samples, Compare:** the beetles that are something else on the other side, one row for each specimen ID. Nothing can be
@@ -124,18 +126,20 @@ From the samples to the gallery:
 - **Place, state, country, "how it was collected" and project** on the page of a vial lead to the samples with the same. **Collector
   and host** lead to those that have this text in theirs: a short name is also part of longer ones.
 - **A list about one species or group** starts with "More about ...": to the Taxonomy Browser and to its images.
-- **The box with the species** in the forms has "Not sure?" under it: the images of the sample, IBBI-AI, the identification
-  key and the Taxonomy Browser, each beside the form. When only the group is known, the last two start there. IBBI-AI opens with
-  "Don't keep my image" ticked (`?keep_image=0`), because the photo can be of a sample that is not public. While somebody types a
-  species, its genus is a link to the Taxonomy Browser.
+- **The box with the species** in the forms, and everything here opens beside the form. "More about ..." is about the species or group in
+  the box, also while somebody types it: its page in the Taxonomy Browser, its images and its samples. "Not sure?" has IBBI-AI, the
+  identification key, the Taxonomy Browser, and the images of the vial (or of the record, when it is in no vial). When only the group
+  is known, the key and the Taxonomy Browser start there. IBBI-AI opens with "Don't keep my image" ticked (`?keep_image=0`), because
+  the photo can be of a sample that is not public.
 - **Samples, Names:** each suggested species can be looked at in the Taxonomy Browser first. It decides with its button
   "It is this one", and "Undo" stands beside who decided and when.
-- **Images of a vial:** who may upload images or edit samples reads there which specimen ID a photo needs to appear.
+- **Images of a vial:** who may upload images or edit samples reads there which specimen ID a photo needs to appear, and where they can
+  type it: in the table for an upload, or in Annotate.
 
 From the gallery to the samples, only for people with "Browse samples":
 
 - **Taxonomy Browser:** the page of a species or a group says how many samples there are, from when to when, and how many from
-  each country. Not where facts are edited, and not for a subtribe, because the list has no filter for it.
+  each country, right under its images. Not where facts are edited, and not for a subtribe, because the list has no filter for it.
 - **Images, Image browser:** a specimen ID that is the number of a sample leads to it.
 - **Images, Multi-validate:** "At the lab", with what the lab says the beetle is. In the colour of a warning when that is
   another species.
@@ -171,17 +175,28 @@ People with "Edit samples" then have these buttons on the page of a vial:
   change is for the vials of both, and a typing mistake can look like this too.
 - **Typing less.** Where people write the same things again and again, the page offers what was written before, and a text that
   differs only in capitals, spaces and dots gets the way it was written before (`written.py`). What means the same is offered once, the
-  way that most people wrote it, and what is most likely a typing mistake, or a doubt ("Doe?"), is not offered. A place that is here already fills in its
-  country, state, county and coordinates with one click; coordinates that are filled in stay. A state of the United States or Australia
-  is written in full ("FL" becomes "Florida"), and "2 males & 1 female" becomes "1 f, 2 m".
+  way that most people wrote it, and what is most likely a typing mistake, or a doubt ("Doe?"), is not offered. A state of the United
+  States or Australia is written in full ("FL" becomes "Florida"), and "2 males & 1 female" becomes "1 f, 2 m".
+- **A place that is here already.** When only one has this name, its country, state and county are filled in as soon as somebody goes on
+  to the next box, if those are still empty. The page says so, "Empty these again" takes them back, and when somebody corrects the place,
+  those of the right one come instead. Tried with all records of the lab, that is right in 99 of 100. Of several places with one name,
+  and for the coordinates, it takes a click; coordinates that are filled in stay. Who presses Save saves what they see: then nothing
+  more is filled in.
+- **Species.** While somebody types, the page offers entries of our list: first those that begin with these letters, and of those what
+  most samples are. "X. ferr" is every species of a genus with X that begins with "ferr". The number of beetles and the sex come right
+  after the species, because they are asked for each time.
+- **Names stay what people typed.** No browser and no phone corrects the spelling, in the forms and in the search. In notes and remarks it
+  may. Several people have ";" in between, and who pastes them from several cells or lines of a table gets that by itself.
 - **Dates, coordinates and numbers.** 14 Jun 2017, June 2017, 2017, 14-28 Jun 2017, 14.vi.2017 or 6/14/2017. "6/7/2017" is in June for
   some and in July for others, so the page offers both. Coordinates are 29.6516, -82.3248, or N 29.65 W 82.32, or
-  29°39'06"N 82°19'29"W. For "about 20" the page offers 20, and for an elevation of "650 ft" 198, in metres.
+  29°39'06"N 82°19'29"W. For "about 20" the page offers 20, and for an elevation of "650 ft" 198, in metres. For "20 Dec" it offers the
+  last one there was, with its year. "Unknown", "n/a" or "?" is the same as an empty box.
 - **A species with a typing error** is found too, also when it is only half typed ("Xylborus aff"). The page says that nothing was
   found, and what is written almost like it. That was tried with one typing error in 800 of our names: 99 in 100 were found.
-- **Nothing gets lost.** Enter goes to the next box, and Ctrl and Enter saves. The bar with the buttons is always in view, and lists
-  what still needs an answer. Before a form is sent, the page asks whether the site is there and whether the person is still logged in
-  (`/samples/ready/`). Who logs in again in another tab can go on where they were.
+- **Nothing gets lost.** Enter goes to the next box, and Ctrl and Enter saves; the bar with the buttons says so. That bar is always in
+  view, and lists what still needs an answer. Before a form is sent, the page asks whether the site is there and whether the person is
+  still logged in (`/samples/ready/`). As soon as a suggestion does not come because they are not, the page says that too. Who logs in
+  again in another tab can go on where they were.
 - **Questions.** What looks like a mistake is not saved yet. The page says what it is, and what it could be instead. What it offers
   only comes in the box when somebody takes it. To save again is the answer that all is right, so nothing else saves, and a question
   that was not in view yet is shown first. The questions are about:
@@ -199,7 +214,8 @@ People with "Edit samples" then have these buttons on the page of a vial:
   - a project that is not there yet;
   - a species name that is not in our list, or two of them in one box. A name that waits for a decision already is only asked about
     when there is something in our list that it can be;
-  - a beetle that was identified before it was collected, more females and males than beetles, and a sex that we cannot read.
+  - a beetle that was identified before it was collected, more females and males than beetles, a sex that we cannot read, and more than
+    500 beetles of one kind in a vial.
 
   An answer is to that one question: when it became another one, because of what somebody else saved, the page asks again. Which
   questions there are, and how strict they are, was tried with all records of the lab: each has to be right most of the time, or
@@ -214,9 +230,11 @@ People with "Edit samples" then have these buttons on the page of a vial:
   identified the beetle again, when other vials are from the event by now, or when another beetle came into a vial that is made
   public, and what is typed is about that. All other fields say what is there now when the page comes back, and who changes their mind
   then changes that. To look at what somebody typed and to save it is one step, and nobody else saves anything in between.
-- **How many** is at least 1, or empty when nobody counted them. A 0 that came from the lab stays, and says the same.
+- **How many** is at least 1, or empty when nobody counted them. That none is left goes in the remarks. A 0 that came from the lab
+  stays, and says the same as empty.
 - **Back in the browser** shows what is there now, and not what somebody chose before (`autocomplete="off"` on the form). A page that
-  the browser kept as it was when they saved is fetched again.
+  the browser kept as it was when they saved is fetched again, and a page that came back with questions is never sent once more.
+- **After saving**, the page of the vial says what happened. When there are more beetles in it, "Show it" goes to the one that it is about.
 - **Names.** What somebody types is looked up in the same way as a name of the lab (see below). A name that is not in our list stays
   as it was typed, and waits in Samples, Names until somebody decides.
 - **A mistake that is there more than once.** Who corrects a place, or the country, state or county of it, then reads how many vials of
@@ -237,7 +255,7 @@ The same people have "Add a vial" in Samples, Browse, and on the page of a vial 
   the number of beetles, the field number, the remarks and the lab notes are not: nobody would notice a wrong one that came along by
   itself. As soon as something about the collecting event is changed, the new vial is from another event.
 - **What comes next.** "Save, then one like it" goes on with the next vial, and "Save, then another beetle" with the next kind of
-  beetle in the same one.
+  beetle in the same one. From the last beetle of a vial, "Save, then a vial like it" goes on with the next vial.
 - **What the page shows is what is saved**, also when somebody changed the other vial in the meantime. Only the collecting event is
   shared: a correction there is right for both.
 - **An event that is here already.** When all that is typed about it says exactly the same, the new vial is from that event, and the
@@ -260,7 +278,7 @@ In the code: `new_vial`, `new_beetle` and `add` in `editing.py`, and `NewForm` i
 
 ### Moving and removing samples
 
-The same people have "Move to another vial" and "Remove" on the page of a vial, under "More" of a beetle.
+The same people have "Move to another vial or a pin" and "Remove" on the page of a vial, under "More" of a beetle.
 
 - **Move.** To a vial that is there, to a new one with the next free number, or out of the vial, to a pin or a slide. Of a vial that
   is there, the page first says what is in it and what becomes different for this beetle: another collecting event, and whether it

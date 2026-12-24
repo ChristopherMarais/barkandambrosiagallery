@@ -937,7 +937,8 @@ class MoveForm(WithAKey, SampleForm):
             return choice("Move", (("all", f"All {self.count}"), ("some", "Some of them")))
         if name == "numbered":
             out = "Out of the vial, to a pin or a slide" if self.vial.number else "To a pin or a slide of their own" if self.count > 1 else ""
-            return choice("Move it" if self.count < 2 else "Where to", [*self.WHERE.items(), *([("none", out)] if out else [])])
+            where = self.WHERE if self.vial.number else self.WHERE | {"this": "To a vial that is there already"}
+            return choice("Move it" if self.count < 2 else "Where to", [*where.items(), *([("none", out)] if out else [])])
         if name in ("number", "individualCount"):
             return from_one("Number on the vial" if name == "number" else "How many")
         field = super().field_for(name)

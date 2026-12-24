@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
 
-from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_EDIT, SAMPLES_PRIVATE, TAXONOMY_BROWSE, UPLOAD
+from beetlesgallery.beetles_app.areas import ANNOTATE, SAMPLES_BROWSE, SAMPLES_EDIT, SAMPLES_PRIVATE, TAXONOMY_BROWSE, UPLOAD
 from beetlesgallery.beetles_app.models import AreaGrant, Taxon
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 
@@ -188,10 +188,36 @@ class PhotoTests(ReadingCase):
         page = self.vial(self.editor)
         self.assertContains(page, 'data-testid="for-a-photo"')
         self.assertContains(page, "Vial_12")
-        self.assertNotContains(page, "Upload images")
         self.assertNotContains(self.vial(self.reader), "for-a-photo")
-        uploader = person("uploader", SAMPLES_BROWSE, UPLOAD)
-        self.assertContains(self.vial(uploader), "Upload images")
+        for user, where in ((self.editor, ""), (person("uploader", SAMPLES_BROWSE, UPLOAD), " Type it in the column “depicts_specimen” when you upload images."),
+                            (person("annotator", SAMPLES_EDIT, ANNOTATE), " Type it in Annotate."),
+                            (self.superuser, " Type it in the column “depicts_specimen” when you upload images, or later in Annotate.")):
+            page = self.vial(user)
+            self.assertIn(f"A photo appears here when its specimen ID is Vial_12.{where} Collecting event", said(page).replace(" .", "."), user)
+            for address, there in ((reverse("images_data"), "upload" in where), (reverse("tool_annotate"), "Annotate" in where)):
+                part = page.content.decode().split('data-testid="for-a-photo"')[1].split("</p>")[0]
+                self.assertEqual(f'href="{address}"' in part, there, (user, address))
+
+
+class MoveButtonTests(ReadingCase):
+    def test_that_a_beetle_can_go_on_a_pin(self):
+        SwitchDay.objects.create()
+        make_sample(id=1, vial=12)
+        make_sample(id=2)
+        self.assertIn("Move to another vial or a pin Remove", said(self.vial(self.editor)))
+        self.assertIn("Move to a vial Remove", said(self.get(self.editor, "samples_record", 2)))
+
+
+class FromALinkTests(ReadingCase):
+    def test_a_link_to_a_beetle(self):
+        """One to the first opens the page at its top: what is written above it is about it too. One to another says which it is."""
+        for number in (1, 2):
+            make_sample(id=number, vial=12)
+        page = self.vial(self.reader).content.decode()
+        self.assertIn('[id^="record-"]:first-child { scroll-margin-top: 100vh }', page)
+        self.assertIn('[id^="record-"]:target:not(:only-child) { outline', page)
+        before = page.index('id="record-1"')
+        self.assertRegex(page[:before], r'<div class="mt-4 space-y-4">\s*<article class="card scroll-mt-32" $')   # the first child
 
 
 class LinkTests(ReadingCase):

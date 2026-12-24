@@ -6,7 +6,7 @@ from datetime import timedelta
 from django.urls import reverse
 from django.utils import timezone
 
-from beetlesgallery.beetles_app.areas import SAMPLES_DOWNLOAD, SAMPLES_EDIT
+from beetlesgallery.beetles_app.areas import LABELS, SAMPLES_DOWNLOAD, SAMPLES_EDIT, SAMPLES_PRIVATE
 
 from . import browse, editing
 from .models import SwitchDay, Update, Vial
@@ -26,7 +26,7 @@ def without_tokens(page):
 class ReaderTests(BrowseCase):
     def test_who_sees_only_public_samples_is_told(self):
         make_sample(id=1, vial=10)
-        line = "You see the samples that are public."
+        line = f"You see the samples that are public. For the others, ask an administrator for “{LABELS[SAMPLES_PRIVATE]}”."
         self.assertIn(line, said(self.get(self.browser)))
         self.assertNotIn(line, said(self.get(self.insider)))
         before = without_tokens(self.get(self.browser))
@@ -256,7 +256,7 @@ class MineTests(BrowseCase):
 class DownloadHintTests(BrowseCase):
     def test_who_may_not_download_is_told_whom_to_ask(self):
         make_sample(id=1, vial=10)
-        hint = "To download this list, ask for “Download samples”."
+        hint = f"To download this list, ask an administrator for “{LABELS[SAMPLES_DOWNLOAD]}”."
         self.assertIn(hint, said(self.get(self.insider)))
         self.assertNotIn(hint, said(self.get(self.browser)))
         self.assertNotIn(hint, said(self.get(person("taker", SAMPLES_DOWNLOAD))))

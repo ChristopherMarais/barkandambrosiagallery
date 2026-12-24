@@ -10,7 +10,7 @@
     {% if can_edit %}<a href="{% url 'samples_add_vial' %}" class="btn-secondary h-11" data-testid="add-vial">Add a vial</a>{% endif %}
   </div>
   <p class="page-intro max-w-2xl">The beetles in the lab's collection, and where and when they were collected.{% if staging %} On this staging site they are made up.{% endif %}</p>
-  {% if not private %}<p class="mt-1 text-sm text-gray-500" data-testid="only-public">You see the samples that are public.</p>{% endif %}
+  {% if not private %}<p class="mt-1 text-sm text-gray-500" data-testid="only-public">You see the samples that are public. For the others, ask an administrator for “See private samples”.</p>{% endif %}
 
   {% if nothing_loaded %}
   {% include "beetles/includes/empty_state.html" with icon="fi-rr-test-tube" text="No samples yet. They will appear here once the lab's data is loaded." testid="samples-empty" %}
@@ -87,7 +87,7 @@
   <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
     <p class="text-sm font-semibold text-gray-700" data-testid="samples-found">{{ counts.samples|digit_groups }} sample{{ counts.samples|pluralize }}{% if counts.vials %} in {{ counts.vials|digit_groups }} vial{{ counts.vials|pluralize }}{% endif %}</p>
     <div class="flex flex-wrap items-center gap-3">
-      {% if areas.samples_download %}<a href="{% url 'samples_table' %}?{{ here }}" class="btn-secondary h-11" title="All samples of this list, as a table for Excel" data-testid="download-table"><i class="fi fi-rr-download" aria-hidden="true"></i> Download</a>{% elif private %}<p class="text-sm text-gray-500" data-testid="ask-download">To download this list, ask for “Download samples”.</p>{% endif %}
+      {% if areas.samples_download %}<a href="{% url 'samples_table' %}?{{ here }}" class="btn-secondary h-11" title="All samples of this list, as a table for Excel" data-testid="download-table"><i class="fi fi-rr-download" aria-hidden="true"></i> Download</a>{% elif private %}<p class="text-sm text-gray-500" data-testid="ask-download">To download this list, ask an administrator for “Download samples”.</p>{% endif %}
       <label class="flex items-center gap-2 text-sm text-gray-700">Sort by
         <select name="sort" form="sample-search" onchange="this.form.submit()" class="select-chevron h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900">
           {% for key, text in sorts %}<option value="{{ key }}"{% if key == sort %} selected{% endif %}>{{ text }}</option>{% endfor %}

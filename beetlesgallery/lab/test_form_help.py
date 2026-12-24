@@ -299,6 +299,53 @@ class GoingOnTests(AddPageCase):
         self.assertNotIn("The same is in", str([*get_messages(self.page.wsgi_request)][0]))
 
 
+class ShowItTests(EditPageCase):
+    """The message stands at the top of the page. When there are more beetles on it, it leads to the one that it is about."""
+    def saved(self, name, sample, typed, **more):
+        """What the site says, and the record that it leads to."""
+        self.open(name, sample)
+        self.send(**typed)
+        if self.page.status_code == 200:   # it asked something first
+            self.send(**more)
+        self.assertEqual(self.page.status_code, 302, self.page.context and self.page.context["form"].errors)
+        said, = map(str, get_messages(self.page.wsgi_request))
+        to = self.SHOW_IT.search(said)
+        page = self.client.get(self.page["Location"]).content.decode()   # there they read it
+        if to:
+            self.assertIn(f'id="record-{to[1]}"', page)
+        return self.SHOW_IT.sub("", said), to and int(to[1])
+
+    def test_to_the_beetle(self):
+        first, second = make_sample(id=1, vial=5, species="Fictus minor", individualCount=2), make_sample(id=2, vial=5, species="Alius unus")
+        editing.go_back()
+        editing.start()   # the next record is number 3
+        self.assertEqual(self.saved(BEETLE, second, {"sex": "1 f"}), ("Saved.", 2))
+        self.assertEqual(self.saved(IDENTIFY, second, {"scientificName": "Fictus minor", "identifiedBy": "Doe, Jane"}), ("Saved.", 2))
+        self.assertEqual(self.saved(BEETLE, first, {}), ("There was nothing to save.", 1))
+        self.assertEqual(self.saved("samples_add_beetle", first, {"scientificName": "Alius unus", "individualCount": "1"}), ("Saved in vial 5.", 3))
+        self.assertEqual(self.saved("samples_remove", second, {"why": "Lost"}), ("Removed.", 2))   # they can put it back there
+
+    def test_in_the_vial_that_it_goes_to(self):
+        sample, _ = make_sample(id=1, vial=5, species="Fictus minor"), make_sample(id=2, vial=6, species="Alius unus")
+        self.assertEqual(self.saved("samples_move", sample, {"numbered": "this", "number": "6"}), ("Moved to vial 6.", 1))
+
+    def test_not_when_it_is_the_only_one_there(self):
+        for number in (5, None):
+            sample = make_sample(vial=number, species="Fictus minor")
+            self.assertEqual(self.saved(BEETLE, sample, {"sex": "1 f"}), ("Saved.", None))
+
+    def test_not_for_all_of_the_vial(self):
+        sample = make_sample(vial=5, species="Fictus minor")
+        make_sample(vial=5, species="Alius unus")
+        self.assertEqual(self.saved(VIAL, sample, {"samplingEffort": "2 days"}), ("Saved.", None))
+
+    def test_not_on_another_page(self):
+        sample = make_sample(vial=5, species="Fictus minor")
+        self.open("samples_add_beetle", sample)
+        self.send(scientificName="Fictus minor", individualCount="1", then="beetle")
+        self.assertEqual([str(one) for one in get_messages(self.page.wsgi_request)], ["Saved in vial 5."])
+
+
 class TitlesTests(EditPageCase):
     def test_what_the_page_is_about(self):
         sample = make_sample(vial=5, species="Fictus minor", individualCount=1200, public=False)

@@ -69,8 +69,11 @@ def edit(request, number, form_class, title, about):
                 page = make_page(request.POST)
                 form = page["form"]
                 if form.is_valid():
-                    messages.success(request, form.save(request.user) or "There was nothing to save.")
-                    return redirect(next_page(form))
+                    said, to = form.save(request.user) or "There was nothing to save.", next_page(form)
+                    if to == links.page_of(form.sample) and form_class is not forms.VialForm:
+                        said = with_a_link(said, form.sample)
+                    messages.success(request, said)
+                    return redirect(to)
         elif editing.is_open():
             page = make_page()
         else:
@@ -85,6 +88,13 @@ def edit(request, number, form_class, title, about):
         messages.error(request, page["form"].stopped)
         return redirect(page["back"])
     return render(request, "lab/edit.html", page)
+
+
+def with_a_link(said, sample):
+    """What happened to this beetle, with a link to it when there are others in its vial: a message stands at the top of the page."""
+    if sample.vial.number is None or sample.vial.samples.count() < 2:
+        return said
+    return format_html('{} <a href="#record-{}" class="underline hit-area">Show it</a>', said, sample.pk)
 
 
 def these(form):

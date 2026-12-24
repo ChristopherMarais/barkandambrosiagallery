@@ -11,7 +11,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from beetlesgallery.beetles_app.areas import ANNOTATE, BULK_VALIDATE, SAMPLES_BROWSE, SAMPLES_PRIVATE, TAXONOMY_EDIT_AREAS
-from beetlesgallery.beetles_app.models import AreaGrant
+from beetlesgallery.beetles_app.models import AreaGrant, KnowledgeRelease
 from beetlesgallery.beetles_app.testing import make_beetle, make_image
 
 from . import links
@@ -91,6 +91,18 @@ class SamplesOfATaxonTests(TaxonomyCase):
                     of_countries += len(its)
             nowhere = re.search(r"No country given (\d+) sample", self.part(self.reader, where, **self.panel))
             self.assertEqual(of_countries + int(nowhere[1] if nowhere else 0), len(records), where)
+
+    def test_they_stand_above_what_was_written_about_it(self):
+        """Not below a dozen folded parts."""
+        def assertAbove(where, literature):
+            page = self.there(self.reader, where, panel="1").content.decode()
+            self.assertEqual(page.count(f'data-testid="{THERE}"'), 1, where)
+            self.assertLess(page.index(f'data-testid="{THERE}"'), page.index(f'data-testid="{literature}"'), where)
+
+        assertAbove(("genus", "Fictus"), "glance-collapsible")
+        KnowledgeRelease.objects.create(version="made-up")
+        for where in (("genus", "Fictus"), self.minor.valid_species_id):
+            assertAbove(where, "taxon-facts")
 
     def test_the_country_with_the_most_is_first(self):
         make_sample(id=8, species="Alius unus", country="Freedonia")
@@ -331,7 +343,7 @@ class SamplesOfTests(LinksCase):
         make_sample(id=34, scientificName="Fictus ignotus")
         for specimen, said in (("Vial_12", "Vial 12: Fictus minor, not identified. Old Mill, Freedonia, June 2019"),
                                (" vial 0012 ", "Vial 12: Fictus minor, not identified. Old Mill, Freedonia, June 2019"),
-                               ("UFFE 2", "Record 2: not identified. Old Mill, Freedonia, June 2019"), ("UFFE 34", "Record 34: Fictus ignotus"),
+                               ("UFFE 2", "Record 2, in vial 12: not identified. Old Mill, Freedonia, June 2019"), ("UFFE 34", "Record 34: Fictus ignotus"),
                                ("Vial_13", "Samples has no vial 13."), ("uffe:99", "Samples has no record 99."),
                                ("Another museum 12", ""), ("", ""), ("12", ""), ("Vial_" + "9" * 40, "")):
             self.assertEqual(self.of(specimen), said, specimen)

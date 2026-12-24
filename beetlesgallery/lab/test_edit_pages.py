@@ -1,4 +1,5 @@
 """The pages to edit samples with: who may open them, what people type, and what the site asks them about it."""
+import re
 from datetime import date, timedelta
 from itertools import chain
 from unittest import mock
@@ -43,6 +44,8 @@ TYPED = {   # what somebody types, and what is kept of it. The other fields keep
 
 
 class EditPageCase(PageBehaviourCase):
+    SHOW_IT = re.compile(r' <a href="#record-(\d+)" class="underline hit-area">Show it</a>$')
+
     def setUp(self):
         super().setUp()
         self.ann = person("ann", SAMPLES_EDIT)
@@ -80,9 +83,13 @@ class EditPageCase(PageBehaviourCase):
             self.assertContains(self.page, conditional_escape(problem))
         return {name: " ".join(errors) for name, errors in found.items()}
 
+    def told(self):
+        """What the site says when something is saved, without the link to the beetle (ShowItTests in test_form_help.py)."""
+        return [self.SHOW_IT.sub("", str(message)) for message in get_messages(self.page.wsgi_request)]
+
     def assertSaved(self, said="Saved."):
         self.assertEqual(self.page.status_code, 302, self.page.context and self.page.context["form"].errors)
-        self.assertEqual([str(message) for message in get_messages(self.page.wsgi_request)], [said])
+        self.assertEqual(self.told(), [said])
         self.client.get(self.page["Location"])   # there they read it
 
     def assertSavedInOneStep(self, **typed):

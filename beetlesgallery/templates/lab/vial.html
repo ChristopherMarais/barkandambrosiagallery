@@ -3,6 +3,13 @@
 
 {% block title %}{{ title }} | Samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
+{% block extra_css %}{# A link to one of several beetles says which one it is, and one to the first opens the page at its top #}
+<style>
+  [id^="record-"]:first-child { scroll-margin-top: 100vh }
+  [id^="record-"]:target:not(:only-child) { outline: 2px solid var(--color-gray-400) }
+</style>
+{% endblock %}
+
 {% block content %}
 <section data-testid="vial-page" class="max-w-4xl">
   {% url 'samples' as samples_url %}{% include "beetles/includes/back_link.html" with url=samples_url label="All samples" %}
@@ -58,7 +65,7 @@
         <div class="text-sm">{% include "lab/includes/fields.html" with fields=beetle.record %}</div>
         {% if can_edit and not beetle.sample.gone_since %}
         <div class="mt-3 flex flex-wrap gap-2" data-testid="take-out">
-          <a href="{% url 'samples_move' beetle.sample.pk %}" class="btn-secondary h-11">Move to another vial</a>
+          <a href="{% url 'samples_move' beetle.sample.pk %}" class="btn-secondary h-11">{% if vial.number is not None %}Move to another vial or a pin{% else %}Move to a vial{% endif %}</a>
           <a href="{% url 'samples_remove' beetle.sample.pk %}" class="btn-secondary h-11">Remove</a>
         </div>
         {% endif %}

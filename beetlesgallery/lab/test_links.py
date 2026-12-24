@@ -7,7 +7,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils.html import strip_tags
 
-from beetlesgallery.beetles_app.areas import BROWSE_IMAGES, DETAILS, SAMPLES_BROWSE, SAMPLES_PRIVATE
+from beetlesgallery.beetles_app.areas import BROWSE_IMAGES, DETAILS, SAMPLES_BROWSE, SAMPLES_EDIT, SAMPLES_PRIVATE
 from beetlesgallery.beetles_app.models import AreaGrant, Beetles, Taxon
 from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_image
 
@@ -131,7 +131,7 @@ class SampleOfAnImageTests(LinksCase):
         make_sample(id=2, vial=12, species="Fictus minor")   # goes into the same vial, which stays private
         self.assertEqual([without_tokens(self.specimen(user, image)) for user in people for image in (self.image, record)], before)
         self.assertIn("Vial 12 Not public Species", self.block(self.insider, self.image))
-        self.assertIn("Record 1 Not public Species", self.block(self.insider, record))
+        self.assertIn("Record 1, in vial 12 Not public Species", self.block(self.insider, record))
 
     def test_nothing_is_asked_for_somebody_without_the_switch(self):
         make_sample(**self.said)
@@ -164,7 +164,7 @@ class SampleOfAnImageTests(LinksCase):
         make_sample(id=345, vial=12, scientificName="Alius unus")
         make_sample(id=346)
         image, unidentified = make_beetle(depicts_specimen="UFFE 000345"), make_beetle(depicts_specimen="UFFE 346")
-        self.assertIn("Sample Record 345 Species Alius unus not in our list Place Old Mill", self.block(self.reader, image))
+        self.assertIn("Sample Record 345, in vial 12 Species Alius unus not in our list Place Old Mill", self.block(self.reader, image))
         self.assertIn('href="/samples/record/345/"', self.specimen(self.reader, image))
         self.assertEqual(self.block(self.reader, unidentified), "Sample Record 346 Species Not identified")
 
@@ -220,6 +220,34 @@ class ImagesOfASampleTests(LinksCase):
         image = make_beetle(depicts_specimen="UFFE 5")
         make_beetle(depicts_specimen="Vial_5")
         self.assertEqual(self.images(self.reader, "/samples/record/5/"), {(str(image.id), "Unidentified")})
+
+    def test_an_image_of_another_species(self):
+        """It says so under it: somebody typed a wrong number, or one of the two names is wrong."""
+        duo, group = make_species("Fictus duo"), make_species("Fictus sp. undetermined")
+        make_sample(id=2, vial=12, species="Fictus minor")
+        make_sample(id=3, vial=12, species="Alius unus", gone_since="2026-01-01T00:00:00Z")   # not in it any more
+        make_sample(id=4, vial=13, species="Fictus minor")
+        make_sample(id=5, vial=13, species="Alius unus")
+        make_sample(id=6, species="Fictus sp. undetermined")
+        unus = Taxon.objects.get(scientific_name="Alius unus")
+
+        def said(user, vial=None, record=None, **image):
+            image = make_beetle(**image)
+            page = self.page(user, f"/samples/vial/{vial}/" if vial else f"/samples/record/{record}/").content.decode()
+            its = page.split(f'<a href="/beetles/{image.id}/"')[1].split("</a>")[0]
+            image.delete()
+            return "The lab has another species" in its
+
+        for user in (self.reader, self.insider):
+            for taxon, specimen_id, where, is_another in (
+                    (duo, "Vial_12", {"vial": 12}, False),            # nobody has said what record 1 is
+                    (duo, "UFFE 2", {"vial": 12}, True),              # but this one is a Fictus minor
+                    (self.minor, "UFFE 2", {"vial": 12}, False), (duo, "Vial_13", {"vial": 13}, True), (unus, "Vial_13", {"vial": 13}, False),
+                    (unus, "UFFE 4", {"vial": 13}, True),             # that is the other one in the vial
+                    (None, "Vial_13", {"vial": 13}, False), (group, "Vial_13", {"vial": 13}, False),
+                    (duo, "UFFE 6", {"record": 6}, False), (unus, "UFFE 6", {"record": 6}, True)):
+                self.assertEqual(said(user, taxon=taxon, depicts_specimen=specimen_id, **where), is_another, (user, taxon, specimen_id))
+        self.assertFalse(said(person("editor", SAMPLES_EDIT), taxon=duo, depicts_specimen="UFFE 3", vial=12))   # they see what was removed
 
     def test_only_images_this_person_may_see(self):
         make_beetle(depicts_specimen="Vial_12", is_deleted=True)
