@@ -71,10 +71,10 @@ class SearchTests(BrowseCase):
                                ("pini", [23, 22, 21]), ("Fictus pin", [23, 22, 21]), ("Fictus pinus", [])):
             self.assertEqual(self.found(species=said), expected, said)
 
-    def test_a_date_that_is_none_is_said_and_left_out(self):
+    def test_a_date_that_is_none_is_said_and_nothing_is_listed(self):
         response = self.get(self.browser, **{"from": "last year"})
-        self.assertContains(response, "write a year")
-        self.assertEqual(len(response.context["lines"]), 3)
+        self.assertContains(response, "Write it like 14 Jun 2019.")
+        self.assertNotIn("sample-list", response.content.decode())
 
     def test_a_number_finds_the_vial_first_and_the_record(self):
         self.assertEqual(self.found(q="500"), [11, 500])

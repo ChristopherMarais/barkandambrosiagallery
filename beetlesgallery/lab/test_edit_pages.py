@@ -698,7 +698,7 @@ class IdentifyAgainTests(EditPageCase):
         self.assertSaved()
         page = self.client.get(reverse("samples_vial", args=[1]))
         self.assertContains(page, 'data-testid="earlier"')
-        self.assertEqual([said["said"].scientificName for said in page.context["earlier"]], ["Alius unus"])
+        self.assertEqual([said["said"].scientificName for said in page.context["beetles"][0]["before"]], ["Alius unus"])
         now = Sample.objects.get().current
         self.assertEqual((now.scientificName, now.identifiedBy, now.dateIdentified), ("Fictus minor", "Roe, Rick", timezone.localdate().isoformat()))
 

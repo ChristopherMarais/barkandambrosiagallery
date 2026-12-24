@@ -6,23 +6,25 @@ filters: a name, place or project that only private samples have is not offered 
 """
 import re
 
-from django.db.models import Case, Count, F, IntegerField, Max, Min, Q, Value, When
-from django.db.models.functions import Coalesce, NullIf
+from django.db.models import Case, Count, F, IntegerField, Max, Min, OuterRef, Q, Subquery, Value, When
+from django.db.models.functions import Coalesce, Greatest, NullIf
 from django.utils import timezone
 
 from beetlesgallery.beetles_app.models import Taxon as Species
 
-from . import links
-from .models import days_in
+from . import links, shown
+from .models import Update, days_in
 
 FILTERS = ("event", "subfamily", "tribe", "genus", "species", "identification", "name", "country", "state", "collector", "host",
-           "project", "protocol", "kept", "from", "until", "images", "private", "removed")
+           "project", "protocol", "kept", "from", "until", "images", "private", "removed", "mine")
 FOR_INSIDERS = ("private", "removed")   # only with "See private samples"
+FOR_EDITORS = ("mine",)                 # only with "Edit samples"
+NOT_PUBLIC = {"1": "Not public", "later": "Not public yet, from a later day"}   # the choices of the filter "private"
 LABELS = {"event": "Collecting event", "subfamily": "Subfamily", "tribe": "Tribe", "genus": "Genus", "species": "Species",
           "identification": "Identification", "name": "Name at the lab", "country": "Country", "state": "State or province", "collector": "Collector",
           "host": "Host", "project": "Project", "protocol": "How it was collected", "kept": "Kept in",
-          "from": "Collected from", "until": "Collected until", "images": "With images here", "private": "Only not public",
-          "removed": "Only removed"}
+          "from": "Collected from", "until": "Collected until", "images": "With images here", "private": "Public",
+          "removed": "Only removed", "mine": "Only what I entered or updated"}
 EXACT = {"subfamily": "current__taxon__subfamily", "tribe": "current__taxon__tribe", "genus": "current__taxon__genus__iexact",
          "country": "vial__event__country", "state": "vial__event__stateProvince",
          "protocol": "vial__event__samplingProtocol", "kept": "vial__preparations"}
@@ -31,7 +33,14 @@ IMAGES = {"yes": "Yes", "no": "No"}
 SEARCHED = ("current__scientificName", "current__verbatimIdentification", "current__taxon__scientific_name",
             "current__taxon__tribe", "current__taxon__subfamily", "vial__event__country", "vial__event__stateProvince",
             "vial__event__county", "vial__event__locality", "vial__event__recordedBy", "vial__event__associatedCollectors",
-            "vial__associatedTaxa", "vial__project__name", "vial__fieldNumber")
+            "vial__associatedTaxa", "vial__project__name", "vial__fieldNumber", "occurrenceRemarks",
+            "current__identificationRemarks", "vial__event__fieldNotes")
+def _updated(table, key):
+    """When this row was last saved here."""
+    return Subquery(Update.objects.filter(table=table, number=OuterRef(key)).values("number").annotate(last=Max("made_at")).values("last"))
+
+
+SORTS_FOR_INSIDERS = ("updated",)
 SORTS = {
     "newest": ("Newest vial", (F("vial__number").desc(nulls_last=True), "-id")),
     "oldest": ("Oldest vial", (F("vial__number").asc(nulls_last=True), "id")),
@@ -41,6 +50,8 @@ SORTS = {
                                        F("vial__event__last_day").desc(nulls_last=True), "-id")),
     "country": ("Country", (NullIf("vial__event__country", Value("")).asc(nulls_last=True), "vial__event__stateProvince",
                             "-id")),
+    "updated": ("Updated last", (Greatest(_updated(Update.BEETLE, "pk"), _updated(Update.VIAL, "vial_id")).desc(nulls_last=True),
+                                 F("vial__number").desc(nulls_last=True), "-id")),
 }
 A_NUMBER = re.compile(r"\s*(?:(vial|uffe)[\s_#:.\-]*)?(\d{1,19})\s*", re.IGNORECASE)   # Python does not read very long ones
 A_YEAR = re.compile(r"(1[89]|20)\d\d")
@@ -69,7 +80,7 @@ def search(rows, text, private):
     """
     A number finds the vial and the record with that number ("vial 12" only the vial, "UFFE 12" only the record).
     Otherwise every word has to be somewhere in the sample ("georgia 2019": the year it was collected counts as well); in
-    the lab notes only for who may read them.
+    the lab notes only for who may read them. A day among the words ("georgia 7 Jun 2017") is one when it was collected.
     """
     if number := asked_number(text):
         kind, number = number
@@ -78,7 +89,14 @@ def search(rows, text, private):
         wanted = {"vial": Q(vial__number=number), "uffe": Q(pk=number)}
         return rows.filter(wanted.get(kind) or wanted["vial"] | wanted["uffe"])
     fields, wanted = (*SEARCHED, "vial__labNotes") if private else SEARCHED, Q()
-    for word in text.split()[:MOST_WORDS]:
+    words = text.split()[:MOST_WORDS]
+    if day := day_in(words):
+        start, end, _, meant = day
+        overlaps = Q()
+        for first, last in map(days_in, meant):   # collected on one of these days, or over a time that has it
+            overlaps |= Q(vial__event__first_day__lte=last, vial__event__last_day__gte=first)
+        words, wanted = words[:start] + words[end:], overlaps
+    for word in words:
         found = Q()
         for field in fields:
             found |= Q(**{f"{field}__icontains": word})
@@ -88,12 +106,36 @@ def search(rows, text, private):
     return rows.filter(wanted)   # all in one filter: each filter would join the names of the samples again
 
 
+def day_in(words):
+    """
+    The longest run of these words that is a day, a month or a time from one to another: (where it starts, where it ends, what
+    was typed, what it can mean), or None. A year alone is a word like any other.
+    """
+    for length in range(len(words), 0, -1):
+        for start in range(len(words) - length + 1):
+            typed = " ".join(words[start:start + length]).strip(" ,;.")
+            if meant := [when for when in shown.readings(typed) if not A_YEAR.fullmatch(when)]:
+                return start, start + length, typed, meant
+    return None
+
+
+def day_note(text):
+    """A line for a day in the search that can be two."""
+    found = not asked_number(text) and day_in(text.split()[:MOST_WORDS])
+    if found and len(found[3]) > 1:
+        return f"{found[2]} can be {' or '.join(map(shown.day, found[3]))}: both are here."
+    return ""
+
+
 def of_species(text):
     """
     Which samples are of this species, to filter samples with. The name of one in our list is that one with its subspecies, and not
     another that begins like it: "Fictus pini" is not "Fictus pinicola". Anything else can be a part of a name: "pini".
     """
-    if Species.objects.filter(scientific_name__iexact=text).exists():
+    ours = Q(scientific_name__iexact=text)
+    if " " in text:   # a species can be in our list only as its subspecies; one word can be a part of many names
+        ours |= Q(scientific_name__istartswith=f"{text} ")
+    if Species.objects.filter(ours).exists():
         return of_entry(text)
     return Q(current__taxon__scientific_name__icontains=text)
 
@@ -103,10 +145,17 @@ def of_entry(name):
     return Q(current__taxon__scientific_name__iexact=name) | Q(current__taxon__scientific_name__istartswith=f"{name} ")
 
 
-def a_date(text, last=False):
-    """The first (or last) day of a year, month or date somebody typed; None when it is none."""
-    days = days_in(text.strip())
-    return days[last] if days else None
+def unread_days(asked):
+    """What is wrong with the days of the filters, in the words of the forms: [messages]."""
+    problems = []
+    for name in ("from", "until"):
+        if name in asked and not shown.read_day(asked[name]):
+            why = shown.why_no_day(asked[name]) or "Write it like 14 Jun 2019."
+            meant = shown.days_meant(asked[name])
+            if len(meant) > 1:
+                why += f" Write {' or '.join(map(shown.day, meant))}."
+            problems.append(f"{LABELS[name]}: {why}")
+    return problems
 
 
 def narrow(rows, asked, visible, private, user):
@@ -143,16 +192,20 @@ def narrow(rows, asked, visible, private, user):
         rows = rows.filter(vial__associatedTaxa__icontains=asked["host"].strip())
     # A sample matches when its period overlaps the one asked for
     for name, last, column in (("from", False, "vial__event__last_day__gte"), ("until", True, "vial__event__first_day__lte")):
-        if name in asked:
-            if found := a_date(asked[name], last):
-                rows = rows.filter(**{column: found})
-            else:
-                problems.append(f"{LABELS[name]}: write a year (2019) or a date (2019-06-14).")
+        if name in asked and (when := shown.read_day(asked[name])):
+            rows = rows.filter(**{column: days_in(when)[last]})
+    if unread := unread_days(asked):
+        problems, rows = problems + unread, rows.none()
     if asked.get("images") in IMAGES:
         has_images = links.has_images(user)
         rows = rows.filter(has_images) if asked["images"] == "yes" else rows.exclude(has_images)
     if private and "private" in asked:
-        rows = rows.filter(Q(vial__public_from=None) | Q(vial__public_from__gt=timezone.now().date()))
+        later = Q(vial__public_from__gt=timezone.now().date())
+        rows = rows.filter(later if asked["private"] == "later" else Q(vial__public_from=None) | later)
+    if "mine" in asked:   # saved here by this person: the beetle, or its vial
+        mine = Update.objects.filter(by=user)
+        rows = rows.filter(Q(pk__in=mine.filter(table=Update.BEETLE).values("number"))
+                           | Q(vial__in=mine.filter(table=Update.VIAL).values("number")))
     return rows, problems
 
 

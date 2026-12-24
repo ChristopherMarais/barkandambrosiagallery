@@ -54,26 +54,26 @@ def read_day(text):
     The opposite: the way eventDate has it. Also for "June 14, 2017", "14-28 Jun 2017", "14.vi.2017", 6/14/2017 and the ISO way,
     "2017-06-14". None when it is not a date, or can be two: for some 6/7/2017 is in June, for others in July.
     """
-    found = _readings(text)
+    found = readings(text)
     return found[0] if len(found) == 1 else None
 
 
 def days_meant(text):
     """What somebody can mean who has to say it more clearly: both days of 6/7/2017, and "7-Jun-17" with the whole year."""
-    return _readings(text) or _readings(re.sub(SHORT_YEAR, lambda found: found[1] + _whole_year(found[2]), text.strip()))
+    return readings(text) or readings(re.sub(SHORT_YEAR, lambda found: found[1] + _whole_year(found[2]), text.strip()))
 
 
 def why_no_day(text):
     """What is wrong with it, when that can be said."""
     ways = [*_ways_to_read(text, True), *_ways_to_read(text, False)]
     if days_meant(text):
-        return "This can be more than one day." if _readings(text) else "Write the whole year."
+        return "This can be more than one day." if readings(text) else "Write the whole year."
     if any(all(map(days_in, when.split("/"))) for when in ways):   # "28 to 14 Jun 2017"
         return "The last day is before the first."
     return "There is no such day." if ways else ""
 
 
-def _readings(text):
+def readings(text):
     """The days that it can be, with the month first and with the day first: each once."""
     found = (next(filter(days_in, _ways_to_read(text, month_first)), None) for month_first in (True, False))
     return list(dict.fromkeys(filter(None, found)))
@@ -147,10 +147,20 @@ def called(sample):
     return f"vial {sample.vial.number}" if sample.vial.number else f"record {sample.pk}"
 
 
+def where_when_who(event):
+    """The line under the title of a vial."""
+    return ", ".join(filter(None, (place(event), day(event.eventDate), event.recordedBy)))
+
+
 def how_public(vial):
     """"public", "not public", or "public from 14 Jun 2027"."""
     return ("not public" if vial.public_from is None else "public" if vial.is_public
             else f"public from {day(vial.public_from.isoformat())}")
+
+
+def not_public(vial):
+    """What the badge of a vial that is not public says: with the day from which it will be, when there is one."""
+    return f"Not public until {day(vial.public_from.isoformat())}" if vial.public_from else "Not public"
 
 
 def coordinates(place):
@@ -222,7 +232,9 @@ def of_vial(vial, private):
     said = filled(vial, "fieldNumber", "associatedTaxa", "preparations", "storageLocation")
     if vial.project:
         said.append(("Project", to_list(vial.project.name, project=vial.project_id)))
-    said += filled(vial, "rightsHolder", "ownerInstitutionCode", "institutionCode", "collectionCode")
+    # Nearly the same on every vial, and often the same twice: one line, each different text once
+    owners = dict.fromkeys(filter(None, (vial.rightsHolder, vial.ownerInstitutionCode, vial.institutionCode, vial.collectionCode)))
+    said += [("Owner", ", ".join(owners))] if owners else []
     if private:
         said += filled(vial, "labNotes")
         if vial.public_from and not vial.is_public:

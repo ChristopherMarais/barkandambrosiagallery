@@ -4,7 +4,7 @@ from urllib.parse import urlencode
 from django import template
 from django.utils.html import format_html
 
-from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, TAXONOMY_BROWSE, UPLOAD, has_area
+from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_EDIT, TAXONOMY_BROWSE, UPLOAD, has_area
 
 from .. import browse, links, shown
 from ..visible import visible_samples
@@ -78,14 +78,16 @@ def lab_says(image, at_lab):
 def images_of_samples(context, beetles):
     """
     On the page of a vial or a record (`beetles` in lab/vial.html): its images, as far as this person may see them. Also when
-    the vial is empty: the images that still have its number are to be corrected. Who may upload images reads how one gets here.
+    the vial is empty: the images that still have its number are to be corrected. Who may upload images or edit samples reads how
+    one gets here.
     """
     request, samples, number = context["request"], [beetle["sample"] for beetle in beetles], context["vial"].number
     found = links.images_of(samples, request.user) if samples else links.images_of_vial(number, request.user)
     images = list(found.select_related("image_asset", "taxon").order_by("image_asset", "id").distinct("image_asset"))   # one with two beetles once
     shown_here = len(images) if request.GET.get("images") == "all" else MOST_IMAGES
-    return {"images": images[:shown_here], "more": len(images) - shown_here,
-            "specimen_id": has_area(request.user, UPLOAD) and context["count"] and links.for_a_photo(
+    upload = has_area(request.user, UPLOAD)
+    return {"images": images[:shown_here], "more": len(images) - shown_here, "upload": upload,
+            "specimen_id": (upload or has_area(request.user, SAMPLES_EDIT)) and context["count"] and links.for_a_photo(
                 (links.VIAL, number) if number else (links.RECORD, samples[0].pk))}
 
 
