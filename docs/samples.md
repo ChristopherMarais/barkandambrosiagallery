@@ -11,7 +11,7 @@ It is being built in small steps. This page says what is there now.
 |---|---|
 | Browse samples | The section, with the samples that are public |
 | See private samples | Also the samples that are not public, and the lab notes. Includes browsing |
-| Edit samples | Say which of our species a name of the lab is. Includes seeing private samples |
+| Edit samples | Correct what is written about a sample, and say which of our species a name is. Includes seeing private samples |
 | Load samples | Load a copy of the lab's database. Includes seeing private samples, because the file has all of them |
 
 - Only a superuser can give these, one person at a time. They cannot be opened to every account, and an access request
@@ -44,7 +44,7 @@ our list".
 
 **The page of a vial** (`/samples/vial/<number>/`) shows, from the top: its beetles and what each is said to be, the
 collecting event, the other vials from that event, the vial's own fields and earlier identifications. People with "See
-private samples" also get the "Updates" of the lab's rows and "As the lab wrote it", the lab's own row as it last came.
+private samples" also get the "Updates", at the lab and here, and "As the lab wrote it", the lab's own row as it last came.
 `/samples/record/<number>/` is the address of one record: it goes to the record on its vial's page, and shows it by itself
 when it is not in a vial with a number.
 
@@ -90,10 +90,47 @@ Who sees it:
 In the code: `lab/links.py`, `lab/compare_views.py` and `lab/templatetags/lab_links.py`. The images are found by an index that
 the gallery already had, so this stays quick with many images.
 
+## Editing samples
+
+Samples are edited here from the **switch day** on. Until then the lab enters them at its own site. Every copy of its database
+that is loaded makes all samples here again, so nobody can edit them before that day.
+
+A superuser decides when it is, in Samples, Data, "Switch day". From that moment on, no copy of the lab's database is loaded any
+more, and new numbers go on from those of the lab. It can be undone as long as nobody has saved anything here.
+
+People with "Edit samples" then have these buttons on the page of a vial:
+
+| Button | What it is for |
+|---|---|
+| Edit, under "Collecting event" and "This vial" | Where, when and by whom it was collected, how it is kept, and whether it is public |
+| Edit, under a beetle | To correct what is written about it: the species, who said so, how many, sex, life stage |
+| Identify again | Somebody looked at the beetle again. That counts from now on. What it was said to be before stays, under "Earlier identifications" |
+
+- **One event, many vials.** What is said about a collecting event is the same for all vials from it, so a change is for all of
+  them, unless somebody chooses "Only this one". That vial then gets an event of its own. When a correction makes two events the
+  same, and it is known where and when it was and who collected, they become one.
+- **Typing.** Where people write the same things again and again, the page offers what was written before, and a text that differs
+  only in capitals and spaces gets the way it was written before. A date is 14 Jun 2017, June 2017, 2017, 14-28 Jun 2017 or
+  14.vi.2017, but not 6/7/2017: that is in June for some and in July for others. Coordinates are 29.6516, -82.3248, or
+  N 29.65 W 82.32, or 29°39'06"N 82°19'29"W.
+- **Questions.** What looks like a mistake is not saved yet. The page says what it is, and what it could be instead. To save again
+  is the answer that it is right. That goes for a country that is written another way here or that we do not know, for
+  coordinates that would fit the other places in the country with another sign or the other way round, for a project that is not
+  there yet, for a species name that is not in our list, and for a beetle that was identified before it was collected.
+- **Two people at once.** Only the fields that somebody changed are saved, so two people can work on the same vial. When both
+  changed the same field, the second one is told what it says now, and decides.
+- **Names.** What somebody types is looked up in the same way as a name of the lab (see below). A name that is not in our list stays
+  as it was typed, and waits in Samples, Names until somebody decides.
+- **What nobody touched stays as it is**, also when it is something from the lab that nobody could type here.
+- **Updates.** Every save is written down: who, when, and what each field was before.
+
+In the code: `forms.py` looks at what people type, `editing.py` saves it, and `shown.py` reads dates and coordinates. A new field
+of a table goes in one of the forms; a test fails when it is in none.
+
 ## Loading a copy of the lab's database
 
-Until the lab enters its samples here, they come from its own database. Samples, Data, "Load samples" takes an SQLite file of
-it, up to 95 MB.
+Until the switch day (see above) the samples come from the lab's own database. Samples, Data, "Load samples" takes an SQLite file
+of it, up to 95 MB.
 
 1. **Choose the file.** Only our tables and columns are taken out of it. The lab's passwords and email addresses are not
    copied, and the file itself is not kept.
@@ -140,8 +177,8 @@ being said.
 ## The lab's names and ours
 
 There is one species list, the gallery's. The lab has a list of its own, and its numbers say nothing about ours. So with every
-load, each name of the lab is looked up in our list (`names.py`). The answer is kept with the name, in `lab_name`, and all
-samples with that name follow. Our own list never gets anything from the lab by itself.
+load, each name of the lab is looked up in our list (`names.py`), and so is a name that somebody types here. The answer is kept
+with the name, in `lab_name`, and all samples with that name follow. Our own list never gets anything from the samples by itself.
 
 | What is found | What happens |
 |---|---|
@@ -215,10 +252,11 @@ The section is its own Django app, `beetlesgallery/lab/` (`models.py`):
 | `lab_vial` | A vial with beetles from one event, with its host, project, owner and lab notes. A pin or a slide is one too, but has no number |
 | `lab_sample` | One kind of beetle in a vial: how many, sex, life stage |
 | `lab_identification` | What somebody says a sample is. One of them counts, the earlier ones stay |
-| `lab_name`, `lab_historicalname` | A name in the lab's own species list, which entry of ours it is, and who said so |
+| `lab_name`, `lab_historicalname` | A name in the lab's own species list, or one that somebody typed here, which entry of ours it is, and who said so |
 | `lab_project` | A project of the lab |
 | `lab_row` | A row of the lab's own database, exactly as it last came. The tables above are made from these |
-| `lab_load`, `lab_update` | Which files were loaded, and what every row of the lab was before |
+| `lab_load`, `lab_update` | Which files were loaded, and everything that was updated, at the lab and here, with what it was before |
+| `lab_switchday` | Since when samples are entered here. One row, or none |
 
 Two numbers matter. The **vial number** is written on the vial (`Vial_12` on an image). The **record number** belongs to one
 kind of beetle (`UFFE 34` on an image): it is the id of the sample, and part of its permanent ID. Neither is ever used again.

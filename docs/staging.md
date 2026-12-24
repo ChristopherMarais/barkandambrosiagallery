@@ -29,8 +29,8 @@ with the same read-only `pg_dump` the nightly backup runs. Then `manage.py stagi
   `lab_` too.
 
 After every refresh and deploy, `manage.py made_up_samples` fills those tables with made-up samples, so the Samples section
-can be tried here. Some of them have the number of a specimen with images, and the species of that image. The rest is
-invented: places such as "Example Creek", people such as "Ann Example".
+can be tried here, editing them too. Some of them have the number of a specimen with images, and the species of that image. The
+rest is invented: places such as "Example Creek", people such as "Ann Example".
 
 Everything else in the copy stays as it was.
 
