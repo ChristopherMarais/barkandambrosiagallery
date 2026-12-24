@@ -49,6 +49,16 @@ class PeopleTests(TestCase):
             with self.subTest(text=text):
                 self.assertEqual(as_others_wrote("recordedBy", text, ""), (said, instead))
 
+    def test_a_dot_is_no_other_person(self):
+        """No question about it either: it gets the way that most people wrote it."""
+        for collector in ("Lane, P.; et al.", "Lane, P.", "Lane, P"):
+            make_sample(recordedBy=collector)
+        for text, said in (("Lane, P", "Lane, P."), ("lane,  P", "Lane, P."), ("Doe, Jane; et al", "Doe, Jane; et al."), ("Lane P.", "Lane P.")):
+            with self.subTest(text=text):
+                self.assertEqual(as_others_wrote("recordedBy", text, "")[0], said)
+        self.assertEqual(as_others_wrote("recordedBy", "Lane, P", ""), ("Lane, P.", []))
+        self.assertEqual(as_others_wrote("recordedBy", "Lane, P", "Lane, P."), ("Lane, P", []))   # who corrects the dot has the last word
+
     def test_the_same_person(self):
         for one, other, are in (("Doe, Jane", "Jane Doe", True), ("J. A. Doe", "Doe, Jane", False), ("Doe, J.", "Doe, Jane A.", True), ("J. D.", "Doe, Jane", False),
                                 ("", "Doe, Jane", False), ("Doe, Jane", "Doe, John", False), ("Åse Lund", "Lund, Ase", True)):
@@ -67,6 +77,12 @@ class OtherWordsTests(TestCase):
         make_sample(county="Claytonn")
         self.assertEqual(as_others_wrote("county", "claytonn", ""), ("Claytonn", []))
         self.assertEqual(as_others_wrote("county", "", "Clayton"), ("", []))
+
+    def test_a_dot_says_something_only_in_a_number(self):
+        for _ in range(3):
+            make_sample(locality="Ft. Old Mill, 1.5 km N.")
+        self.assertEqual(as_others_wrote("locality", "ft old mill, 1.5 km N", ""), ("Ft. Old Mill, 1.5 km N.", []))
+        self.assertEqual(as_others_wrote("locality", "Ft. Old Mill, 15 km N.", ""), ("Ft. Old Mill, 15 km N.", []))
 
 
 class PlacesTests(TestCase):

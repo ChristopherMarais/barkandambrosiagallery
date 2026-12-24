@@ -161,7 +161,7 @@ People with "Edit samples" then have these buttons on the page of a vial:
   same, and it is known where and when it was and who collected, they become one. The page asks about that first: from then on a
   change is for the vials of both, and a typing mistake can look like this too.
 - **Typing less.** Where people write the same things again and again, the page offers what was written before, and a text that
-  differs only in capitals and spaces gets the way it was written before (`written.py`). A place that is here already fills in its
+  differs only in capitals, spaces and dots gets the way it was written before (`written.py`). A place that is here already fills in its
   country, state, county and coordinates with one click. A state of the United States or Australia is written in full ("FL" becomes
   "Florida"), and "2 males & 1 female" becomes "1 f, 2 m".
 - **Dates and coordinates.** 14 Jun 2017, June 2017, 2017, 14-28 Jun 2017, 14.vi.2017 or 6/14/2017. "6/7/2017" is in June for some

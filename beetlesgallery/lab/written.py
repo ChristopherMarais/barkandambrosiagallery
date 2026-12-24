@@ -45,17 +45,22 @@ def _plain(text, in_any_order=False):
     return " ".join(sorted(said) if in_any_order else said)
 
 
+def _bare(text):
+    """The letters of it, without the dots that some people leave out: "Ft Lauderdale", "Doe, J". But 1.5 is not 15."""
+    return re.sub(r"(?<!\d)\.|\.(?!\d)", "", letters(text))
+
+
 def as_others_wrote(name, text, now):
     """
-    (This text, but with the capitals and spaces that others used for it. What it could be instead, when hardly anybody wrote it
-    this way.) Neither when somebody only corrects how it is written now.
+    (This text, but with the capitals, spaces and dots that others used for it. What it could be instead, when hardly anybody
+    wrote it this way.) Neither when somebody only corrects how it is written now.
     """
-    if not text or letters(text) == letters(now):
+    if not text or _bare(text) == _bare(now):
         return text, []
     if name in PEOPLE:
         return _as_others_called(text)
     before = written_before(name)
-    known = next((written for written in before if letters(written) == letters(text)), "")
+    known = next((written for written in before if _bare(written) == _bare(text)), "")
     often = (written for written, times in before.items() if times >= OFTEN)
     return known or text, [] if before.get(known, 0) >= OFTEN else almost(text, often)
 
@@ -114,11 +119,11 @@ def _as_usual(person, before):
 
 def _as_others_called(text):
     before = people()
-    known = {letters(person): person for person in reversed(before)}   # of two the most used one
+    known = {_bare(person): person for person in reversed(before)}   # of two the most used one
 
     def read(between):
         persons = [" ".join(person.split()) for person in re.split(between, text) if person.strip()]
-        persons = [known.get(letters(person), person) for person in persons]
+        persons = [known.get(_bare(person), person) for person in persons]
         return persons, [_as_usual(person, before) for person in persons]
 
     persons, usual = read(r"(?i);|&|\band\b")
