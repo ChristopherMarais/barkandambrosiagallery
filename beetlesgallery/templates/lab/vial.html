@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load lab_names %}
+{% load lab_links lab_names %}
 
 {% block title %}{{ title }} | Samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
@@ -30,7 +30,7 @@
     </article>
     {% endfor %}
   </div>
-  {# images: lab/links.py #}
+  {% images_of_samples beetles %}
 
   <h2 class="section-heading mt-8">Collecting event</h2>
   <div class="card" data-testid="event">

@@ -103,6 +103,7 @@ SECTIONS = (
     Section("samples", "Samples", "fi-rr-test-tube", "Look up the lab's vials and their beetles.", (
         Tab("browse", "Browse", "samples", ("/samples/",), SAMPLES_BROWSE),
         Tab("names", "Names", "samples_names", ("/samples/names/",), SAMPLES_EDIT),
+        Tab("compare", "Compare", "samples_compare", ("/samples/compare/",), SAMPLES_BROWSE),
         Tab("data", "Data", "samples_data", ("/samples/data/",), SAMPLES_LOAD),
     ), access=SAMPLES_BROWSE),
     Section("ai", "AI identification", "fi-rr-sparkles", "Identify a beetle from a photo with IBBI-AI.", (

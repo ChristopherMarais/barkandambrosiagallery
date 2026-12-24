@@ -11,7 +11,7 @@ from django.views.decorators.http import require_GET
 
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_PRIVATE, TAXONOMY_BROWSE, area_required, has_area
 
-from . import browse, shown
+from . import browse, links, shown
 from .at_the_lab import RECORDS
 from .models import Identification, Row, Update
 from .visible import read, visible_samples, with_everything
@@ -25,16 +25,18 @@ OTHER_VIALS = 20   # of the same collecting event, on the page of a vial; the li
 @require_GET
 def samples(request):
     """The list of samples, with a search box and filters that are all kept in the address."""
-    private = has_area(request.user, SAMPLES_PRIVATE)
+    private, images = has_area(request.user, SAMPLES_PRIVATE), links.sees_images(request.user)
     link = has_area(request.user, TAXONOMY_BROWSE)
     visible = visible_samples(request.user)
     asked = browse.read(request.GET)
     if not private:
         asked.pop("private", None)
+    if not images:
+        asked.pop("images", None)
     sort = request.GET.get("sort", "")
     sort = sort if sort in browse.SORTS else "newest"
 
-    rows, problems = browse.narrow(visible, asked, visible, private)
+    rows, problems = browse.narrow(visible, asked, visible, private, request.user)
     if asked:   # searching and filtering is the slow part: do it once, then count and page what it found
         found_here = list(rows.values_list("pk", "vial__number"))
         rows = visible.filter(pk__in=[pk for pk, _ in found_here])
@@ -50,7 +52,8 @@ def samples(request):
     page = pages.get_page(request.GET.get("page"))
     here = list(page.object_list)
     by_number = {sample.pk: sample for sample in read(with_everything(visible.filter(pk__in=here)))}
-    lines = [{"sample": sample, "place": shown.place(sample.vial.event),
+    pictures = links.count_images(by_number.values(), request.user)
+    lines = [{"sample": sample, "images": pictures[sample.pk], "place": shown.place(sample.vial.event),
               "when": shown.day(sample.vial.event.eventDate), "private": private and not sample.vial.is_public}
              for sample in (by_number[pk] for pk in here)]
 
@@ -76,7 +79,7 @@ def samples(request):
 
     return render(request, "lab/samples.html", {
         "counts": counts, "page": page, "lines": lines, "asked": asked, "chips": chips, "problems": problems,
-        "choices": offered, "private": private, "link": link,
+        "choices": offered, "private": private, "images": images, "link": link,
         "sorts": [(key, label) for key, (label, _) in browse.SORTS.items()], "sort": sort,
     })
 

@@ -10,18 +10,20 @@ from django.db.models import Case, F, IntegerField, Q, Value, When
 from django.db.models.functions import Coalesce, NullIf
 from django.utils import timezone
 
+from . import links
 from .models import days_in
 
 FILTERS = ("event", "subfamily", "tribe", "genus", "species", "identification", "name", "country", "state", "collector", "host",
-           "project", "protocol", "kept", "from", "until", "private")
+           "project", "protocol", "kept", "from", "until", "images", "private")
 LABELS = {"event": "Collecting event", "subfamily": "Subfamily", "tribe": "Tribe", "genus": "Genus", "species": "Species",
           "identification": "Identification", "name": "Name at the lab", "country": "Country", "state": "State or province", "collector": "Collector",
           "host": "Host", "project": "Project", "protocol": "How it was collected", "kept": "Kept in",
-          "from": "Collected from", "until": "Collected until", "private": "Only not public"}
+          "from": "Collected from", "until": "Collected until", "images": "With images here", "private": "Only not public"}
 EXACT = {"subfamily": "current__taxon__subfamily", "tribe": "current__taxon__tribe", "genus": "current__taxon__genus__iexact",
          "country": "vial__event__country", "state": "vial__event__stateProvince",
          "protocol": "vial__event__samplingProtocol", "kept": "vial__preparations"}
 IDENTIFICATION = {"unlisted": "Not in our species list", "none": "Not identified"}
+IMAGES = {"yes": "Yes", "no": "No"}
 SEARCHED = ("current__scientificName", "current__verbatimIdentification", "current__taxon__scientific_name",
             "current__taxon__tribe", "current__taxon__subfamily", "vial__event__country", "vial__event__stateProvince",
             "vial__event__county", "vial__event__locality", "vial__event__recordedBy", "vial__event__associatedCollectors",
@@ -87,7 +89,7 @@ def a_date(text, last=False):
     return days[last] if days else None
 
 
-def narrow(rows, asked, visible, private):
+def narrow(rows, asked, visible, private, user):
     """
     The rows that match the search and every filter, and what could not be understood: (rows, [messages]). `visible` is
     all the person may see: the collecting event of a record is only looked up there.
@@ -124,6 +126,9 @@ def narrow(rows, asked, visible, private):
                 rows = rows.filter(**{column: found})
             else:
                 problems.append(f"{LABELS[name]}: write a year (2019) or a date (2019-06-14).")
+    if asked.get("images") in IMAGES:
+        has_images = links.has_images(user)
+        rows = rows.filter(has_images) if asked["images"] == "yes" else rows.exclude(has_images)
     if private and "private" in asked:
         rows = rows.filter(Q(vial__public_from=None) | Q(vial__public_from__gt=timezone.now().date()))
     return rows, problems
@@ -189,4 +194,4 @@ def choices(rows, asked):
     found = {name: in_order(values) for name, values in found.items()}
     projects = {str(row["vial__project_id"]): row["vial__project__name"] for row in vials if row["vial__project_id"]}
     return found | {"project": sorted(projects.items(), key=lambda pair: pair[1].casefold()),
-                    "identification": list(IDENTIFICATION.items())}
+                    "identification": list(IDENTIFICATION.items()), "images": list(IMAGES.items())}

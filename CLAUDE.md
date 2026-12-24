@@ -74,6 +74,8 @@ End every task with a checklist report: one line per step, done or not needed an
   says how to record it again and what the rule is.
 - The lab's sample database (#898) is not public: every table of it starts with `lab_`, and staging never gets those rows
   (`scripts/staging_refresh.sh` and `staging_prepare`; `test_lab_staging_guard.py`). No other table may start with `lab_`.
+- The species of an image (`Beetles.taxon`) is a Taxon's pk, but that of a lab sample (`Identification.taxon`) is its species ID
+  (`valid_species_id`): compare them by `current__taxon__id`.
 
 ## Lessons learned
 <!-- One line per repeated mistake, newest first: date, the mistake, the rule. -->

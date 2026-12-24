@@ -82,6 +82,7 @@ class ListTests(SimpleTestCase):
             "/taxonomy/data/": ("taxonomy", "data"),
             "/taxonomy/load/": ("taxonomy", "data"),
             "/samples/names/12/": ("samples", "names"),
+            "/samples/compare/": ("samples", "compare"),
             "/samples/data/load/12/": ("samples", "data"),
             "/samples/data/darwin-core/": ("samples", "data"),
             "/my-uploads/": ("account", "data"),
