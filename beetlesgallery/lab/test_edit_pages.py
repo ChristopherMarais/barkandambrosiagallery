@@ -297,8 +297,8 @@ class QuestionsTests(EditPageCase):
         self.assertFalse(Update.objects.filter(values__has_key="country").exists())
 
     def places(self, country, *coordinates):
-        for number, (latitude, longitude) in enumerate(coordinates, 1000):
-            make_sample(vial=number, country=country, decimalLatitude=latitude, decimalLongitude=longitude)
+        for latitude, longitude in coordinates:
+            make_sample(country=country, decimalLatitude=latitude, decimalLongitude=longitude)
 
     def test_a_country_that_is_written_another_way_here(self):
         make_sample(vial=1, country="United States")
@@ -427,6 +427,17 @@ class QuestionsTests(EditPageCase):
         self.open(VIAL, make_sample(vial=1))
         self.send(country="Ecuador", coordinates="2.2, -79.2")
         self.assertEqual((list(self.problems()), self.offers("coordinates")), (["coordinates"], ["-2.2, -79.2"]))
+        self.places("Ecuador", (0.5, -79))
+        self.open(VIAL, make_sample(vial=2))
+        self.send(country="Ecuador", coordinates="0.4, -79.1")   # as many of the others are near this place as near the one in the south
+        self.assertSaved()
+
+    def test_only_the_others_in_the_same_country_say_where_it_is(self):
+        self.places("Freedonia", (10, 20), (10.5, 20.5))
+        self.places("Sylvania", (-10, 20), (-10, 21), (-10.5, 20.5))
+        self.open(VIAL, make_sample(vial=1))
+        self.send(country="Freedonia", coordinates="-10, 20")
+        self.assertEqual((list(self.problems()), self.offers("coordinates")), (["coordinates"], ["10.0, 20.0"]))
 
     def test_a_place_far_from_the_others_is_only_asked_about_when_it_can_be_that_mistake(self):
         self.places("Chile", (-33.5, -70.5))

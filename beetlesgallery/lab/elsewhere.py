@@ -96,9 +96,9 @@ def of_a_name(said, user, entry=None):
     entry = entry or names.entry_called(said)
     rank = "species" if links.is_species(entry) else ""
     if not rank:
-        word = None if entry else (said.split() or [""])[0].casefold()   # None: the entry is that of a group
-        entry = entry or Taxon.objects.filter(genus__iexact=word).order_by("pk").first()
-        rank = next((rank for rank, name, _ in reversed(groups_of(entry, user) if entry else []) if word in (None, name.casefold())), "")
+        begins = (said.split() or [""])[0]
+        entry = entry or begins and Taxon.objects.filter(genus__iexact=begins).order_by("pk").first()
+        rank = next((rank for rank, *_ in reversed(groups_of(entry, user) if entry else [])), "")
     if not rank:
         return None
     found, visible = more_about(rank, entry, user), visible_samples(user)

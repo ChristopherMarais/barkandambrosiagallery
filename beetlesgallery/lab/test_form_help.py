@@ -5,6 +5,7 @@ from django.contrib.messages import get_messages
 from django.urls import reverse
 
 from . import editing
+from .forms import WholeNumber
 from .models import Event, Identification, Sample, Vial
 from .test_add_pages import ADD, ALL_OF_IT, MINOR, AddPageCase
 from .test_edit_pages import BEETLE, IDENTIFY, VIAL, EditPageCase
@@ -37,6 +38,12 @@ class WhatIsMeantTests(EditPageCase):
                 self.assertSaved()
                 now = Sample.objects.select_related("vial__event").get()
                 self.assertEqual(getattr(now.vial.event if page == VIAL else now, field), is_now)
+
+    def test_what_can_come_after_a_number(self):
+        for text in ("12 specimens", "12 individuals", "12 adults", "12 larvae", "12 females", "12 f", "12m", "12 or so", "~12", "about 12 beetles!"):
+            self.assertEqual(WholeNumber().meant(text), ["12"], text)
+        for text in ("1 specimen", "1 individual", "1 adult", "1 female", "1 male"):
+            self.assertEqual(WholeNumber().meant(text), ["1"], text)
 
     def test_nobody_guesses_a_number(self):
         for page, field, texts in ((BEETLE, "individualCount", ("-3", "2 or 3", "5 dozen", "10-12", "1/2", "2.5", "7 x 12", "1 " * 5000)),

@@ -19,6 +19,7 @@ class NamesInShortTests(BrowseCase):
         make_sample(id=3, vial=3, scientificName="Fictilis affinis")   # not in our list
         make_sample(id=4, vial=4, species="Novus minor", identificationRemarks="or F. affinis")
         make_sample(id=5, vial=5, species="Fictus minor", locality="St. Fictus")
+        make_sample(id=6, vial=6, species="Novus albus", locality="Fort minor")   # no name
 
     def test_a_genus_in_short(self):
         for text, expected in (("F. affinis", [4, 3, 1]), ("f. affinis", [4, 3, 1]), ("Fict. affinis", [3, 1]), ("Fictu. affinis", [1]),
@@ -42,12 +43,17 @@ class NumbersTests(BrowseCase):
                                ("vials 11,12", [503, 502]), ("UFFE 501, 12", [501, 12]), ("uffe_501 UFFE_502", [502, 501]), ("11,", [502]), ("12, 500", [503, 500, 12])):
             self.assertEqual(self.found(q=text), expected, text)
 
+    def test_the_vials_come_first(self):
+        make_sample(id=10, vial=13)
+        for text, expected in (("10", [501, 500, 10]), ("11, 10", [502, 501, 500, 10])):
+            self.assertEqual(self.found(q=text), expected, text)
+
     def test_which_of_them_are_not_there(self):
         for text, missing in (("10, 98, 11, 99, 98", "98, 99"), ("vials 10, 500", "500"), ("uffe 500, 11", "11"), ("98 99", "98, 99")):
             page = self.get(self.browser, q=text)
             self.assertIn(f"Not found: {missing}.", said(page), text)
         for text in ("10, 500", "vials 10, 11", "10"):
-            self.assertNotIn("Not found", said(self.get(self.browser, q=text)), text)
+            self.assertNotContains(self.get(self.browser, q=text), 'data-testid="no-vial"')
 
     def test_nobody_hears_of_a_private_one(self):
         before = without_tokens(self.get(self.browser, q="10, 98"))
@@ -69,7 +75,7 @@ class PlaceNameTests(BrowseCase):
         super().setUp()
         for number, (country, state, day) in enumerate((
                 ("Papua New Guinea", "Jiwaka Province", "2015"), ("Papua New Guinea", "Jiwaka Province", "2016"), ("PNG", "Jiwaka", "2014"),
-                ("Papua New Guinea", "Gulf", ""), ("United States", "Florida", "2017"), ("Freedonia", "Màdang", "2018")), 1):
+                ("Papua New Guinea", "Gulf", ""), ("United States", "Florida", "2017"), ("Freedonia", "Jíwaka", "2018")), 1):
             make_sample(id=number, vial=number, country=country, stateProvince=state, eventDate=day)
 
     def test_one_entry_for_each(self):
@@ -90,6 +96,11 @@ class PlaceNameTests(BrowseCase):
         self.assertEqual(page.context["choices"]["state"], ["Gulf", "Jiwaka"])
         self.assertContains(self.get(self.browser, state="Nowhere"), '<option value="Nowhere" selected>')
 
+    def test_what_is_offered_below_a_name_in_small_letters(self):
+        make_sample(id=7, vial=7, species="Fictus affinis"), make_sample(id=8, vial=8, species="Novus affinis")
+        for asked in ({"genus": "fictus"}, {"genus": "Fictus"}):
+            self.assertEqual(self.get(self.browser, **asked).context["choices"]["species"], ["Fictus affinis"], asked)
+
     def test_a_private_one_does_not_say_how_it_is_written(self):
         for number in range(10, 14):
             make_sample(id=number, vial=number, country="Freedonia", stateProvince="Florida State", public=False)
@@ -99,8 +110,12 @@ class PlaceNameTests(BrowseCase):
 
     def test_the_countries_of_a_species(self):
         found = browse.by_country(browse.narrow(rows := browse.Sample.objects.all(), {}, rows, True, self.boss)[0])
-        self.assertEqual([(row["country"], row["samples"], row["first_day"] and row["first_day"].year, row["last_day"] and row["last_day"].year) for row in found],
+        self.assertEqual([(row["country"], row["samples"], row["first_day"].year, row["last_day"].year) for row in found],
                          [("Papua New Guinea", 4, 2014, 2016), ("Freedonia", 1, 2018, 2018), ("United States", 1, 2017, 2017)])
+        for number, (country, day) in enumerate((("PNG", "2019"), ("PNG", ""), *[("Freedonia", "")] * 4), 11):   # more than each way of writing the other one, and fewer than both
+            make_sample(id=number, country=country, eventDate=day)
+        self.assertEqual([(row["country"], row["samples"], row["last_day"].year) for row in browse.by_country(browse.Sample.objects.all())],
+                         [("Papua New Guinea", 6, 2019), ("Freedonia", 5, 2018), ("United States", 1, 2017)])
 
 
 class DidYouMeanTests(BrowseCase):
@@ -116,8 +131,10 @@ class DidYouMeanTests(BrowseCase):
 
     def test_a_typing_mistake(self):
         for text, meant in (("fictus afinis", "fictus affinis"), ("Fictsu affinis", "Fictus affinis"), ("affinis freedonai 2017", "affinis Freedonia 2017"),
-                            ("ficuts, afinis", "Fictus affinis"), ("something else", ""), ("zz", "")):
+                            ("ficuts, afinis", "Fictus affinis"),
+                            ("fict afinis", "fict affinis"), ("something else", ""), ("zz", "")):   # "fict" is a part of a word that is there
             self.assertEqual(self.meant(q=text), meant, text)
+        self.assertEqual(self.get(self.browser, q="something else").context["meant"], "")   # not the same once more
 
     def test_one_click_away(self):
         page = self.get(self.browser, q="fictus afinis", country="Freedonia")
@@ -130,10 +147,23 @@ class DidYouMeanTests(BrowseCase):
         self.assertEqual(self.meant(self.insider, q="ocultus"), "Occultus")
 
     def test_not_next_to_a_list(self):
-        self.assertNotContains(self.get(self.browser, q="affinis"), "did-you-mean")
+        """Then nobody has to look for it either."""
+        make_sample(id=3, vial=3, locality="Afinis")
+        for text in ("affinis", "afinis"):
+            page = self.get(self.browser, q=text)
+            self.assertNotContains(page, "did-you-mean")
+            self.assertFalse(page.context["meant"], text)
 
 
 class ListTests(BrowseCase):
+    def test_what_is_only_among_the_removed_ones(self):
+        make_sample(id=1, vial=1, species="Fictus affinis", gone_since="2020-01-01T00:00Z")
+        make_sample(id=2, vial=2, species="Novus minor")
+        link = '<a href="?q=affinis&amp;removed=1" class="underline hit-area" data-testid="among-removed">'
+        self.assertContains(self.get(self.insider, q="affinis"), link)
+        for user, text in ((self.insider, "alius"), (self.insider, "minor"), (self.browser, "affinis")):
+            self.assertNotContains(self.get(user, q=text), "among-removed")
+
     def test_everybody_who_collected_it(self):
         make_sample(id=1, vial=1, recordedBy="Doe, Jane", associatedCollectors="Roe, Rick; Poe, Ann")
         make_sample(id=2, vial=2, recordedBy="Doe, Jane")

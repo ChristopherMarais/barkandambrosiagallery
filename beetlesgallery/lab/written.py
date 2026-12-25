@@ -62,7 +62,7 @@ def _mistakes(name, before):
 
 def _apart(text):
     """
-    What tells two of a kind apart that are written almost the same: "Plot 1" and "Plot 2", "East Devon" and "West Devon". As
+    What tells two of a kind apart that are written almost the same: "Plot 1" and "Plot 2", "North Carolina" and "South Carolina". As
     (the numbers, the points of the compass).
     """
     return tuple(re.findall(r"\d+", text)), tuple(re.findall(r"\b(north|south|east|west)", text.casefold()))

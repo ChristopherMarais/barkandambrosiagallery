@@ -117,10 +117,10 @@ class OtherWordsTests(TestCase):
         self.assertEqual(as_others_wrote("locality", "Ft. Old Mill, 15 km N.", ""), ("Ft. Old Mill, 15 km N.", []))
 
     def test_two_that_only_look_alike(self):
-        for state in ("North Carolina", "East Devon", "Western Province"):
+        for state in ("North Carolina", "East Flanders", "Western Province"):
             for _ in range(3):
                 make_sample(stateProvince=state)
-        for state, instead in (("South Carolina", []), ("West Devon", []), ("Noth Carolina", ["North Carolina"]), ("East Devvon", ["East Devon"]), ("Weston", []),
+        for state, instead in (("South Carolina", []), ("West Flanders", []), ("Noth Carolina", ["North Carolina"]), ("East Flandrs", ["East Flanders"]), ("Weston", []),
                                ("Eastern Province", []), ("Wéstern", ["Western Province"])):
             with self.subTest(state=state):
                 self.assertEqual(as_others_wrote("stateProvince", state, ""), (state, instead))

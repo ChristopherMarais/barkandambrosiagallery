@@ -201,7 +201,7 @@ People with "Edit samples" then have these buttons on the page of a vial:
   only comes in the box when somebody takes it. To save again is the answer that all is right, so nothing else saves, and a question
   that was not in view yet is shown first. The questions are about:
   - a word that is almost the same as one that was written at least three times: "Stockhlom". Each of them is asked about once. With
-    another number ("Plot 2") or another point of the compass in it ("West Devon") it is another word;
+    another number ("Plot 2") or another point of the compass in it ("South Carolina") it is another word;
   - a person who is mostly written another way ("Jane Doe" or "J. Doe" for "Doe, Jane"), and several people without ";" in between
     ("Jane Doe, Rick Roe" or "Doe, Jane / Roe, Rick");
   - a country that is written another way here, or that we do not know;

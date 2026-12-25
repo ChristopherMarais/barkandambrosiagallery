@@ -404,7 +404,7 @@ def typed(field, said):
     The names that somebody types a part of: each of their words is the start of a word in it, as in "xyl fer". The "X." of "X. ferr" is
     the start of the genus.
     """
-    parts = re.findall(r"\w+(?:-\w+)*", said)[:5]
+    parts = re.findall(r"\w+", said)[:5]
     starts = ["^" if said.strip().startswith(f"{part}.") else r"\m" for part in parts[:1]] + [r"\m"] * len(parts[1:])
     return Q(*(Q(**{f"{field}__iregex": start + part}) for start, part in zip(starts, parts))) if parts else Q(pk__in=[])
 

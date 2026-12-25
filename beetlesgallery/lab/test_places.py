@@ -29,6 +29,7 @@ class CalledTests(TestCase):
             self.assertEqual(called(text), [lier, {"country": "United States", "stateProvince": "Ohio"}])
         self.assertEqual(called("Old Mill", most=1), [lier])
         make_sample(locality="Lone Mill")   # nothing else is known about it
+        make_sample(country="Chile", stateProvince="Maule")   # nobody wrote down which place that was
         for text in ("", "Old", "New Mill", "Lone Mill"):
             self.assertEqual(called(text), [])
 
@@ -48,6 +49,7 @@ class StateAndCountyTests(EditPageCase):
         self.there(1, country="USA", stateProvince="Florida State")
         self.there(3, country="Freedonia", stateProvince="Central")
         self.there(1, country="Sylvania", stateProvince="Central")
+        self.there(1, stateProvince="Florida")   # nobody wrote down the country
         sample = make_sample(vial=1)
         for country, state, where in (("Mexico", "Florida", "United States"), ("Norway", "Central", "Freedonia or Sylvania")):
             self.open(VIAL, sample)
@@ -97,6 +99,9 @@ class StateAndCountyTests(EditPageCase):
         self.assertEqual((self.problems(), self.offers("stateProvince")), ({"stateProvince": "Others wrote it another way."}, ["Florida"]))
         self.take("stateProvince", "Florida")
         self.assertEqual(self.problems(), {"stateProvince": "So far Florida was always in United States."})
+        self.send(country="Unted States")
+        self.assertEqual([*self.problems()], ["country"])
+        self.take("country", "United States")
         self.send()
         self.assertSaved()
 
@@ -122,11 +127,15 @@ class DistanceTests(AddPageCase):
         self.take("coordinates", "29.7237, -82.2227")
         self.send()
         self.assertSaved("Saved as vial 1. Write this number on it.")
+        self.there((28.7237, -82.2227), locality="old mill")   # somebody else was there, and wrote it in small letters
+        self.add(coordinates="28.7237, -82.2227")
+        self.assertEqual(self.page.status_code, 302)
 
     def test_no_question(self):
         self.there((29.7237, -82.2227), locality="Old Mill")
+        self.there((29.7237, -82.2227))   # nobody wrote down which place that was
         for typed in ({"coordinates": "29.75, -82.25"}, {"coordinates": "28.7237, -82.2227", "locality": "New Mill"}, {"coordinates": "28.7237, -82.2227", "stateProvince": "South"},
-                      {"coordinates": ""}):
+                      {"coordinates": "28.7237, -82.2227", "locality": ""}, {"coordinates": ""}):
             self.add(**typed)
             self.assertEqual(self.page.status_code, 302, typed)
 
@@ -150,6 +159,24 @@ class DistanceTests(AddPageCase):
         self.add(coordinates="18, 20", locality="New Mill")
         self.assertEqual((self.problems(), self.offers("coordinates")), ({"coordinates": "That is 489 km from everything else in North."}, []))
         self.send()   # they know better
+        self.assertEqual(self.page.status_code, 302)
+        self.there(*four, (10.5, 20.5), stateProvince="")
+        self.add(coordinates="18, 20", stateProvince="", locality="New Mill")
+        self.assertEqual(self.page.status_code, 302)   # a whole country can be large
+
+    def test_a_state_and_a_place_with_the_same_name_in_another_country(self):
+        for country, latitude in (("Freedonia", 10), ("Sylvania", 40)):
+            self.there(*((latitude + n / 10, 20) for n in range(5)), country=country)
+            self.there((latitude, 21), country=country, locality="Old Mill")
+        self.add(country="Sylvania", locality="New Mill", coordinates="10, 20")
+        self.assertEqual(self.problems(), {"coordinates": "That is 3\u202f336 km from everything else in North."})
+        self.add(country="Sylvania", coordinates="10, 21")
+        self.assertEqual((self.problems(), self.offers("coordinates")), ({"coordinates": "That is 3\u202f336 km from where this place was so far."}, ["40.0, 21.0"]))
+
+    def test_what_it_said_before_is_no_reason(self):
+        sample = make_sample(vial=9, country="Freedonia", stateProvince="North", locality="Old Mill", decimalLatitude=1, decimalLongitude=1)
+        self.open(VIAL, sample)
+        self.send(coordinates="3, 3")
         self.assertEqual(self.page.status_code, 302)
 
     def test_what_nobody_touched_stays_as_it_is(self):

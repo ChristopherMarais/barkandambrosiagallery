@@ -189,7 +189,7 @@ class MoreAboutTests(ElsewhereCase):
     def test_each_rank(self):
         make_beetle(taxon=self.minor)
         make_beetle(taxon=make_species("Fictus major"))
-        make_beetle(taxon=make_species("Alius unus"))
+        make_beetle(taxon=make_species("Alius minor"))
         taxonomy = {"subfamily": "subfamily=Madeupinae", "tribe": "subfamily=Madeupinae&tribe=Madeupini",
                     "genus": "subfamily=Madeupinae&tribe=Madeupini&genus=Fictus", "species": "species=made-up+Fictus+minor"}
         for rank, name, number in (("subfamily", "Madeupinae", 3), ("tribe", "Madeupini", 3), ("genus", "Fictus", 2), ("species", "Fictus minor", 1)):

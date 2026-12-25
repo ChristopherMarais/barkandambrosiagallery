@@ -51,6 +51,15 @@ class SearchTests(TestCase):
             Synonym.objects.create(name_id=name, taxon=taxon, described_scientific_name=name, described_scientific_name_authority="Nobody, 1900")
         make_sample(species="Fictus major")
         self.assertEqual(self.found("fictus mi"), ["Fictus minor", "Fictus mirus"])
+        Synonym.objects.create(name_id="Vetus", taxon=minor, described_scientific_name="Vetus unus", described_scientific_name_authority="Nobody, 1900")
+        Synonym.objects.create(name_id="Vetus novus", taxon=major, described_scientific_name="Vetus unusual", described_scientific_name_authority="Nobody, 1900")
+        self.assertEqual(self.found("vetus"), ["Vetus unusual", "Vetus unus"])   # what most samples are first, here too
+
+    def test_a_name_with_its_author(self):
+        make_species("Fictus minor", scientific_name_authority="Nobody, 1900")
+        for said in ("Fictus minor Nobody, 1900", "fictus min (Nobody, 1900)", "Fictus minor 1900"):
+            self.assertEqual(self.found(said), ["Fictus minor"], said)
+        self.assertEqual(self.found("Fictus else"), [])
 
     def test_a_letter_with_a_point_is_the_start_of_the_genus(self):
         make_species("Fictus minor"), make_species("Alius minor falsus", species="minor", subspecies="falsus")
@@ -67,6 +76,30 @@ class SearchTests(TestCase):
             self.assertEqual(names.entry_called(said), minor, said)
         for said in ("", " ", "Fictus", "minor", "Fictus min", "Fictus minor Nobody", "Fictus minor Else, 1900", "Alius minor", "Fictus %", "Fictus ("):
             self.assertIsNone(names.entry_called(said), said)
+
+
+class AlmostTests(TestCase):
+    """What is offered for a typing error."""
+
+    def almost(self, said):
+        return [one.scientific_name for one, _ in names.written_almost_like(said)]
+
+    def test_the_most_alike_comes_first(self):
+        make_species("Fictus minor"), make_species("Fictus miro"), make_species("Fictus albus")
+        self.assertEqual(self.almost("Fictus minro"), ["Fictus miro", "Fictus minor"])
+        self.assertEqual(self.almost("fictsu minro"), ["Fictus miro", "Fictus minor"])
+
+    def test_not_more_than_three(self):
+        for name in ("albus", "minor", "niger", "novus"):
+            make_species(f"Fictus minor {name}", species="minor", subspecies=name)
+        self.assertEqual(self.almost("Fictus minorr"), ["Fictus minor albus", "Fictus minor minor", "Fictus minor niger"])
+
+    def test_a_genus_alone_is_no_species(self):
+        """Also when there are samples of many species in it: they come first while somebody types, and here they are no answer."""
+        make_species("Fictus sp. undetermined")
+        for letter in "abcdefghijk":
+            make_sample(species=f"Fictus number{letter}")
+        self.assertEqual(names.meant_by("Fictu"), ["Fictus sp. undetermined"])
 
 
 class BoxCase(ElsewhereCase):
@@ -101,7 +134,7 @@ class WhileTypingTests(BoxCase):
         self.assertEqual(self.typed("Fictus minor Nobody, 1900", decide="1")[0], ["Fictus minor"])   # on Names a click on it is the answer
 
     def test_the_genus_as_long_as_the_rest_is_not_there(self):
-        make_species("Fictus sp. undetermined")
+        make_species("Fictus sp. undetermined"), make_species("Somewhere in Madeupini", genus="", species="")
         make_beetle(taxon=self.minor), make_beetle(taxon=make_species("Fictus major")), make_beetle(taxon=make_species("Alius unus"))
         make_sample(id=1, species="Fictus minor"), make_sample(id=2, species="Fictus sp. undetermined"), make_sample(id=3, species="Alius unus")
         for said in ("Fictus", "fictus mi", "Fictus ignotus", "Fictus sp. undetermined"):
@@ -113,11 +146,15 @@ class WhileTypingTests(BoxCase):
         for said in ("", "x", "Fict", "minor", "Formica rufa", "((", "a\0b"):
             self.assertIsNone(self.typed(said)[1], said)
 
+    def test_a_genus_with_a_name_that_is_a_part_of_another_one(self):
+        make_species("Novusella una"), make_species("Novus major")
+        self.assertEqual(self.typed("novus")[1], "More about Novus: Taxonomy browser")
+
     def test_a_group_that_is_no_genus(self):
         """Its row has the name in the place of a genus too."""
         make_species("Madeupini sp. undetermined", genus="Madeupini")
         make_species("Madeupina sp. undetermined", genus="Madeupina", subtribe="Madeupina")
-        for said in ("Madeupini", "Madeupini sp. undetermined", "Madeupina sp. undetermined"):   # of a subtribe there is no list
+        for said in ("Madeupini", "Madeupini sp. undetermined", "Madeupina", "Madeupina sp. undetermined"):   # of a subtribe there is no list
             _, about, links = self.typed(said)
             self.assertEqual((about, links), ("More about Madeupini: Taxonomy browser", {
                 "Taxonomy browser": f"{TAXONOMY}?subfamily=Madeupinae&tribe=Madeupini"}), said)

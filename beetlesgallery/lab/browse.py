@@ -163,7 +163,7 @@ def did_you_mean(text, offered):
 
     def put_right(word):
         bare = word.strip(",;").casefold()
-        if not bare.isalpha() or any(bare in one for one in known):
+        if any(bare in one for one in known):   # or a part of one
             return word
         return next((known[one] for one in get_close_matches(bare, known, 1, ALMOST)), word)
 
