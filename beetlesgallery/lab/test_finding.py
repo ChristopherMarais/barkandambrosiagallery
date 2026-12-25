@@ -84,6 +84,7 @@ class PlaceNameTests(BrowseCase):
         self.assertEqual(offered["state"], ["Florida", "Gulf", "Jiwaka Province"])
 
     def test_it_finds_every_way_in_which_it_was_written(self):
+        make_sample(id=7, vial=7, country="Chile")   # nobody wrote down the state: that is no "Province" either
         for query, expected in (({"state": "Jiwaka Province"}, [6, 3, 2, 1]), ({"state": "jiwaka"}, [6, 3, 2, 1]), ({"country": "PNG"}, [4, 3, 2, 1]),
                                 ({"country": "Papua New Guinea", "state": "Jiwaka"}, [3, 2, 1]), ({"state": "Province"}, []), ({"country": "Nowhere"}, [])):
             self.assertEqual(self.found(**query), expected, query)

@@ -650,7 +650,7 @@ class VialForm(SampleForm):
         if not changed or not was["locality"] or self.only_this:
             return 0
         same = {f"event__{name}": was[name] for name in {"locality", "country", "stateProvince", *changed}}
-        return Vial.objects.filter(samples__gone_since=None, **same).exclude(event=self.vial.event_id).distinct().count()
+        return Vial.objects.filter(samples__gone_since=None, **same).distinct().count()   # its own event says something else by now
 
 
 def said_in(vial):

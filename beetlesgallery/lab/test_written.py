@@ -9,12 +9,12 @@ from .written import as_others_wrote, is_the_same_person, to_choose_from
 class ToChooseFromTests(TestCase):
     def test_the_same_thing_is_there_once(self):
         """The way that most people wrote it."""
-        for number, county in enumerate(("Clay County", "Clay County", "Clay", "Clay Co.", "Mud", "Colorado"), 1):
+        for number, county in enumerate(("Clay County", "Clay County", "Clay", "Clay Co.", "Mud", "Colorado", "County", "Province"), 1):
             make_sample(vial=number, county=county)
-        self.assertEqual(to_choose_from("county"), ["Clay County", "Colorado", "Mud"])
-        for place in ("Mill Creek", "Creek Mill"):
+        self.assertEqual(to_choose_from("county"), ["Clay County", "Colorado", "County", "Mud", "Province"])
+        for place in ("Mill Creek", "Creek Mill", "Clay", "Clay County"):
             make_sample(locality=place)
-        self.assertEqual(to_choose_from("locality"), ["Creek Mill", "Mill Creek"])   # the order says something, unlike in a person's name
+        self.assertEqual(to_choose_from("locality"), ["Clay", "Clay County", "Creek Mill", "Mill Creek"])   # the order says something, unlike in a person's name
 
     def test_people_in_any_order(self):
         """Also those who only identified something, or were one of many."""
@@ -25,7 +25,8 @@ class ToChooseFromTests(TestCase):
 
     def test_no_mistake_and_no_doubt(self):
         """A mistake is what hardly anybody wrote, and almost the same as something that was often written."""
-        for text, times in (("Old Milltown", 3), ("Old Miltown", 2), ("Mudd", 3), ("Plot 1", 3), ("Plot 2", 1), ("Mill, east side", 3), ("Mill, west side", 1), ("Swamp?", 4)):
+        for text, times in (("Old Milltown", 3), ("Old Miltown", 2), ("Mudd", 3), ("Plot 1", 3), ("Plot 2", 1), ("Mill, east side", 3), ("Mill, west side", 1),
+                            ("mill, eastt side", 1), ("Swamp?", 4)):
             for _ in range(times):
                 make_sample(locality=text)
         self.assertEqual(to_choose_from("locality"), ["Mill, east side", "Mudd", "Old Milltown", "Plot 1", "Mill, west side", "Plot 2"])
@@ -61,7 +62,8 @@ class PeopleTests(TestCase):
                 ("Doe, Jane; Roe, Rick", "Doe, Jane; Roe, Rick", []), ("doe, jane;roe, rick", "Doe, Jane; Roe, Rick", []),
                 ("Doe, Jane & Roe, Rick", "Doe, Jane & Roe, Rick", ["Doe, Jane; Roe, Rick"]), ("J. Doe and R. Lund", "J. Doe and R. Lund", []),
                 ("Rick Roe and Jane Doe", "Rick Roe and Jane Doe", ["Roe, Rick; Doe, Jane"]), ("Jane Doe; Poe, Ann", "Jane Doe; Poe, Ann", ["Doe, Jane; Poe, Ann"]),
-                ("Brandt and Sons", "Brandt and Sons", []), ("Sand and Gravel Ltd", "Sand and Gravel Ltd", [])):   # "and" can be a part of a name
+                ("Brandt and Sons", "Brandt and Sons", []), ("Sand and Gravel Ltd", "Sand and Gravel Ltd", []),   # "and" can be a part of a name
+                ("Doe, Jane; ,", "Doe, Jane", []), ("Somebody Else,", "Somebody Else", [])):
             with self.subTest(text=text):
                 self.assertEqual(as_others_wrote("recordedBy", text, ""), (said, instead))
 
@@ -69,12 +71,12 @@ class PeopleTests(TestCase):
         """It stays as they typed it until they say so: a comma is also in the name of one person."""
         for text, instead in (("Jane Doe, Rick Roe", ["Doe, Jane; Roe, Rick"]), ("Doe, Jane, Roe, Rick", ["Doe, Jane; Roe, Rick"]), ("Doe, Jane Roe, Rick", ["Doe, Jane; Roe, Rick"]),
                               ("Jane Doe / Rick Roe", ["Doe, Jane; Roe, Rick"]), ("New, Ann, Newer, Bo", ["New, Ann; Newer, Bo"]), ("Doe, Jane; Roe, Rick, New, Ann", ["Doe, Jane; Roe, Rick; New, Ann"]),
-                              ("van der Berg, Jo", []), ("New, J. R., Jr.", []), ("New, Ann, Bo", []), ("Doe, Jane,", ["Doe, Jane"])):
+                              ("van der Berg, Jo", []), ("New, J. R., Jr.", []), ("New, Ann, Bo", []), ("Doe, Jane,", ["Doe, Jane"]), ("Doe, Jane, Roe, Rick, New", [])):
             with self.subTest(text=text):
                 self.assertEqual(as_others_wrote("recordedBy", text, ""), (text, instead))
 
     def test_two_people_with_almost_the_same_name(self):
-        for collector, times in (("Lundh, Eva", 4), ("Lundt, Eva", 3), ("Poe, Ann", 1)):
+        for collector, times in (("Lundh, Eva", 4), ("Lundt, Eva", 3), ("Poe, Ann", 1), ("Poe, Ann?", 2)):
             for _ in range(times):
                 make_sample(recordedBy=collector)
         self.assertEqual(as_others_wrote("recordedBy", "Lundt, Eva", ""), ("Lundt, Eva", []))   # used often enough to be right
@@ -117,10 +119,10 @@ class OtherWordsTests(TestCase):
         self.assertEqual(as_others_wrote("locality", "Ft. Old Mill, 15 km N.", ""), ("Ft. Old Mill, 15 km N.", []))
 
     def test_two_that_only_look_alike(self):
-        for state in ("North Carolina", "East Flanders", "Western Province"):
+        for state in ("North Carolina", "East Flanders", "Western Province", "Freedonia?"):
             for _ in range(3):
                 make_sample(stateProvince=state)
-        for state, instead in (("South Carolina", []), ("West Flanders", []), ("Noth Carolina", ["North Carolina"]), ("East Flandrs", ["East Flanders"]), ("Weston", []),
+        for state, instead in (("South Carolina", []), ("West Flanders", []), ("Noth Carolina", ["North Carolina"]), ("East Flandrs", ["East Flanders"]), ("Weston", []), ("Freedona", []),
                                ("Eastern Province", []), ("Wéstern", ["Western Province"])):
             with self.subTest(state=state):
                 self.assertEqual(as_others_wrote("stateProvince", state, ""), (state, instead))

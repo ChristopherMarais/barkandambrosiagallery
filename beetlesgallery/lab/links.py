@@ -137,7 +137,7 @@ def images_of_vial(number, user):
 
 def species_of_vial(number, user):
     """What these images show: one image of each species."""
-    images = images_of_vial(number, user).exclude(taxon=None).select_related("taxon")
+    images = images_of_vial(number, user).select_related("taxon")
     return [image for image in images.order_by("taxon__scientific_name", "id").distinct("taxon__scientific_name") if is_species(image.taxon)]
 
 

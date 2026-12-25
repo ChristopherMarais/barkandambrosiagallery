@@ -3,6 +3,7 @@ from django.contrib.messages import get_messages
 from django.test import TestCase
 from django.urls import reverse
 
+from . import editing
 from .models import Event
 from .places import called
 from .test_add_pages import ALL_OF_IT, AddPageCase
@@ -217,11 +218,20 @@ class OthersFromThereTests(EditPageCase):
         make_sample(vial=6, eventDate="2019", **old, county="Clay")
         self.assertEqual(self.said(sample, locality="New Mill"), self.note("3 other vials", "Old Mill &amp; Co", "Old+Mill+%26+Co"))   # by the old name
 
+    def test_when_somebody_else_made_the_same_correction_first(self):
+        sample = make_sample(vial=1, locality="Old Mill", eventDate="2017")
+        make_sample(vial=2, locality="Old Mill", eventDate="2018")
+        self.open(VIAL, sample)
+        editing.save_vial(sample.vial_id, {"county": ("", "Clay")}, self.ann)   # in another window
+        self.send(county="Clay")
+        self.assertSaved("There was nothing to save.")
+
     def test_when_there_is_nothing_to_say(self):
         sample = make_sample(vial=1, locality="Old Mill", eventDate="2017")
         make_sample(vial=2, locality="Old Mill", eventDate="2018")
         make_sample(vial=3)
         self.assertEqual(self.said(sample, eventDate="2019", fieldNotes="wet", labNotes="dry"), "Saved.")   # not about where it is
+        self.assertEqual(self.said(sample, locality="Old  Mill", eventDate="2016"), "Saved.")   # a space more is no correction
         self.assertEqual(self.said(make_sample(vial=4), country="Norway"), "Saved.")   # nobody knows where that was
         together = make_sample(vial=5, locality="Mud", eventDate="2017").vial
         make_sample(vial=6, locality="Mud", eventDate="2018")

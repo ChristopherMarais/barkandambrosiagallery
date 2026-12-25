@@ -170,7 +170,7 @@ def _between_commas(text):
     else is one person: "Doe, Jane".
     """
     parts = [part.split() for part in text.split(",") if part.strip()]
-    if len(parts) > 1 and all(len(part) > 1 for part in parts):
+    if all(len(part) > 1 for part in parts):
         return [" ".join(part) for part in parts]
     if len(parts) > 2 and all(len(part) > 1 and len(part[-1].strip(".")) > 1 for part in parts[1:-1]):   # not "Doe, J. R., Jr."
         parts = [parts[0], *(piece for part in parts[1:-1] for piece in (part[:-1], part[-1:])), parts[-1]]

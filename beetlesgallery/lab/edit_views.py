@@ -52,7 +52,7 @@ def edit(request, number, form_class, title, about):
                 "about": "" if form.stopped else words(about, form, its)}
         if form.help_after:   # beside the species
             box, said = form["scientificName"].value() or "", form.said
-            page |= {"tools": elsewhere.tools(request.user, this_beetle, None if is_new else form.vial),
+            page |= {"tools": elsewhere.tools(request.user, this_beetle, form.vial),
                      "about_species": elsewhere.of_a_name(box, request.user, said.taxon if box == said.scientificName else None)}
         return page
 

@@ -81,8 +81,10 @@ class ValuesOfAVialTests(ElsewhereCase):
 
     def test_a_state_without_a_country_and_a_collector_without_a_name(self):
         make_sample(id=1, vial=12, stateProvince="North", recordedBy="Doe, Jane; ")
-        found = {said: where for said, where in leads(self.vial(self.reader)).items() if where.startswith("/samples/?")}
+        page = self.vial(self.reader)
+        found = {said: where for said, where in leads(page).items() if where.startswith("/samples/?")}
         self.assertEqual(found, {"North": "/samples/?state=North", "Doe, Jane": "/samples/?collector=Doe%2C+Jane"})
+        self.assertNotContains(page, ', <a href="/samples/?state=North"')   # no comma for what is not known
 
 
 class AboutASpeciesTests(ElsewhereCase):

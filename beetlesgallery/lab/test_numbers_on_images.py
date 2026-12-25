@@ -65,6 +65,7 @@ class TypedNumberTests(AddPageCase):
 
     def test_images_of_another_species(self):
         *majors, unus = self.show(self.other, self.other, self.third)
+        self.show(self.group, None)   # what nobody could name says nothing
         self.add()
         self.assertAsked(unus, min(majors, key=lambda image: image.pk))   # each species once
         self.assertFalse(Sample.objects.exists())
