@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% load beetle_tags %}
+
+{% block title %}Load samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+
+{% block content %}
+<section class="max-w-4xl space-y-6" data-testid="load-page" data-state="{{ load.state }}"{% if load.is_busy %} data-ask="{% url 'samples_load_state' load.pk %}"{% endif %}{% if load.takes_long %} data-takes-long{% endif %}>
+  <div>
+    <h1 class="page-title">{% if load.state == "checked" %}Check before loading{% elif load.state == "loaded" %}Loaded{% elif load.is_busy %}{{ load.get_state_display }}{% else %}Not loaded{% endif %}</h1>
+    <p class="page-intro max-w-2xl break-words" data-testid="load-says">
+      {% if load.state == "checking" %}{{ load.file_name }} is compared with the samples here. You can leave this page.
+      {% elif load.state == "checked" %}{{ load.file_name }}{% if as_of %} was last updated at the lab on {{ as_of|date:"j M Y" }}{% else %} is ready{% endif %}. {% if nothing_new %}Nothing in it is new, so there is no need to load it.{% else %}Nothing is loaded yet.{% endif %}
+      {% elif load.state == "loading" %}{{ load.file_name }} is being loaded. You can leave this page.
+      {% elif load.state == "loaded" %}{{ load.file_name }}{% if load.by %}, loaded by {{ load.by.username|player_name }}{% endif %} on {{ load.state_since|date:"j M Y" }}.
+      {% elif load.state == "discarded" %}{{ load.file_name }} was discarded on {{ load.state_since|date:"j M Y" }}. Nothing was updated.
+      {% else %}{{ load.file_name }} could not be used. Nothing was updated.{% endif %}
+    </p>
+  </div>
+
+  {% if load.problem %}
+  <p class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 break-words" role="alert" data-testid="load-problem">{{ load.problem }}</p>
+  {% endif %}
+
+  {% if load.is_busy %}
+  <p class="flex items-center gap-3 text-sm text-gray-700" role="status"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span>Loading</p>
+  {% if load.takes_long %}
+  <p class="text-sm text-gray-600" data-testid="takes-long">This takes longer than usual. The server may be busy with something else, or it stopped halfway. In that case nothing was updated: discard this and choose the file again.</p>
+  {% endif %}
+  {% endif %}
+
+  {% if load.state == "checked" and load.report.warnings %}
+  <ul class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 space-y-2 text-sm text-amber-900 break-words" data-testid="load-warnings">
+    {% for text in load.report.warnings %}<li>{{ text }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+
+  {% if load.state == "checked" or load.state == "checking" or load.takes_long %}
+  <form method="post" class="flex flex-wrap gap-2" data-testid="load-actions">{% csrf_token %}
+    {% if load.state == "checked" %}<button name="do" value="load" class="btn-primary hit-area">Load</button>{% endif %}
+    <button name="do" value="discard" class="btn-secondary hit-area">Discard</button>
+  </form>
+  {% elif load.state == "failed" or load.state == "discarded" %}
+  <a href="{% url 'samples_data' %}#load" class="btn-secondary hit-area">Choose a file</a>
+  {% elif load.state == "loaded" %}
+  <div class="flex flex-wrap gap-2">
+    <a href="{% url 'samples' %}" class="btn-secondary hit-area">Browse samples</a>
+    {% if areas.samples_names and load.report.made.names_to_decide %}<a href="{% url 'samples_names' %}" class="btn-secondary hit-area" data-testid="to-names">Names to decide</a>{% endif %}
+  </div>
+  {% endif %}
+
+  {% if load.state == "checked" or load.state == "loaded" %}
+  <div class="rounded-lg border border-gray-200 bg-white overflow-hidden">
+    <table class="table-cards w-full text-sm text-left" data-testid="load-tables">
+      <thead class="bg-gray-50 text-xs text-gray-500 border-b border-gray-200">
+        <tr>
+          <th class="px-4 py-2 font-semibold"><span class="sr-only">What</span></th>
+          <th class="px-4 py-2 font-semibold sm:text-right">In the file</th>
+          {% for kind in kinds %}<th class="px-4 py-2 font-semibold sm:text-right">{{ kind }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-gray-200">
+        {% for table in tables %}
+        <tr data-table="{{ table.name }}">
+          <td class="px-4 py-2 font-medium text-gray-900" data-label="">{{ table.label|capfirst }}</td>
+          <td class="px-4 py-2 sm:text-right tabular-nums text-gray-700">{{ table.rows|digit_groups }}</td>
+          {# nothing to say is an empty cell, which a phone leaves out #}{% for n in table.counts %}<td class="px-4 py-2 sm:text-right tabular-nums font-semibold text-gray-900">{% if n %}{{ n|digit_groups }}{% endif %}</td>{% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if fields %}
+  <div data-testid="load-fields">
+    <h2 class="section-heading">What is updated in the samples</h2>
+    <ul class="flex flex-wrap gap-2 text-sm">
+      {% for label, n in fields %}<li class="rounded-full border border-gray-200 bg-white px-3 py-1 text-gray-700">{{ label }} <span class="tabular-nums text-gray-500">{{ n|digit_groups }}</span></li>{% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% with made=load.report.made odd=load.report.odd disagree=load.report.disagree %}
+  <div data-testid="load-made">
+    <h2 class="section-heading">In the gallery</h2>
+    <p class="max-w-2xl text-sm text-gray-700">{{ made.sample|digit_groups_text }} sample{{ made.sample|pluralize }} in {{ made.vial|digit_groups_text }} vial{{ made.vial|pluralize }}, pins and slides, from {{ made.event|digit_groups_text }} collecting event{{ made.event|pluralize }}.</p>
+    <p class="mt-1 max-w-2xl text-sm text-gray-700" data-testid="load-names">{{ made.in_our_list|digit_groups_text }} of them {{ made.in_our_list|pluralize:"has,have" }} an entry in our species list.{% if made.names_to_decide %} For {{ made.names_to_decide|digit_groups_text }} name{{ made.names_to_decide|pluralize }} of the lab, with {{ made.samples_to_decide|digit_groups_text }} sample{{ made.samples_to_decide|pluralize }}, a person decides which entry it is.{% endif %}</p>
+  </div>
+
+  {% if odd.count or disagree.count or load.report.no_place %}
+  <div class="space-y-2" data-testid="load-look">
+    <h2 class="section-heading">Worth a look</h2>
+    <p class="max-w-2xl text-sm text-gray-700">None of this stops the file from being loaded. What the lab wrote is kept in all cases.</p>
+    {% if disagree.count %}
+    <details class="rounded-lg border border-gray-200 bg-white text-sm" data-testid="load-disagree">
+      <summary class="cursor-pointer px-4 py-3 font-semibold text-gray-700 hover:text-gray-900">Vials with records that do not agree <span class="tabular-nums font-normal text-gray-500">{{ disagree.count|digit_groups }}</span></summary>
+      <div class="px-4 pb-3 space-y-2 text-gray-700">
+        <p>The first record that says something counts.</p>
+        <ul class="space-y-1">{% for vial, fields in disagree.first %}<li class="break-words">Vial {{ vial }}: {{ fields|join:", "|lower }}</li>{% endfor %}</ul>
+        {% if disagree.count > disagree.first|length %}<p>These are the first {{ disagree.first|length }}.</p>{% endif %}
+      </div>
+    </details>
+    {% endif %}
+    {% if odd.count %}
+    <details class="rounded-lg border border-gray-200 bg-white text-sm" data-testid="load-odd">
+      <summary class="cursor-pointer px-4 py-3 font-semibold text-gray-700 hover:text-gray-900">Dates, places and numbers that look wrong <span class="tabular-nums font-normal text-gray-500">{{ odd.count|digit_groups }}</span></summary>
+      <div class="px-4 pb-3 space-y-2 text-gray-700">
+        <ul class="space-y-1">{% for record, field, what in odd.first %}<li class="break-words">Record {{ record }}, {{ field|lower }}: {{ what }}</li>{% endfor %}</ul>
+        {% if odd.count > odd.first|length %}<p>These are the first {{ odd.first|length }}.</p>{% endif %}
+      </div>
+    </details>
+    {% endif %}
+    {% if load.report.no_place %}
+    <details class="rounded-lg border border-gray-200 bg-white text-sm" data-testid="load-no-place">
+      <summary class="cursor-pointer px-4 py-3 font-semibold text-gray-700 hover:text-gray-900">Filled in at the lab, but without a place here <span class="tabular-nums font-normal text-gray-500">{{ load.report.no_place|length }}</span></summary>
+      <ul class="px-4 pb-3 space-y-1 text-gray-700">{% for field, n in load.report.no_place %}<li>{{ field }}: {{ n|digit_groups_text }} record{{ n|pluralize }}</li>{% endfor %}</ul>
+    </details>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% endwith %}
+
+  {% if load.report.other_tables %}
+  <details class="rounded-lg border border-gray-200 bg-gray-50 text-sm text-gray-600" data-testid="not-copied">
+    <summary class="cursor-pointer px-4 py-3 font-semibold text-gray-700 hover:text-gray-900">Also in the file, but not copied</summary>
+    <ul class="px-4 pb-3 space-y-1">
+      {% for name, rows in load.report.other_tables %}<li class="break-words">{{ name }}: {{ rows|digit_groups }} row{{ rows|pluralize }}</li>{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+  {% endif %}
+</section>
+
+{% if load.is_busy %}
+<script>
+  (function follow() {
+    const page = document.querySelector('[data-ask]');
+    function ask() {
+      fetch(page.dataset.ask, { headers: { 'X-Silent-Loading': '1' }, cache: 'no-store' })
+        .then(function (answer) { return answer.ok ? answer.json() : null; })
+        .then(function (load) {
+          if (load && (load.state !== page.dataset.state || load.takes_long && !('takesLong' in page.dataset))) window.location.reload();
+          else setTimeout(ask, 2000);
+        })
+        .catch(function () { setTimeout(ask, 5000); });
+    }
+    setTimeout(ask, 1000);
+  })();
+</script>
+{% endif %}
+{% endblock %}

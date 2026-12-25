@@ -59,6 +59,9 @@ End every task with a checklist report: one line per step, done or not needed an
   `docker compose -p bagtest -f docker-compose.yml run --rm web pixi run python manage.py test --noinput <modules>`,
   then `docker compose -p bagtest -f docker-compose.yml down -v`.
 - `manage.py test --parallel` can crash with "cannot pickle 'traceback' object" when a subTest fails; re-run without it to see the failure.
+- After changing a template, script or stylesheet, also run every test that reads the site's files as a whole
+  (`grep -rlE 'rglob\(|\.glob\(' beetlesgallery --include='test_*.py'`): they hold rules that a page's own tests do not know.
+- Tests that open a page use `PageBehaviourCase` (`beetles_app/testing.py`): CI does not run `collectstatic`.
 - Tests share one locmem cache: clear it in a test that reads cached Image Browser counts or filters, or it may see another test's.
 - Django writes invalid SQL for `OpClass` on an expression in a `GinIndex`: write such indexes as `RunSQL` (migration 0058).
 - Files are stored with LF in git and checked out with CRLF on Windows (`core.autocrlf`); keep a file's line endings when editing it.
@@ -69,6 +72,10 @@ End every task with a checklist report: one line per step, done or not needed an
   the view with `@area_required(key)` or `has_area(user, key)` (never only by hiding a link). Superusers set who has
   it on Account -> Access. `test_access_golden.py` fails for an address that is not in its table; `docs/access.md`
   says how to record it again and what the rule is.
+- The lab's sample database (#898) is not public: every table of it starts with `lab_`, and staging never gets those rows
+  (`scripts/staging_refresh.sh` and `staging_prepare`; `test_lab_staging_guard.py`). No other table may start with `lab_`.
+- The species of an image (`Beetles.taxon`) is a Taxon's pk, but that of a lab sample (`Identification.taxon`) is its species ID
+  (`valid_species_id`): compare them by `current__taxon__id`.
 
 ## Lessons learned
 <!-- One line per repeated mistake, newest first: date, the mistake, the rule. -->

@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% load static beetle_tags lab_names %}
+
+{% block title %}{{ title }} | Samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+
+{% block extra_css %}<style>html { scroll-padding-bottom: 11rem }</style>{% endblock %}{# the field somebody goes to is not behind the buttons #}
+
+{% block content %}
+<section class="max-w-4xl" data-testid="edit-page">
+  <div class="flex flex-wrap items-center gap-3">
+    <h1 class="page-title">{{ title }}</h1>
+    {% if not_public %}{% include "lab/includes/lock.html" %}{% endif %}
+  </div>
+  {% if this_beetle %}<p class="mt-1 text-sm text-gray-700" data-testid="this-beetle">{% include "lab/includes/species.html" with said=this_beetle.current %}, {% if this_beetle.individualCount %}{{ this_beetle.individualCount|digit_groups_text }} beetle{{ this_beetle.individualCount|pluralize }}, {% endif %}{% if this_beetle.vial.number %}vial {{ this_beetle.vial.number }}, {% endif %}record {{ this_beetle.pk }}</p>{% endif %}
+  {% if about %}<p class="page-intro max-w-2xl">{{ about }}</p>{% endif %}
+
+  {# autocomplete: after Back the page has what it says now, and a browser must not put back what was chosen before. And no browser or phone corrects a name. #}
+  <form method="post" id="sample-form" class="mt-5" novalidate autocomplete="off" autocorrect="off" spellcheck="false" data-written="{% url 'samples_written' %}" data-places="{% url 'samples_places' %}" data-species="{% url 'samples_species' %}" data-ready="{% url 'samples_ready' %}"{% if form.is_bound %} data-unsaved{% endif %}>
+    {% csrf_token %}
+    <button class="hidden" tabindex="-1" aria-hidden="true"></button>{# what Enter presses: without this it is the first suggestion #}
+    <input type="hidden" name="sure" value="{{ form.sure|join:" " }}">
+    {% if form.is_bound %}<input type="hidden" name="touched" value="{{ form.changed_data|join:" " }}">{% endif %}
+    {% for what, then in form.seen.items %}<input type="hidden" name="seen-{{ what }}" value="{{ then }}">{% endfor %}
+    {% if vial %}<input type="hidden" name="vial" value="{{ vial }}">{% endif %}
+    {% if form.once %}<input type="hidden" name="once" value="{{ form.once }}">{% endif %}
+    {% if form.ways_on %}<input type="hidden" name="then" value="{{ form.then }}">{% endif %}
+    {% if form.fields.locality %}<input type="hidden" name="filled" value="{{ form.data.filled }}">{% endif %}{# what came along with the place, so that it goes when that is another one #}
+
+    {% if form.errors %}
+    <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="alert" data-testid="not-saved">
+      <p class="font-semibold">Not {{ form.done }} yet.</p>
+      {% for error in form.non_field_errors %}<p data-problem>{{ error }}</p>{% empty %}<p>Please look at the marked field{{ form.errors|length|pluralize }}.</p>{% endfor %}
+    </div>
+    {% endif %}
+
+    {% for part in form.parts %}
+    <h2 class="section-heading mt-8 scroll-mt-32" id="{{ part.title|slugify }}">{{ part.title }}</h2>
+    <div class="card">
+      {% if forloop.first and form.vials|length > 1 %}
+      <fieldset class="mb-4 border-b border-gray-100 pb-3 text-sm text-gray-900" data-testid="which-vials">
+        <legend class="font-semibold text-gray-700">{{ form.vials|length }} vials are from this event. What you change here is for:</legend>
+        <div class="flex flex-wrap gap-x-6">
+          <label class="inline-flex min-h-11 items-center gap-2"><input type="radio" name="only" value="" class="h-4 w-4 accent-gray-600"{% if not form.only_this %} checked{% endif %}>All of them{% if form.made_public_by %} ({{ form.made_public_by }}, and so will this be){% endif %}</label>
+          <label class="inline-flex min-h-11 items-center gap-2"><input type="radio" name="only" value="this" class="h-4 w-4 accent-gray-600"{% if form.only_this %} checked{% endif %}>Only this one</label>
+        </div>
+      </fieldset>
+      {% endif %}
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {% for field in part.fields %}{% include "lab/includes/edit_field.html" %}{% if field.name == form.help_after %}{% include "lab/includes/not_sure.html" with about=about_species %}{% endif %}{% endfor %}
+      </div>
+      {% if part.more %}
+      <details class="group mt-4 border-t border-gray-100"{% if part.is_open %} open{% endif %} data-testid="rarely">
+        <summary class="flex min-h-11 cursor-pointer items-center justify-between text-sm font-semibold text-gray-700">More fields <i class="fi fi-rr-angle-small-down text-gray-400 transition-transform group-open:rotate-180" aria-hidden="true"></i></summary>
+        <div class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {% for field in part.more %}{% include "lab/includes/edit_field.html" %}{% endfor %}
+        </div>
+      </details>
+      {% endif %}
+    </div>
+    {% endfor %}
+
+    <div class="sticky bottom-4 z-20 mt-6 flex flex-wrap gap-2 rounded-xl border border-gray-200 bg-white/95 backdrop-blur-xs px-4 py-3 shadow-lg" data-bar data-testid="buttons">
+      {% if form.errors %}
+      <p class="flex w-full items-center gap-x-4 text-sm text-amber-900" data-left data-testid="left">
+        <span class="min-w-0 flex-1">Not {{ form.done }} yet. Please look at: <span class="font-semibold" data-names>{% if form.non_field_errors %}the message above{% if form.to_look_at %}, {% endif %}{% endif %}{% for field in form.to_look_at %}{{ field.label }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></span>
+        <a href="#{% with first=form.to_look_at|first %}{{ first.auto_id|default:"sample-form" }}{% endwith %}" class="inline-flex min-h-11 shrink-0 items-center underline hover:text-gray-900" data-next>Show</a>
+      </p>
+      {% endif %}
+      <p class="w-full text-sm text-red-700" role="alert" data-no-answer hidden>The site does not answer. What you typed is still here: please press {{ form.button }} again in a moment.</p>
+      <p class="w-full text-sm text-red-700" role="alert" data-no-login hidden>You are not logged in any more. What you typed is still here: <a href="{% url 'login' %}" target="_blank" rel="noopener" class="underline hit-area">log in</a> in a new tab, and then press {{ form.button }} here.</p>
+      <button{% if form.ways_on %} name="then" value=""{% endif %} class="btn-primary h-11" data-testid="save">{{ form.button }}</button>
+      {% for then, words in form.ways_on %}<button name="then" value="{{ then }}" class="btn-secondary h-11" data-testid="save-then-{{ then }}">{{ words }}</button>{% endfor %}
+      <a href="{{ back }}" class="btn-secondary h-11">Cancel</a>
+      {% if form.fields|length > 1 %}<p class="ml-auto hidden self-center text-xs text-gray-500 lg:block" data-testid="keys">Enter: next field. Ctrl and Enter: {{ form.button|lower }}.</p>{% endif %}
+    </div>
+  </form>
+</section>
+<script src="{% static 'js/sample_form.js' %}" defer></script>
+{% endblock %}

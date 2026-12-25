@@ -47,6 +47,7 @@ from beetlesgallery.beetles_app.views import LoginViewWithRedirectMessage, PostO
 from beetlesgallery.beetles_app import species_draft_views
 
 urlpatterns = [
+    path("samples/", include("beetlesgallery.lab.urls")),   # the lab's samples (docs/samples.md)
     path("admin/tools/valid-species/", beetles_views.admin_valid_species, name="admin_valid_species"),
     path("admin/tools/described-names/", beetles_views.admin_described_names, name="admin_described_names"),
     path('admin/', admin.site.urls),

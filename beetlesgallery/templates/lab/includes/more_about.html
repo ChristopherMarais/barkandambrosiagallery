@@ -1,0 +1,9 @@
+{% load beetle_tags lab_names %}{% comment %}"More about Fictus minor: ...", with what the person may open. Needs about (more_about and of_a_name in lab/elsewhere.py). With beside it all opens in new tabs.{% endcomment %}
+{% if about.page or about.images.0 or about.samples.0 %}
+<p class="{{ space }} flex flex-wrap items-center gap-x-4 text-sm text-gray-700" data-testid="about-asked">
+  <span>More about {{ about.name|scientific:about.rank }}:</span>
+  {% if about.page %}<a href="{{ about.page }}"{% if beside %} target="_blank" rel="noopener"{% endif %} class="inline-flex min-h-11 sm:min-h-0 items-center underline hover:text-gray-900">Taxonomy browser</a>{% endif %}
+  {% with number=about.images.0 %}{% if number %}<a href="{{ about.images.1 }}"{% if beside %} target="_blank" rel="noopener"{% endif %} class="inline-flex min-h-11 sm:min-h-0 items-center underline hover:text-gray-900">{{ number|digit_groups_text }} image{{ number|pluralize }}</a>{% endif %}{% endwith %}
+  {% with number=about.samples.0 %}{% if number %}<a href="{{ about.samples.1 }}"{% if beside %} target="_blank" rel="noopener"{% endif %} class="inline-flex min-h-11 sm:min-h-0 items-center underline hover:text-gray-900">{{ number|digit_groups_text }} sample{{ number|pluralize }}</a>{% endif %}{% endwith %}
+</p>
+{% endif %}

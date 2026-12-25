@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% load beetle_tags %}
+
+{% block title %}Names | Samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+
+{% block content %}
+<section class="max-w-4xl" data-testid="names-page">
+  <h1 class="page-title">Names</h1>
+  <p class="page-intro max-w-2xl">{{ about }}</p>
+
+  <div class="mt-5 flex flex-wrap items-center justify-between gap-3">
+    <div class="page-tabs-scroll max-w-full overflow-x-auto py-1" style="scrollbar-width: none">
+      <div class="tab-segmented-group" role="tablist" id="names">
+        {% for key, label, count in lists %}
+        <a href="?show={{ key }}" role="tab" aria-selected="{% if key == which %}true{% else %}false{% endif %}"{% if key == which %} aria-current="page"{% endif %} class="tab-segment hit-area whitespace-nowrap {% if key == which %}tab-segment-active{% else %}tab-segment-inactive{% endif %}" data-testid="names-{{ key }}">{{ label }} <span class="text-gray-500 font-normal" data-count="{{ key }}">{{ count|digit_groups_text }}</span></a>
+        {% endfor %}
+      </div>
+    </div>
+    <form method="get" role="search" class="flex w-full sm:w-auto items-center gap-2" autocorrect="off" spellcheck="false">
+      <input type="hidden" name="show" value="{{ which }}">
+      <input type="search" name="q" value="{{ said }}" placeholder="Find a name" aria-label="Find a name in this list" class="h-11 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900">
+      <button class="btn-secondary h-11" aria-label="Search"><i class="fi fi-rr-search" aria-hidden="true"></i></button>
+    </form>
+  </div>
+
+  {% if names %}
+  <ul class="mt-3 divide-y divide-gray-200 rounded-xl border border-gray-200 bg-white" id="names-list" data-testid="names-list" data-species="{% url 'samples_species' %}?decide=1">
+    {% for name in names %}{% include "lab/includes/name.html" %}{% endfor %}
+  </ul>
+  {% include "beetles/includes/pager.html" with page=page param="page" anchor="names" %}
+  {% elif said %}
+  {% include "beetles/includes/empty_state.html" with icon="fi-rr-search" text="No name in this list has these letters." testid="names-none" %}
+  {% elif which == "decide" %}
+  {% include "beetles/includes/empty_state.html" with icon="fi-rr-check" text="Nothing to decide. A new name that is not in our species list appears here." testid="names-none" %}
+  {% else %}
+  {% include "beetles/includes/empty_state.html" with icon="fi-rr-test-tube" text="No names here yet." testid="names-none" %}
+  {% endif %}
+</section>
+
+<script>
+  (function () {
+    const list = document.getElementById('names-list');
+    if (!list) return;
+
+    // A button says what the name is. The answer is the name as it is now, and takes its place.
+    list.addEventListener('submit', function (event) {
+      event.preventDefault();
+      const form = event.target, row = form.closest('[data-name]'), data = new FormData(form);
+      if (event.submitter) data.append(event.submitter.name, event.submitter.value);
+      row.inert = true;
+      row.classList.add('opacity-60');
+      fetch(form.action, { method: 'POST', body: data, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+        .then(function (answer) { return answer.ok && !answer.redirected ? answer.text() : Promise.reject(); })   // not the login page
+        .then(function (html) {
+          const holder = document.createElement('ul');
+          holder.innerHTML = html;
+          const now = holder.querySelector('[data-name]');
+          row.replaceWith(now);
+          now.focus({ preventScroll: true });
+          Object.entries(JSON.parse(now.dataset.counts)).forEach(function (count) {
+            document.querySelector('[data-count="' + count[0] + '"]').textContent = digitGroupsText(count[1]);
+          });
+        })
+        .catch(function () {
+          row.inert = false;
+          row.classList.remove('opacity-60');
+          row.querySelector('[data-problem]').textContent = 'That was not saved. Please try again, or open the page again.';
+        });
+    });
+
+    // "Search our list" opens with the cursor in the box. Left on the button, the first space typed would close it again
+    list.addEventListener('click', function (event) {
+      const summary = event.target.closest('summary[data-search]');
+      if (!summary) return;
+      event.preventDefault();
+      const details = summary.parentElement;
+      details.open = !details.open;
+      if (details.open) details.querySelector('[data-find]').focus();
+    });
+
+    // Another entry of our list: look it up while somebody types
+    let waiting, asked = 0;
+    list.addEventListener('input', function (event) {
+      const box = event.target.closest('[data-find]');
+      if (!box) return;
+      clearTimeout(waiting);
+      waiting = setTimeout(function () {
+        const mine = ++asked;
+        fetch(list.dataset.species + '&q=' + encodeURIComponent(box.value), { headers: { 'X-Silent-Loading': '1' } })
+          .then(function (answer) { return answer.ok && !answer.redirected ? answer.text() : ''; })
+          .then(function (html) {
+            if (mine === asked) box.closest('details').querySelector('[data-found]').innerHTML = html;
+          })
+          .catch(function () {});
+      }, 200);
+    });
+  })();
+</script>
+{% endblock %}

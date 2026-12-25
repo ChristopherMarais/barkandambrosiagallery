@@ -7,7 +7,8 @@ Where things live. Paths are relative to the repository root.
 | Path | What it is |
 |---|---|
 | `manage.py`, `beetlesgallery/settings.py`, `beetlesgallery/urls.py` | Django entry points; every URL is in `urls.py`. |
-| `beetlesgallery/beetles_app/` | The one Django app: models, views, game, access control, commands, tests. |
+| `beetlesgallery/beetles_app/` | The main Django app: models, views, game, access control, commands, tests. |
+| `beetlesgallery/lab/` | The Samples section: the lab's sample database, for selected people. Its own app, so its tables all start with `lab_`. The guide is `docs/samples.md`. |
 | `beetlesgallery/templates/` | All page templates: `base.html` (layout, sidebar, notices), `beetles/` (pages), `beetles/includes/` (partials), `accounts/`, `emails/`. |
 | `beetlesgallery/static/` | `css/input.css` → Tailwind → `css/style.css` (do not edit `style.css` by hand), `js/`, images. |
 | `docker-compose.yml` | Base and local development. `docker-compose.override.yml` adds Mailpit locally only. |

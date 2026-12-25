@@ -1,7 +1,7 @@
-{% load beetle_tags %}{% comment %}
+{% load beetle_tags lab_links %}{% comment %}
 What the literature says about one taxon (knowledge.sections). Every fact is a button with data-fact: taxon_facts.js
 opens it with its sources. Every category sits inside a consistent collapsible <details class="kg-collapsible"> section.
-{% endcomment %}{% if release %}
+{% endcomment %}{% samples_of_taxon %}{% if release %}
 <div class="kg" data-testid="taxon-facts">
   {% if panel %}
     {% if glance.length or glance.looks or glance.lists or glance.continents or glance_counts or conflicts %}

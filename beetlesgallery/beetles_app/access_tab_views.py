@@ -27,6 +27,7 @@ CSV_COLUMNS = ["username", "role", "active", "switch", "label", "section", "has_
 _SECTION_ICONS = {
     "images": "fi-rr-images",
     "taxonomy": "fi-rr-sitemap",
+    "samples": "fi-rr-test-tube",
     "ai": "fi-rr-sparkles",
     "game": "fi-rr-gamepad",
     "account": "fi-rr-user",

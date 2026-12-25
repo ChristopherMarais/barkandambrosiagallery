@@ -1,4 +1,4 @@
-{% load beetle_tags %}{% comment %}A genus, tribe or subfamily in the taxonomy browser's panel.{% endcomment %}
+{% load beetle_tags lab_links %}{% comment %}A genus, tribe or subfamily in the taxonomy browser's panel.{% endcomment %}
 <div class="kg-panel-head" data-subject="{{ rank }}:{{ title }}">
   <h2 class="kg-panel-title">{% if rank == "genus" %}<i>{{ title }}</i>{% else %}{{ title }}{% endif %} <span class="kg-authority">{{ rank }}</span></h2>
 </div>
@@ -6,6 +6,7 @@
 {% if release %}
   {% include "beetles/includes/taxon_facts.html" %}
 {% else %}
+  {% samples_of_taxon %}
   <div class="kg">
     <details class="kg-collapsible" open data-testid="glance-collapsible">
       <summary><span class="kg-collapsible-title">Summary</span><i class="fi fi-rr-angle-small-down kg-collapsible-chevron" aria-hidden="true"></i></summary>

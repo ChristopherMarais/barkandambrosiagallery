@@ -19,7 +19,8 @@ echo "Emptying the staging database..."
 $STAGING exec -T db sh -c 'dropdb -U "$POSTGRES_USER" --if-exists --force "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
 
 echo "Copying production's database into staging (production is only read)..."
-(cd "$PROD_DIR" && docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T db pg_dump -U beetles_user --no-owner --no-privileges beetles_db) \
+# The rows of the lab's sample tables (lab_*) stay behind: anyone can sign in to staging, the samples are not public.
+(cd "$PROD_DIR" && docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T db pg_dump -U beetles_user --no-owner --no-privileges --exclude-table-data='public.lab_*' beetles_db) \
   | $STAGING exec -T db sh -c 'psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > /dev/null
 
 $STAGING exec -T redis redis-cli FLUSHALL > /dev/null
@@ -28,4 +29,5 @@ $STAGING run --rm --no-deps -T web pixi run python manage.py staging_prepare
 $STAGING up -d --no-deps web worker
 $STAGING exec -T web pixi run python manage.py warm_taxonomy_cache --async || true
 $STAGING exec -T web pixi run python manage.py warm_key_cache --async || true
+$STAGING exec -T web pixi run python manage.py made_up_samples || true   # to try the Samples section with
 echo "Staging has a fresh copy of production's data from $(date -u +%Y-%m-%d\ %H:%M) UTC"

@@ -1,0 +1,398 @@
+"""
+The lab's sample database (#898; docs/samples.md).
+
+A collecting event is one time that somebody collected somewhere. What they brought home is in vials, or on pins. A sample is
+one kind of beetle in a vial, and an identification says which species it is and who says so:
+
+    Event  1-n  Vial  1-n  Sample  1-n  Identification  n-1  the gallery's own species list
+
+What came from the lab's own database has a name of the lab's species list. A Name says which entry of ours that is.
+
+The fields are called what Darwin Core calls them, the standard for collections (https://dwc.tdwg.org/terms/), wherever it has
+a word for it. That is why they are not written the way Python names usually are. A text that is not filled in is "", a number
+or a day is None.
+
+The samples are not public. Every list, count, search and link starts at visible.visible_samples, and every table here starts
+with lab_, which keeps it off staging. No table outside this app may point to one of these.
+
+A column has an index only when a page is clearly faster with it. Django gives one to every link to another table, so most of
+those say db_index=False. Reading a whole table takes a few milliseconds here, and a load makes every index again.
+"""
+import re
+from calendar import monthrange
+from datetime import date, timedelta
+
+from django.conf import settings
+from django.db import models
+from django.db.models import Q
+from django.db.models.functions import Lower
+from django.utils import timezone
+from django.utils.functional import cached_property
+from simple_history.models import HistoricalRecords
+
+LONG_AGO = date(1900, 1, 1)   # for what has always been public
+PART = r"\d{4}(?:-\d\d(?:-\d\d)?)?"
+WHEN = re.compile(rf"({PART})(?:/({PART}))?")
+
+
+def text(label, **options):
+    return models.TextField(label, blank=True, default="", **options)
+
+
+def number(label, **options):
+    return models.PositiveIntegerField(label, null=True, blank=True, **options)
+
+
+def our_species():
+    """
+    A row of the gallery's species list: a species, or "Xyleborus sp. undetermined" when only the genus is known. It holds the
+    species ID, like the images do, and the database does not guard it: the list is sometimes made again from its files.
+    """
+    return models.ForeignKey("beetles_app.Taxon", models.DO_NOTHING, to_field="valid_species_id", db_constraint=False, db_index=False,
+                             null=True, blank=True, related_name="+", verbose_name="Species")
+
+
+def a_person():
+    """Who did something, for as long as the account is there."""
+    return models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, related_name="+", db_index=False)
+
+
+def days_in(when):
+    """
+    The first and the last day of a date in the way of Darwin Core (ISO 8601): "2017", "2017-06", "2017-06-14", or from one to
+    another: "2017-06-14/2017-07". None when it is not one of these.
+    """
+    found = WHEN.fullmatch(when)
+    if not found:
+        return None
+    try:
+        first, last = _days(found[1]), _days(found[2] or found[1])
+    except ValueError:   # 30 February, or the lab's own way of writing: 2017-06-00
+        return None
+    return (first[0], last[1]) if first[0] <= last[1] else None
+
+
+def _days(part):
+    pieces = [int(piece) for piece in part.split("-")]
+    first = date(*pieces, *[1] * (3 - len(pieces)))
+    if len(pieces) == 3:
+        return first, first
+    month = pieces[1] if len(pieces) == 2 else 12
+    return first, date(first.year, month, monthrange(first.year, month)[1])
+
+
+class Project(models.Model):
+    name = models.CharField("Project", max_length=255)
+    people = text("People in the project")
+    notes = text("Notes on the project")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(Lower("name"), name="lab_project_once")]
+
+    def __str__(self):
+        return self.name
+
+    @classmethod
+    def called(cls, name):
+        """The project with this name, by the rule of the constraint: capitals mean nothing. None when there is none."""
+        return cls.objects.alias(lower=Lower("name")).filter(lower=Lower(models.Value(name))).first()
+
+
+class Event(models.Model):
+    """One time that somebody collected somewhere."""
+    # Where
+    country = text("Country")
+    stateProvince = text("State or province")
+    county = text("County")
+    locality = text("Place")
+    decimalLatitude = models.FloatField("Latitude", null=True, blank=True)
+    decimalLongitude = models.FloatField("Longitude", null=True, blank=True)
+    geodeticDatum = text("Datum")
+    coordinateUncertaintyInMeters = number("Uncertainty (m)")
+    verbatimCoordinates = text("Coordinates as written")
+    verbatimCoordinateSystem = text("Coordinate system as written")
+    georeferenceProtocol = text("How the coordinates were found")
+    georeferenceSources = text("Source of the coordinates")
+    georeferenceRemarks = text("Remarks on the coordinates")
+    minimumElevationInMeters = models.IntegerField("Elevation (m)", null=True, blank=True)
+    maximumElevationInMeters = models.IntegerField("Highest elevation (m)", null=True, blank=True)
+    verbatimElevation = text("Elevation as written")
+
+    # When
+    eventDate = text("Collected on")   # as days_in reads it
+    verbatimEventDate = text("Date as written")
+    first_day = models.DateField(null=True, editable=False)   # both from eventDate, by derive()
+    last_day = models.DateField(null=True, editable=False)
+
+    # Who, and how
+    recordedBy = text("Collected by")
+    associatedCollectors = text("Collected with")
+    samplingProtocol = text("How it was collected")
+    samplingEffort = text("Sampling effort")
+    trapType = text("Trap")
+    trapLure = text("Lure")
+    trapSubstrate = text("Liquid in the trap")
+    fieldNotes = text("Field notes")
+
+    class Meta:
+        constraints = [models.CheckConstraint(name="lab_event_on_earth", condition=(
+            Q(decimalLatitude=None, decimalLongitude=None)
+            | Q(decimalLatitude__isnull=False, decimalLatitude__range=(-90, 90),
+                decimalLongitude__isnull=False, decimalLongitude__range=(-180, 180))))]
+
+    def __str__(self):
+        return ", ".join(filter(None, (self.locality, self.country, self.eventDate))) or f"Collecting event {self.pk}"
+
+    def save(self, *args, **kwargs):
+        self.derive()
+        super().save(*args, **kwargs)
+
+    def derive(self):
+        """Fill in the days. Call it after changing eventDate without save()."""
+        self.first_day, self.last_day = days_in(self.eventDate) or (None, None)
+
+    @property
+    def coordinates(self):
+        """(latitude, longitude), or None. The two belong together: half of one place and half of another is a third one."""
+        return None if self.decimalLatitude is None else (self.decimalLatitude, self.decimalLongitude)
+
+    @coordinates.setter
+    def coordinates(self, place):
+        self.decimalLatitude, self.decimalLongitude = place or (None, None)
+
+    @property
+    def all_about_it(self):
+        """Everything that is said about it, to see whether two are the same."""
+        return tuple(getattr(self, field.name) for field in self._meta.concrete_fields if field.editable and not field.primary_key)
+
+    @property
+    def is_known(self):
+        """
+        Whether it says where, on which day and by whom. Only then can two vials that say the same be taken to be from one event.
+        """
+        return bool(self.locality and self.recordedBy) and all(len(day) == 10 for day in self.eventDate.split("/"))
+
+
+class Vial(models.Model):
+    """A vial with beetles from one collecting event. A pin or a slide is one too, but without a number."""
+    number = number("Vial number", unique=True)
+    event = models.ForeignKey(Event, models.PROTECT, related_name="vials")
+    fieldNumber = text("Field number")
+    associatedTaxa = text("Host or other species")
+    preparations = text("Kept in")
+    storageLocation = text("Kept at")
+    project = models.ForeignKey(Project, models.PROTECT, null=True, blank=True, related_name="vials", db_index=False)
+    rightsHolder = text("Owner of the data")
+    ownerInstitutionCode = text("Owner")
+    institutionCode = text("Institution")
+    collectionCode = text("Collection")
+    labNotes = text("Lab notes")   # only for people with "See private samples"
+    public_from = models.DateField("Public from", null=True, blank=True, db_index=True)   # empty: not public
+
+    def __str__(self):
+        return f"Vial {self.number}" if self.number else "Not in a vial"
+
+    @property
+    def is_public(self):
+        return self.public_from is not None and self.public_from <= timezone.now().date()
+
+
+class Sample(models.Model):
+    """One kind of beetle in a vial. Its id is the record number, the 123 of "UFFE 123", and is never used again."""
+    vial = models.ForeignKey(Vial, models.PROTECT, related_name="samples")
+    individualCount = number("Number of beetles")
+    sex = text("Sex")
+    lifeStage = text("Life stage")
+    occurrenceRemarks = text("Remarks")
+    associatedOccurrences = text("Related samples")
+    entered_by = text("Entered by")
+    entered_on = models.DateField("Entered on", null=True, blank=True)
+    gone_since = models.DateTimeField("Removed on", null=True, blank=True, editable=False)   # at the lab, or here
+
+    def __str__(self):
+        return f"{self.vial}, record {self.pk}"
+
+    @cached_property
+    def current(self):
+        """What it is said to be now, or None. The samples from visible_samples can bring it along."""
+        return self.identifications.filter(is_current=True).select_related("taxon").first()
+
+    @property
+    def occurrenceID(self):
+        """The permanent ID, the same as in what the lab has published."""
+        return f"UFIFAS:UFFE:{self.pk}"
+
+
+class Name(models.Model):
+    """
+    A name in the lab's species list, and which entry of ours it is (names.py). Its id is the lab's number for it. When that
+    cannot be found for sure, a person decides, once. All samples that came with the name have the same `taxon`.
+    """
+    class Found(models.TextChoices):
+        SAME = "same", "The same name"
+        OLDER = "older", "An older name"
+        GROUP = "group", "Only the group is known"
+        OTHER_YEAR = "year", "The same name from another year"
+        OTHERWISE = "otherwise", "Written another way"
+        NOT_FOUND = "not found", "Not found"
+
+    name = text("Name at the lab")
+    taxon = our_species()   # empty: nobody has decided yet, or it is not in our list
+    found = models.CharField(max_length=10, choices=Found.choices, default=Found.NOT_FOUND)
+    candidates = models.JSONField(default=list)   # the species IDs of ours that it can be, the best first
+    decided_by = a_person()
+    decided_at = models.DateTimeField(null=True)
+    history = HistoricalRecords(no_db_index=["taxon", "decided_by"])   # of what people decided
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def sure(self):
+        """The species ID, when what was found needs nobody to look at it. Else None."""
+        certain = self.found in (self.Found.SAME, self.Found.OLDER, self.Found.GROUP) and len(self.candidates) == 1
+        return self.candidates[0] if certain else None
+
+    @property
+    def stamp(self):
+        """Goes along with a page, to notice that somebody else has decided since."""
+        return self.decided_at.isoformat() if self.decided_at else ""
+
+
+class Identification(models.Model):
+    """
+    What somebody says that a sample is. One of them counts (is_current) and the earlier ones stay. `taxon` is empty as long as
+    the name given is not in our list, and it follows `name` for as long as there is one.
+    """
+    sample = models.ForeignKey(Sample, models.CASCADE, related_name="identifications", db_index=False)   # there are two below
+    taxon = our_species()
+    name = models.ForeignKey(Name, models.PROTECT, null=True, blank=True, related_name="identifications", editable=False)
+    scientificName = text("Name as given")   # with its author, the way it was said at the time
+    verbatimIdentification = text("Name on the label")
+    typeStatus = text("Type status")
+    identifiedBy = text("Identified by")
+    dateIdentified = text("Identified on")   # as days_in reads it
+    identificationReferences = text("Identified with")
+    identificationRemarks = text("Remarks on the identification")
+    is_current = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["sample"], condition=Q(is_current=True), name="lab_identification_that_counts")]
+        indexes = [models.Index(fields=["sample"], condition=Q(is_current=False), name="lab_identification_before"),
+                   models.Index(fields=["taxon"], name="lab_identification_species")]   # Django itself makes two for a text
+
+    def __str__(self):
+        return self.scientificName or "Not identified"
+
+
+class SwitchDay(models.Model):
+    """
+    From when samples are entered and edited here (editing.py), and not at the lab's own site any more. There is one, or none for
+    as long as the lab still works there: until then copies of its database are loaded, and each of them makes all samples again.
+    """
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    since = models.DateTimeField(default=timezone.now)
+    by = a_person()
+
+    class Meta:
+        constraints = [models.CheckConstraint(name="lab_one_switch_day", condition=Q(id=1))]
+
+    def __str__(self):
+        return f"Since {self.since:%Y-%m-%d}"
+
+
+# How the samples of the lab's own database get here (loading.py)
+
+class PackedRows(models.Model):
+    """
+    Up to 50 rows of the lab's database, exactly as they last came. The tables above are made from these (at_the_lab.py), so what
+    the lab wrote can always be looked up. Only rows.py packs and unpacks them, and it says why.
+    """
+    table = models.CharField(max_length=40)      # the lab's name of the table: "resources" has the samples
+    block = models.PositiveIntegerField()        # which 50: block 2 has the rows with the numbers 100 to 149
+    content = models.BinaryField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["table", "block"], name="lab_packed_rows_once")]
+
+    def __str__(self):
+        return f"{self.table}, block {self.block}"
+
+
+class Load(models.Model):
+    """
+    A copy of the lab's database that somebody uploaded: checked first, and loaded when they say so.
+    `content` is what we take from the file. It is there only while the load waits; the file itself is never kept.
+    """
+    class State(models.TextChoices):
+        CHECKING = "checking", "Checking"
+        CHECKED = "checked", "Waiting for you"
+        LOADING = "loading", "Loading"
+        LOADED = "loaded", "Loaded"
+        DISCARDED = "discarded", "Discarded"
+        FAILED = "failed", "Failed"
+
+    OPEN = (State.CHECKING, State.CHECKED, State.LOADING)
+    LONG = timedelta(minutes=15)
+
+    file_name = models.CharField(max_length=255)
+    state = models.CharField(max_length=10, choices=State.choices, default=State.CHECKING)
+    state_since = models.DateTimeField(default=timezone.now)
+    report = models.JSONField(default=dict)    # what loading does or did (loading.do)
+    problem = models.TextField(blank=True)     # why it failed
+    content = models.BinaryField(default=bytes)
+    by = a_person()
+    made_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+
+    def __str__(self):
+        return f"{self.file_name} ({self.get_state_display()})"
+
+    @property
+    def is_busy(self):
+        return self.state in (self.State.CHECKING, self.State.LOADING)
+
+    @property
+    def takes_long(self):
+        """Busy for so long that the worker may have stopped halfway."""
+        return self.is_busy and timezone.now() - self.state_since > self.LONG
+
+    @classmethod
+    def move(cls, pk, before, after, **values):
+        """From one of the states `before` to the next. False when somebody or something else was first."""
+        if after not in cls.OPEN:
+            values["content"] = b""
+        return cls.objects.filter(pk=pk, state__in=before).update(state=after, state_since=timezone.now(), **values) == 1
+
+
+class Update(models.Model):
+    """
+    One thing that happened, kept for good. At the lab: to one of its rows, as far as a copy that was loaded shows it. Or here,
+    when somebody saved something (editing.py): to a vial with all about its collecting event, or to a beetle in it.
+    A row that is new at the lab gets none: the report of the load counts those, and the row says who entered it and when.
+    """
+    VIAL, BEETLE = "vial", "beetle"
+    class Kind(models.TextChoices):
+        ADDED = "added", "Added"
+        UPDATED = "updated", "Updated"
+        GONE = "gone", "Removed"
+        BACK = "back", "Put back"
+
+    table = models.CharField(max_length=40)        # as in PackedRows; or VIAL or BEETLE
+    number = models.PositiveIntegerField()         # the lab's number of the row; or the id of our Vial or Sample
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    values = models.JSONField(default=dict)        # {the lab's name of a column, or our field: [what it was, what it became]}
+    why = models.TextField(blank=True, default="") # it was removed here
+    load = models.ForeignKey(Load, models.PROTECT, null=True, related_name="updates", db_index=False)   # empty: it happened here
+    by = a_person()   # who saved it here
+    once = models.UUIDField(null=True)             # the key of the form that a record was made with: it makes one, not two
+    made_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["once"], condition=Q(once__isnull=False), name="lab_update_once")]
+        indexes = [models.Index(fields=["table", "number"], name="lab_update_of_a_row")]
+
+    def __str__(self):
+        return f"{self.table} {self.number}: {self.get_kind_display()}"
