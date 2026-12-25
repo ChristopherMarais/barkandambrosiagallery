@@ -363,7 +363,8 @@
               <div class="space-y-1">
                 <label for="image-sort" class="block text-xs font-bold text-gray-500 uppercase">Sort by</label>
                 <select id="image-sort" class="select-chevron w-full rounded-sm border border-gray-300 bg-white px-2 py-1.5 text-xs">
-                  <option value="newest">Newest added</option>
+                  <option value="most_useful">Most useful first</option>
+                  <option value="newest" selected>Newest added</option>
                   <option value="oldest">Oldest added</option>
                   <option value="unvalidated_first">Not validated first</option>
                   <option value="date_taken">Date taken (newest)</option>
@@ -372,6 +373,14 @@
                   <option value="largest">Largest file</option>
                   <option value="game_confidence">Game proposals: most confident first</option>
                 </select>
+              </div>
+              <div class="space-y-1">
+                <label for="why-filter" class="block text-xs font-bold text-gray-500 uppercase">Why review it</label>
+                <select id="why-filter" class="select-chevron w-full rounded-sm border border-gray-300 bg-white px-2 py-1.5 text-xs">
+                  <option value="">All images</option>
+                  {% for key, label in why_choices %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+                </select>
+                <p class="text-[10px] text-gray-500">What a validated photo would add. Worked out every night.</p>
               </div>
               <div class="space-y-1">
                 <label for="game-filter" class="block text-xs font-bold text-gray-500 uppercase">Game label proposals</label>
@@ -868,6 +877,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   setupCanvasEvents();
   initResizers(); // Initialize the drag-to-resize feature
+  filtersFromAddress();
   updateActiveFilterSummary();
   // Fetch initial image list and taxonomy catalogue in parallel
   loadTaxonomyList();
@@ -1163,6 +1173,8 @@ function updateActiveFilterSummary() {
     let count = 0;
     const gameFilter = document.getElementById('game-filter');
     if (gameFilter && gameFilter.value) count++;
+    const whyFilter = document.getElementById('why-filter');
+    if (whyFilter && whyFilter.value) count++;
     document.querySelectorAll('select.advanced-filter').forEach(sel => {
         count += sel.selectedOptions.length;
     });
@@ -1190,8 +1202,10 @@ function updateActiveFilterSummary() {
 }
 
 function clearAllAnnotateFilters() {
-    const gameFilter = document.getElementById('game-filter');
-    if (gameFilter) gameFilter.value = '';
+    ['game-filter', 'why-filter'].forEach(id => {
+        const select = document.getElementById(id);
+        if (select) select.value = '';
+    });
     document.querySelectorAll('.group-filter').forEach(container => {
         const sel = container.querySelector('select.advanced-filter');
         if (sel) {
@@ -1261,6 +1275,22 @@ function setAdvancedFilter(param, value) {
   new ResizeObserver(() => { card.style.minHeight = (header.offsetHeight + 224) + 'px'; }).observe(header);
 })();
 
+// A link from another page may bring an order and filters, e.g. ?ordering=most_useful&genus=Ips (Images -> Coverage).
+function filtersFromAddress() {
+    const wanted = new URLSearchParams(window.location.search);
+    [['ordering', 'image-sort'], ['why', 'why-filter'], ['game', 'game-filter']].forEach(([param, id]) => {
+        const select = document.getElementById(id);
+        if (select && Array.from(select.options).some(o => o.value === wanted.get(param))) select.value = wanted.get(param);
+    });
+    document.querySelectorAll('.group-filter').forEach(container => {
+        const values = wanted.getAll(container.dataset.param);
+        const select = container.querySelector('select.advanced-filter');
+        if (!values.length || !select) return;
+        Array.from(select.options).forEach(o => { o.selected = values.includes(o.value); });
+        updateButtonLabel(container);
+    });
+}
+
 function getFilterQueryString() {
     let params = new URLSearchParams();
     const search = document.getElementById('image-search').value.trim();
@@ -1269,6 +1299,8 @@ function getFilterQueryString() {
     if (sort && sort.value) params.append('ordering', sort.value);
     const gameFilter = document.getElementById('game-filter');
     if (gameFilter && gameFilter.value) params.append('game', gameFilter.value);
+    const whyFilter = document.getElementById('why-filter');
+    if (whyFilter && whyFilter.value) params.append('why', whyFilter.value);
 
     document.querySelectorAll('select.advanced-filter').forEach(sel => {
         Array.from(sel.selectedOptions).forEach(opt => {
@@ -1355,7 +1387,7 @@ function loadNextPage() {
 }
 
 // Sorting and the game-proposal filter apply straight away.
-['image-sort', 'game-filter'].forEach(id => {
+['image-sort', 'game-filter', 'why-filter'].forEach(id => {
   const el = document.getElementById(id);
   if (el) el.addEventListener('change', () => {
     updateActiveFilterSummary();
@@ -1423,6 +1455,7 @@ function renderImageList(imagesToRender, append = false) {
       <div class="flex-1 min-w-0 text-left">
         <p class="text-sm font-medium text-gray-900 truncate" title="${img.image_asset_id}">${img.image_asset_id}</p>
         <p class="text-xs text-gray-500 mt-0.5 truncate flex items-center gap-1.5" data-role="row-status">${img.is_validated ? 'Validated' : 'Not validated'} ${gameBadgeHtml(img.game)}</p>
+        ${img.why ? `<p class="text-xs text-gray-500 mt-0.5 leading-snug" data-testid="row-why">${escHtml(img.why)}</p>` : ''}
       </div>
       <div class="shrink-0">
         <span data-role="row-count" class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${img.annotation_count === 0 ? 'bg-gray-100 text-gray-600 border border-gray-200' : (img.has_unvalidated_boxes ? 'bg-amber-100 text-amber-800 border border-amber-200' : 'bg-green-100 text-green-800 border border-green-200')} shadow-xs" title="ROIs">

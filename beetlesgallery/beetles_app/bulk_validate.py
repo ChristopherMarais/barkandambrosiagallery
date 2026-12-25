@@ -31,6 +31,7 @@ from . import (
     orient_game_rules,
     orient_game_scores,
     predictions,
+    review_order,
     taxon_links,
 )
 from .areas import BOXES, BULK_VALIDATE, area_required, has_area
@@ -74,6 +75,7 @@ LOCK_STATUS_CHOICES = (
 )
 
 SORT_CHOICES = (
+    (review_order.SORT, "Most useful first"),
     ("newest", "Newest added"),
     ("oldest", "Oldest added"),
     ("ai_conf_asc", "AI confidence: lowest first"),
@@ -313,6 +315,7 @@ def unvalidated_images(
     overlapping_rois=False,
     low_ai_confidence=False,
     ai_max_conf=DEFAULT_AI_MAX_CONF,
+    why="",
     sort=DEFAULT_SORT,
     now=None,
 ):
@@ -472,7 +475,11 @@ def unvalidated_images(
         low_ids = _low_ai_image_ids(images, ai_max_conf)
         images = images.filter(pk__in=low_ids) if low_ids else images.none()
 
+    images = review_order.because(images, why)
+
     sort_key = sort if sort in SORT_KEYS else DEFAULT_SORT
+    if sort_key == review_order.SORT:
+        return images.order_by(*review_order.most_useful_first())
     if sort_key == "oldest":
         return images.order_by("created_at", "pk")
     if sort_key == "ai_conf_asc":
@@ -704,6 +711,9 @@ def _parse_bulk_validate_params(request):
     lock_status = request.GET.get("lock_status") or ""
     if lock_status not in ("available", "locked"):
         lock_status = ""
+    why = request.GET.get("why") or ""
+    if why not in review_order.WHY_KEYS:
+        why = ""
     sort = request.GET.get("sort") or DEFAULT_SORT
     if sort not in SORT_KEYS:
         sort = DEFAULT_SORT
@@ -718,6 +728,7 @@ def _parse_bulk_validate_params(request):
         "roi_filter_has_legacy": "overlapping_rois" in request.GET,
         "photographer": photographer,
         "lock_status": lock_status,
+        "why": why,
         "sort": sort,
         "active_facets": active_facets,
     }
@@ -758,6 +769,7 @@ def _count_cache_key(ver, params):
         params["roi_filter"],
         params["photographer"],
         params["lock_status"],
+        params["why"],
         tuple(sorted((k, tuple(v)) for k, v in params["active_facets"].items())),
     )
     digest = hashlib.sha256(repr(sig_parts).encode("utf-8")).hexdigest()[:24]
@@ -1367,6 +1379,7 @@ def bulk_validate(request):
     roi_filter_has_legacy = params["roi_filter_has_legacy"]
     photographer = params["photographer"]
     lock_status = params["lock_status"]
+    why = params["why"]
     sort = params["sort"]
     active_facets = params["active_facets"]
 
@@ -1377,6 +1390,7 @@ def bulk_validate(request):
         + int(bool(lock_status))
         + int(bool(upload_source))
         + int(bool(roi_filter))
+        + int(bool(why))
     )
     active_pills = []
     for param, vals in active_facets.items():
@@ -1396,6 +1410,7 @@ def bulk_validate(request):
         or lock_status
         or upload_source
         or roi_filter
+        or why
     )
 
     clean_full_path = _clean_full_path(request)
@@ -1435,6 +1450,9 @@ def bulk_validate(request):
         "lock_status": lock_status,
         "lock_status_label": lock_labels.get(lock_status, ""),
         "lock_status_choices": LOCK_STATUS_CHOICES,
+        "why": why,
+        "why_label": dict(review_order.WHY_CHOICES).get(why, ""),
+        "why_choices": review_order.WHY_CHOICES,
         "sort": sort,
         "sort_choices": SORT_CHOICES,
         "active_filter_count": drawer_filter_count,
@@ -1475,6 +1493,7 @@ def bulk_validate(request):
         lock_status=lock_status,
         upload_source=upload_source,
         roi_filter=roi_filter,
+        why=why,
         sort=sort,
         now=now,
     )
@@ -1525,6 +1544,9 @@ def bulk_validate(request):
                 image,
                 orient_proposals=page_orient_props,
             )
+        reasons = review_order.explain([image.pk for image in page.object_list])
+        for image in page.object_list:
+            image.why_review = reasons.get(image.pk, "")
     else:
         page.object_list = []
 

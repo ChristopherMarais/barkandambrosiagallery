@@ -35,7 +35,7 @@ from django.core.files.storage import default_storage
 from django.core.management import CommandError, call_command
 
 from beetlesgallery.cache_policy import MEDIA_IMAGE_CACHE
-from . import chunked_upload, image_previews, knowledge_edits, scoped_access, taxonomy_cache
+from . import chunked_upload, image_previews, knowledge_edits, review_order, scoped_access, taxonomy_cache
 from .areas import (CURATOR_AREAS, page_groups, AI_IDENTIFY, AI_KEEP_PHOTO, AI_RECOMMEND, ANNOTATE, BOXES,
                     BROWSE_IMAGES, BULK_FACTS, FACTS, FLAG_IMAGES, LOAD_DATA, MY_DATA, PATHOGENS_VIEW, PREDICTIONS, TAXONOMY_BROWSE,
                     TAXONOMY_EDIT_AREAS, UPDATE, VALIDATE, DETAILS, DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area)
@@ -2903,7 +2903,8 @@ def tool_annotate(request):
         'can_delete_image': has_area(request.user, ANNOTATE),
         'can_feature_photo': has_area(request.user, ANNOTATE),
         'is_scoped_annotator': is_scoped,
-        'filter_groups': filter_context
+        'filter_groups': filter_context,
+        'why_choices': review_order.WHY_CHOICES,
     })
 
 

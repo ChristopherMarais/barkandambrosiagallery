@@ -25,6 +25,7 @@ from beetlesgallery.beetles_app import orient_game_views
 from beetlesgallery.beetles_app import game_tuning_views
 from beetlesgallery.beetles_app import site_notice
 from beetlesgallery.beetles_app import bulk_validate
+from beetlesgallery.beetles_app import review_coverage
 from beetlesgallery.beetles_app import roi_reports
 from beetlesgallery.beetles_app import interaction_views
 from beetlesgallery.beetles_app import interaction_proposals_views
@@ -79,6 +80,7 @@ urlpatterns = [
     path('beetles/', beetles_views.gallery, name='beetles_image_browser'),
     path('beetles/filters/', beetles_views.gallery_filters, name='gallery_filters'),
     path('beetles/data/', beetles_views.images_data, name='images_data'),
+    path('beetles/coverage/', review_coverage.coverage, name='images_coverage'),
 
     # 3. /taxonomy/ -> Taxonomy Browser (Sidebar "Taxonomy Browser" links here)
     path('taxonomy/', beetles_views.taxonomy_browser, name='taxonomy_browser'),

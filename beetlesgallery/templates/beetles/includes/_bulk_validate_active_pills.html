@@ -24,6 +24,12 @@
     </a>
   {% endif %}
 
+  {% if why %}
+    <a href="?{% remove_filter 'why' %}" class="inline-flex items-center gap-1 max-w-full break-words rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
+      <span class="min-w-0 break-words">Why review it: {{ why_label }}</span><span class="ml-1 text-gray-600 shrink-0">&times;</span>
+    </a>
+  {% endif %}
+
   {% if lock_status %}
     <a href="?{% remove_filter 'lock_status' %}" class="inline-flex items-center gap-1 max-w-full break-words rounded-full bg-gray-200 px-3 py-1 text-xs font-medium text-gray-800 border border-gray-300 hover:bg-gray-300 hover:text-gray-900 hover:border-gray-200 transition no-underline" title="Click to remove filter">
       <span class="min-w-0 break-words">Open in Annotate: {{ lock_status_label }}</span><span class="ml-1 text-gray-600 shrink-0">&times;</span>

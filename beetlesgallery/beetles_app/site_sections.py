@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from django.urls import reverse
 
 from .areas import (
-    ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, GAME_ADMIN,
+    ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, COVERAGE, GAME_ADMIN,
     GAME_HISTORY, GAME_PLAY, GAME_STATISTICS, GAME_UNLOCKS, LOAD_DATA, MY_DATA, NOTICE,
     PREDICTIONS, SPECIES, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, UPDATE, UPLOAD, has_area,
 )
@@ -86,6 +86,7 @@ SECTIONS = (
         Tab("browse", "Image browser", "beetles_image_browser", ("/beetles/",), BROWSE_IMAGES),   # specimen pages too
         Tab("annotate", "Annotate", "tool_annotate", ("/tools/annotate/",), BOXES),
         Tab("bulk_validate", "Multi-validate", "bulk_validate", ("/tools/bulk-validate/",), BULK_VALIDATE),
+        Tab("coverage", "Coverage", "images_coverage", ("/beetles/coverage/",), COVERAGE),
         Tab("data", "Data", "images_data", ("/beetles/data/", "/upload/", "/updates/"), (UPLOAD, UPDATE)),
     )),
     # In the menu for everyone, as before: signed out, the Taxonomy page asks to sign in

@@ -1,0 +1,39 @@
+{% load beetle_tags %}
+{# The species of Images -> Coverage that count as pests: rows (review_coverage.pest_rows), empty: what to say when there are none. #}
+{% if rows %}
+<table class="w-full text-sm border-t border-gray-100">
+  <thead class="bg-gray-50 text-left text-xs text-gray-500">
+    <tr>
+      <th class="px-3 sm:px-4 py-2 font-semibold">Species</th>
+      <th class="px-2 sm:px-4 py-2 font-semibold text-right">Validated<span class="hidden sm:inline"> specimens</span></th>
+      <th class="px-2 sm:px-4 py-2 font-semibold text-right"><span class="hidden sm:inline">Images waiting</span><span class="sm:hidden">Waiting</span></th>
+      <th class="hidden sm:table-cell px-4 py-2 font-semibold text-right">Known to IBBI-AI</th>
+      <th class="px-2 sm:px-4 py-2"><span class="sr-only">Review</span></th>
+    </tr>
+  </thead>
+  <tbody class="divide-y divide-gray-100">
+    {% for row in rows %}
+    <tr data-testid="coverage-pest">
+      <td class="px-3 sm:px-4 py-2.5">
+        {% if row.url %}<a href="{{ row.url }}" class="font-medium text-gray-900 underline hover:text-black italic hit-area">{{ row.name }}</a>{% else %}<span class="font-medium text-gray-900 italic">{{ row.name }}</span>{% endif %}
+        {% if row.places %}<span class="block text-xs text-gray-500">On a pest list: {{ row.places|join:", " }}</span>{% endif %}
+        {% if row.added %}
+        <form method="post" class="text-xs text-gray-500">
+          {% csrf_token %}<input type="hidden" name="species_id" value="{{ row.added.species_id }}">
+          Added{% if row.added_by %} by {{ row.added_by }}{% endif %}, {{ row.added.added_at|date:"j M Y" }}{% if user.is_superuser %}
+          <button type="submit" name="do" value="remove" class="ml-1 underline hover:text-gray-900 hit-area" aria-label="Remove {{ row.name }} from the pests">Remove</button>{% endif %}
+        </form>
+        {% endif %}
+        {% if not row.has_images %}<span class="block text-xs text-gray-500">No image yet</span>{% endif %}
+      </td>
+      <td class="px-2 sm:px-4 py-2.5 text-right text-gray-700 tabular-nums">{{ row.validated|digit_groups }}</td>
+      <td class="px-2 sm:px-4 py-2.5 text-right text-gray-700 tabular-nums">{{ row.waiting|digit_groups }}</td>
+      <td class="hidden sm:table-cell px-4 py-2.5 text-right text-gray-700">{{ row.ai|yesno:"Yes,No" }}</td>
+      <td class="px-2 sm:px-4 py-2.5 text-right">{% if row.review %}<a href="{{ row.review }}" class="font-medium text-gray-700 underline hover:text-gray-900 hit-area" aria-label="Review {{ row.name }}">Review</a>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="px-3 sm:px-4 py-3 border-t border-gray-100 text-sm text-gray-600">{{ empty }}</p>
+{% endif %}
