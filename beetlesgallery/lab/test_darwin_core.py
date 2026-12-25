@@ -299,7 +299,7 @@ class SmallThingsTests(SimpleTestCase):
         for text, tidy in {"2 f, 1 m": "2 f, 1 m", "1m1f": "1 f, 1 m", "1m12f": "12 f, 1 m", "30 f 1 m": "30 f, 1 m", "2 F, 4 M": "2 f, 4 m",
                            "5 female, 1 male": "5 f, 1 m", "3 males": "3 m", "1 female and 2 males": "1 f, 2 m", "F": "f", "females": "f",
                            "female, 16 m": "f, 16 m", "2 f, 0 m": "2 f, 0 m", "4 f , 2 m.": "4 f, 2 m",
-                           "": "", "1": "", "1 f?": "", "??": "", "worker": "", "2 f, 1 larva": "", "1 f, 2 f": "", "1 2 f": "", "f 1": ""}.items():
+                           "": "", "1": "", "1 f?": "", "??": "", "worker": "", "2 f, 1 larva": "", "1 f, 2 f": "", "1 2 f": "", "f 1": "", "2, m": "", "1 f, 2 and 1 m": ""}.items():
             with self.subTest(text=text):
                 self.assertEqual(tidy_sex(text), tidy)
 

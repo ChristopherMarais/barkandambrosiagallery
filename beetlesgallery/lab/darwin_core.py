@@ -142,13 +142,25 @@ def degrees_away(country, place):
     return min((degrees_apart(place, zone) for zone in _time_zones().get(country_code(country), ())), default=None)
 
 
+def counted(text):
+    """
+    [(how many, of what)], for each word and each sign in a text: "2 females, 1 m?" is ("2", "females"), ("", ","), ("1", "m"), ("", "?").
+    One pattern for a number with its word would read a long row of digits again from each of them.
+    """
+    said, number = [], ""
+    for digits, what in re.findall(r"(\d+)|([^\W\d_]+|\S)", text.casefold()):
+        if what or number:   # two numbers after each other: the first is of nothing
+            said.append((number, what))
+        number = digits
+    return [*said, (number, "")] if number else said
+
+
 def sexes(text):
     """
     {"f": "2", "m": "1"} for "1m 2 females"; "" for a number that is not said. None when there is anything else in it: a doubt, a word
     that we do not know, the same sex twice, or a number that cannot be one.
     """
-    found = re.findall(r"(\d*)\s*([^\W\d_]+)|([^\s,;.&+])", text.casefold())
-    said = sorted((SEXES.get(word, "")[:1], count) for count, word, _ in found if word != "and")
+    said = sorted((SEXES.get(what, "")[:1], count) for count, what in counted(text) if count or what not in (*",;.&+", "and"))
     can_be = all(dict(said)) and len(dict(said)) == len(said) and max((len(count) for _, count in said), default=0) < 10
     return dict(said) if can_be else None
 
@@ -194,7 +206,7 @@ def ways_to_share(text, count, taken):
 
 def with_a_sex(text):
     """How many beetles "2 f, 1 m" is about."""
-    return sum(int(count) for count, word in re.findall(r"(\d+)\s*([^\W\d_]+)", text.casefold()) if word in SEXES and len(count) < 10)
+    return sum(int(count) for count, what in counted(text) if count and what in SEXES and len(count) < 10)
 
 
 def in_standard_words(text, words):
@@ -202,7 +214,7 @@ def in_standard_words(text, words):
     The words for what is in the text; "2 f, 0 m" has only females. The text itself when there is anything else in it: a doubt,
     or a word we do not know.
     """
-    said = [(count, word) for count, word in re.findall(r"(\d*)\s*([^\W\d_]+|\?)", text.casefold()) if word != "and"]
+    said = [(count, what) for count, what in counted(text) if what != "and" and re.match(r"[^\W_]|\?", what)]
     if not said or not words.keys() >= {word for _, word in said}:
         return text
     return " | ".join(sorted({words[word] for count, word in said if count.strip("0") or not count}))

@@ -62,7 +62,7 @@ def filled(row, column):
 
 def words(name):
     """The words of a name, without markup and without what is in brackets: an author, or a subgenus."""
-    return re.sub(r"<[^>]*>|\([^)]*\)", " ", unescape(name or "")).split()
+    return re.sub(r"<[^<>]*>|\([^()]*\)", " ", unescape(name or "")).split()
 
 
 def as_species(name):
@@ -346,7 +346,7 @@ def typed_here(written):
 
 def are_several(written):
     """Whether these look like the names of two kinds of beetle: "Fictus minor, Novus major", or "Fictus minor / major"."""
-    parts = [part.split() for part in re.split(r"[,;/&+]|\band\b|\bor\b", re.sub(r"\([^)]*\)", " ", written)) if part.strip()]
+    parts = [part.split() for part in re.split(r"[,;/&+]|\band\b|\bor\b", re.sub(r"\([^()]*\)", " ", written)) if part.strip()]
     for word, *epithet in parts[1:]:
         in_genus = Taxon.objects.filter(genus__iexact=parts[0][0])
         if re.fullmatch(r"[A-Z]\.", word) and epithet:   # "Fictus minor, F. major"
