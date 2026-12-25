@@ -119,9 +119,25 @@ class DayTests(BrowseCase):
 
     def test_both_days_when_it_can_be_two(self):
         page = self.get(self.browser, q="6/7/2017")
-        self.assertIn("6/7/2017 can be 7 Jun 2017 or 6 Jul 2017: both are here.", said(page))
+        self.assertIn("6/7/2017 can be 7 Jun 2017 or 6 Jul 2017. This looks for both.", said(page))
         self.assertEqual({line["sample"].pk for line in page.context["lines"]}, {1, 2, 3, 5})
-        self.assertNotContains(self.get(self.browser, q="7 Jun 2017"), "both are here")
+        self.assertNotContains(self.get(self.browser, q="7 Jun 2017"), "looks for both")
+
+    def test_a_name_that_ends_like_a_month(self):
+        """"Mar 2019" can be March, and the end of a place with the year."""
+        for number, (place, who, when) in enumerate((("Costa del Mar", "", "2019-01-10"), ("Plot V", "", "2019-02-10"), ("Mill", "Berg, Jan", "2018-07"),
+                                                     ("Mill", "Vega, V.", "2016-08-20"), ("Mill", "Berg, Bo", "2018-01-15"), ("Mill", "Berg, Bo", "2018-07")), 11):
+            make_sample(id=number, vial=number, locality=place, recordedBy=who, eventDate=when)
+        for text, there in (("Costa del Mar 2019", {11}), ("costa del mar, 2019", {11}), ("Plot V 2019", {12}), ("Berg, Jan 2018", {13, 15}), ("berg jan 2018", {13, 15}),
+                            ("Vega, V. 2016", {14}), ("Jan 2018", {15}), ("Mill Jan 2018", {15}), ("Costa del Mar 2018", set()), ("Costa, Mar 2019", set()), ("Mar 2019 costa del", set())):
+            self.assertEqual(set(self.found(q=text)), there, text)
+
+    def test_a_number_before_a_month(self):
+        """Nobody writes a comma after the 3 of 3 May."""
+        make_sample(id=11, vial=11, locality="Plot 3", eventDate="2018-05-20")
+        make_sample(id=12, vial=12, locality="Mill", eventDate="2018-05-03")
+        for text, there in (("Plot 3, May 2018", {11}), ("Plot 3, 20 May 2018", {11}), ("Mill, 3 May 2018", {12}), ("Mill, May 3, 2018", {12}), ("Mill 3 May, 2018", {12})):
+            self.assertEqual(set(self.found(q=text)), there, text)
 
     def test_the_filters_read_days_like_the_forms(self):
         for said_as in ("14 Jun 2017", "14.vi.2017", "2017-06-14", "June 14, 2017"):

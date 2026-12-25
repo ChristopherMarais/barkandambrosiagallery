@@ -26,7 +26,9 @@ class WhatIsMeantTests(EditPageCase):
                 (VIAL, "minimumElevationInMeters", "1,200’", "Write it in metres: 1200 ft is 366 m.", ["366"], "366", 366),
                 (VIAL, "coordinateUncertaintyInMeters", "30 feet", "Write it in metres: 30 ft is 9 m.", ["9"], "9", 9),
                 (BEETLE, "individualCount", "1200 beetles", "Write a whole number here. “About” can go in the remarks.", ["1200"], "1200", 1200),
-                (BEETLE, "individualCount", "ca. 20", "Write a whole number here. “About” can go in the remarks.", ["20"], "20", 20)):
+                (BEETLE, "individualCount", "ca. 20", "Write a whole number here. “About” can go in the remarks.", ["20"], "20", 20),
+                (BEETLE, "individualCount", "1.000", "Write a whole number here. “About” can go in the remarks.", ["1000"], "1000", 1000),   # a thousand, for many people
+                (VIAL, "minimumElevationInMeters", "1.250 m", "Write a whole number.", ["1250"], "1250", 1250)):
             with self.subTest(field=field, typed=typed):
                 self.open(page, sample)
                 self.send(**{field: typed})
@@ -45,8 +47,12 @@ class WhatIsMeantTests(EditPageCase):
         for text in ("1 specimen", "1 individual", "1 adult", "1 female", "1 male"):
             self.assertEqual(WholeNumber().meant(text), ["1"], text)
 
+    def test_a_number_with_nothing_after_the_point(self):
+        for text in ("12.", "12.0", " 12 "):
+            self.assertEqual(WholeNumber().clean(text), 12)
+
     def test_nobody_guesses_a_number(self):
-        for page, field, texts in ((BEETLE, "individualCount", ("-3", "2 or 3", "5 dozen", "10-12", "1/2", "2.5", "7 x 12", "1 " * 5000)),
+        for page, field, texts in ((BEETLE, "individualCount", ("-3", "2 or 3", "5 dozen", "10-12", "1/2", "2.5", "0.500", "1.00", "1.2000", "7 x 12", "1 " * 5000)),
                                    (VIAL, "minimumElevationInMeters", ("5 km", "100-200 m", "2 or 3", "650 ft or 700", "12345678901 ft"))):
             sample = make_sample(vial=None)
             for typed in texts:
@@ -138,6 +144,16 @@ class WhatIsLeftTests(AddPageCase):
         self.assertContains(self.page, "Please look at: <span class=\"font-semibold\" data-names>Country, Collected on, Number of beetles</span>")
         self.assertContains(self.page, '<a href="#id_country"')
         self.assertContains(self.page, "data-problem", count=3)
+
+    def test_what_somebody_fills_in_one_after_the_other(self):
+        """The number and the sex are asked for each time, so they come right after the species. Then comes what helps to say which species it is."""
+        sample = make_sample(vial=1)
+        for name, order in (("samples_add_beetle", ("scientificName", "individualCount", "sex", "not-sure", "identifiedBy", "dateIdentified")),
+                            (IDENTIFY, ("scientificName", "identifiedBy", "dateIdentified", "not-sure", "identificationRemarks"))):
+            self.open(name, sample)
+            text = self.page.content.decode()
+            places = [text.index(f'data-testid="{one}"' if one == "not-sure" else f' id="id_{one}"') for one in order]
+            self.assertEqual(places, sorted(places), name)
 
     def test_with_a_message_about_all_of_it(self):
         self.open(VIAL, make_sample(vial=1, public=False))
@@ -340,6 +356,12 @@ class ShowItTests(EditPageCase):
         for number in (5, None):
             sample = make_sample(vial=number, species="Fictus minor")
             self.assertEqual(self.saved(BEETLE, sample, {"sex": "1 f"}), ("Saved.", None))
+
+    def test_on_a_slide_with_two(self):
+        sample = make_sample(vial=5, species="Fictus minor")
+        make_sample(vial=5, species="Alius unus")
+        editing.save_vial(sample.vial_id, {"number": (5, None)}, self.ann)
+        self.assertEqual(self.saved(BEETLE, sample, {"sex": "1 f"}), ("Saved.", sample.pk))
 
     def test_not_for_all_of_the_vial(self):
         sample = make_sample(vial=5, species="Fictus minor")

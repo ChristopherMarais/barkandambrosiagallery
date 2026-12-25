@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from . import editing, names
 from .editing import NEXT, Clash, Closed, new_beetle, new_vial
-from .models import LONG_AGO, Event, Identification, Project, Sample, Update, Vial
+from .models import LONG_AGO, Event, Project, Sample, Update, Vial
 from .testing import make_sample, make_species, person
 
 KNOWN = {"locality": "Old Mill", "recordedBy": "Doe, Jane", "eventDate": "2019-06-14"}   # enough to tell one event from another
@@ -63,12 +63,12 @@ class NewVialTests(AddingCase):
         self.assertRaises(Closed, self.add, new_vial())
         self.assertFalse(Vial.objects.exists() or Event.objects.exists())
 
-    def test_who_and_when_say_nothing_without_what_it_is(self):
-        self.add(new_vial(), identifiedBy="Roe, Rick", dateIdentified="2020")
-        self.assertFalse(Identification.objects.exists())
-        for field in ("verbatimIdentification", "typeStatus", "identificationRemarks"):
-            sample = self.add(new_vial(), identifiedBy="Roe, Rick", **{field: "something"})
-            self.assertEqual((sample.current.identifiedBy, sample.current.taxon), ("Roe, Rick", None), field)
+    def test_who_and_when_say_nothing_when_they_only_came_along(self):
+        looked = self.add(new_vial(), identifiedBy="Roe, Rick")   # somebody typed that: Rick looked at it and did not know
+        self.assertEqual((looked.current.identifiedBy, looked.current.taxon), ("Roe, Rick", None))
+        self.assertIsNone(self.like(looked).current)
+        for field in ("verbatimIdentification", "typeStatus", "identificationRemarks", "dateIdentified"):
+            self.assertEqual(self.like(looked, **{field: "something"}).current.identifiedBy, "Roe, Rick", field)
 
     def test_the_owner_is_the_one_of_most_vials(self):
         self.assertEqual(new_vial().vial.rightsHolder, "")

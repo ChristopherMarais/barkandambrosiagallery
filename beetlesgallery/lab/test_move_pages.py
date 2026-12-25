@@ -374,6 +374,10 @@ class SomeOfThemTests(MovePageCase):
         self.assertSaved(f"Moved. Write UFFE {sample.pk} on its label.")
         self.assertEqual(Sample.objects.latest("pk").pk, went)
 
+    def test_what_the_places_to_go_to_are_called(self):
+        for vial, words in ((8, "To another vial"), (None, "To a vial that is there already")):
+            self.assertEqual(dict(self.open(MOVE, make_sample(vial=vial)).fields["numbered"].choices)["this"], words)
+
     def test_several_on_one_pin(self):
         """One of them can get a pin of its own. Together they have one already."""
         card = make_sample(vial=None, individualCount=2, preparations="card mounted")

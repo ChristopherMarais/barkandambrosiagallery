@@ -98,6 +98,9 @@ def search(rows, text, private):
         found = somewhere(typed)   # a day can also stand in a note, the way it was typed
         for when in meant:
             found |= collected(when)
+        if start and (name := re.fullmatch(r"(\D+) (\d{4})", typed)):   # the end of a name can look like a month: "Viña del Mar 2019"
+            both = r"\W+".join(re.escape(word.strip(",;.")) for word in (words[start - 1], name[1]))
+            found |= any_of(fields, iregex=both) & collected(name[2])
         words, wanted = words[:start] + words[end:], wanted & found
     words = list(filter(None, (word.strip(",;") for word in words)))   # "Old Mill, Freedonia"
     for word, after in zip(words, (*words[1:], "")):
@@ -132,6 +135,8 @@ def day_in(words):
     for length in range(len(words), 0, -1):
         for start in range(len(words) - length + 1):
             typed = " ".join(words[start:start + length]).strip(" ,;.")
+            if re.match(r"\d\d?,", typed):   # "Plot 3, May 2018": nobody writes a day with that comma
+                continue
             if meant := shown.readings(typed):
                 return start, start + length, typed, meant
     return None
@@ -141,7 +146,7 @@ def day_note(text):
     """A line for a day in the search that can be two."""
     found = day_in(text.split()[:MOST_WORDS])
     if found and len(found[3]) > 1:
-        return f"{found[2]} can be {' or '.join(map(shown.day, found[3]))}: both are here."
+        return f"{found[2]} can be {' or '.join(map(shown.day, found[3]))}. This looks for both."
     return ""
 
 
@@ -260,7 +265,7 @@ def every_way(name, said):
     """All that people wrote for the country or the state that somebody asks for: "Jiwaka" and "Jiwaka Province"."""
     field = PLACES[name]
     there = Event.objects.order_by().values_list(field, flat=True).distinct()
-    return [way for way in there if meaning(field, way) == meaning(field, said)]
+    return [said, *(way for way in there if meaning(field, way) == meaning(field, said))]   # never empty: then it would take less time
 
 
 def updated_last():

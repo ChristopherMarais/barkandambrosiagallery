@@ -81,16 +81,18 @@
       .catch(function () { delete list.dataset.asked; });
   });
 
-  // Look something up while somebody types: `found` shows what there is, for what is in the box now
+  // Look something up while somebody types: `found` shows what there is, for what is in the box now. Returns what does it at once.
   const whileTyping = function (box, address, name, found) {
     let waiting;
-    box.addEventListener('input', function (event) {
+    const lookUp = function () {
       const said = box.value;
+      ask(address, name, said).then(function (answer) { if (answer && box.value === said) found(answer); });
+    };
+    box.addEventListener('input', function (event) {
       clearTimeout(waiting);
-      waiting = setTimeout(function () {
-        ask(address, name, said).then(function (answer) { if (answer && box.value === said) found(answer); });
-      }, event.isTrusted ? 200 : 0);   // else put() did it, and nobody is typing
+      waiting = setTimeout(lookUp, event.isTrusted ? 200 : 0);   // else put() did it, and nobody is typing
     });
+    return lookUp;
   };
 
   // Our species list. What they pick comes in the box, and they can still change it. What there is about the one in the box stands
@@ -216,7 +218,7 @@
       if (filled.some(function (pair) { return pair[0] === event.target; })) tell();
     });
     form.addEventListener('focusin', wentOn);
-    whileTyping(place, form.dataset.places, 'called', function (answer) {
+    const lookUp = whileTyping(place, form.dataset.places, 'called', function (answer) {
       answer.json().then(function (places) {
         known = places;
         tell();
@@ -229,6 +231,8 @@
       filled = before[1].map(function (pair) { return [boxFor(pair[0]), pair[1]]; });
       tell();
     }
+    // The questions can be about a county or a state that is not where this place was so far: one click puts all of that right
+    if (problems().length && AROUND.some(function (name) { return boxFor(name).value; })) lookUp();
   }
 
   // Names of people from several cells or lines: a browser would make one person of them

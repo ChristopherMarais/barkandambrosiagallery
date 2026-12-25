@@ -9,7 +9,7 @@ from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_LOAD, SAMPL
 
 from . import editing
 from .edit_views import CLOSED
-from .models import Event, Sample, Update, Vial
+from .models import Event, Identification, Sample, Update, Vial
 from .test_edit_pages import EditPageCase
 from .testing import Form, make_sample, make_species, person
 
@@ -126,6 +126,18 @@ class NewVialTests(AddPageCase):
         self.assertSaved("Saved as vial 1. Write this number on it.")
         sample = Sample.objects.get()
         self.assertEqual((sample.vial.event.country, sample.vial.event.eventDate, sample.current), ("Norway", "", None))
+
+    def test_who_looked_at_it_and_did_not_know(self):
+        """Somebody typed that, so it is kept."""
+        self.add_page()
+        self.send(**ALL_OF_IT | {"scientificName": "", "identifiedBy": "Doe, Jane", "dateIdentified": "3 May 2018"})
+        self.assertEqual(self.problems(), {"scientificName": EMPTY})
+        self.send()
+        self.assertSaved("Saved as vial 1. Write this number on it.")
+        said = Identification.objects.get()
+        self.assertEqual((said.scientificName, said.identifiedBy, said.dateIdentified, said.is_current, said.name), ("", "Doe, Jane", "2018-05-03", True, None))
+        self.assertContains(self.client.get(reverse("samples_vial", args=[1])), "Not identified")
+        self.assertEqual(self.client.get(reverse("samples"), {"identification": "none"}).context["counts"], {"samples": 1, "vials": 1})
 
     def test_mistakes_are_found_here_too(self):
         make_sample(vial=1, country="United States")
@@ -301,6 +313,17 @@ class NewBeetleTests(AddPageCase):
         self.assertRedirects(self.page, reverse("samples_vial", args=[5]))
         self.assertEqual((new.vial, new.individualCount, new.current.taxon, new.current.identifiedBy), (sample.vial, 4, self.minor, "Roe, Rick"))
         self.assertEqual(self.client.get(reverse("samples_vial", args=[5])).context["beetles"][1]["sample"], new)
+
+    def test_who_identified_the_other_one_says_nothing_alone(self):
+        """It came along by itself. What somebody types there does."""
+        sample = make_sample(vial=5, species="Alius unus", identifiedBy="Roe, Rick", dateIdentified="2018-07")
+        for typed, said in (({}, []), ({"identifiedBy": "Doe, Jane"}, [("Doe, Jane", "2018-07")])):
+            self.open_page(sample)
+            self.assertEqual(Form(self.page, "sample-form").values["identifiedBy"], "Roe, Rick")
+            self.send(individualCount="1", **typed)
+            self.send()
+            self.assertSaved("Saved in vial 5.")
+            self.assertEqual([*Identification.objects.filter(sample=Sample.objects.latest("pk")).values_list("identifiedBy", "dateIdentified")], said)
 
     def test_pressed_twice(self):
         sample = make_sample(vial=5)

@@ -1,4 +1,6 @@
 """Finding samples the way people from a lab type it: names in short, lists of numbers, typing mistakes, and a state by all of its names."""
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from beetlesgallery.beetles_app.areas import SAMPLES_DOWNLOAD, TAXONOMY_BROWSE
@@ -108,6 +110,17 @@ class PlaceNameTests(BrowseCase):
         self.assertEqual(self.get(self.browser).context["choices"]["state"], ["Florida", "Gulf", "Jiwaka Province"])
         self.assertEqual(self.get(self.insider).context["choices"]["state"], ["Florida State", "Gulf", "Jiwaka Province"])
         self.assertEqual(self.found(state="Florida State"), [5])
+
+    def test_nor_does_it_take_longer_than_one_that_nobody_wrote(self):
+        make_sample(id=20, vial=20, country="Sylvania", stateProvince="Secret", public=False)
+        self.get(self.browser)
+        for name, there in (("country", "Sylvania"), ("state", "Secret")):
+            asked = []
+            for said_as in (there, "Nowhere"):
+                with CaptureQueriesContext(connection) as queries:
+                    self.assertEqual(self.found(**{name: said_as}), [])
+                asked.append(len(queries))
+            self.assertEqual(*asked, name)
 
     def test_the_countries_of_a_species(self):
         found = browse.by_country(browse.narrow(rows := browse.Sample.objects.all(), {}, rows, True, self.boss)[0])

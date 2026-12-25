@@ -1,12 +1,12 @@
 """Where places are: to fill in the rest of one, and to notice a state, a county or coordinates that cannot be right."""
 from django.contrib.messages import get_messages
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
 from . import editing
 from .models import Event
-from .places import called
-from .test_add_pages import ALL_OF_IT, AddPageCase
+from .places import called, is_another
+from .test_add_pages import ALL_OF_IT, MINOR, AddPageCase
 from .test_browse import BrowseCase
 from .test_edit_pages import VIAL, EditPageCase
 from .testing import make_sample
@@ -34,6 +34,13 @@ class CalledTests(TestCase):
         for text in ("", "Old", "New Mill", "Lone Mill"):
             self.assertEqual(called(text), [])
 
+    def test_the_way_that_most_people_write_it(self):
+        """Else the page fills in "PNG" by itself, and then asks about it."""
+        self.there(country="PNG", stateProvince="Jiwaka Prov.", county="Mud")
+        for _ in range(2):
+            make_sample(locality="New Mill", country="Papua New Guinea", stateProvince="Jiwaka", county="Mud District")
+        self.assertEqual(called("Old Mill"), [{"country": "Papua New Guinea", "stateProvince": "Jiwaka", "county": "Mud District"}])
+
     def test_only_a_few(self):
         for country in ("Norway", "Sweden", "Finland", "Denmark"):
             self.there(country=country)
@@ -52,11 +59,10 @@ class StateAndCountyTests(EditPageCase):
         self.there(1, country="Sylvania", stateProvince="Central")
         self.there(1, stateProvince="Florida")   # nobody wrote down the country
         sample = make_sample(vial=1)
-        for country, state, where in (("Mexico", "Florida", "United States"), ("Norway", "Central", "Freedonia or Sylvania")):
+        for country, state, *where in (("Mexico", "Florida", "United States"), ("Norway", "Central", "Freedonia", "Sylvania")):
             self.open(VIAL, sample)
             self.send(country=country, stateProvince=state)
-            self.assertEqual(self.problems(), {"stateProvince": f"So far {state} was always in {where}."})
-            self.assertEqual(self.offers("stateProvince"), [])
+            self.assertEqual((self.problems(), self.offers("country")), ({"country": f"So far {state} was always in {' or '.join(where)}."}, where))
         self.send()   # it is right: there is one there too
         self.assertSaved()
         self.open(VIAL, sample)
@@ -65,14 +71,20 @@ class StateAndCountyTests(EditPageCase):
         for country, state in (("Sylvania", "Central"), ("United States", "Florida"), ("USA", "Florida"), ("Mexico", "Colima"), ("", "Florida")):
             self.open(VIAL, sample)
             self.send(country=country, stateProvince=state)
-            self.assertNotIn("stateProvince", self.page.status_code == 200 and self.problems() or {}, (country, state))
+            self.assertNotIn("was always in", " ".join(self.problems().values()) if self.page.status_code == 200 else "", (country, state))
 
-    def test_the_wrong_one_can_be_the_country(self):
-        self.there(3, country="United States", stateProvince="Florida")
-        sample = make_sample(vial=1, country="United States", stateProvince="Florida")
-        self.open(VIAL, sample)
-        self.send(country="Mexico")
-        self.assertEqual(self.problems(), {"stateProvince": "So far Florida was always in United States."})
+    def test_where_it_asks(self):
+        """At what they did not change: that is most likely still about another place. When it can be the answer, the page offers what was there so far."""
+        self.there(3, country="United States", stateProvince="Florida", county="Clay")
+        self.there(3, country="Canada", stateProvince="Ontario")
+        sample = make_sample(vial=1, country="United States", stateProvince="Florida", county="Clay")
+        for typed, at, said, instead in (({"country": "Mexico"}, "stateProvince", "So far Florida was always in United States.", []),
+                                         ({"stateProvince": "Colima"}, "county", "So far Clay was always in Florida.", []),
+                                         ({"stateProvince": "Ontario", "county": ""}, "country", "So far Ontario was always in Canada.", ["Canada"])):
+            with self.subTest(typed=typed):
+                self.open(VIAL, sample)
+                self.send(**typed)
+                self.assertEqual((self.problems(), self.offers(at)), ({at: said}, instead))
 
     def test_not_after_two_times(self):
         """What this vial itself says now is no reason either."""
@@ -88,8 +100,9 @@ class StateAndCountyTests(EditPageCase):
         sample = make_sample(vial=1, country="United States")
         self.open(VIAL, sample)
         self.send(stateProvince="Ohio", county="Clay County")
-        self.assertEqual(self.problems(), {"county": "So far Clay County was always in Florida."})
-        self.send(stateProvince="Florida")
+        self.assertEqual((self.problems(), self.offers("stateProvince")), ({"stateProvince": "So far Clay County was always in Florida."}, ["Florida"]))
+        self.take("stateProvince", "Florida")
+        self.send()
         self.assertSaved()
 
     def test_one_question_at_a_time(self):
@@ -99,12 +112,98 @@ class StateAndCountyTests(EditPageCase):
         self.send(country="Mexico", stateProvince="Floridaa")
         self.assertEqual((self.problems(), self.offers("stateProvince")), ({"stateProvince": "Others wrote it another way."}, ["Florida"]))
         self.take("stateProvince", "Florida")
-        self.assertEqual(self.problems(), {"stateProvince": "So far Florida was always in United States."})
+        self.assertEqual(self.problems(), {"country": "So far Florida was always in United States."})
         self.send(country="Unted States")
         self.assertEqual([*self.problems()], ["country"])
         self.take("country", "United States")
         self.send()
         self.assertSaved()
+
+
+class AnotherPlaceTests(AddPageCase):
+    """Most new vials are made like the last one, and then something of the last place can stay behind."""
+    def setUp(self):
+        super().setUp()
+        self.there = {"country": "Freedonia", "stateProvince": "North", "county": "Clay", "decimalLatitude": 10, "decimalLongitude": 20}
+        self.last = make_sample(vial=1, species="Fictus minor", individualCount=1, locality="Old Mill", minimumElevationInMeters=0, verbatimCoordinates="N 10, E 20",
+                                eventDate="2017", recordedBy="Doe, Jane", **self.there)
+
+    def one_like_it(self, **typed):
+        self.add_page(like=self.last)
+        self.send(**MINOR, **typed)
+
+    def test_a_place_that_was_always_somewhere_else(self):
+        for number in (2, 3, 4):
+            make_sample(vial=number, locality="New Mill", country="Freedonia", stateProvince="South", county="Mud", decimalLatitude=12, decimalLongitude=20)
+        typed = {"locality": "new mill", "minimumElevationInMeters": "", "verbatimCoordinates": ""}
+        self.one_like_it(**typed)
+        self.assertEqual(self.problems(), {"stateProvince": "So far New Mill was always in South.", "county": "So far New Mill was always in Mud.",
+                                           "coordinates": "This is still the same as for Old Mill."})
+        self.assertEqual([self.offers(name) for name in ("stateProvince", "county", "coordinates")], [["South"], ["Mud"], []])
+        self.take("stateProvince", "South")
+        self.take("county", "Mud")
+        self.assertEqual((self.problems(), self.offers("coordinates")), ({"coordinates": "This is still the same as for Old Mill."}, ["12.0, 20.0"]))
+        self.take("coordinates", "12.0, 20.0")
+        self.send()
+        self.assertEqual(self.page.status_code, 302)
+        event = Event.objects.latest("pk")
+        self.assertEqual((event.locality, event.county, event.stateProvince, event.coordinates), ("New Mill", "Mud", "South", (12, 20)))
+
+    def test_in_another_country(self):
+        for number in (2, 3, 4):
+            make_sample(vial=number, locality="New Mill", country="Norway")
+        self.one_like_it(locality="New Mill")
+        self.assertEqual((self.problems()["country"], self.offers("country")), ("So far New Mill was always in Norway.", ["Norway"]))
+        Event.objects.filter(locality="New Mill").update(country="PNG")
+        for number in range(5, 9):
+            make_sample(vial=number, country="Papua New Guinea")
+        self.one_like_it(locality="New Mill")
+        self.assertEqual(self.offers("country"), ["Papua New Guinea"])   # the way that most people write it
+        Event.objects.filter(vials__number=4).update(locality="")   # with two times nobody knows
+        self.one_like_it(locality="New Mill")
+        self.assertNotIn("country", self.problems())
+
+    def test_what_is_only_right_for_the_last_place(self):
+        """Zero metres is an elevation too."""
+        Event.objects.update(maximumElevationInMeters=5, verbatimElevation="sea level")
+        self.one_like_it(locality="Lake")
+        self.assertEqual(self.problems(), dict.fromkeys(("coordinates", "minimumElevationInMeters", "maximumElevationInMeters", "verbatimCoordinates", "verbatimElevation"),
+                                                        "This is still the same as for Old Mill."))
+        self.assertContains(self.page, " open data-testid=\"rarely\"", count=1)
+        self.send()   # it is right
+        self.assertEqual(self.page.status_code, 302)
+        self.one_like_it(locality="Ford", coordinates="11, 21", minimumElevationInMeters="", maximumElevationInMeters="7", verbatimCoordinates="N 11, E 21", verbatimElevation="")
+        self.assertEqual(self.page.status_code, 302)
+
+    def test_the_same_place_said_another_way(self):
+        for place in ("Old Mill, 3 km N", "Old Mil", "Mill"):
+            self.one_like_it(locality=place)
+            self.assertEqual(self.page.status_code, 302, place)
+
+    def test_in_a_vial_that_is_here_already(self):
+        self.open(VIAL, self.last)
+        self.send(locality="Lake", minimumElevationInMeters="", verbatimCoordinates="")
+        self.assertEqual(self.problems(), {"coordinates": "This is still the same as for Old Mill."})
+        self.send(locality="")   # nobody knows where it was
+        self.assertSaved()
+        self.open(VIAL, self.last)
+        self.send(locality="Lake")   # and now somebody does
+        self.assertSaved()
+
+    def test_one_question_about_the_coordinates(self):
+        self.one_like_it(locality="Lake", country="Norway", minimumElevationInMeters="", verbatimCoordinates="")
+        self.assertEqual(self.problems(), {"coordinates": "This is still the same as for Old Mill."})
+        self.send()   # they are, and then there is something else about them
+        self.assertEqual(self.problems(), {"coordinates": "That does not look like a place in Norway."})
+        self.send()
+        self.assertEqual(self.page.status_code, 302)
+
+
+class IsAnotherTests(SimpleTestCase):
+    def test_which_names_are_of_another_place(self):
+        for place, before, is_it in (("Old Mill, 3 km N", "Old Mill", False), ("Mill", "Old Mill", False), ("old mill", "Old Mill", False), ("Odl Mill", "Old Mill", False), ("Plot 2", "Plot 1", False),
+                                     ("New Mill", "Old Mill", True), ("Lake", "Old Mill", True), ("Mill north", "Mill south", True)):
+            self.assertIs(is_another(place, before), is_it, place)
 
 
 class DistanceTests(AddPageCase):
@@ -146,8 +245,10 @@ class DistanceTests(AddPageCase):
         self.there((29.2, -82.2227), locality="New Mill")
         self.add_page(like=Event.objects.get(locality="Old Mill").vials.get().samples.get())
         self.send(scientificName="Fictus minor", individualCount="1", identifiedBy="Doe, Jane", eventDate="2017", recordedBy="Doe, Jane", locality="new mill")
-        self.assertEqual(self.problems(), {"coordinates": "That is 58 km from where this place was so far."})
+        self.assertEqual(self.problems(), {"coordinates": "This is still the same as for Old Mill."})
         self.assertEqual(self.offers("coordinates"), ["29.2, -82.2227"])
+        self.send()   # they know better, and there is no second question about the same
+        self.assertEqual(self.page.status_code, 302)
 
     def test_far_from_everything_in_the_state(self):
         four = (10, 20), (10, 21), (11, 20), (11, 21)
@@ -214,6 +315,7 @@ class OthersFromThereTests(EditPageCase):
         make_sample(vial=3, eventDate="2019", **old, county="Clay")   # is right already
         make_sample(vial=4, eventDate="2018", **old | {"country": "Sylvania"})   # another place with this name
         make_sample(vial=5, **old, gone_since="2020-01-01T00:00Z")
+        editing.move(make_sample(vial=7, eventDate="2020", **old).pk, 4, self.ann)   # and nothing is left in vial 7
         self.assertEqual(self.said(sample, county="Clay"), self.note("1 other vial", "Old Mill &amp; Co", "Old+Mill+%26+Co"))
         make_sample(vial=6, eventDate="2019", **old, county="Clay")
         self.assertEqual(self.said(sample, locality="New Mill"), self.note("3 other vials", "Old Mill &amp; Co", "Old+Mill+%26+Co"))   # by the old name

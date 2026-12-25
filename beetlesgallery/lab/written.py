@@ -21,7 +21,8 @@ AGAIN = {name for name in COLUMNS if OTHER_NAMES.get(name, name) in WORDS} - {"s
 PEOPLE = ("recordedBy", "associatedCollectors", "identifiedBy")   # the same names are in all of these, more than one with ";" in between
 OFTEN = 3   # what was written this many times is right. Something almost the same, that was not, may be a typing mistake
 ALIKE = 0.85   # and almost is this much (difflib). Tried with the lab's own data: most of what this finds is a mistake
-KINDS_OF_PLACE = set("province provincia prov state estado district dist region prefecture department departamento county co".split())
+KIND_OF_PLACE = re.compile(r"\b(province|provincia|prov|state|estado|district|dist|region|prefecture|department|departamento|county|co)\b"
+                           r"( (de|del|do|da|of)\b)?")
 
 
 def written_before(name):
@@ -39,8 +40,8 @@ def to_choose_from(name):
     before, found = written_before(name), {}
     if name == "project":
         return list(before)
-    if name in PEOPLE:
-        before = before | {one: times for one, times in people().items() if one not in before}
+    if name in PEOPLE:   # by what each of them is called in all three: "Jane Doe" is offered as "Doe, Jane", when most people write that
+        before = dict(sorted((before | people()).items(), key=lambda one: -one[1]))
     mistakes = _mistakes(name, before)
     for text in before:
         if "?" not in text and text not in mistakes:
@@ -75,13 +76,18 @@ def plain(name, text):
     """
     said = re.findall(r"\w+", _without_accents(text))
     if name in ("stateProvince", "county"):
-        said = [word for word in said if word not in KINDS_OF_PLACE] or said
+        said = KIND_OF_PLACE.sub("", " ".join(said)).split() or said
     return letters(" ".join(sorted(said) if name in PEOPLE else said))
 
 
 def meaning(name, text):
     """The same for two texts that mean the same. A country has more than one name: "PNG" is Papua New Guinea."""
     return name == "country" and country_code(text) or plain(name, text)
+
+
+def as_most_write(name, text):
+    """What people write most for what this means: "Papua New Guinea" for "PNG"."""
+    return next((one for one in written_before(name) if meaning(name, one) == meaning(name, text)), text)
 
 
 def _without_accents(text):
@@ -183,16 +189,21 @@ def _as_others_called(text):
     before = people()
     known = {_bare(person): person for person in reversed(before)}   # of two the most used one
 
+    def is_one(text):
+        """Written this way often: the name of one, also with an "and" or two words before and after a comma."""
+        return before.get(known.get(_bare(text)), 0) >= OFTEN
+
     def read(between):
-        persons = [person for some in re.split(between, text) if some.strip() for person in _between_commas(some)]
+        parts = [part for some in text.split(";") for part in ([some] if is_one(some) else re.split(between, some)) if part.strip()]
+        persons = [person for part in parts for person in ([part] if is_one(part) else _between_commas(part))]
         persons = [known.get(_bare(person), person) for person in persons]
         return persons, [_as_usual(person, before) for person in persons]
 
     if not re.search(r"\w", text):   # "&"
         return text, []
-    persons, usual = read(r"(?i)[;/&]|\band\b")
+    persons, usual = read(r"(?i)[/&]|\band\b")
     if not all(person in before or instead or "," in person for person, instead in zip(persons, usual)):   # "and" can be a part of a name
-        persons, usual = read("[;/]")
+        persons, usual = read("/")
     said = "; ".join(persons)
     if len(persons) == 1:
         return said, usual[0]

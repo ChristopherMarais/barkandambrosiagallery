@@ -51,7 +51,7 @@ def edit(request, number, form_class, title, about):
                 "this_beetle": this_beetle, "not_public": sample and not is_new and shown.not_public(sample.vial),
                 "about": "" if form.stopped else words(about, form, its)}
         if form.help_after:   # beside the species
-            box, said = form["scientificName"].value() or "", form.said
+            box, said = (form["scientificName"].value() or "").replace("\0", ""), form.said
             page |= {"tools": elsewhere.tools(request.user, this_beetle, form.vial),
                      "about_species": elsewhere.of_a_name(box, request.user, said.taxon if box == said.scientificName else None)}
         return page
@@ -92,7 +92,7 @@ def edit(request, number, form_class, title, about):
 
 def with_a_link(said, sample):
     """What happened to this beetle, with a link to it when there are others in its vial: a message stands at the top of the page."""
-    if sample.vial.number is None or sample.vial.samples.count() < 2:
+    if sample.vial.samples.count() < 2:
         return said
     return format_html('{} <a href="#record-{}" class="underline hit-area">Show it</a>', said, sample.pk)
 

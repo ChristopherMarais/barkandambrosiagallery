@@ -369,7 +369,7 @@ class QuestionsTests(EditPageCase):
             make_sample(vial=number + 10, locality="Old Mill road, plot 1")
         for field, text in (("stateProvince", "Plot 2"), ("locality", "Old Mill road, plot 2"), ("county", "Claytown"), ("stateProvince", "South Carolina")):
             with self.subTest(field=field, text=text):   # another number, not written often, not that much alike
-                self.open(VIAL, sample)
+                self.open(VIAL, make_sample(vial=None))
                 self.send(**{field: text})
                 self.assertSaved()
 

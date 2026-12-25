@@ -122,6 +122,10 @@ class HandMadeTests(EditPageCase):
             self.open(VIAL, make_sample(vial=1))
             self.send(**{name: "a\0b"})
             self.assertEqual(list(self.problems()), [name])
+        for page in (BEETLE, IDENTIFY, "samples_add_beetle"):   # these look up the species for the links below the box
+            self.open(page, make_sample(vial=1))
+            self.send(scientificName="Fictus\0minor", identifiedBy="Doe, Jane", individualCount="1")
+            self.assertEqual(self.problems(), {"scientificName": "Null characters are not allowed."})
 
     def test_a_beetle_that_nobody_identified(self):
         self.open(IDENTIFY, make_sample(vial=1))

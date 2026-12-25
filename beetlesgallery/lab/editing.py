@@ -301,7 +301,8 @@ def add(sample, changes, by, name=None, once=None):
         sample.save()
         said.sample, said.name = sample, name and names.keep(name)
         said.taxon = said.name and said.name.taxon
-        if any(getattr(said, field) for field in OF_AN_IDENTIFICATION if field not in WHO_AND_WHEN):   # alone, these say nothing
+        about_it = {field for field in OF_AN_IDENTIFICATION if getattr(said, field)}
+        if about_it - {*WHO_AND_WHEN} or about_it & values.keys():   # who and when say nothing when they only came along from the last one
             said.save()
         Update.objects.create(table=Update.BEETLE, number=sample.pk, kind=Update.Kind.ADDED, by=by, once=once)
 

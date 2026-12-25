@@ -2,6 +2,8 @@
 Where places are, by all that was collected before (docs/samples.md, "Questions"): to fill in the rest of a place that is here already, and
 to notice a state, a county or coordinates that cannot be right.
 """
+import re
+
 from django.db.models import Count
 
 from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
@@ -9,9 +11,11 @@ from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_tex
 from . import shown
 from .darwin_core import degrees_apart, degrees_away
 from .models import Event
-from .written import OFTEN, meaning
+from .written import OFTEN, almost, as_most_write, meaning
 
 AROUND = ("country", "stateProvince", "county")   # what a place is in, the largest first
+INSIDE = (*(("locality", around) for around in AROUND), ("stateProvince", "country"), ("county", "stateProvince"))   # what is in what
+OF_ONE_SPOT = ("coordinates", "minimumElevationInMeters", "maximumElevationInMeters", "verbatimCoordinates", "verbatimElevation")
 NEAR = 3       # degrees, for two places in the same part of a country
 OUTSIDE = 25   # degrees from the nearest time zone of a country. In China that is 22 at most
 DEGREE = 111.2     # km
@@ -30,9 +34,8 @@ def called(locality, most=3):
     for where in there.values(*AROUND).annotate(times=Count("pk")).order_by("-times", *AROUND):
         where.pop("times")
         points = there.filter(**where).exclude(decimalLatitude=None).values_list("decimalLatitude", "decimalLongitude")
-        said = {name: value for name, value in where.items() if value}
-        means = {meaning(name, value) for name, value in said.items()}
-        is_new = not any(means <= {meaning(name, value) for name, value in one.items()} for one in found)
+        said = {name: as_most_write(name, value) for name, value in where.items() if value}
+        is_new = not any(said.items() <= one.items() for one in found)
         if said and is_new:   # else it is the same one, with less said about it
             if point := points.annotate(times=Count("pk")).order_by("-times", "decimalLatitude", "decimalLongitude").first():
                 said["coordinates"] = shown.coordinates(point[:2])
@@ -93,17 +96,28 @@ def look_at_distance(said, others):
     return [f"That is {digit_groups_text(round(nearest))} km from {what}.", *instead] if nearest > most else []
 
 
-def look_around(name, said, others):
+def look_around(name, around, said, others):
     """
-    Where this state was so far, when it was written often and never in the country that a form says; or this county, and its state. In
-    a list, and an empty one when nothing is odd.
+    Where this state was so far, when it was written often and never in the country that a form says. The same for a county and its
+    state, and for a place. In a list, the most used one first, and an empty one when nothing is odd.
     """
-    around, where = AROUND[AROUND.index(name) - 1], {}
     if not said.get(name) or not said.get(around):
         return []
-    times = 0
+    if name == "locality":   # there are thousands, and only a few of them have the same letters
+        others = others.filter(locality__iexact=said[name])
+    times, where = 0, {}
     for text, its, count in others.exclude(**{around: ""}).values_list(name, around).annotate(Count("pk")).order_by("-pk__count", around):
         if meaning(name, text) == meaning(name, said[name]):
             times += count
             where.setdefault(meaning(around, its), its)
-    return [*where.values()] if times >= OFTEN and meaning(around, said[around]) not in where else []
+    is_odd = times >= OFTEN and meaning(around, said[around]) not in where
+    return [as_most_write(around, its) for its in where.values()] if is_odd else []
+
+
+def is_another(place, before):
+    """
+    Whether this is the name of another place than the one before. "Old Mill, 3 km N", "Old Mil" and another plot of it are not: people give
+    the coordinates of the middle.
+    """
+    words, others = ({*re.findall(r"[^\W\d_]+", text.casefold())} for text in (place, before))
+    return not (words <= others or others <= words or almost(place, [before]))

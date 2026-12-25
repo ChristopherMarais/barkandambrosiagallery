@@ -91,6 +91,7 @@ class Sexes(Text):
 class WholeNumber(forms.IntegerField):
     """Not type="number": a browser sends nothing for a typing error in one, and then the field would be empty without a word."""
     default_error_messages = {"invalid": "Write a whole number."}
+    re_decimal = re.compile(r"\.0?\s*$")   # 12.0 is a whole number too, but "1.000" is a thousand for many people
     counted = "beetles?|specimens?|individuals?|adults?|larvae|females?|males?|f|m|or so"   # what can come after the number
 
     def meant(self, text):
@@ -102,7 +103,7 @@ class WholeNumber(forms.IntegerField):
     def only_number(text, *after):
         """The number in "about 1 200 beetles", when only that can come after it. Nothing for "-3", "2 or 3" or "5 dozen"."""
         text = " ".join(text.translate(shown.MARKS).casefold().split())
-        text = re.sub(r"(?<![\d.])\d{1,3}(?:[ ,]\d{3})+(?!\d)", lambda found: re.sub("[ ,]", "", found[0]), text)
+        text = re.sub(r"(?<![\d.])[1-9]\d{0,2}(?:[ ,.]\d{3})+(?!\d)", lambda found: re.sub("[ ,.]", "", found[0]), text)
         found = re.fullmatch(rf"[^\d-]*(\d{{1,9}})(?: ?(?:{'|'.join(after)}))?[^\w-]*", text)
         return int(found[1]) if found else None
 
@@ -567,18 +568,26 @@ class VialForm(SampleForm):
         return Event.objects.exclude(pk=self.event.pk)
 
     def look_at_place(self, said, changed):
-        """The state in its country, the county in its state, and the coordinates in all of them. One question for each at a time."""
-        for name, around in (("stateProvince", "country"), ("county", "stateProvince")):
-            if {name, around} & changed and not {name, around} & {*self.errors} and (where := places.look_around(name, said, self.other_events)):
-                self.ask(name, f"So far {said[name]} was always in {' or '.join(where)}.")
-        if not said.get("coordinates"):
-            return
-        if {"coordinates", "country"} & changed and said.get("country"):
-            if (instead := places.look_at_country(said["country"], said["coordinates"], self.other_events)) is not None:
+        """The place in what is around it, the county in its state, that in its country, and the coordinates. One question for each at a time."""
+        for name, around in places.INSIDE:
+            if not {name, around} & changed or {name, around} & {*self.errors}:
+                continue
+            where = places.look_around(name, around, said, self.other_events)
+            if {*where} - {*self.alike.get(around, ())}:   # else they know already that others wrote it that way
+                # The one that they did not change is most likely the wrong one: it was right for another place
+                at, instead = (around, where) if name in changed else (name, [])
+                self.ask(at, f"So far {said[name]} was always in {' or '.join(where)}.", *instead)
+        before, still, spot = self.initial["locality"], set(), said.get("coordinates")
+        if "locality" in changed and places.is_another(said.get("locality", ""), before):
+            still = {name for name in places.OF_ONE_SPOT if said.get(name) not in (None, "")} - changed
+        far = places.look_at_distance(said, self.other_events) if spot and {"coordinates", "locality", "stateProvince", "country"} & changed else []
+        for name in still:
+            self.ask(name, f"This is still the same as for {before}.", *(far[1:] if name == "coordinates" else []))
+        if spot and said.get("country") and {"coordinates", "country"} & changed and "coordinates" not in self.errors:
+            if (instead := places.look_at_country(said["country"], spot, self.other_events)) is not None:
                 self.ask("coordinates", f"That does not look like a place in {said['country']}.", *map(shown.coordinates, instead))
-        if {"coordinates", "country", "stateProvince", "locality"} & changed and "coordinates" not in self.errors:
-            if odd := places.look_at_distance(said, self.other_events):
-                self.ask("coordinates", *odd)
+        if far and "coordinates" not in {*still, *self.errors}:
+            self.ask("coordinates", *far)
 
     def look_at_event(self, said, changed):
         """When another event says the same, the two become one. After a typing mistake that is not what somebody wants."""
@@ -650,7 +659,7 @@ class VialForm(SampleForm):
         if not changed or not was["locality"] or self.only_this:
             return 0
         same = {f"event__{name}": was[name] for name in {"locality", "country", "stateProvince", *changed}}
-        return Vial.objects.filter(samples__gone_since=None, **same).distinct().count()   # its own event says something else by now
+        return Vial.objects.filter(samples__isnull=False, samples__gone_since=None, **same).distinct().count()   # its own event says something else by now
 
 
 def said_in(vial):

@@ -45,7 +45,8 @@ list is shown as it was given, marked "not in our list".
 - **A day in the search box.** A day, a month, a year or a time from one to another among the words ("7 Jun 2017",
   `6/14/2017`, `June 2017`, `2017`) finds what was collected then. It is the longest run of words that reads as one. When it
   can be two days (`6/7/2017`), both count, and the list says so. A sample of which only the month is known is found by the
-  month and not by a day (the filters below count it). A day in a note is found the way it is written there.
+  month and not by a day (the filters below count it). A day in a note is found the way it is written there. The end of a name can look
+  like a month ("Costa del Mar 2019"): then that place in 2019 is found too.
 - **Filters.** Subfamily, tribe, genus and species of our list, "Not in our species list" or "Not identified", country,
   state, collector, host, project, how it was collected, kept in, collected from and until (written like in the forms; a
   sample counts when its own period overlaps, and a day that cannot be read gives the reason, no list and no file), with
@@ -181,7 +182,8 @@ People with "Edit samples" then have these buttons on the page of a vial:
   to another box, if those are still empty and in view. The page says so, and "Empty these again" takes them back. Tried with all
   records of the lab, that is right in 99 of 100. Of several places with one name, and for the coordinates, it takes a click;
   coordinates that are filled in stay. When the place becomes another one, all that came along with it goes, also after the page came
-  back with questions. What somebody changes or empties stays as they left it, and who presses Save saves what they see.
+  back with questions. What somebody changes or empties stays as they left it, and who presses Save saves what they see. When a question is
+  about one of these boxes, the page offers the place again, and one click puts all of them right.
 - **Species.** While somebody types, the page offers entries of our list: first those that begin with these letters, and of those what
   most samples are. "X. ferr" is every species of a genus with X that begins with "ferr". The number of beetles and the sex come right
   after the species, because they are asked for each time.
@@ -189,8 +191,9 @@ People with "Edit samples" then have these buttons on the page of a vial:
   may. Several people have ";" in between, and who pastes them from several cells or lines of a table gets that by itself.
 - **Dates, coordinates and numbers.** 14 Jun 2017, June 2017, 2017, 14-28 Jun 2017, 14.vi.2017 or 6/14/2017. "6/7/2017" is in June for
   some and in July for others, so the page offers both. Coordinates are 29.6516, -82.3248, or N 29.65 W 82.32, or
-  29°39'06"N 82°19'29"W. For "about 20" the page offers 20, and for an elevation of "650 ft" 198, in metres. For "20 Dec" it offers the
-  last one there was, with its year. "Unknown", "n/a" or "?" is the same as an empty box.
+  29°39'06"N 82°19'29"W. For "about 20" the page offers 20, for "1.000" 1000 (a thousand in many countries), and for an elevation of
+  "650 ft" 198, in metres. For "20 Dec" it offers the last one there was, with its year. "Unknown", "n/a" or "?" is the same as an empty
+  box.
 - **A species with a typing error** is found too, also when it is only half typed ("Xylborus aff"). The page says that nothing was
   found, and what is written almost like it. That was tried with one typing error in 800 of our names: 99 in 100 were found.
 - **Nothing gets lost.** Enter goes to the next box, and Ctrl and Enter saves; the bar with the buttons says so. That bar is always in
@@ -208,7 +211,10 @@ People with "Edit samples" then have these buttons on the page of a vial:
   - coordinates that would fit the other places in the country with another sign or the other way round, or that are more than 25
     degrees from the country. Where a country is, the time zone database says (`tzdata`, where the names of the countries come from
     too): it has a city for each time zone;
-  - a state that was always in another country so far, or a county that was always in another state;
+  - a place that was always in another county, state or country so far, a state that was always in another country, or a county that was
+    always in another state. The question stands at what nobody changed: most new vials are made like the last one, and then something of
+    the last place can stay behind;
+  - coordinates or an elevation that are still the same as for the place that was there before;
   - coordinates that are more than 10 km from where this place was so far, or more than 300 km from everything else in the state;
   - the number of a vial that is on images already, when all of these show another species than what is in the vial;
   - a project that is not there yet;
