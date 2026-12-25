@@ -51,8 +51,8 @@ cannot delete it.
 
 Two rules were tried before this was built, on photos whose names were hidden: a longer formula (how rare a species is, how
 unsure IBBI-AI is, whether the names disagree) and this one. This one did as well or better, so the simple one was built.
-Reviewing what IBBI-AI is least sure of first did worse than reviewing in any order. Pests strictly first, without the limit
-in step 2, held up all other species.
+Reviewing what IBBI-AI is least sure of first did worse than reviewing in any order. Pests strictly first would hold up all
+other species, so step 2 has a limit.
 
 ## When it is worked out
 
