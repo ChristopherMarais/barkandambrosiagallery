@@ -4,6 +4,8 @@ import sqlite3
 from html.parser import HTMLParser
 
 from django.contrib.auth import get_user_model
+from django.core.management.color import no_style
+from django.db import connection
 
 from beetlesgallery.beetles_app.models import AreaGrant
 from beetlesgallery.beetles_app.models import Taxon as Species
@@ -41,6 +43,9 @@ def make_sample(vial=None, species=None, public=True, **fields):
         found = Vial.objects.create(number=vial, event=Event.objects.create(**of(Event)), **about)
     assert not fields, f"no place for {', '.join(fields)}"
     sample = Sample.objects.create(vial=found, **own)
+    if "id" in own:   # the next one without a number comes after it. Else that can be number 1 too, in a new database
+        with connection.cursor() as cursor:
+            cursor.execute(*connection.ops.sequence_reset_sql(no_style(), [Sample]))
     if said:
         Identification.objects.create(sample=sample, **said)
     return sample
