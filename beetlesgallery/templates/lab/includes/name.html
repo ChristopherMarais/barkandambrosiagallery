@@ -2,7 +2,8 @@
 <li class="px-4 py-3" data-name="{{ name.pk }}"{% if counts %} data-counts="{{ counts }}"{% endif %} tabindex="-1">
   <div class="flex items-baseline justify-between gap-4">
     <h2 class="min-w-0 break-words text-base font-semibold text-gray-900">{{ name.name|scientific:name.rank }}</h2>
-    <a href="{% url 'samples' %}?name={{ name.pk }}" class="shrink-0 text-sm text-gray-500 underline decoration-gray-300 hover:text-gray-800 hit-area" data-testid="its-samples">{{ name.samples|digit_groups_text }} sample{{ name.samples|pluralize }}</a>
+    {% if name.seen and name.seen == name.samples %}<a href="{% url 'samples' %}?name={{ name.pk }}" class="shrink-0 text-sm text-gray-500 underline decoration-gray-300 hover:text-gray-800 hit-area" data-testid="its-samples">{{ name.samples|digit_groups_text }} sample{{ name.samples|pluralize }}</a>
+    {% else %}<span class="shrink-0 text-sm text-gray-500" data-testid="its-samples">{{ name.samples|digit_groups_text }} sample{{ name.samples|pluralize }}{% if name.seen %}, <a href="{% url 'samples' %}?name={{ name.pk }}" class="underline decoration-gray-300 hover:text-gray-800 hit-area">{{ name.seen|digit_groups_text }} public</a>{% endif %}</span>{% endif %}
   </div>
   {% if name.also %}<p class="text-sm text-gray-500 break-words">The lab also has it as {{ name.also|scientific:name.rank }}</p>{% endif %}
   <p class="text-sm text-amber-800" role="alert" data-problem>{{ problem }}</p>

@@ -12,10 +12,12 @@ from django.urls import reverse
 from django.utils.html import strip_tags
 
 from beetlesgallery.beetles_app import areas
-from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_EDIT, SAMPLES_LOAD, SAMPLES_PRIVATE, TAXONOMY_BROWSE
+from beetlesgallery.beetles_app.areas import (
+    SAMPLES_BROWSE, SAMPLES_DOWNLOAD, SAMPLES_EDIT, SAMPLES_LOAD, SAMPLES_NAMES, SAMPLES_PRIVATE, TAXONOMY_BROWSE)
 from beetlesgallery.beetles_app.models import AreaGrant
+from beetlesgallery.beetles_app.site_sections import BY_KEY, menu_sections, section_url, visible_tabs
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
-from beetlesgallery.lab import name_views, names
+from beetlesgallery.lab import name_views, names, urls
 from beetlesgallery.lab.models import Name
 from beetlesgallery.lab.rows import Row, put_rows
 from beetlesgallery.lab.test_names import ID, ours
@@ -33,8 +35,8 @@ def text(page):
 class NamesPageCase(PageBehaviourCase):
     def setUp(self):
         super().setUp()
-        self.editor = person("editor", SAMPLES_EDIT)
-        self.client.force_login(self.editor)
+        self.decider = person("decider", SAMPLES_NAMES)   # and nothing else
+        self.client.force_login(self.decider)
         ours("Fictus minor", older={"Vetus parvus": "Elder, 1850"})
         ours("Fictus sp. undetermined", author="Fictus sp. undetermined")
 
@@ -64,23 +66,58 @@ class AccessTests(NamesPageCase):
         self.at_lab(1, "Fictus minorr")
         self.client.logout()
         self.assertRedirectsToLogin(self.client.get(URL))
-        for user in (self.user, self.staff, person("reader", SAMPLES_BROWSE), person("lab", SAMPLES_PRIVATE), person("loader", SAMPLES_LOAD)):
+        editor = person("editor", SAMPLES_EDIT)   # who edits samples does not decide by that alone
+        others = [person(f"with {key}", key) for key in (SAMPLES_BROWSE, SAMPLES_PRIVATE, SAMPLES_DOWNLOAD, SAMPLES_LOAD)]
+        for user in (self.user, self.staff, editor, *others):
             self.client.force_login(user)
             self.assertEqual(self.client.get(URL).status_code, 403, user)
-            self.assertEqual(self.client.get(reverse("samples_species"), {"q": "fictus"}).status_code, 403, user)
+            self.assertEqual(self.client.get(reverse("samples_species"), {"q": "fictus"}).status_code, 200 if user == editor else 403, user)   # for the forms
             self.assertEqual(self.say(1, taxon=ID + "Fictus minor").status_code, 403, user)
         self.assertIsNone(Name.objects.get().taxon_id)
-        for user in (self.editor, self.superuser):
+        for user in (self.decider, self.superuser):
             self.client.force_login(user)
             self.assertIn("no-store", self.client.get(URL)["Cache-Control"])
             self.assertEqual(self.client.get(reverse("samples_species"), {"q": "fictus"}).status_code, 200)
 
-    def test_editing_comes_with_seeing_all_samples_but_not_with_loading(self):
-        self.assertTrue(areas.has_area(self.editor, SAMPLES_BROWSE) and areas.has_area(self.editor, SAMPLES_PRIVATE))
-        self.assertFalse(areas.has_area(self.editor, SAMPLES_LOAD))
+    def test_editing_comes_with_seeing_all_samples_but_not_with_loading_or_deciding(self):
+        editor = person("editor", SAMPLES_EDIT)
+        self.assertTrue(areas.has_area(editor, SAMPLES_BROWSE) and areas.has_area(editor, SAMPLES_PRIVATE))
+        self.assertFalse(areas.has_area(editor, SAMPLES_LOAD) or areas.has_area(editor, SAMPLES_NAMES))
         self.assertFalse(areas.has_area(person("lab", SAMPLES_PRIVATE), SAMPLES_EDIT))
         make_sample(public=False)
-        self.assertEqual(visible_samples(self.editor).count(), 1)
+        self.assertEqual(visible_samples(editor).count(), 1)
+
+    def test_who_only_decides_gets_no_other_page_of_the_section(self):
+        """Each address, also one that is added later: it is refused, unless somebody writes it down here."""
+        make_sample(id=1, vial=1, species="Fictus minor")
+        self.assertEqual(visible_samples(self.decider).count(), 0)
+        refused = [one for one in urls.urlpatterns if one.name not in ("samples_names", "samples_name", "samples_species")]
+        self.assertGreater(len(refused), 15)
+        for one in refused:
+            address = reverse(one.name, args=[1] * len(one.pattern.converters))
+            for answer in (self.client.get(address), self.client.post(address)):
+                if one.name == "samples_switch_day":   # only for superusers: everybody else is asked to sign in as one
+                    self.assertRedirectsToLogin(answer)
+                else:
+                    self.assertEqual(answer.status_code, 403, one.name)
+
+    def test_the_section_leads_who_only_decides_to_this_page(self):
+        samples = BY_KEY["samples"]
+        self.assertIn(samples, menu_sections(self.decider))
+        self.assertEqual((section_url(samples, self.decider), [tab.key for tab in visible_tabs(samples, self.decider)]), (URL, ["names"]))
+        self.assertNotIn(samples, menu_sections(self.user))
+        self.assertContains(self.client.get("/"), f'href="{URL}"')
+        self.assertNotContains(self.client.get(URL), 'data-testid="tab-samples-')   # one page: no strip of tabs
+
+    def test_the_search_says_nothing_about_samples_to_who_only_decides(self):
+        make_sample(species="Fictus minor"), make_sample(species="Fictus minor", public=False)
+        both = person("both", SAMPLES_NAMES, SAMPLES_BROWSE)
+        for user, says in ((self.decider, False), (both, True)):
+            self.client.force_login(user)
+            found = text(self.client.get(reverse("samples_species"), {"q": "fictus minor", "decide": "1"}).content.decode())
+            self.assertIn("Fictus minor Nobody, 1900", found)
+            self.assertEqual("1 sample" in found, says, found)
+            self.assertNotIn("2 samples", found)
 
 
 class ListTests(NamesPageCase):
@@ -105,7 +142,6 @@ class ListTests(NamesPageCase):
             "Papilionidae 1 sample Not found. Not in our list Search our list",
         ])
         self.assertEqual(self.counts(), (6, 0, 1))
-        self.assertContains(self.answer, f'href="{reverse("samples")}?name=3"')   # to its samples
 
     def test_who_decides_can_look_at_a_species_first(self):
         """Beside this page, at each one that the name can be, and at the one that it is."""
@@ -120,7 +156,7 @@ class ListTests(NamesPageCase):
         there = {"decide": ["made-up%20Fictus%20minor", "made-up%20Alius%20parvus"], "found": ["made-up%20Alius%20parvus"]}
         self.assertEqual({which: looks(which) for which in there}, there)
         self.assertIn('aria-label="Look at Alius parvus in the Taxonomy browser"', self.say(1, taxon=ID + "Alius parvus").content.decode())
-        AreaGrant.objects.create(user=self.editor, area=TAXONOMY_BROWSE, allowed=False)
+        AreaGrant.objects.create(user=self.decider, area=TAXONOMY_BROWSE, allowed=False)
         self.assertEqual((looks("decided"), looks("found")), ([], []))
         self.assertNotIn("Look at ", self.say(1, undo="1").content.decode())
 
@@ -135,8 +171,8 @@ class ListTests(NamesPageCase):
             "Fictus 1 sample Fictus sp. undetermined Only the group is known Change",
             "Vetus parvus 1 sample Fictus minor Nobody, 1900 An older name Change"])
         decided = self.rows(show="decided")
-        self.assertRegex(decided[0], r"^Fictus minorr 1 sample Fictus minor Nobody, 1900 editor, \d+ \w+ \d{4} Undo Change ")
-        self.assertRegex(decided[1], r"^Papilio absens 1 sample Not in our species list editor, \d+ \w+ \d{4} Undo Change Search our list$")
+        self.assertRegex(decided[0], r"^Fictus minorr 1 sample Fictus minor Nobody, 1900 decider, \d+ \w+ \d{4} Undo Change ")
+        self.assertRegex(decided[1], r"^Papilio absens 1 sample Not in our species list decider, \d+ \w+ \d{4} Undo Change Search our list$")
         self.assertEqual(self.counts(), (0, 2, 2))
         self.assertEqual(self.rows(), [])
         self.assertContains(self.answer, "Nothing to decide")
@@ -193,6 +229,48 @@ class ListTests(NamesPageCase):
             self.rows(since=since)
 
 
+class NumberTests(NamesPageCase):
+    """How many samples have a name: all of them, because all follow. The link is only to those that somebody may see."""
+
+    def shown(self, user, which="decide"):
+        """{a name: (what it says about its samples, {the words of a link: how many samples are behind it})}"""
+        self.client.force_login(user)
+        found = {}
+        for row in re.findall(r"<li [^>]*data-name=.*?</li>", self.client.get(URL, {"show": which}).content.decode(), re.S):
+            says = re.search(r'<(a|span) [^>]*data-testid="its-samples">.*?</\1>', row, re.S)[0]
+            found[text(row).partition(" sample")[0].rpartition(" ")[0]] = text(says), {
+                text(words): self.client.get(html.unescape(address)).context["page"].paginator.count
+                for address, words in re.findall(r'<a href="([^"]+)"[^>]*>(.*?)</a>', says, re.S)}
+        return found
+
+    def test_the_link_is_to_what_somebody_may_see(self):
+        self.at_lab(1, "Papilio absens", samples=3)   # none of them is public
+        self.at_lab(2, "Papilio novus", samples=2)
+        make_sample(name=Name.objects.get(pk=2))
+        self.at_lab(3, "Papilio parvus", samples=0)
+        make_sample(name=Name.objects.get(pk=3))
+        only_names = {"Papilio absens": ("3 samples", {}), "Papilio novus": ("3 samples", {}), "Papilio parvus": ("1 sample", {})}
+        self.assertEqual(self.shown(self.decider), only_names)
+        self.assertEqual(self.shown(person("reader", SAMPLES_NAMES, SAMPLES_BROWSE)), only_names | {
+            "Papilio novus": ("3 samples, 1 public", {"1 public": 1}), "Papilio parvus": ("1 sample", {"1 sample": 1})})
+        self.assertEqual(self.shown(person("lab", SAMPLES_NAMES, SAMPLES_PRIVATE)), {
+            "Papilio absens": ("3 samples", {"3 samples": 3}), "Papilio novus": ("3 samples", {"3 samples": 3}),
+            "Papilio parvus": ("1 sample", {"1 sample": 1})})
+
+    def test_it_stays_like_that_when_somebody_decides(self):
+        self.at_lab(1, "Papilio absens", samples=2)
+        make_sample(name=Name.objects.get(pk=1))
+        self.assertNotIn("?name=1", self.say(1, taxon="").content.decode())
+        self.client.force_login(person("reader", SAMPLES_NAMES, SAMPLES_BROWSE))
+        self.assertIn("3 samples, 1 public", text(self.say(1, Name.objects.get(pk=1).stamp, undo="1").content.decode()))
+
+    def test_a_name_without_samples_leads_nowhere(self):
+        self.at_lab(1, "Papilio absens")
+        self.say(1, taxon="")
+        Name.objects.get(pk=1).identifications.update(name=None)
+        self.assertEqual(self.shown(self.superuser, "decided"), {"Papilio absens": ("0 samples", {})})
+
+
 class SayTests(NamesPageCase):
     def test_say_what_it_is(self):
         self.at_lab(1, "Fictus minorr")
@@ -200,8 +278,8 @@ class SayTests(NamesPageCase):
         answer = self.say(1, taxon=ID + "Fictus minor")
         name = Name.objects.get(pk=1)
         self.assertEqual((name.taxon_id, name.decided_by, set(name.identifications.values_list("taxon", flat=True))),
-                         (ID + "Fictus minor", self.editor, {ID + "Fictus minor"}))
-        self.assertTrue(text(answer.content.decode()).startswith("Fictus minorr 1 sample Fictus minor Nobody, 1900 editor,"))
+                         (ID + "Fictus minor", self.decider, {ID + "Fictus minor"}))
+        self.assertTrue(text(answer.content.decode()).startswith("Fictus minorr 1 sample Fictus minor Nobody, 1900 decider,"))
         self.assertEqual(json.loads(answer.context["counts"]), {"decide": 1, "decided": 1, "found": 0})
         answer = self.say(1, name.stamp, undo="1")
         self.assertIn("Not found, but it looks like:", text(answer.content.decode()))
@@ -212,7 +290,7 @@ class SayTests(NamesPageCase):
         self.say(1, taxon=ID + "Fictus minor")
         answer = self.say(1, taxon="")
         self.assertContains(answer, "This was decided in the meantime.")
-        self.assertIn("Fictus minor Nobody, 1900 editor,", text(answer.content.decode()))
+        self.assertIn("Fictus minor Nobody, 1900 decider,", text(answer.content.decode()))
         self.assertEqual(Name.objects.get().taxon_id, ID + "Fictus minor")
 
     def test_answers_that_are_not_possible(self):

@@ -12,7 +12,8 @@ The code asks one question, `has_area(user, key)` (`beetles_app/areas.py`):
    needs another: taking "Browse samples" away takes "See private samples" away too, even if that one was given (`NEEDED`).
 3. The person was given a switch that includes this one: yes. (Editing names and records includes boxes; bulk
    validation includes validating one at a time; seeing private samples includes browsing them, downloading, editing or
-   loading samples includes both, and loading includes downloading.)
+   loading samples includes both, and loading includes downloading. Deciding about the lab's names comes with none of
+   these.)
 4. Otherwise the switch's **default** for the whole site:
    - "Visitors too": yes for everybody, signed in or not;
    - "Every account": yes for a signed-in account;

@@ -1,4 +1,7 @@
-"""Samples, Names: which entry of our species list a name on a sample is (docs/samples.md). The work is done in names.py."""
+"""
+Samples, Names: which entry of our species list a name on a sample is (docs/samples.md). The work is done in names.py. The people who
+decide need not see any sample: of private ones they get the names and how many there are, and nothing else.
+"""
 import json
 from collections import defaultdict
 from datetime import UTC, datetime
@@ -12,7 +15,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
-from beetlesgallery.beetles_app.areas import SAMPLES_EDIT, TAXONOMY_BROWSE, area_required, has_area
+from beetlesgallery.beetles_app.areas import SAMPLES_EDIT, SAMPLES_NAMES, TAXONOMY_BROWSE, area_required, has_area
 from beetlesgallery.beetles_app.models import Synonym, Taxon
 
 from . import elsewhere, names
@@ -20,6 +23,7 @@ from .at_the_lab import NAMES
 from .locking import BUSY, Busy
 from .models import Name
 from .rows import rows_with
+from .visible import visible_samples
 
 PER_PAGE = 50
 LISTS = {   # {which: (its label, the sentence above it)}
@@ -28,7 +32,7 @@ LISTS = {   # {which: (its label, the sentence above it)}
     "found": ("Found", "The names that were found in our species list for sure."),
 }
 
-# How many samples have a name now
+# How many samples have a name now: all of them, because they all follow what somebody decides
 SAMPLES = Count("identifications", filter=Q(identifications__is_current=True, identifications__sample__gone_since=None))
 
 
@@ -49,9 +53,13 @@ def counts():
     return {which: in_list(which).count() for which in LISTS}
 
 
-def with_entries(found):
-    """These names, each with the lab's own row, its entry in our list, and the entries that it can be with the reason why."""
+def with_entries(found, user):
+    """
+    These names, each with the lab's own row, its entry in our list, the entries that it can be with the reason why, and how many of its
+    samples this person may see.
+    """
     found = list(found)
+    seen = dict(visible_samples(user).filter(current__name__in=found).values_list("current__name").annotate(Count("pk")))
     at_lab = rows_with(NAMES, [name.pk for name in found])
     ours = Taxon.objects.in_bulk({one for name in found for one in (name.taxon_id, *name.candidates) if one}, field_name="valid_species_id")
     older = defaultdict(list)
@@ -60,7 +68,7 @@ def with_entries(found):
         older[species_id].append(" ".join(filter(None, name)))
     for name in found:
         row = at_lab[name.pk].values if name.pk in at_lab else {}
-        name.rank = names.filled(row, "taxonRank").lower()
+        name.rank, name.seen = names.filled(row, "taxonRank").lower(), seen.get(name.pk, 0)
         name.entry = ours.get(name.taxon_id)
         name.offers = [(ours[one], names.older_name(name.name, ours[one], older[one])) for one in name.candidates
                        if one in ours and one != name.taxon_id]
@@ -78,7 +86,7 @@ def opened_at(request):
 
 
 @never_cache
-@area_required(SAMPLES_EDIT)
+@area_required(SAMPLES_NAMES)
 @require_GET
 def samples_names(request):
     which, said = request.GET.get("show"), " ".join(request.GET.get("q", "").replace("\0", "").split())
@@ -88,11 +96,11 @@ def samples_names(request):
     page = Paginator(found.filter(names.typed("name", said)) if said else found, PER_PAGE).get_page(request.GET.get("page"))
     return render(request, "lab/names.html", {
         "lists": [(key, LISTS[key][0], count) for key, count in counts().items()], "which": which, "about": LISTS[which][1],
-        "said": said, "page": page, "names": with_entries(page), "link": has_area(request.user, TAXONOMY_BROWSE),
+        "said": said, "page": page, "names": with_entries(page, request.user), "link": has_area(request.user, TAXONOMY_BROWSE),
     })
 
 
-@area_required(SAMPLES_EDIT)
+@area_required(SAMPLES_NAMES)
 @require_POST
 def samples_name(request, pk):
     """Somebody says what a name is. The answer is the name as it is now, to take its place in the list."""
@@ -114,12 +122,12 @@ def samples_name(request, pk):
         if problem:
             messages.error(request, problem)
         return redirect("samples_names")
-    [name] = with_entries(Name.objects.select_related("decided_by").annotate(samples=SAMPLES).filter(pk=pk))
+    [name] = with_entries(Name.objects.select_related("decided_by").annotate(samples=SAMPLES).filter(pk=pk), request.user)
     return render(request, "lab/includes/name.html", {
         "name": name, "problem": problem, "counts": json.dumps(counts()), "link": has_area(request.user, TAXONOMY_BROWSE)})
 
 
-@area_required(SAMPLES_EDIT)
+@area_required((SAMPLES_NAMES, SAMPLES_EDIT))   # the forms ask here too
 @require_GET
 def samples_species(request):
     """

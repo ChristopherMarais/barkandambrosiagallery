@@ -128,7 +128,7 @@ class FromFileToSamplesTests(LoadPageCase):
         bring_in_task(load.pk)
         page = self.client.get(reverse("samples_load", args=[load.pk]))
         self.assertContains(page, says)
-        self.assertNotContains(page, 'data-testid="to-names"')   # that takes "Edit samples"
+        self.assertNotContains(page, 'data-testid="to-names"')   # that takes "Decide names"
         self.client.force_login(self.superuser)
         self.assertContains(self.client.get(reverse("samples_load", args=[load.pk])), 'data-testid="to-names"')
 

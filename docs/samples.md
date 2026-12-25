@@ -10,7 +10,8 @@ when and by whom it was collected. The samples are not public. Only people a sup
 | Browse samples | The section, with the samples that are public |
 | See private samples | Also the samples that are not public, and the lab notes. Includes browsing |
 | Download samples | What a search finds as a table for Excel. Includes seeing private samples, because it has all that is said about them |
-| Edit samples | Add, correct, move and remove samples, and say which of our species a name is. Includes seeing private samples |
+| Edit samples | Add, correct, move and remove samples. Includes seeing private samples |
+| Decide names | The page Names: say once which of our species a name of the lab is, for all samples with it. Shows the names of private samples too, and how many there are, but not those samples. Comes with none of the others, and none of them comes with it |
 | Load samples | Load a copy of the lab's database, and take all samples out as a file. Includes downloading and seeing private samples, because those files have all of them |
 
 - Only a superuser can give these, one person at a time. They cannot be opened to every account, and an access request
@@ -19,6 +20,8 @@ when and by whom it was collected. The samples are not public. Only people a sup
 - Somebody without "See private samples" gets no hint that there are more: a private sample is left out of lists,
   searches, links and numbers. The list tells them that they see the samples that are public and whom to ask for the others, whether
   there are any or not.
+- The one exception is the page Names. What somebody decides there counts for all samples with a name, so people with "Decide names"
+  get all names and how many samples have each. Nothing else about a private sample is on that page.
 - A vial is public from a certain day, or not at all. The beetles in it are as public as the vial. One that was removed, here
   or at the lab, is never public.
 - The backups of the database (`.github/workflows/backup.yaml`) have all samples in them, the private ones and the lab notes
@@ -61,7 +64,7 @@ list is shown as it was given, marked "not in our list".
 - **One place.** `?place=Old+Mill` shows all samples from exactly this place, whatever its capitals and spaces. The place on the page
   of a vial leads there, together with its state and country.
 - **One name of the lab.** `?name=12` shows all samples with that name of the lab's own list. The numbers of samples in
-  Samples, Names are links to it.
+  Samples, Names are links to it, for who may see those samples: "12 samples, 3 public" leads to the three.
 - **Order.** Newest or oldest vial, species, collected latest, country, and with "See private samples" "Updated last": by
   the latest save here of the beetle or its vial.
 - The search and the filters are in the address, so a list can be bookmarked or sent to somebody.
@@ -387,7 +390,8 @@ with the name, in `lab_name`, and all samples with that name follow. Our own lis
 | Almost the same: another ending, a typing error, or another genus of the same tribe | A person decides |
 | Nothing | A person decides. The only suggestion is the group that the lab has it in |
 
-**Samples, Names** has these names in three lists: To decide, Decided and Found. It takes the switch "Edit samples".
+**Samples, Names** has these names in three lists: To decide, Decided and Found. It takes the switch "Decide names", and works as
+soon as a copy is loaded, also before the switch day.
 
 - One answer for each name: a suggestion, an entry found with "Search our list", or "Not in our list". It can be undone, and
   what was found for sure can be changed too. Who decided what, and when, is kept (`lab_historicalname`).

@@ -55,8 +55,8 @@ GAME_PLAY, GAME_FLAG, GAME_STATISTICS, GAME_UNLOCKS, GAME_EXPERTISE, GAME_HISTOR
     "game_play", "game_flag", "game_statistics", "game_unlocks", "game_expertise", "game_history", "game_admin",
 )
 MY_DATA, ACCESS_REQUESTS = "my_data", "access_requests"
-SAMPLES_BROWSE, SAMPLES_PRIVATE, SAMPLES_DOWNLOAD, SAMPLES_EDIT, SAMPLES_LOAD = (
-    "samples_browse", "samples_private", "samples_download", "samples_edit", "samples_load",
+SAMPLES_BROWSE, SAMPLES_PRIVATE, SAMPLES_DOWNLOAD, SAMPLES_EDIT, SAMPLES_NAMES, SAMPLES_LOAD = (
+    "samples_browse", "samples_private", "samples_download", "samples_edit", "samples_names", "samples_load",
 )
 PATHOGENS_VIEW, PATHOGENS_DOWNLOAD, PATHOGENS_PROPOSALS = (
     "pathogens_view", "pathogens_download", "pathogens_proposals",
@@ -175,7 +175,9 @@ SWITCHES = (
            "samples", "browse", TICKED, SITE_TOOLS, site_tool=True),
     Switch(SAMPLES_DOWNLOAD, "Download samples", "Download what a search in the samples finds as a table for Excel (includes seeing private samples).",
            "samples", "browse", TICKED, SITE_TOOLS, site_tool=True),
-    Switch(SAMPLES_EDIT, "Edit samples", "Add, correct, move and remove samples, and say which of our species a name is (includes seeing private samples).",
+    Switch(SAMPLES_EDIT, "Edit samples", "Add, correct, move and remove samples (includes seeing private samples).",
+           "samples", "browse", TICKED, SITE_TOOLS, site_tool=True),
+    Switch(SAMPLES_NAMES, "Decide names", "Say once which of our species a name of the lab is, for all samples with it. Shows the names of private samples too, and how many there are, but not those samples.",
            "samples", "names", TICKED, SITE_TOOLS, site_tool=True),
     Switch(SAMPLES_LOAD, "Load samples", "Load a copy of the lab's database, after a check of what it updates, and take samples out (includes downloading and seeing private samples).",
            "samples", "data", TICKED, SITE_TOOLS, site_tool=True),
@@ -249,6 +251,7 @@ REQUESTABLE = [s.key for s in SWITCHES if s.default == TICKED and not s.site_too
 # Areas that come with another one: editing names and records includes boxes; bulk validation includes validating one at a time;
 # Facts from publications includes all seven per-category fact editing switches; seeing private samples includes browsing, and
 # downloading, editing and loading samples each include both. Loading includes downloading: it also takes all samples out.
+# Deciding names comes with none of these, and none of these comes with it (owner, 25 Dec 2026).
 INCLUDED = {
     BOXES: {ANNOTATE},
     VALIDATE: {BULK_VALIDATE},

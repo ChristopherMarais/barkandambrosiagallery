@@ -1,7 +1,7 @@
 """
 Who sees which samples (docs/samples.md). Whatever lists, counts, finds, links or sends samples starts here, so that a
 private sample does not show up anywhere for somebody without "See private samples": not even as a number. Nor does one that
-was removed, unless the page asks for those too.
+was removed, unless the page asks for those too. (Who decides about names sees them, and how many samples have each: name_views.py.)
 """
 from django.db.models import FilteredRelation, Q
 from django.utils import timezone

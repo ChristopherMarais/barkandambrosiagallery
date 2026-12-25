@@ -44,7 +44,7 @@
   {% elif load.state == "loaded" %}
   <div class="flex flex-wrap gap-2">
     <a href="{% url 'samples' %}" class="btn-secondary hit-area">Browse samples</a>
-    {% if areas.samples_edit and load.report.made.names_to_decide %}<a href="{% url 'samples_names' %}" class="btn-secondary hit-area" data-testid="to-names">Names to decide</a>{% endif %}
+    {% if areas.samples_names and load.report.made.names_to_decide %}<a href="{% url 'samples_names' %}" class="btn-secondary hit-area" data-testid="to-names">Names to decide</a>{% endif %}
   </div>
   {% endif %}
 

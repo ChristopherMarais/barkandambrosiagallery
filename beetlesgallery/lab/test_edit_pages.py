@@ -18,6 +18,7 @@ from . import editing, forms, shown
 from .edit_views import CLOSED
 from .locking import BUSY, Busy
 from .models import LONG_AGO, Event, Identification, Name, Project, Sample, SwitchDay, Update, Vial
+from .name_views import in_list
 from .testing import Form, make_sample, make_species, person
 
 VIAL, BEETLE, IDENTIFY = "samples_edit_vial", "samples_edit_beetle", "samples_identify"
@@ -498,8 +499,7 @@ class QuestionsTests(EditPageCase):
         self.send()   # it stays, and waits for somebody to decide
         self.assertSaved()
         self.assertEqual((Identification.objects.get().taxon, Name.objects.get(name="Fictus novus").taxon), (None, None))
-        names = self.client.get(reverse("samples_names"))
-        self.assertContains(names, "Fictus novus")
+        self.assertEqual([name.name for name in in_list("decide")], ["Fictus novus"])
         self.open(BEETLE, make_sample(vial=2))
         self.send(scientificName="Fictus novus")   # that it is not in our list is known by now
         self.assertSaved()

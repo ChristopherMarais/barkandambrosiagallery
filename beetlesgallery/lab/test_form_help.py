@@ -231,6 +231,7 @@ class NothingCorrectedTests(AddPageCase):
 
     def test_nor_in_a_search(self):
         make_sample(vial=1)
+        self.client.force_login(self.superuser)
         for address in (reverse("samples"), reverse("samples_names")):
             self.assertRegex(self.client.get(address).content.decode(), r'<form [^>]*autocorrect="off" spellcheck="false"[^>]*>\s*(<div[^>]*>\s*|<input type="hidden"[^>]*>\s*)*<input type="search"')
 
