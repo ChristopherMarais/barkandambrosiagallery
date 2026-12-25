@@ -200,6 +200,8 @@ class PagingTests(BrowseCase):
         self.assertEqual(len(response.context["lines"]), 50)
         self.assertContains(response, "?country=Freedonia&amp;sort=oldest&amp;page=2")
         self.assertEqual(self.found(country="Freedonia", sort="oldest", page="2"), [51, 52, 53, 54, 55])
+        chips = self.get(self.browser, country="Freedonia", sort="oldest", page="2").context["chips"]
+        self.assertEqual([chip["without"] for chip in chips], ["sort=oldest"])   # another list begins at its first page
 
 
 class WhoSeesTheListTests(BrowseCase):

@@ -133,8 +133,8 @@ class AnotherPlaceTests(AddPageCase):
         self.send(**MINOR, **typed)
 
     def test_a_place_that_was_always_somewhere_else(self):
-        for number in (2, 3, 4):
-            make_sample(vial=number, locality="New Mill", country="Freedonia", stateProvince="South", county="Mud", decimalLatitude=12, decimalLongitude=20)
+        for number, place in enumerate(("New Mill", "New Mill", "new mill"), 2):
+            make_sample(vial=number, locality=place, country="Freedonia", stateProvince="South", county="Mud", decimalLatitude=12, decimalLongitude=20)
         typed = {"locality": "new mill", "minimumElevationInMeters": "", "verbatimCoordinates": ""}
         self.one_like_it(**typed)
         self.assertEqual(self.problems(), {"stateProvince": "So far New Mill was always in South.", "county": "So far New Mill was always in Mud.",
@@ -201,7 +201,7 @@ class AnotherPlaceTests(AddPageCase):
 
 class IsAnotherTests(SimpleTestCase):
     def test_which_names_are_of_another_place(self):
-        for place, before, is_it in (("Old Mill, 3 km N", "Old Mill", False), ("Mill", "Old Mill", False), ("old mill", "Old Mill", False), ("Odl Mill", "Old Mill", False), ("Plot 2", "Plot 1", False),
+        for place, before, is_it in (("Old Mill, 3 km N", "Old Mill", False), ("mill", "Old Mill", False), ("Odl Mill", "Old Mill", False), ("Plot 2", "Plot 1", False),
                                      ("New Mill", "Old Mill", True), ("Lake", "Old Mill", True), ("Mill north", "Mill south", True)):
             self.assertIs(is_another(place, before), is_it, place)
 
@@ -224,6 +224,8 @@ class DistanceTests(AddPageCase):
             self.add(coordinates=typed)
             self.assertEqual((self.problems(), self.offers("coordinates")),   # the nearest first
                              ({"coordinates": f"That is {far} km from where this place was so far."}, instead))
+        self.add(coordinates="29.7237, 82.2227")   # that is far away too, but one question is enough
+        self.assertEqual((self.problems(), self.offers("coordinates")), ({"coordinates": "That does not look like a place in Freedonia."}, ["29.7237, -82.2227"]))
         self.take("coordinates", "29.7237, -82.2227")
         self.send()
         self.assertSaved("Saved as vial 1. Write this number on it.")
@@ -241,12 +243,12 @@ class DistanceTests(AddPageCase):
 
     def test_another_place_with_the_same_coordinates(self):
         """Who goes on with a vial like the last one, and only writes another place."""
-        self.there((29.7237, -82.2227), locality="Old Mill")
+        self.there((29.7237, -82.2227), locality="Old Mill", minimumElevationInMeters=40)
         self.there((29.2, -82.2227), locality="New Mill")
         self.add_page(like=Event.objects.get(locality="Old Mill").vials.get().samples.get())
         self.send(scientificName="Fictus minor", individualCount="1", identifiedBy="Doe, Jane", eventDate="2017", recordedBy="Doe, Jane", locality="new mill")
-        self.assertEqual(self.problems(), {"coordinates": "This is still the same as for Old Mill."})
-        self.assertEqual(self.offers("coordinates"), ["29.2, -82.2227"])
+        self.assertEqual(self.problems(), dict.fromkeys(("coordinates", "minimumElevationInMeters"), "This is still the same as for Old Mill."))
+        self.assertEqual((self.offers("coordinates"), self.offers("minimumElevationInMeters")), (["29.2, -82.2227"], []))
         self.send()   # they know better, and there is no second question about the same
         self.assertEqual(self.page.status_code, 302)
 
@@ -274,6 +276,15 @@ class DistanceTests(AddPageCase):
         self.assertEqual(self.problems(), {"coordinates": "That is 3\u202f336 km from everything else in North."})
         self.add(country="Sylvania", coordinates="10, 21")
         self.assertEqual((self.problems(), self.offers("coordinates")), ({"coordinates": "That is 3\u202f336 km from where this place was so far."}, ["40.0, 21.0"]))
+
+    def test_when_only_the_state_or_the_country_changes(self):
+        for there in ({"stateProvince": "South"}, {"country": "Sylvania"}):
+            self.there(*((40 + n / 10, 20) for n in range(5)), **there)
+        sample = make_sample(vial=9, country="Freedonia", stateProvince="North", decimalLatitude=10, decimalLongitude=20)
+        for typed, state in (({"stateProvince": "South"}, "South"), ({"country": "Sylvania"}, "North")):
+            self.open(VIAL, sample)
+            self.send(**typed)
+            self.assertEqual(self.problems(), {"coordinates": f"That is 3\u202f336 km from everything else in {state}."})
 
     def test_what_it_said_before_is_no_reason(self):
         sample = make_sample(vial=9, country="Freedonia", stateProvince="North", locality="Old Mill", decimalLatitude=1, decimalLongitude=1)

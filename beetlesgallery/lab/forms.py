@@ -570,15 +570,13 @@ class VialForm(SampleForm):
     def look_at_place(self, said, changed):
         """The place in what is around it, the county in its state, that in its country, and the coordinates. One question for each at a time."""
         for name, around in places.INSIDE:
-            if not {name, around} & changed or {name, around} & {*self.errors}:
-                continue
-            where = places.look_around(name, around, said, self.other_events)
+            where = places.look_around(name, around, said, self.other_events) if {name, around} & changed else []
             if {*where} - {*self.alike.get(around, ())}:   # else they know already that others wrote it that way
                 # The one that they did not change is most likely the wrong one: it was right for another place
                 at, instead = (around, where) if name in changed else (name, [])
                 self.ask(at, f"So far {said[name]} was always in {' or '.join(where)}.", *instead)
         before, still, spot = self.initial["locality"], set(), said.get("coordinates")
-        if "locality" in changed and places.is_another(said.get("locality", ""), before):
+        if places.is_another(said.get("locality", ""), before):
             still = {name for name in places.OF_ONE_SPOT if said.get(name) not in (None, "")} - changed
         far = places.look_at_distance(said, self.other_events) if spot and {"coordinates", "locality", "stateProvince", "country"} & changed else []
         for name in still:

@@ -155,6 +155,9 @@ class DayTests(BrowseCase):
             self.assertIn(f"Collected until: {why}", said(page))
             for word in ('data-testid="sample-list"', 'data-testid="samples-found"', 'data-testid="samples-none"', "Download"):
                 self.assertNotContains(page, word)
+        for text, line in (("999", "no-vial"), ("2017", "as-a-year"), ("6/7/2017", "day-note")):   # these are about a list
+            self.assertContains(self.get(self.browser, q=text), line)
+            self.assertNotContains(self.get(self.browser, q=text, until="last year"), line)
 
     def test_nor_a_file(self):
         boss = person("taker", SAMPLES_DOWNLOAD)

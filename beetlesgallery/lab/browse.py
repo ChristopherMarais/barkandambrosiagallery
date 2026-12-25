@@ -102,7 +102,7 @@ def search(rows, text, private):
             both = r"\W+".join(re.escape(word.strip(",;.")) for word in (words[start - 1], name[1]))
             found |= any_of(fields, iregex=both) & collected(name[2])
         words, wanted = words[:start] + words[end:], wanted & found
-    words = list(filter(None, (word.strip(",;") for word in words)))   # "Old Mill, Freedonia"
+    words = [word.strip(",;") for word in words]   # "Old Mill, Freedonia"
     for word, after in zip(words, (*words[1:], "")):
         in_short = IN_SHORT.fullmatch(word) and after.islower()
         wanted &= somewhere(word) | (any_of(NAMES, istartswith=word[:-1], icontains=f" {after}") if in_short else Q())
