@@ -199,7 +199,16 @@ class PhotoTests(ReadingCase):
                 self.assertEqual(f'href="{address}"' in part, there, (user, address))
 
 
-class MoveButtonTests(ReadingCase):
+class PinTests(ReadingCase):
+    def test_what_a_pin_is_called(self):
+        """It says that it is not in a vial, and nothing further down that it is one."""
+        make_sample(id=1, vial=12, storageLocation="Hall 2")
+        make_sample(id=2, storageLocation="Hall 3")
+        self.assertIn("This vial Kept at Hall 2", said(self.vial(self.reader)))
+        pin = said(self.get(self.reader, "samples_record", 2))
+        self.assertIn("This pin or slide Kept at Hall 3", pin)
+        self.assertNotIn("This vial", pin)
+
     def test_that_a_beetle_can_go_on_a_pin(self):
         SwitchDay.objects.create()
         make_sample(id=1, vial=12)

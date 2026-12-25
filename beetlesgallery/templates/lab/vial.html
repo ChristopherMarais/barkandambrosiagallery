@@ -103,7 +103,7 @@
   {% endif %}
 
   {% if own or can_edit and count %}
-  <h2 class="section-heading mt-8">This vial</h2>
+  <h2 class="section-heading mt-8">{% if vial.number is not None %}This vial{% else %}This pin or slide{% endif %}</h2>
   <div class="card" data-testid="own">
     {% if own %}<div class="text-sm">{% include "lab/includes/fields.html" with fields=own %}</div>{% else %}<p class="text-sm text-gray-500">Nothing is written down about how it is kept.</p>{% endif %}
     {% if can_edit and count %}<a href="{% url 'samples_edit_vial' event_record %}#this-vial" class="btn-secondary mt-3 h-11" data-testid="edit-vial">Edit</a>{% endif %}
