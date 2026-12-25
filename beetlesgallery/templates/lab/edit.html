@@ -24,6 +24,7 @@
     {% if vial %}<input type="hidden" name="vial" value="{{ vial }}">{% endif %}
     {% if form.once %}<input type="hidden" name="once" value="{{ form.once }}">{% endif %}
     {% if form.ways_on %}<input type="hidden" name="then" value="{{ form.then }}">{% endif %}
+    {% if form.fields.locality %}<input type="hidden" name="filled" value="{{ form.data.filled }}">{% endif %}{# what came along with the place, so that it goes when that is another one #}
 
     {% if form.errors %}
     <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="alert" data-testid="not-saved">

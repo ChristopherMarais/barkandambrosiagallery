@@ -127,12 +127,15 @@
 
   // Where a place is, when somebody was there before: then the rest of it comes along with one click. But not the coordinates when
   // some are there: those are of this very spot. When there is only one place with this name, its country, state and county come along
-  // by themselves as soon as somebody goes on to another box. The page says so, and one click empties them again. When they correct the
-  // place, those of the right one come instead.
+  // by themselves as soon as somebody goes on to another box, if they can see it. The page says so, and one click empties them again.
+  // As soon as the place becomes another one, all that came along with it goes. What somebody changes or empties is theirs from then on.
   const place = document.getElementById('id_locality'), there = form.querySelector('[data-there]');
-  let filled = [], fillIn = function () {};   // filled: [a box that was filled in by itself, what came in it]
+  const isStill = function (pair) { return pair[0].value === pair[1]; };
+  let filled = [], fillIn = function () {};   // filled: [a box that got something along with the place, what came in it]
   if (place && there) {
+    const kept = form.elements.filled, AROUND = ['county', 'stateProvince', 'country'];
     let known = [], from = '';   // the places with the name that is in the box, and the one that the boxes were filled in from
+    const boxFor = function (name) { return document.getElementById('id_' + name); };
     const line = function (text, look) {
       return Object.assign(document.createElement('p'), { className: 'mt-2 w-full ' + look, textContent: text });
     };
@@ -142,36 +145,42 @@
       return made;
     };
     const toFill = function (one) {   // [the box, what comes in it]
-      return Object.entries(one.says).map(function (said) { return [document.getElementById('id_' + said[0]), said[1]]; })
-        .filter(function (pair) { return pair[0].value !== pair[1] && !(pair[0].name === 'coordinates' && pair[0].value); });
+      return AROUND.concat('coordinates').filter(function (name) { return one.says[name]; })
+        .map(function (name) { return [boxFor(name), one.says[name]]; })
+        .filter(function (pair) { return !isStill(pair) && !(pair[0].name === 'coordinates' && pair[0].value); });
     };
     const goOn = function () {   // to the first empty box after the place
       const empty = boxes().find(function (box) { return !box.value && box.compareDocumentPosition(place) & Node.DOCUMENT_POSITION_PRECEDING; });
       (empty || place).focus();
     };
     const isTheSpot = function (one) { return toFill(one).every(function (pair) { return pair[0].name === 'coordinates'; }); };
-    const isStill = function (pair) { return pair[0].value === pair[1]; };   // what came in it by itself
+    const fill = function (pairs) {
+      from = place.value.trim();
+      filled = filled.concat(pairs);
+      pairs.forEach(function (pair) { put(pair[0], pair[1]); });
+    };
     const takeBack = function () {
       filled.filter(isStill).forEach(function (pair) { put(pair[0], ''); });
       filled = [];
+      from = '';
     };
-    const tell = function () {   // what came in the boxes by itself, and what else there is
-      const others = known.filter(function (one) { return toFill(one).length; });
+    const tell = function () {   // what came in the boxes, and what else there is
+      const others = known.filter(function (one) { return toFill(one).length; }), still = filled.filter(isStill);
+      kept.value = filled.length ? JSON.stringify([from, filled.map(function (pair) { return [pair[0].name, pair[1]]; })]) : '';
       there.replaceChildren(
-        ...filled.length ? [line('Filled in, as in other samples from ' + from + ': ' + filled.map(function (pair) { return pair[1]; }).reverse().join(', ') + '.', 'text-sm text-gray-700'),
+        ...still.length ? [line('Filled in, as in other samples from ' + from + ': ' + still.map(function (pair) { return pair[1]; }).join(', ') + '.', 'text-sm text-gray-700'),
           button('Empty these again', function () {
-            const first = filled[0][0];
             takeBack();
             known = [];
             tell();
-            first.focus();
+            goOn();
           })] : [],
         ...others.every(isTheSpot) ? [] : [line('Written before. Choose one to fill in the rest:', 'text-xs text-gray-500')],
         ...others.map(function (one) {
           const isSpot = isTheSpot(one);
           return button(isSpot ? 'Add coordinates ' + one.says.coordinates : one.text, function () {
             if (!isSpot) takeBack();
-            toFill(one).forEach(function (pair) { put(pair[0], pair[1]); });
+            fill(toFill(one));
             known = [];
             tell();
             goOn();
@@ -182,26 +191,29 @@
       return known.length === 1 ? toFill(known[0]).filter(function (pair) { return pair[0].name !== 'coordinates'; }) : [];
     };
     fillIn = function () {   // true when it did
-      const isFree = ['country', 'stateProvince', 'county'].every(function (name) {
-        const box = document.getElementById('id_' + name);
-        return !box.value || filled.some(function (pair) { return pair[0] === box && isStill(pair); });
+      const isFree = AROUND.every(function (name) {
+        const box = boxFor(name), came = filled.find(function (pair) { return pair[0] === box; });
+        return came ? isStill(came) : !box.value;
       });
       if (!isFree || !around().length) return false;
       takeBack();
-      filled = around();
-      filled.forEach(function (pair) { put(pair[0], pair[1]); });
-      from = place.value.trim();
+      fill(around());
       tell();
       return true;
     };
     const wentOn = function () {   // to another box, and not to a button: who saves now, saves what they see
-      const box = document.activeElement;
-      if (sent || box === place || !boxes().includes(box) || !fillIn()) return;
+      const box = document.activeElement, its = there.getBoundingClientRect();
+      const isInView = its.bottom > 72 && its.top < window.innerHeight;   // 72: the bar at the top of the page
+      if (sent || box === place || !isInView || !boxes().includes(box) || !fillIn()) return;
       if (filled.some(function (pair) { return pair[0] === box; })) box.select();   // what they type now comes instead
     };
-    place.addEventListener('input', function () {   // what was offered is about another place
-      known = [];
+    place.addEventListener('input', function () {
+      known = [];   // what was offered is about another place
+      if (!place.value.trim().toLowerCase().startsWith(from.toLowerCase())) takeBack();   // "Old Mill, 3 km N" is still there
       tell();
+    });
+    form.addEventListener('input', function (event) {
+      if (filled.some(function (pair) { return pair[0] === event.target; })) tell();
     });
     form.addEventListener('focusin', wentOn);
     whileTyping(place, form.dataset.places, 'called', function (answer) {
@@ -211,6 +223,12 @@
         wentOn();   // when they were faster than the answer
       });
     });
+    if (kept.value) {   // this page came back with questions
+      const before = JSON.parse(kept.value);
+      from = before[0];
+      filled = before[1].map(function (pair) { return [boxFor(pair[0]), pair[1]]; });
+      tell();
+    }
   }
 
   // Names of people from several cells or lines: a browser would make one person of them
@@ -259,7 +277,9 @@
     } else if (all.length > 1 && event.target.matches('input')) {
       event.preventDefault();
       if (event.target === place) fillIn();   // and nobody has to go through those boxes
-      (all.slice(at + 1).find(function (box) { return event.target !== place || !filled.some(function (pair) { return pair[0] === box; }); }) || save).focus();
+      (all.slice(at + 1).find(function (box) {
+        return event.target !== place || !filled.some(function (pair) { return pair[0] === box && isStill(pair); });
+      }) || save).focus();
     }
   });
 

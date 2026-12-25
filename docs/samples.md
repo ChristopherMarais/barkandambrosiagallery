@@ -178,10 +178,10 @@ People with "Edit samples" then have these buttons on the page of a vial:
   way that most people wrote it, and what is most likely a typing mistake, or a doubt ("Doe?"), is not offered. A state of the United
   States or Australia is written in full ("FL" becomes "Florida"), and "2 males & 1 female" becomes "1 f, 2 m".
 - **A place that is here already.** When only one has this name, its country, state and county are filled in as soon as somebody goes on
-  to the next box, if those are still empty. The page says so, "Empty these again" takes them back, and when somebody corrects the place,
-  those of the right one come instead. Tried with all records of the lab, that is right in 99 of 100. Of several places with one name,
-  and for the coordinates, it takes a click; coordinates that are filled in stay. Who presses Save saves what they see: then nothing
-  more is filled in.
+  to another box, if those are still empty and in view. The page says so, and "Empty these again" takes them back. Tried with all
+  records of the lab, that is right in 99 of 100. Of several places with one name, and for the coordinates, it takes a click;
+  coordinates that are filled in stay. When the place becomes another one, all that came along with it goes, also after the page came
+  back with questions. What somebody changes or empties stays as they left it, and who presses Save saves what they see.
 - **Species.** While somebody types, the page offers entries of our list: first those that begin with these letters, and of those what
   most samples are. "X. ferr" is every species of a genus with X that begins with "ferr". The number of beetles and the sex come right
   after the species, because they are asked for each time.
