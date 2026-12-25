@@ -336,7 +336,11 @@
     }
     sent = false;
   });
-  window.addEventListener('beforeunload', function (event) { if (unsaved) event.preventDefault(); });
+  window.addEventListener('beforeunload', function (event) {
+    if (!unsaved) return;
+    event.preventDefault();
+    setTimeout(function () { window.dispatchEvent(new Event('pageshow')); }, 0);   // who stays: nothing is loading, and the tab is this one
+  });
 
   // Start at the first question, and in something new at the first field
   if (problems().length) show(problems()[0]);

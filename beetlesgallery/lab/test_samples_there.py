@@ -6,7 +6,9 @@ import html
 import re
 from urllib.parse import parse_qs
 
+from django.conf import settings
 from django.db import connection
+from django.test import SimpleTestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
@@ -374,3 +376,11 @@ class SamplesOfTests(LinksCase):
         for text in ("<b>Fictus</b>", "<i>Mill</i>"):
             self.assertNotContains(page, text)
             self.assertContains(page, html.escape(text))
+
+
+class EveryPageTests(SimpleTestCase):
+    def test_a_browser_can_keep_it_for_back(self):
+        """Firefox loads a page again when something in it listens for being left. Only a form does, because it has something to ask."""
+        for file in ("static/js/page_tabs.js", "templates/base.html"):
+            with self.subTest(file=file):
+                self.assertNotIn("beforeunload", (settings.BASE_DIR / "beetlesgallery" / file).read_text(encoding="utf-8"))
