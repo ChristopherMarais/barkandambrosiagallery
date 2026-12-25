@@ -14,17 +14,18 @@ either it has no place, and pages list it after the others.
 
 It only puts images in order. It never names or validates a beetle. The order is worked out every night (manage.py
 recompute_game_scores) and kept in ReviewOrder; what the pages say about it (explain) is counted when they are shown.
+Multi-validate stores the name people gave, so it leaves out what goes by IBBI-AI's species (without_ai).
 """
 from collections import Counter, defaultdict, deque
 from heapq import heapify, heappop, heappush
 from typing import NamedTuple
 
 from django.db import connection, transaction
-from django.db.models import Case, CharField, Count, F, Q, Value, When
-from django.db.models.functions import Cast, Coalesce, NullIf
+from django.db.models import Case, CharField, Count, Exists, F, OuterRef, Q, Value, When
+from django.db.models.functions import Cast, Coalesce, Lower, NullIf, Trim
 from django.utils import timezone
 
-from . import orient_game_rules
+from . import knowledge_edits, orient_game_rules
 from .game import LABEL_PHOTO
 from .game_taxa import is_placeholder_genus, is_placeholder_species
 from .models import Beetles, GameReport, KnowledgeFact, ModelPrediction, ReviewOrder, ReviewPest, Taxon
@@ -59,9 +60,10 @@ class Waiting(NamedTuple):
     species: str = ""       # genus and species; empty when only the genus is known
     specimen: str = ""      # the same for photos of the same beetle
     side: str = ""          # dorsal, lateral... (orient_game_rules), empty when nobody said
-    ready: bool = False     # Multi-validate takes it: every box has a species and an aspect
+    ready: bool = False     # validating it on Multi-validate gives this species a photo: it has every name and aspect
     small: bool = False     # few pixels
     by_ai: bool = False     # the species is IBBI-AI's, not a person's
+    named: str = ""         # valid_species_id of the name people gave
 
 
 class Known(NamedTuple):
@@ -172,22 +174,31 @@ def name_of(subfamily, tribe, subtribe, genus, species):
     return Name(row[0], row[1], genus, species_of(genus, row[4]))
 
 
+RANKS = ("subfamily", "tribe", "subtribe", "genus", "species")   # what name_of needs of a row
+
+
 def names():
     """{valid_species_id: Name} of the whole species list."""
-    return {key: name_of(*row) for key, *row in
-            Taxon.objects.values_list("valid_species_id", "subfamily", "tribe", "subtribe", "genus", "species")}
+    return {key: name_of(*row) for key, *row in Taxon.objects.values_list("valid_species_id", *RANKS)}
 
 
-def pests():
+PEST_FACTS = {"regulated_in": PEST, "intercepted_in": STOPPED}
+
+
+def pest_facts():
+    """[(valid_species_id, fact)]: what the site says now, without the facts that editors removed."""
+    facts = KnowledgeFact.objects.filter(in_release=True, subject__startswith="species:", predicate__in=PEST_FACTS).defer("statement")
+    return [(fact.subject.split(":", 1)[1], fact) for fact in knowledge_edits.put_on(facts, fact__predicate__in=PEST_FACTS)]
+
+
+def pests(facts=None):
     """
     {species: PEST} for the species on a pest list and the ones people added (ReviewPest), {species: STOPPED} for those
-    that were only intercepted at a border. From the facts the site has now: no species is written in the code.
+    that were only intercepted at a border. From the facts on the site (pest_facts): no species is written in the code.
     """
-    facts = KnowledgeFact.objects.filter(in_release=True, subject__startswith="species:", predicate__in=("regulated_in", "intercepted_in"))
     weight = {}
-    for subject, predicate in facts.values_list("subject", "predicate"):
-        key = subject.split(":", 1)[1]
-        weight[key] = max(weight.get(key, 0), PEST if predicate == "regulated_in" else STOPPED)
+    for key, fact in pest_facts() if facts is None else facts:
+        weight[key] = max(weight.get(key, 0), PEST_FACTS[fact.predicate])
     weight.update(dict.fromkeys(ReviewPest.objects.values_list("species_id", flat=True), PEST))
     out = {}
     for key, genus, species in Taxon.objects.filter(valid_species_id__in=weight).values_list("valid_species_id", "genus", "species"):
@@ -203,8 +214,13 @@ def validated_beetles():
         is_deleted=False, bbox_is_validated=True, image_asset__is_deleted=False, taxon__isnull=False).exclude(LABEL_PHOTO)
 
 
-# Photos of one beetle count once. Without a specimen ID every image is a beetle of its own.
-SPECIMEN = Coalesce(NullIf("depicts_specimen", Value("")), Cast("image_asset_id", CharField()), output_field=CharField())
+def specimen_id(written):
+    """The same for "S1 " and "s1", as in the game (game.same_specimen)."""
+    return (written or "").strip().lower()
+
+
+# Photos of one beetle count once (specimen_id). Without a specimen ID every image is a beetle of its own.
+SPECIMEN = Coalesce(NullIf(Lower(Trim("depicts_specimen")), Value("")), Cast("image_asset_id", CharField()), output_field=CharField())
 
 
 def known():
@@ -216,8 +232,8 @@ def known():
         name = listed.get(key, Name())
         out.genera.add(name.genus)
         out.tribes.add(name.tribe)
-        if specimen:
-            out.seen.add(specimen)
+        if specimen_id(specimen):
+            out.seen.add(specimen_id(specimen))
         if name.species:
             specimens[name.species].add(beetle)
             out.sides[name.species][orient_game_rules.canonical_orientation(aspect)] += 1
@@ -244,10 +260,10 @@ def waiting_images(what_is_known, pest_weights):
     ).items() if p.confidence >= AI_SURE}
 
     def need(w):
-        """Smaller: needed more."""
+        """Smaller: needed more. In the order of the rule: a gap, a pest that has too few, the fewest validated."""
         have = what_is_known.specimens[w.species]
-        return (not w.species, w.genus in what_is_known.genera, not (w.species in pest_weights and have < PEST_FIRST),
-                turn(w.species, have, pest_weights), str(w.roi))
+        return (w.genus in what_is_known.genera, not w.tribe or w.tribe in what_is_known.tribes, not w.species,
+                not (w.species in pest_weights and have < PEST_FIRST), turn(w.species, have, pest_weights), str(w.roi))
 
     best = {}
     rows = beetles.values_list("pk", "image_asset_id", "taxon__valid_species_id", "depicts_specimen", "aspect",
@@ -263,24 +279,28 @@ def waiting_images(what_is_known, pest_weights):
             continue
         side = orient_game_rules.canonical_orientation(aspect) or orient_game_rules.canonical_orientation(sides.get(roi))
         pixels = max((w or 1) * wide, (h or 1) * high) if wide and high else SMALL
-        this = Waiting(image, roi, name.tribe, name.genus, name.species, specimen or "", side, image in ready, pixels < SMALL, by_ai)
+        this = Waiting(image, roi, name.tribe, name.genus, name.species, specimen_id(specimen), side,
+                       ready=image in ready and not by_ai, small=pixels < SMALL, by_ai=by_ai, named=key or "")
         if image not in best or need(this) < need(best[image]):
             best[image] = this
     return list(best.values())
 
 
 def refresh():
-    """Work the order out again and store it, all at once. Returns how many images have a place."""
-    what_is_known, weights, now = known(), pests(), timezone.now()
-    rows = [
-        ReviewOrder(image_asset_id=w.image, roi_id=w.roi, place=place, species=w.species, genus=w.genus, by_ai=w.by_ai,
-                    new_genus=w.genus not in what_is_known.genera, pest=weights.get(w.species, 0),
-                    validated=what_is_known.specimens[w.species], ready=w.ready, worked_out_at=now)
-        for place, w in enumerate(in_order(waiting_images(what_is_known, weights), what_is_known, weights), 1)
-    ]
+    """
+    Work the order out again and store it, all at once. Returns how many images have a place. One at a time, and it reads
+    when it has its turn: what the last one stores knows everything. The pages can read the old order in the meantime.
+    """
     with transaction.atomic():
-        with connection.cursor() as cursor:   # one at a time; the pages can still read the order from before
+        with connection.cursor() as cursor:
             cursor.execute("LOCK TABLE review_order IN SHARE ROW EXCLUSIVE MODE")
+        what_is_known, weights, now = known(), pests(), timezone.now()
+        rows = [
+            ReviewOrder(image_asset_id=w.image, roi_id=w.roi, place=place, species=w.species, genus=w.genus, named=w.named,
+                        by_ai=w.by_ai, new_genus=w.genus not in what_is_known.genera, pest=weights.get(w.species, 0),
+                        validated=what_is_known.specimens[w.species], ready=w.ready, worked_out_at=now)
+            for place, w in enumerate(in_order(waiting_images(what_is_known, weights), what_is_known, weights), 1)
+        ]
         ReviewOrder.objects.all().delete()
         ReviewOrder.objects.bulk_create(rows, batch_size=2000)
     from .bulk_validate import bump_bulk_validate_cache
@@ -291,31 +311,42 @@ def refresh():
 # ---------------------------------------------------------------------------------------------------------------------
 # What the pages use
 # ---------------------------------------------------------------------------------------------------------------------
-def most_useful_first():
+def most_useful_first(without_ai=False):
     """What an ImageAsset queryset is ordered by. Last come images without a place or validated since, the newest first."""
-    return Case(When(is_validated=False, then=F("review_order__place"))).asc(nulls_last=True), "-created_at", "pk"
+    rows = {"review_order__by_ai": False} if without_ai else {}
+    return Case(When(is_validated=False, **rows, then=F("review_order__place"))).asc(nulls_last=True), "-created_at", "pk"
 
 
-def because(images, why):
+def standing(without_ai=False):
+    """The rows whose beetle still waits, under the name it had last night, and that nobody flagged since."""
+    reported = GameReport.objects.filter(roi=OuterRef("roi"), status=GameReport.Status.OPEN)
+    rows = (ReviewOrder.objects.alias(name_now=Coalesce("roi__taxon__valid_species_id", Value("")))
+            .filter(~Exists(reported), image_asset__is_deleted=False, image_asset__is_validated=False, roi__is_deleted=False,
+                    roi__bbox_is_validated=False, named=F("name_now")))
+    return rows.filter(by_ai=False) if without_ai else rows
+
+
+def because(images, why, without_ai=False):
     """The images of an ImageAsset queryset that wait with this reason (WHY_CHOICES), as it was last night."""
     if why not in WHY_KEYS:
         return images
-    return images.filter({
-        "genus": Q(review_order__new_genus=True),
-        "pest": Q(review_order__pest=PEST),
-        "border": Q(review_order__pest=STOPPED),
-        "none": Q(review_order__validated=0) & ~Q(review_order__species=""),
-        "few": Q(review_order__validated__gt=0, review_order__validated__lt=ENOUGH),
-    }[why], is_validated=False)
+    return images.filter(pk__in=standing(without_ai).filter({
+        "genus": Q(new_genus=True),
+        "pest": Q(pest=PEST),
+        "border": Q(pest=STOPPED),
+        "none": Q(validated=0) & ~Q(species=""),
+        "few": Q(validated__gt=0, validated__lt=ENOUGH),
+    }[why]).values("image_asset_id"))
 
 
-def explain(image_ids):
+def explain(image_ids, without_ai=False):
     """
     {image id: why it is worth reviewing, in a few words}. Counted now, so it stays right after a photo of the same
-    species was validated today. Validated images and those of species with ENOUGH validated specimens are not in it.
+    species was validated today. Not in it: species with ENOUGH validated specimens, and what changed since (standing).
     """
-    orders = list(ReviewOrder.objects.filter(image_asset_id__in=list(image_ids), image_asset__is_validated=False))
-    genera = {o.genus for o in orders}
+    orders = list(standing(without_ai).filter(image_asset_id__in=list(image_ids))
+                  .values_list("image_asset_id", "genus", "species", "pest", "by_ai"))
+    genera = {genus for _, genus, *_ in orders}
     now = {}
     if genera:
         now = {(genus, species): n for genus, species, n in validated_beetles().filter(taxon__genus__in=genera)
@@ -324,10 +355,10 @@ def explain(image_ids):
     for (genus, species), n in now.items():
         have[species_of(genus, species)] += n
     out = {}
-    for o in orders:
-        text = reason(have[o.species] if o.species else None, o.genus in begun, o.pest)
+    for image, genus, species, pest, by_ai in orders:
+        text = reason(have[species] if species else None, genus in begun, pest)
         if text:
-            out[o.image_asset_id] = text + (" (name by IBBI-AI)" if o.by_ai else "")
+            out[image] = text + (" (name by IBBI-AI)" if by_ai else "")
     return out
 
 

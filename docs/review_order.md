@@ -30,11 +30,11 @@ validated photo yet, not small, and of the side with the fewest validated photos
 
 | What | How |
 |---|---|
-| Validated | A box whose name somebody validated. Photos of the same specimen (specimen ID) count once |
-| A beetle without a name | Counts for the species IBBI-AI gives, when it is at least 50% sure (`AI_SURE`). Without that it has no place and is listed last |
+| Validated | A box whose name somebody validated. Photos of the same specimen (specimen ID, in any capitals) count once |
+| A beetle without a name | Counts for the species IBBI-AI gives, when it is at least 50% sure (`AI_SURE`). Without that it has no place and is listed last. Multi-validate lists every image that goes by IBBI-AI's species last: it stores the name people gave, so the species would get no photo. Those images are for Annotate, where somebody can name them |
 | A name that stops at the genus ("Ips sp. undetermined") | Not a species. It counts for its genus only, and comes after all species |
 | A name that stops at a tribe or subfamily ("Ipini sp. undetermined") | Not a genus either: treated as a beetle without a name. IBBI-AI may only say more, never something else |
-| An image with several beetles | Has the place of the beetle that is needed most |
+| An image with several beetles | Has the place of the beetle that is needed most: one that opens a genus, then a pest, then the species with the fewest |
 | Left out | Validated and deleted images, photos of labels, and beetles with an open report ("Flag a wrong label or box") |
 | Enough | From 25 validated specimens on (`ENOUGH`) an image shows no reason. It keeps its place |
 
@@ -43,8 +43,9 @@ The numbers are constants at the top of `review_order.py`.
 ## Pests
 
 Never written in the code. A species is a pest when the facts on the site say it is on a pest list ("Regulated in"), or
-when a superuser added it on Images -> Coverage (`ReviewPest`: names one per line, old names too). `ReviewPest` keeps the
-id of the species and no link to it, so that loading a new species list cannot delete it.
+when a superuser added it on Images -> Coverage (`ReviewPest`: names one per line, old names too). A fact that an editor
+removed no longer counts. `ReviewPest` keeps the id of the species and no link to it, so that loading a new species list
+cannot delete it.
 
 ## Why this rule
 
@@ -61,9 +62,19 @@ in step 2, held up all other species.
 - After the first deploy the table is empty until the first night, or until a superuser presses that button. Until then
   "Most useful first" lists the newest images first.
 
-The order is kept in the table `review_order`, one row per image. It holds nothing that cannot be worked out again. An
-image leaves the order as soon as somebody validated it. The reason on the others is counted when the page is shown, so it
-stays right when a photo of the same species was validated today.
+The order is kept in the table `review_order`, one row per image. It holds nothing that cannot be worked out again. During
+the day:
+
+- An image leaves the order as soon as somebody validated it.
+- An image whose beetle got a name, another name or a report today keeps its place until the night. It shows no reason, and the
+  filter does not find it.
+- The numbers in the reason are counted when the page is shown, so they stay right when a photo of the same species was
+  validated today. The filter goes by the last night.
+
+## The counts on Coverage
+
+They go by the names people gave, not by IBBI-AI's, and are at most 10 minutes old. An image or a specimen counts once in each
+group, also when two species of the genus are on it.
 
 ## Who sees what
 

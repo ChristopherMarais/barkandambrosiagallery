@@ -32,7 +32,7 @@
           </div>
           <div>
             <dt>Which name counts</dt>
-            <dd>The name on the image. A beetle without a name counts for the species IBBI-AI gives, when it is at least {{ rule.ai_sure }}% sure. Photos of the same specimen count once. Flagged beetles and photos of labels are left out.</dd>
+            <dd>The name people gave. Photos of the same specimen count once, and photos of labels do not count. In the order, a beetle without a name counts for the species IBBI-AI gives, when it is at least {{ rule.ai_sure }}% sure, and flagged beetles are left out.</dd>
           </div>
           <div>
             <dt>When it changes</dt>
@@ -81,7 +81,7 @@
       {% if annotate_url %}<a href="{{ annotate_url }}" class="{% if multi_url %}btn-secondary{% else %}btn-primary{% endif %} hit-area" data-testid="coverage-annotate">Open Annotate</a>{% endif %}
     </div>
     {% endif %}
-    <p class="text-sm text-gray-600">{% if multi_url or annotate_url %}The most useful images come first. {% endif %}{{ order.to_validate|digit_groups }} {{ order.to_validate|pluralize:"is,are" }} ready to validate, {{ order.to_finish|digit_groups }} still {{ order.to_finish|pluralize:"needs,need" }} a box, a name or an aspect in Annotate.</p>
+    <p class="text-sm text-gray-600">{% if multi_url or annotate_url %}The most useful images come first. {% endif %}{{ order.to_validate|digit_groups }} {{ order.to_validate|pluralize:"is,are" }} ready for Multi-validate, {{ order.to_finish|digit_groups }} still {{ order.to_finish|pluralize:"needs,need" }} a box, a name or an aspect in Annotate.</p>
     <p class="mt-1 text-xs text-gray-500">Order of {{ order.at|date:"j M Y H:i" }}. It is worked out again every night.</p>
     {% else %}
     <p class="text-sm text-gray-600">The order is not there yet. It is worked out every night.</p>

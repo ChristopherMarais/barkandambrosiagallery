@@ -5,13 +5,16 @@ are made up. Which species are pests is in the facts, so no real one is named he
 import random
 from collections import Counter
 from io import StringIO
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
+from django.db import connection
 from django.test import SimpleTestCase
 
-from beetlesgallery.beetles_app import bulk_validate, review_order
-from beetlesgallery.beetles_app.models import GameReport, ImageAsset, KnowledgeFact, ModelPrediction, ReviewOrder, ReviewPest
+from beetlesgallery.beetles_app import bulk_validate, knowledge_edits, review_order
+from beetlesgallery.beetles_app.models import (Beetles, GameReport, ImageAsset, KnowledgeEdit, KnowledgeFact, ModelPrediction,
+                                               ReviewOrder, ReviewPest)
 from beetlesgallery.beetles_app.review_order import (ENOUGH, PEST, PEST_FIRST, PEST_TIMES, STOPPED, Known, Name, Waiting, in_order,
                                                      name_of, reason, species_of)
 from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_image, make_taxon
@@ -173,6 +176,12 @@ def fact(species_id, predicate, label="Atlantis", **more):
                                         predicate=predicate, label=label, **more)
 
 
+def editor_removes(editor, *facts):
+    """As on the species' page: it counts at once, and the fact itself stays in the table."""
+    for each in facts:
+        knowledge_edits.suggest(editor, KnowledgeEdit.Kind.REMOVE, fact=knowledge_edits.put_on([each], fact=each)[0], note="Not in the source.")
+
+
 class SiteCase(PageBehaviourCase):
     """A few made-up species. unus and duo are of one genus, Betus is of a tribe without a validated photo."""
 
@@ -217,8 +226,17 @@ class WhatItReadsTests(SiteCase):
         KnowledgeFact.objects.create(fact_id="g", subject="genus:Betus", section="places", predicate="regulated_in", label="Atlantis")
         self.assertEqual(review_order.pests(), {})
 
+    def test_a_fact_that_an_editor_removed_makes_no_pest(self):
+        listed, stopped = fact("T1", "regulated_in"), fact("T1", "intercepted_in")
+        editor_removes(self.superuser, listed)
+        self.assertEqual(review_order.pests(), {"Alphus unus": STOPPED})
+        editor_removes(self.superuser, stopped)
+        self.assertEqual(review_order.pests(), {})
+        self.assertEqual(KnowledgeFact.objects.filter(in_release=True).count(), 2)
+
     def test_what_is_validated_is_counted_by_specimen(self):
         self.beetle(self.unus, "validated", depicts_specimen="S1", aspect="lateral")   # the same beetle again
+        self.beetle(self.unus, "validated", depicts_specimen=" s1 ", aspect="ventral")   # and again, written another way
         self.beetle(self.unus, "validated", depicts_specimen="S2")
         self.beetle(self.unus, "validated")                                             # no specimen ID: a beetle of its own
         self.beetle(self.unus, "validated", depicts_specimen="")
@@ -232,8 +250,8 @@ class WhatItReadsTests(SiteCase):
         self.beetle(self.tribe_only, "validated")
         with_tribe = review_order.known()
         self.assertEqual((with_tribe.specimens, with_tribe.genera, with_tribe.tribes), (got.specimens, {"Alphus"}, {"Alphini", "Betini"}))
-        self.assertEqual((got.genera, got.tribes, got.seen), ({"Alphus"}, {"Alphini"}, {"S1", "S2"}))
-        self.assertEqual(got.sides["Alphus unus"], {"dorsal": 1, "lateral": 1, "": 3})
+        self.assertEqual((got.genera, got.tribes, got.seen), ({"Alphus"}, {"Alphini"}, {"s1", "s2"}))
+        self.assertEqual(got.sides["Alphus unus"], {"dorsal": 1, "lateral": 1, "ventral": 1, "": 3})
 
     def waiting(self):
         return {w.image: w for w in review_order.waiting_images(review_order.known(), review_order.pests())}
@@ -241,7 +259,7 @@ class WhatItReadsTests(SiteCase):
     def test_an_image_is_listed_with_its_name_and_what_is_known_of_it(self):
         roi = self.beetle(self.duo, depicts_specimen="S7", aspect="Dorsal view")
         self.assertEqual(self.waiting(), {roi.image_asset_id: Waiting(
-            roi.image_asset_id, roi.pk, "Alphini", "Alphus", "Alphus duo", "S7", "dorsal", ready=True, small=False, by_ai=False)})
+            roi.image_asset_id, roi.pk, "Alphini", "Alphus", "Alphus duo", "s7", "dorsal", ready=True, small=False, by_ai=False, named="T2")})
 
     def test_ready_means_what_multi_validate_lists(self):
         ready, no_side = self.beetle(self.duo, aspect="dorsal"), self.beetle(self.duo)
@@ -251,6 +269,15 @@ class WhatItReadsTests(SiteCase):
         self.assertEqual({w.roi for w in got.values() if w.ready}, {ready.pk})
         self.assertEqual({image.pk for image in bulk_validate.unvalidated_images()}, {ready.image_asset_id})
         self.assertIn(no_side.image_asset_id, got)
+
+    def test_an_image_is_not_ready_for_a_species_that_only_the_ai_names(self):
+        """Multi-validate takes "Alphus sp. undetermined", and would validate just that: the species would get no photo."""
+        genus_only = self.beetle(self.genus_only, aspect="dorsal")
+        self.assertTrue(self.waiting()[genus_only.image_asset_id].ready)      # for the genus it is
+        self.ai_says(genus_only, self.duo)
+        got = self.waiting()[genus_only.image_asset_id]
+        self.assertEqual((got.species, got.by_ai, got.named, got.ready), ("Alphus duo", True, "T3", False))
+        self.assertEqual({image.pk for image in bulk_validate.unvalidated_images()}, {genus_only.image_asset_id})
 
     def test_a_small_beetle_is_marked(self):
         roi = self.beetle(self.duo, image=make_image(image_width=400, image_height=300))   # the box is a fifth of the image
@@ -301,6 +328,19 @@ class WhatItReadsTests(SiteCase):
         self.beetle(self.genus_only, image=image)
         self.assertEqual(self.waiting()[image.pk].roi, needed.pk)
 
+    def test_a_beetle_that_opens_a_genus_is_needed_most_even_without_a_species(self):
+        def taxon(key, tribe, genus, species):
+            return make_taxon(key, scientific_name=f"{genus} {species}", subfamily="Alphinae", tribe=tribe, genus=genus, species=species)
+        fact("T2", "regulated_in")
+        image = make_image(image_width=2000, image_height=2000)
+        for named in (self.unus, self.duo, self.genus_only):
+            self.beetle(named, image=image)
+        for named in (taxon("T10", "Alphini", "Gammus", "sp. undetermined"), taxon("T11", "Alphini", "Gammus", "unus"),
+                      taxon("T12", "Betini", "Betus", "sp. undetermined")):     # each is needed more than all before it
+            needed = self.beetle(named, image=image)
+            with self.subTest(named=named.scientific_name):
+                self.assertEqual(self.waiting()[image.pk].roi, needed.pk)
+
 
 class TheStoredOrderTests(SiteCase):
     def setUp(self):
@@ -325,6 +365,21 @@ class TheStoredOrderTests(SiteCase):
         self.gap.image_asset.validate(self.superuser)
         self.assertEqual(review_order.refresh(), 2)
         self.assertEqual(self.places(), [str(roi.image_asset_id) for roi in (self.pest, self.common)])
+
+    def test_two_runs_wait_for_each_other_and_read_when_it_is_their_turn(self):
+        """A pest that somebody added while another run was busy must not get lost again when that one is stored last."""
+        held = []
+
+        def known():
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT count(*) FROM pg_locks WHERE pid = pg_backend_pid() AND relation = 'review_order'::regclass "
+                               "AND mode = 'ShareRowExclusiveLock' AND granted")
+                held.append(cursor.fetchone()[0])
+            return read()
+        read = review_order.known
+        with mock.patch.object(review_order, "known", known):
+            review_order.refresh()
+        self.assertEqual(held, [1])
 
     def test_the_nightly_job_works_it_out(self):
         out = StringIO()
@@ -364,6 +419,49 @@ class TheStoredOrderTests(SiteCase):
         self.assertEqual(review_order.explain([self.pest.image_asset_id]), {self.pest.image_asset_id: "Pest: 1 validated specimen so far"})
         self.pest.image_asset.validate(self.superuser)
         self.assertEqual(review_order.explain([self.pest.image_asset_id]), {})     # nothing left to review on it
+
+    def test_no_reason_that_is_no_longer_so(self):
+        """A pest that got another name today must not be called a pest until the next night, nor be found as one."""
+        self.ai_says(self.nameless, self.duo)
+        review_order.refresh()
+
+        def now(roi, **changed):
+            Beetles.objects.filter(pk=roi.pk).update(**changed)
+            image, everything = roi.image_asset_id, ImageAsset.objects.all()
+            said = review_order.explain([image]).get(image, "")
+            self.assertEqual(review_order.because(everything, "pest").filter(pk=image).exists(), bool(said))     # the two agree
+            return said
+
+        self.assertEqual(now(self.pest), "Pest: no validated photo yet")
+        for changed, back in (({"taxon": self.unus}, {"taxon": self.duo}), ({"taxon": None}, {"taxon": self.duo}),
+                              ({"is_deleted": True}, {"is_deleted": False}),
+                              ({"bbox_is_validated": True}, {"bbox_is_validated": False})):     # another box of the image may still wait
+            with self.subTest(changed=changed):
+                self.assertEqual(now(self.pest, **changed), "")
+                self.assertEqual(now(self.pest, **back), "Pest: no validated photo yet")
+        self.assertEqual(now(self.nameless), "Pest: no validated photo yet (name by IBBI-AI)")
+        for taxon in (self.genus_only, self.duo, self.betus):     # somebody named it today: the next night says what that means
+            with self.subTest(named=taxon.scientific_name):
+                self.assertEqual(now(self.nameless, taxon=taxon), "")
+        report = GameReport.objects.create(roi=self.pest, reporter=self.user, reason=GameReport.Reason.BAD_BOX)
+        self.assertEqual(now(self.pest), "")
+        report.status = GameReport.Status.CONFIRMED
+        report.save()
+        self.assertEqual(now(self.pest), "Pest: no validated photo yet")
+
+    def test_without_what_goes_by_the_name_of_the_ai(self):
+        """For Multi-validate: it stores the name people gave."""
+        self.ai_says(self.nameless, self.duo)
+        review_order.refresh()
+        everything, by_ai = ImageAsset.objects.all(), self.nameless.image_asset_id
+        self.assertIn(by_ai, review_order.explain([by_ai]))
+        self.assertEqual(review_order.explain([by_ai], without_ai=True), {})
+        self.assertTrue(review_order.because(everything, "pest").filter(pk=by_ai).exists())
+        self.assertEqual([image.pk for image in review_order.because(everything, "pest", without_ai=True)], [self.pest.image_asset_id])
+        self.assertEqual([image.pk for image in everything.order_by(*review_order.most_useful_first())][:4],
+                         [roi.image_asset_id for roi in (self.gap, self.pest, self.nameless, self.common)])
+        self.assertEqual([image.pk for image in everything.order_by(*review_order.most_useful_first(without_ai=True))][:3],
+                         [roi.image_asset_id for roi in (self.gap, self.pest, self.common)])
 
     def test_a_species_with_enough_needs_no_reason(self):
         for n in range(ENOUGH):

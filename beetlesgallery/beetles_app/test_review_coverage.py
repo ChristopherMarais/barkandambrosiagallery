@@ -7,10 +7,12 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import strip_tags
 
 from beetlesgallery.beetles_app import areas, review_coverage, review_order
 from beetlesgallery.beetles_app.models import AreaGrant, Beetles, ReviewOrder, ReviewPest, Synonym
-from beetlesgallery.beetles_app.test_review_order import SiteCase, fact
+from beetlesgallery.beetles_app.test_review_order import SiteCase, editor_removes, fact
+from beetlesgallery.beetles_app.testing import make_image, make_taxon
 
 
 class CoverageCase(SiteCase):
@@ -83,13 +85,27 @@ class CountsTests(CoverageCase):
     def test_what_does_not_count(self):
         self.beetle(self.duo, "validated", is_deleted=True)
         self.beetle(self.duo, "validated", aspect="label")
-        self.beetle(self.betus, "validated", image=self.make_deleted())
+        self.beetle(self.betus, "validated", image=make_image(is_deleted=True))
         self.assertEqual(self.line("Species")[:2], (1, 1))
 
-    @staticmethod
-    def make_deleted():
-        from beetlesgallery.beetles_app.testing import make_image
-        return make_image(is_deleted=True)
+    def test_an_image_or_specimen_counts_once_in_each_group(self):
+        """Also when two species of the group are on the image, or two photos of a specimen have different names."""
+        image = make_image()
+        for taxon in (self.unus, self.duo, self.duo, self.genus_only, self.betus):
+            self.beetle(taxon, image=image)
+        self.beetle(self.duo, "validated", depicts_specimen="s1 ")     # S1 is validated as unus too
+        groups = review_coverage.groups_in_use()
+        self.assertEqual({name: (group["waiting"], group["validated"]) for rank in groups.values() for name, group in rank.items()}, {
+            "Alphinae": (1, 1), "Alphini": (1, 1), "Betini": (1, 0), "Alphus": (1, 1), "Betus": (1, 0),
+            "Alphus unus": (1, 1), "Alphus duo": (1, 1), "Betus unus": (1, 0)})
+
+    def test_a_validated_beetle_next_to_one_that_waits(self):
+        image = make_image()
+        self.beetle(self.duo, "validated", image=image)
+        self.beetle(self.betus, image=image)
+        groups = review_coverage.groups_in_use()["species"]
+        self.assertEqual({name: (group["waiting"], group["validated"]) for name, group in groups.items()},
+                         {"Alphus unus": (0, 1), "Alphus duo": (0, 1), "Betus unus": (1, 0)})
 
     def test_new_is_a_first_validated_photo_of_the_last_days(self):
         def validated(roi, days):
@@ -122,7 +138,6 @@ class CountsTests(CoverageCase):
 
 class ListsTests(CoverageCase):
     def test_genera_without_a_validated_photo_a_new_tribe_first(self):
-        from beetlesgallery.beetles_app.testing import make_taxon
         gamma = make_taxon("T5", scientific_name="Gammus unus", subfamily="Alphinae", tribe="Alphini", genus="Gammus", species="unus")
         for _ in range(3):
             self.beetle(gamma)
@@ -142,8 +157,13 @@ class ListsTests(CoverageCase):
         self.assertEqual([(row["name"], row["validated"], row["waiting"], row["has_images"]) for row in page.context["pests"]],
                          [("Alphus duo", 0, 1, True), ("Alphus unus", 1, 0, True), ("Betus unus", 0, 0, False)])
         self.assertContains(page, "On a pest list: Atlantis, Avalon")
-        self.assertContains(page, "No image yet", count=1)
+        self.assertContains(page, "No image with this name yet", count=1)
         self.assertEqual((page.context["lines"][-1]["validated"], page.context["lines"][-1]["of"]), (1, 2))
+
+    def test_a_pest_list_that_an_editor_removed_is_not_named(self):
+        fact("T1", "regulated_in", label="Atlantis")
+        editor_removes(self.superuser, fact("T1", "regulated_in", label="Avalon"), fact("T2", "regulated_in", label="Avalon"))
+        self.assertEqual([(row["name"], row["places"]) for row in self.open().context["pests"]], [("Alphus unus", ["Atlantis"])])
 
     def test_species_that_were_only_intercepted_have_a_list_of_their_own(self):
         fact("T1", "intercepted_in")
@@ -181,6 +201,12 @@ class WhereToReviewTests(CoverageCase):
         self.check(page.context["multi_url"], "bulk_validate", sort="most_useful")
         self.check(page.context["annotate_url"], "tool_annotate", ordering="most_useful")
 
+    def test_an_image_that_got_another_name_today_is_not_behind_the_link(self):
+        self.beetle(self.duo)     # not ready
+        Beetles.objects.filter(pk=self.ready.pk).update(taxon=self.unus)
+        _, pest, _ = self.links(areas.BULK_VALIDATE, areas.BOXES)
+        self.check(pest, "tool_annotate", genus="Alphus", species="duo", ordering="most_useful")
+
     def test_only_pages_the_person_may_open(self):
         page, pest, genus = self.links(areas.BULK_VALIDATE)
         self.check(pest, "bulk_validate", genus="Alphus", species="duo", sort="most_useful")
@@ -199,11 +225,19 @@ class WhereToReviewTests(CoverageCase):
         self.assertEqual([image.pk for image in found.context["page"].object_list], [self.ready.image_asset_id])
 
     def test_what_waits_and_since_when(self):
-        order = self.open().context["order"]
-        self.assertEqual((order["to_validate"], order["to_finish"]), (1, 1))
-        self.assertEqual(order["at"], ReviewOrder.objects.first().worked_out_at)
+        def now():
+            order = self.open().context["order"]
+            return order["to_validate"], order["to_finish"]
+        self.assertEqual(now(), (1, 1))
+        page = self.open()
+        self.assertEqual(page.context["order"]["at"], ReviewOrder.objects.first().worked_out_at)
+        self.assertIn("1 is ready for Multi-validate, 1 still needs a box, a name or an aspect in Annotate.", strip_tags(page.content.decode()))
+        self.beetle(aspect="dorsal")               # without a name it has no place in the order, but it waits too
+        make_image()                               # no box yet
+        make_image(is_deleted=True)
+        self.assertEqual(now(), (1, 3))
         self.ready.image_asset.validate(self.superuser)
-        self.assertEqual(self.open().context["order"]["to_validate"], 0)
+        self.assertEqual(now(), (0, 3))
 
     def test_before_the_first_night(self):
         ReviewOrder.objects.all().delete()

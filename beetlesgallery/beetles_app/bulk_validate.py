@@ -475,11 +475,11 @@ def unvalidated_images(
         low_ids = _low_ai_image_ids(images, ai_max_conf)
         images = images.filter(pk__in=low_ids) if low_ids else images.none()
 
-    images = review_order.because(images, why)
+    images = review_order.because(images, why, without_ai=True)
 
     sort_key = sort if sort in SORT_KEYS else DEFAULT_SORT
     if sort_key == review_order.SORT:
-        return images.order_by(*review_order.most_useful_first())
+        return images.order_by(*review_order.most_useful_first(without_ai=True))
     if sort_key == "oldest":
         return images.order_by("created_at", "pk")
     if sort_key == "ai_conf_asc":
@@ -1544,7 +1544,7 @@ def bulk_validate(request):
                 image,
                 orient_proposals=page_orient_props,
             )
-        reasons = review_order.explain([image.pk for image in page.object_list])
+        reasons = review_order.explain([image.pk for image in page.object_list], without_ai=True)
         for image in page.object_list:
             image.why_review = reasons.get(image.pk, "")
     else:

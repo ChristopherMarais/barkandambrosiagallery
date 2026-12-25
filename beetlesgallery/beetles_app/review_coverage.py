@@ -13,7 +13,7 @@ from urllib.parse import urlencode
 from django.contrib import messages
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
-from django.db.models import Count, Max, Min, Q
+from django.db.models import Max
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -21,17 +21,17 @@ from django.views.decorators.http import require_http_methods
 
 from beetlesgallery.tools import ibbi_models
 
-from . import ibbi_species, review_order
+from . import bulk_validate, ibbi_species, review_order
 from .areas import BOXES, BULK_VALIDATE, COVERAGE, TAXONOMY_BROWSE, area_required, has_area
 from .game import LABEL_PHOTO
 from .interaction_names import SpeciesLookup
-from .models import Beetles, KnowledgeFact, ReviewOrder, ReviewPest, Taxon
+from .models import Beetles, ImageAsset, ReviewOrder, ReviewPest, Taxon
 from .player_names import shown_name
 from .taxon_links import taxon_url
 
 RANKS = (("subfamily", "Subfamilies"), ("tribe", "Tribes"), ("genus", "Genera"), ("species", "Species"))
 NEW_DAYS = 30
-CACHE_KEY, CACHE_SECONDS = "review_coverage:v1", 600
+CACHE_KEY, CACHE_SECONDS = "review_coverage:v2", 600
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -39,42 +39,47 @@ CACHE_KEY, CACHE_SECONDS = "review_coverage:v1", 600
 # ---------------------------------------------------------------------------------------------------------------------
 def groups_in_use():
     """
-    {rank: {name: {"validated", "waiting", "new", and its ranks}}} for every name that is on an image.
-    validated: specimens. waiting: images. new: its first validated photo is at most NEW_DAYS old.
+    {rank: {name: {"validated", "waiting", "new", and its ranks}}} for every name that people gave a beetle on an image.
+    validated: specimens. waiting: images. Each counts once in a group, also when two of its species are on one image.
+    new: its first validated photo is at most NEW_DAYS old.
     """
-    valid = Q(bbox_is_validated=True)
-    since = timezone.now() - timedelta(days=NEW_DAYS)
-    rows = (Beetles.objects.filter(is_deleted=False, image_asset__is_deleted=False, taxon__isnull=False).exclude(LABEL_PHOTO)
-            .order_by().values("taxon__subfamily", "taxon__tribe", "taxon__subtribe", "taxon__genus", "taxon__species")
-            .annotate(validated=Count(review_order.SPECIMEN, distinct=True, filter=valid),
-                      waiting=Count("image_asset_id", distinct=True, filter=Q(bbox_is_validated=False, image_asset__is_validated=False)),
-                      undated=Count("pk", filter=valid & Q(bbox_validated_at__isnull=True)),
-                      first=Min("bbox_validated_at", filter=valid)))
+    listed, since = review_order.names(), timezone.now() - timedelta(days=NEW_DAYS)
     out = {rank: {} for rank, _ in RANKS}
-    for row in rows:
-        names = review_order.name_of(*(row[f"taxon__{rank}"] for rank in ("subfamily", "tribe", "subtribe", "genus", "species")))._asdict()
-        fresh = row["validated"] and not row["undated"] and row["first"] >= since
+    beetles = Beetles.objects.filter(is_deleted=False, image_asset__is_deleted=False, taxon__isnull=False).exclude(LABEL_PHOTO)
+    rows = beetles.annotate(beetle=review_order.SPECIMEN).values_list(
+        "taxon__valid_species_id", "image_asset_id", "beetle", "bbox_is_validated", "bbox_validated_at", "image_asset__is_validated")
+    for key, image, beetle, valid, at, image_is_valid in rows.iterator(chunk_size=5000):
+        names = listed.get(key, review_order.Name())._asdict()
         for rank, name in names.items():
             if not name:
                 continue
-            group = out[rank].setdefault(name, {**names, "validated": 0, "waiting": 0, "new": True})
-            group["validated"] += row["validated"]
-            group["waiting"] += row["waiting"]
-            if row["validated"] and not fresh:
-                group["new"] = False
+            group = out[rank].get(name)
+            if group is None:
+                group = out[rank][name] = {**names, "validated": set(), "waiting": set(), "new": True}
+            if valid:
+                group["validated"].add(beetle)
+                group["new"] = group["new"] and at is not None and at >= since
+            elif not image_is_valid:
+                group["waiting"].add(image)
     for groups in out.values():
         for group in groups.values():
-            group["new"] = bool(group["new"] and group["validated"])
+            group.update(validated=len(group["validated"]), waiting=len(group["waiting"]), new=bool(group["validated"]) and group["new"])
     return out
 
 
+def to_do():
+    """How many images wait that Multi-validate can take, and how many still lack a box, a name or an aspect for that."""
+    ready = bulk_validate.unvalidated_images().count()
+    return {"to_validate": ready, "to_finish": ImageAsset.objects.filter(is_deleted=False, is_validated=False).count() - ready}
+
+
 def counted():
-    """groups_in_use, kept for a few minutes."""
-    groups = cache.get(CACHE_KEY)
-    if groups is None:
-        groups = groups_in_use()
-        cache.set(CACHE_KEY, groups, CACHE_SECONDS)
-    return groups
+    """(groups_in_use, to_do), kept for a few minutes."""
+    found = cache.get(CACHE_KEY)
+    if found is None:
+        found = groups_in_use(), to_do()
+        cache.set(CACHE_KEY, found, CACHE_SECONDS)
+    return found
 
 
 def ai_species():
@@ -91,12 +96,12 @@ def line(label, groups, ai):
 
 def pest_rows(species, known_to_ai):
     """One row per pest or intercepted species: (pests, only intercepted), the least validated and most waiting first."""
-    places = defaultdict(set)
-    facts = KnowledgeFact.objects.filter(in_release=True, subject__startswith="species:", predicate="regulated_in")
-    for subject, label in facts.values_list("subject", "label"):
-        places[subject.split(":", 1)[1]].add(label)
+    places, facts = defaultdict(set), review_order.pest_facts()
+    for key, fact in facts:
+        if fact.predicate == "regulated_in":
+            places[key].add(fact.label)
     added = {pest.species_id: pest for pest in ReviewPest.objects.select_related("added_by")}
-    weights = review_order.pests()
+    weights = review_order.pests(facts)
     ids = defaultdict(list)   # the species itself before its subspecies
     taxa = Taxon.objects.filter(genus__in={name.split(" ", 1)[0] for name in weights})
     for _, key, genus, epithet in sorted((bool(sub), key, genus, epithet) for sub, key, genus, epithet in
@@ -125,8 +130,7 @@ class ReviewLinks:
 
     def __init__(self, user):
         self.multi, self.annotate = has_area(user, BULK_VALIDATE), has_area(user, BOXES)
-        self.ready = set(ReviewOrder.objects.filter(ready=True, image_asset__is_deleted=False, image_asset__is_validated=False)
-                         .values_list("genus", "species").distinct())
+        self.ready = set(review_order.standing().filter(ready=True).values_list("genus", "species").distinct())
         self.ready_genera = {genus for genus, _ in self.ready}
 
     def __call__(self, genus, epithet=""):
@@ -148,7 +152,7 @@ def coverage(request):
         change(request)
         return redirect("images_coverage")
 
-    groups, known_to_ai = counted(), ai_species()
+    (groups, waiting), known_to_ai = counted(), ai_species()
     pests, stopped = pest_rows(groups["species"], known_to_ai)
     ai = ibbi_species.counts(ibbi_models.MODELS[ibbi_models.DEFAULT]["species_list"])
     lines = [line(label, list(groups[rank].values()), ai[rank]) for rank, label in RANKS]
@@ -166,8 +170,7 @@ def coverage(request):
         row["url"] = taxon_url("species", species_id=row["id"]) if browse else ""
         row["review"] = link(row["genus"], row["epithet"]) if row["waiting"] else ""
 
-    order = ReviewOrder.objects.filter(image_asset__is_deleted=False, image_asset__is_validated=False).aggregate(
-        to_validate=Count("pk", filter=Q(ready=True)), to_finish=Count("pk", filter=Q(ready=False)), at=Max("worked_out_at"))
+    order = {**waiting, **ReviewOrder.objects.aggregate(at=Max("worked_out_at"))}
     return render(request, "beetles/coverage.html", {
         "lines": lines, "new_days": NEW_DAYS, "genera": genera, "pests": pests, "stopped": stopped, "order": order,
         "multi_url": f"{reverse('bulk_validate')}?sort={review_order.SORT}" if link.multi else "",

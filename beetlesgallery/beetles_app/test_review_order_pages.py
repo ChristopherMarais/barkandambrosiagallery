@@ -71,6 +71,21 @@ class MultiValidateTests(ReviewCase):
     def test_the_order_is_one_of_the_choices(self):
         self.assertContains(self.client.get(reverse("bulk_validate")), '<option value="most_useful">Most useful first</option>', html=True)
 
+    def test_an_image_whose_species_only_the_ai_names_comes_last_and_says_nothing(self):
+        """Validated here it would stay "Alphus sp. undetermined", so it is for Annotate, where somebody can name it."""
+        genus_only = self.beetle(self.genus_only, aspect="dorsal")
+        self.ai_says(genus_only, self.duo)
+        review_order.refresh()
+        last = genus_only.image_asset_id
+        self.assertEqual(self.listed(sort="most_useful"), [self.gap.pk, self.pest.pk, self.common.pk, last])
+        self.assertEqual(self.listed(why="pest"), [self.pest.pk])
+        html = self.page(sort="most_useful").content.decode()
+        self.assertNotIn("name by IBBI-AI", html)
+        self.assertEqual(html.count('data-testid="bulk-why"'), 3)
+        found = self.client.get(FEED, {"why": "pest", "ordering": "most_useful"}).json()["results"]
+        self.assertEqual({row["image_asset_id"]: row["why"] for row in found},
+                         {str(self.pest.pk): "Pest: no validated photo yet", str(last): "Pest: no validated photo yet (name by IBBI-AI)"})
+
 
 class AnnotateTests(ReviewCase):
     def feed(self, **params):
@@ -91,6 +106,18 @@ class AnnotateTests(ReviewCase):
         self.assertEqual([pk for pk, _ in got[:2]], [str(self.pest.pk), str(self.common.pk)])
         self.assertIn((str(self.gap.pk), ""), got[2:])
         self.assertEqual(self.feed(why="genus"), [])
+
+    def test_the_next_images_follow_without_a_gap_after_some_were_validated(self):
+        """The list loads by page. Page 2 would jump over as many images as were validated, so the page counts those (nextPageNumber)."""
+        loaded = [pk for pk, _ in self.feed(ordering="most_useful", page_size=2)]
+        self.assertEqual(loaded, [str(self.gap.pk), str(self.pest.pk)])
+        self.gap.validate(self.superuser)
+        self.assertNotIn(str(self.common.pk), [pk for pk, _ in self.feed(ordering="most_useful", page_size=2, page=2)])
+        following = [pk for pk, _ in self.feed(ordering="most_useful", page_size=2, page=(len(loaded) - 1) // 2 + 1) if pk not in loaded]
+        self.assertEqual(following, [str(self.common.pk)])
+        js = self.client.get(reverse("tool_annotate")).content.decode()
+        self.assertIn("state.pagination.page = nextPageNumber();", js)
+        self.assertIn("return Math.floor((state.images.length - gone) / IMAGES_PER_PAGE) + 1;", js)
 
     def test_the_other_orders_are_as_before_and_give_no_reasons(self):
         got = self.feed()
@@ -124,3 +151,16 @@ class AnnotateTests(ReviewCase):
         start = js[js.index("document.addEventListener('DOMContentLoaded', async"):]
         self.assertLess(start.index("filtersFromAddress();"), start.index("await loadAnnotatedImages();"))
         self.assertIn("['ordering', 'image-sort'], ['why', 'why-filter']", js)
+
+    def test_a_name_that_the_filter_does_not_offer_still_filters(self):
+        """The choices are up to half an hour old. A link to a genus that is not among them must not show all images."""
+        js = self.client.get(reverse("tool_annotate")).content.decode()
+        self.assertIn("select.add(new Option(v, v, true, true))", js[js.index("function filtersFromAddress()"):])
+        self.assertEqual([pk for pk, _ in self.feed(genus="Betus")], [str(self.gap.pk)])
+        self.assertEqual(self.feed(genus="Nogenus"), [])
+
+    def test_a_validated_row_no_longer_says_why(self):
+        js = self.client.get(reverse("tool_annotate")).content.decode()
+        self.assertIn('data-role="row-why"', js)
+        redraw = js[js.index("function patchImageListRow(img)"):js.index("function renderImageList(")]
+        self.assertIn("""querySelector('[data-role="row-why"]')?.classList.toggle('hidden', img.is_validated)""", redraw)
