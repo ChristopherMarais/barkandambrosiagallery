@@ -1356,7 +1356,6 @@ async function loadAnnotatedImages(append = false) {
       data = await res.json();
       newImages = (data.results || []).filter(i => !loaded.has(i.image_asset_id));
     } while (append && !newImages.length && data.next && ++state.pagination.page);
-    newImages.forEach(i => { i.waited = !i.is_validated; });
 
     state.pagination.next = data.next;
 
@@ -1394,12 +1393,13 @@ function loadNextPage() {
   }
 }
 
-// "Most useful first" and "Why review it" list what still waits: images validated since they were loaded are gone from
-// there and the rest moved up. Without counting them the next page would jump over as many images.
+// "Most useful first" and "Why review it" list what still waits: images that were validated or got another name since they
+// were loaded are gone from there, and the rest moved up. Without counting them the next page would jump over as many.
+// Counting too many does no harm: loadAnnotatedImages leaves out what is listed already.
 function nextPageNumber() {
   const waiting = ['image-sort', 'why-filter'].map(id => document.getElementById(id)?.value || '');
   if (waiting[0] !== 'most_useful' && !waiting[1]) return state.pagination.page + 1;
-  const gone = state.images.filter(i => i.is_validated && i.waited).length;
+  const gone = state.images.filter(i => i.changed).length;
   return Math.floor((state.images.length - gone) / IMAGES_PER_PAGE) + 1;
 }
 
@@ -1439,8 +1439,9 @@ function updateImageListSelection(prevId, nextId) {
   }
 }
 
-function patchImageListRow(img) {
+function patchImageListRow(img) {   // after a change of the image
   if (!img) return;
+  img.changed = true;
   const listEl = document.getElementById('image-list');
   if (!listEl) return;
   const btn = listEl.querySelector(`button[data-image-id="${CSS.escape(img.image_asset_id)}"]`);
@@ -1843,6 +1844,7 @@ async function saveImageDetails() {
                         const index = state.bboxes.findIndex(bx => bx.id === ub.id);
                         if (index > -1) state.bboxes[index] = ub;
                     });
+                    patchImageListRow(state.images.find(i => i.image_asset_id === state.selectedImageId));
                 } else {
                     console.error("Bulk ROI save rejected by server.");
                 }

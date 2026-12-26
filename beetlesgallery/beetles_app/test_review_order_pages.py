@@ -107,8 +107,8 @@ class AnnotateTests(ReviewCase):
         self.assertIn((str(self.gap.pk), ""), got[2:])
         self.assertEqual(self.feed(why="genus"), [])
 
-    def test_the_next_images_follow_without_a_gap_after_some_were_validated(self):
-        """The list loads by page. Page 2 would jump over as many images as were validated, so the page counts those (nextPageNumber)."""
+    def test_the_next_images_follow_without_a_gap_after_some_were_changed(self):
+        """The list loads by page. Page 2 would jump over as many images as left the list, so the page counts those (nextPageNumber)."""
         loaded = [pk for pk, _ in self.feed(ordering="most_useful", page_size=2)]
         self.assertEqual(loaded, [str(self.gap.pk), str(self.pest.pk)])
         self.gap.validate(self.superuser)
@@ -118,6 +118,10 @@ class AnnotateTests(ReviewCase):
         js = self.client.get(reverse("tool_annotate")).content.decode()
         self.assertIn("state.pagination.page = nextPageNumber();", js)
         self.assertIn("return Math.floor((state.images.length - gone) / IMAGES_PER_PAGE) + 1;", js)
+        self.assertIn("const gone = state.images.filter(i => i.changed).length;", js)
+        redraw = js[js.index("function patchImageListRow(img)"):js.index("function renderImageList(")]
+        self.assertIn("img.changed = true;", redraw)
+        self.assertEqual(js.count("patchImageListRow(state.images"), 7)     # every way to change a box, "Save" of the whole image too
 
     def test_the_other_orders_are_as_before_and_give_no_reasons(self):
         got = self.feed()
