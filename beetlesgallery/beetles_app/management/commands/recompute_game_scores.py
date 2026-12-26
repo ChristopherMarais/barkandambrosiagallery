@@ -8,7 +8,8 @@ This is how beetles validated (or corrected) since an answer was given change th
 consensus points follow other players' later answers. The server runs it every night from the
 "Nightly game scores" workflow; a player's own answers are also re-scored whenever they leave the game.
 It writes the game's own score tables, and the species name of beetles that experts agree on and nobody has named
-yet (game_trust.auto_apply_expert_labels; those stay unvalidated for a curator to confirm).
+yet (game_trust.auto_apply_expert_labels; those stay unvalidated for a curator to confirm). Last, it puts the images
+that wait for review in order, most useful first (review_order.refresh).
 """
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
@@ -20,6 +21,7 @@ from beetlesgallery.beetles_app import (
     game_scoring,
     morph_game_scores,
     orient_game_scores,
+    review_order,
 )
 from beetlesgallery.beetles_app.game_discoveries import find as find_discoveries
 from beetlesgallery.beetles_app.game_trust import auto_apply_expert_labels, recompute_skills
@@ -61,3 +63,6 @@ class Command(BaseCommand):
         orient = orient_game_scores.rescore(players=ids)
         self.stdout.write(f"Aspect: {orient} answer{'s' if orient != 1 else ''} changed.")
         game_board.forget_board_cache()
+        if not ids:   # last: the names and aspects written above count too
+            waiting = review_order.refresh()
+            self.stdout.write(f"Most useful first: {waiting} image{'s' if waiting != 1 else ''} in order.")

@@ -59,6 +59,11 @@
         </h3>
 
         <dl class="bv-dl" data-testid="bulk-caption">
+          {% if image.why_review %}
+          <dt>Why review it</dt>
+          <dd data-testid="bulk-why" class="wrap-break-word">{{ image.why_review }}</dd>
+          {% endif %}
+
           <dt>ROIs</dt>
           <dd>{{ image.box_count }} box{{ image.box_count|pluralize:"es" }}{% if image.unnamed_count %} ({{ image.unnamed_count }} unnamed){% else %}, all named{% endif %}</dd>
 

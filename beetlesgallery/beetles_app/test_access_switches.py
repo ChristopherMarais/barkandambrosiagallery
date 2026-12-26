@@ -26,7 +26,7 @@ User = get_user_model()
 MIGRATION = "0065_access_switches"   # renumber here too when it moves behind another migration
 
 # What the site did before there were switches, written out: the code's defaults must stay this.
-TICKED_TODAY = ["boxes", "annotate", "validate", "ai_recommend", "upload", "update", "bulk_validate", "predictions",
+TICKED_TODAY = ["boxes", "annotate", "validate", "ai_recommend", "upload", "update", "bulk_validate", "coverage", "predictions",
                 "species_tables", "interactions", "site_notice", "facts",
                 "facts_hosts", "facts_fungi", "facts_organisms", "facts_places", "facts_size", "facts_traits", "facts_dna",
                 "bulk_facts", "load_data",
@@ -36,7 +36,7 @@ EVERY_ACCOUNT_TODAY = ["details", "download", "flag_images", "taxonomy_browse", 
                        "game_statistics", "game_unlocks", "game_expertise", "game_history",
                        "my_data", "pathogens_download"]
 VISITORS_TODAY = ["browse_images", "ai_identify", "ai_keep_photo", "pathogens_view"]
-REQUESTABLE_TODAY = ["boxes", "annotate", "validate", "ai_recommend", "upload", "update", "bulk_validate", "bulk_facts",
+REQUESTABLE_TODAY = ["boxes", "annotate", "validate", "ai_recommend", "upload", "update", "bulk_validate", "coverage", "bulk_facts",
                      "interactions", "facts",
                      "facts_hosts", "facts_fungi", "facts_organisms", "facts_places", "facts_size", "facts_traits", "facts_dna"]
 SITE_TOOLS = ["site_notice", "species_tables", "predictions", "load_data",
@@ -478,7 +478,7 @@ class AccessRequestTests(SwitchCase):
         self.assertEqual(sorted(areas.requestable()), sorted(REQUESTABLE_TODAY))
         self.assertEqual(areas.requestable(), areas.REQUESTABLE)
         self.assertFalse(set(SITE_TOOLS) & set(areas.requestable()))
-        self.assertEqual([g["group"] for g in areas.grouped_areas()], ["Editing"])
+        self.assertEqual([g["group"] for g in areas.grouped_areas()], ["Viewing", "Editing"])   # viewing: Coverage
         self.assertEqual(sorted(a["key"] for g in areas.grouped_areas() for a in g["areas"]), sorted(REQUESTABLE_TODAY))
 
     def test_what_can_be_asked_for_follows_the_defaults(self):

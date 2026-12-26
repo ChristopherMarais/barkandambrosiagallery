@@ -161,7 +161,7 @@ class SectionMenuTabsHelperTests(PageBehaviourCase):
 
     def test_superuser_gets_all_tabs_in_every_submenu_section_except_game_and_account(self):
         expected = {
-            "images": ["browse", "annotate", "bulk_validate", "data"],
+            "images": ["browse", "annotate", "bulk_validate", "coverage", "data"],
             "taxonomy": ["browse", "edit", "data"],
             "ai": ["identify", "key", "predictions"],
         }

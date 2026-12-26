@@ -44,6 +44,7 @@ logger = logging.getLogger(__name__)
 BROWSE_IMAGES, DETAILS, DOWNLOAD, FLAG_IMAGES = "browse_images", "details", "download", "flag_images"
 BOXES, ANNOTATE, VALIDATE, AI_RECOMMEND = "boxes", "annotate", "validate", "ai_recommend"
 UPLOAD, UPDATE, BULK_VALIDATE, PREDICTIONS, SPECIES = "upload", "update", "bulk_validate", "predictions", "species_tables"
+COVERAGE = "coverage"
 TAXONOMY_BROWSE, TAXONOMY_DOWNLOAD, FACTS_VOTE, FACTS_COMMENT = (
     "taxonomy_browse", "taxonomy_download", "facts_vote", "facts_comment",
 )
@@ -80,6 +81,7 @@ SECTION_LABELS = {"images": "Images", "taxonomy": "Taxonomy", "ai": "AI", "game"
                   "pathogens": "Pathogens", "site": "Site"}
 TAB_LABELS = {
     ("images", "browse"): "Image browser", ("images", "annotate"): "Annotate", ("images", "bulk_validate"): "Multi-validate",
+    ("images", "coverage"): "Coverage",
     ("images", "data"): "Data", ("taxonomy", "browse"): "Taxonomy browser", ("taxonomy", "edit"): "Edit",
     ("taxonomy", "data"): "Data", ("ai", "identify"): "Identify", ("ai", "predictions"): "Data",
     ("game", "play"): "Play", ("game", "statistics"): "Statistics", ("game", "unlocks"): "Unlocks",
@@ -127,6 +129,8 @@ SWITCHES = (
            "images", "annotate", TICKED, EDITING),
     Switch(BULK_VALIDATE, "Bulk validate", "Validate many records at once, from an update CSV or the validation list.",
            "images", "bulk_validate", TICKED, EDITING),
+    Switch(COVERAGE, "Coverage", "See which groups, species and pests have a validated photo, and what to review next.",
+           "images", "coverage", TICKED, READING),
     Switch(UPLOAD, "Upload new images", "Upload new images with their details (CSV and ZIP). They arrive unvalidated.",
            "images", "data", TICKED, EDITING),
     Switch(UPDATE, "Update metadata", "Change existing records from a CSV (not their validation).",

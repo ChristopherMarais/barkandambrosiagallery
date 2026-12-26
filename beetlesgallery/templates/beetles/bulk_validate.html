@@ -164,6 +164,10 @@
           <dd>Images currently open in Annotate cannot be bulk-validated until closed there.</dd>
         </div>
         <div>
+          <dt>Most useful first</dt>
+          <dd>Choose it under <strong>Sort by</strong> to see the images that teach IBBI-AI and fill our gaps the most: first one image for each genus without a validated photo, then pests, then the species with the fewest validated photos. Each card says why. The order is worked out every night.</dd>
+        </div>
+        <div>
           <dt>Filters &amp; sorting</dt>
           <dd>Search, change <strong>Sort by</strong>, or open <strong>Filters</strong> to narrow by taxonomy, type specimens, upload source, ROI count or overlap, aspect, or ID tier, then click <strong>Apply filters</strong>.</dd>
         </div>
@@ -227,6 +231,14 @@
         {# Review & quality filters (all inside the drawer, submitted only via Apply filters) #}
         <div class="col-span-full border-b border-gray-200 pb-1">
           <h3 class="card-label">Review &amp; quality</h3>
+        </div>
+
+        <div class="space-y-1 self-start">
+          <label for="bv-why" class="block text-xs font-semibold text-gray-600 mb-1 ml-1">Why review it</label>
+          <select id="bv-why" name="why" class="select-chevron w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900" data-testid="bulk-why-filter">
+            <option value="">Any reason</option>
+            {% for key, label in why_choices %}<option value="{{ key }}" {% if key == why %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
         </div>
 
         <div class="space-y-1 self-start">
@@ -558,6 +570,12 @@
         }
         const hasUpload = Array.from(uploadSourceSel.options).some((o) => o.value === targetUpload);
         uploadSourceSel.value = hasUpload ? targetUpload : '';
+      }
+
+      const whySel = filterForm.querySelector('select[name="why"]');
+      if (whySel) {
+        const targetWhy = sp.get('why');
+        whySel.value = Array.from(whySel.options).some((o) => o.value === targetWhy) ? targetWhy : '';
       }
 
       const lockSel = filterForm.querySelector('select[name="lock_status"]');
