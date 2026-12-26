@@ -151,7 +151,12 @@ GROUPS = [
         _t("GAME_ID_PLACED_SHARE", "Naming: share already placed", 0.5,
            "At least this share of the new beetles in Naming (when there are enough) are ones Similarity or "
            "a confident IBBI-AI has already put in a subfamily or tribe. Hard ones not placed yet wait for the "
-           "easier games while there are others.", 0, 1, 0.05),
+           "easier games while there are others; those of the next setting do not wait.", 0, 1, 0.05),
+        _t("GAME_USEFUL_SHARE", "Naming: share most useful first", 0.25,
+           "This share of the new beetles in Naming comes from the top of the list \"Most useful first\" (Images, "
+           "Coverage): beetles of a genus without a validated photo for everybody, and for Naming experts the pests and "
+           "the species with few validated photos of their genera. 0.25 is about 2 in a batch of 10; 0 turns it off.",
+           0, 1, 0.05),
     ]),
     ("Naming experts (whose answers become trusted labels)", [
         _t("GAME_TRUST_MIN_ACCURACY", "Accuracy a Naming expert needs", 0.9,

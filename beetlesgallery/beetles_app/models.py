@@ -2449,3 +2449,5 @@ from .morph_game_models import MorphGameAnswer, MorphGamePlayer, MorphPartConsen
 from .orient_game_models import OrientGameAnswer, OrientGamePlayer, OrientReview   # noqa: E402,F401
 # Scoped object-level assignments & audit log (its own file too)
 from .scoped_access_models import AssignmentAuditLog, ImageAssignment, TaxonAssignment   # noqa: E402,F401
+# "Most useful first": the order in which images wait for review, and the pests people added (its own file too)
+from .review_order_models import ReviewOrder, ReviewPest   # noqa: E402,F401

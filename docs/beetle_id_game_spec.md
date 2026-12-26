@@ -194,6 +194,7 @@ Privacy rules for the player report:
 | `GAME_RESUME_HOURS` | 12 |
 | `GAME_DIFFICULTY_START` / `_PER_ROUND` / `_SKILL_WEIGHT` / `_MAX` | 0.2 / 0.02 / 0.3 / 0.9 |
 | `GAME_CANDIDATE_OVERSAMPLE` | 6 |
+| `GAME_USEFUL_SHARE` | 0.25 |
 | `GAME_TRUST_MIN_JUDGED` | 15 |
 | `GAME_TRUST_MIN_LOWER_BOUND` | 0.9 |
 | `GAME_TRUST_Z` | 1.96 |
@@ -567,3 +568,13 @@ that tribe and its subfamily too (`game_trust.skill_counts`, `grid_claims`).
   already judges every shared rank; Odd One Out (telling apart within a group) stays at its own rank. The player
   report may now show the higher names a grid gave the player. `recompute_game_scores` brings existing skills up to
   date at once (otherwise each player's catch up after their next batch).
+
+## Update: the most useful beetles in Naming
+
+Of the unvalidated beetles in a batch, `GAME_USEFUL_SHARE` (0.25: 2 in a batch of 10) come from the top of the stored order
+"Most useful first" (`game_useful.py`; the rule and who gets which are in `docs/review_order.md`): beetles of a genus without
+a validated photo for everybody, and pests and species with few validated photos for Naming experts in that genus. Unlike
+other hard beetles, they do not wait for the easier games. Those that others named already count towards `GAME_PEER_SHARE`,
+so second opinions stay about half. The item is marked in the stored batch (`useful`), never in what the browser gets; the
+review after the answer says why the beetle matters (`classify.why`). The game reads the stored order only, so before the
+first night it is empty and nothing changes.

@@ -61,7 +61,13 @@ End every task with a checklist report: one line per step, done or not needed an
 - `manage.py test --parallel` can crash with "cannot pickle 'traceback' object" when a subTest fails; re-run without it to see the failure.
 - Tests share one locmem cache: clear it in a test that reads cached Image Browser counts or filters, or it may see another test's.
 - Django writes invalid SQL for `OpClass` on an expression in a `GinIndex`: write such indexes as `RunSQL` (migration 0058).
-- Files are stored with LF in git and checked out with CRLF on Windows (`core.autocrlf`); keep a file's line endings when editing it.
+- Files are stored with LF in git and checked out with CRLF on Windows (`core.autocrlf`); keep a file's line endings when editing it
+  (`sed -i` in Git Bash turns CRLF into LF).
+- The species list has rows that are no species or no genus: "Ips sp. undetermined", and "Ipini sp. undetermined" with the tribe in
+  the column of the genus. Before counting species or genera, use `review_order.name_of` (or `game_taxa.is_placeholder_genus`).
+- "Most useful first" (`beetles_app/review_order.py`, `docs/review_order.md`) is worked out every night, at the end of
+  `recompute_game_scores`. The pages and Naming (`game_useful.py`) only read the stored order. Which species are pests is never
+  written in the code.
 - The site has sections (Images, Taxonomy, AI, the game, Account), each with its pages as tabs. One list drives the
   menus, the phone's title bar, the tab strip and the home buttons: `beetles_app/site_sections.py`. Adding a page to
   a section is one `Tab(...)` entry there, whose `allowed` must repeat the view's own access rule.
