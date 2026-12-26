@@ -114,7 +114,7 @@ def open_rois():
 
 
 # Beetles the batch being built must leave out, besides those each builder leaves out itself: the ones already in a
-# batch that grows (game_grow, #575). Read where the builders draw their beetles (_random_ids).
+# batch that grows (game_grow, #575) or in the mix so far (_mix). Read where the builders draw their beetles (_random_ids).
 avoiding = contextvars.ContextVar("game_avoiding", default=frozenset())
 
 # A list of beetles this long or longer goes to Postgres as one array, not as one parameter per beetle. The beetles a
@@ -1538,7 +1538,12 @@ def _mix(player, level, game_keys, size, fresh_only=False):
     for game_key in sorted(full, key=lambda g: -shares[g]):
         if len(items) >= size:
             break
-        for it in build(game_key, player, size - len(items), fresh_only):
+        token = avoiding.set(avoiding.get() | {str(i) for i in shown})   # else Naming comes with the same ones (game_useful)
+        try:
+            more = build(game_key, player, size - len(items), fresh_only)
+        finally:
+            avoiding.reset(token)
+        for it in more:
             ids = _item_ids(it)
             if shown.isdisjoint(ids):   # never the same beetle twice in one batch
                 it["mode"] = game_key

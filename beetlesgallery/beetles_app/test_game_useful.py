@@ -13,8 +13,8 @@ from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from beetlesgallery.beetles_app import (access_switches, areas, game, game_grow, game_relearn, game_scoring, game_tuning,
-                                        game_useful, review_order)
+from beetlesgallery.beetles_app import (access_switches, areas, game, game_grow, game_levels, game_relearn, game_scoring,
+                                        game_tuning, game_useful, review_order)
 from beetlesgallery.beetles_app.models import (Beetles, GameAnswer, GameReport, GameRound, KnowledgeFact, PlayerSkill,
                                                ReviewOrder, RoiDifficulty)
 from beetlesgallery.beetles_app.test_game import AFFINIS, GameCase
@@ -378,6 +378,17 @@ class BatchTests(UsefulCase):
         for roi in self.others:
             self.answer(roi, **AFFINIS)
         self.assertEqual(len(self.batch()), 10)
+
+    @override_settings(GAME_USEFUL_SHARE=1.0)
+    @mock.patch.object(game, "build_pair_items", return_value=[])
+    @mock.patch.object(game_levels, "pair_share", return_value=0.5)
+    def test_when_another_game_runs_short_naming_fills_in_with_other_beetles(self, *_):
+        growing = set(sorted(self.gaps)[:4])   # in the batch already
+        token = game.avoiding.set(frozenset(growing))
+        self.addCleanup(game.avoiding.reset, token)
+        for _ in range(8):
+            items = game._mix(self.user, 5, ["pair", "classify"], 10)
+            self.assertEqual(len({item["a"] for item in items} - growing), 10)
 
     def test_without_an_order_the_batch_is_as_long(self):
         ReviewOrder.objects.all().delete()
