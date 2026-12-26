@@ -4313,6 +4313,9 @@
     const voted = votes ? [node("p", "rv-line", votes === 1 ? "1 pick is on a beetle in review."
                                                  : votes + " picks are on beetles in review.")] : [];
     voted.forEach((p) => { p.dataset.testid = "vote-line"; });
+    // one of the beetles the gallery needs most: why it matters (game_useful)
+    const why = r.classify && r.classify.why ? [node("p", "rv-line", r.classify.why)] : [];
+    why.forEach((p) => { p.dataset.testid = "why-line"; });
     const prevSelectPrompt = holder && holder.id === "previous-review" && r && r.mode === "select" && r.grid && r.grid.target
       ? [buildReviewSelectPrompt(r.grid)]
       : [];
@@ -4322,7 +4325,8 @@
       head,
       ...classifyPicks,
       ...(line.length ? [node("p", "rv-line", ...line)] : []),
-      ...voted
+      ...voted,
+      ...why
     );
   }
 

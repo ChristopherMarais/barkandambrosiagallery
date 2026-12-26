@@ -23,7 +23,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.core.cache import cache
 from django.db.models import Q
 
-from . import game, game_agreement, game_crops, game_feedback, game_scoring, image_previews, taxon_links
+from . import game, game_agreement, game_crops, game_feedback, game_scoring, game_useful, image_previews, taxon_links
 from .game import RANKS, game_setting
 from .models import AnswerPoints, Beetles, GameAnswer, ModelPrediction
 from .predictions import best_predictions, rank_tips
@@ -157,7 +157,7 @@ def celebrate_points(points, *, verified=True, complete=True, ai=False, players=
 # ---------------------------------------------------------------------------
 def _classify(answer, item, basis, row, losses, opinions):
     """Rank by rank: the player's names next to the true name and what each rank earned, or next to what the other
-    players (and how many proven experts among them) and IBBI-AI say."""
+    players (and how many proven experts among them) and IBBI-AI say, with why the beetle matters (game_useful)."""
     yours = game_feedback._answer_label(answer)
     if basis == "truth" and losses:
         truth = game_feedback._label(answer.roi.taxon) or {}
@@ -171,7 +171,8 @@ def _classify(answer, item, basis, row, losses, opinions):
     tips = opinions.tips(answer.roi_id)
     ranks = [{"rank": r, "yours": yours[r], "players": _players(votes.get(r), mine[r]), "ai": _bot(tips.get(r), mine[r])}
              for r in RANKS]
-    return ({"classify": {"ranks": ranks, "truth": None, "players": said["players"] if said else 0}},
+    return ({"classify": {"ranks": ranks, "truth": None, "players": said["players"] if said else 0,
+                          "why": game_useful.why(answer.player, item)}},
             {"ai_agrees": _agrees_with_ai(mine, tips)})
 
 

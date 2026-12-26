@@ -658,7 +658,7 @@ def peer_rois(player, pool):
 
 
 def build_classify_items(player, size, fresh_only=False):
-    from . import game_relearn
+    from . import game_relearn, game_useful
 
     n_checks, n_open = _split_round(player, "classify", size)
     check_pool, open_pool = pools(player)
@@ -679,12 +679,15 @@ def build_classify_items(player, size, fresh_only=False):
         return [{"a": str(i), "b": None, "check": True} for i in ids]
 
     def pick_open(n):
+        # about a quarter of them the beetles the gallery needs most, for a player who can help with them (game_useful)
+        useful = game_useful.pick(player, open_pool, n, target)
+        ids = [item["a"] for item in useful]
         # about half of them beetles others have named, so names get a second and third opinion
-        n_peer = round(n * game_setting("GAME_PEER_SHARE", 0.5))
-        ids = _sample(peer_rois(player, open_pool), n_peer, target, allow_seen=False) if n_peer else []
+        n_peer = min(round(n * game_setting("GAME_PEER_SHARE", 0.5)), n - len(ids))
+        ids += _sample(peer_rois(player, open_pool), n_peer, target, exclude=ids, allow_seen=False)
         # placed beetles first; hard, unplaced ones wait for the easier games (game_relearn, #490)
         ids += game_relearn.identification_open(open_pool, n - len(ids), target, seen_open, ids, fresh_only)
-        return [{"a": str(i), "b": None, "check": False} for i in ids]
+        return useful + [{"a": str(i), "b": None, "check": False} for i in ids[len(useful):]]
 
     checks, opens = _fill(n_checks, n_open, pick_checks, pick_open)
     return checks + opens   # beetles they got wrong come back in every game's batches (game_relearn)

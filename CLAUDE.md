@@ -66,7 +66,8 @@ End every task with a checklist report: one line per step, done or not needed an
 - The species list has rows that are no species or no genus: "Ips sp. undetermined", and "Ipini sp. undetermined" with the tribe in
   the column of the genus. Before counting species or genera, use `review_order.name_of` (or `game_taxa.is_placeholder_genus`).
 - "Most useful first" (`beetles_app/review_order.py`, `docs/review_order.md`) is worked out every night, at the end of
-  `recompute_game_scores`. The pages only read the stored order. Which species are pests is never written in the code.
+  `recompute_game_scores`. The pages and Naming (`game_useful.py`) only read the stored order. Which species are pests is never
+  written in the code.
 - The site has sections (Images, Taxonomy, AI, the game, Account), each with its pages as tabs. One list drives the
   menus, the phone's title bar, the tab strip and the home buttons: `beetles_app/site_sections.py`. Adding a page to
   a section is one `Tab(...)` entry there, whose `allowed` must repeat the view's own access rule.
