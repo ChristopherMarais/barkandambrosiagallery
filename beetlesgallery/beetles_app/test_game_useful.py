@@ -13,10 +13,10 @@ from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from beetlesgallery.beetles_app import (access_switches, areas, game, game_grow, game_scoring, game_tuning, game_useful,
-                                        review_order)
+from beetlesgallery.beetles_app import (access_switches, areas, game, game_grow, game_relearn, game_scoring, game_tuning,
+                                        game_useful, review_order)
 from beetlesgallery.beetles_app.models import (Beetles, GameAnswer, GameReport, GameRound, KnowledgeFact, PlayerSkill,
-                                               ReviewOrder)
+                                               ReviewOrder, RoiDifficulty)
 from beetlesgallery.beetles_app.test_game import AFFINIS, GameCase
 from beetlesgallery.beetles_app.testing import make_taxon
 
@@ -50,12 +50,17 @@ class UsefulCase(GameCase):
         self.checked = self.roi(self.t_affinis)
         self.people = 0
 
-    def wait(self, taxon, n=1):
-        """n beetles that nobody has validated, as their ids."""
-        return {str(self.roi(taxon, validated=False).pk) for _ in range(n)}
+    def wait(self, taxon, n=1, specimen=None, hard=None):
+        """n beetles that nobody has validated, as their ids. hard: how hard they are to name, 0 to 1."""
+        ids = {str(self.roi(taxon, validated=False).pk) for _ in range(n)}
+        if specimen is not None:
+            Beetles.objects.filter(pk__in=ids).update(depicts_specimen=specimen)
+        if hard is not None:
+            RoiDifficulty.objects.bulk_create(RoiDifficulty(roi_id=roi, model_difficulty=hard) for roi in ids)
+        return ids
 
-    def knows(self, genus="Xyleborus", correct=10, judged=10, player=None, rank="species"):
-        return PlayerSkill.objects.create(player=player or self.user, rank=rank, branch=genus, correct=correct, judged=judged)
+    def knows(self, genus="Xyleborus", proven=True, player=None, rank="species"):
+        return PlayerSkill.objects.create(player=player or self.user, rank=rank, branch=genus, correct=10, judged=10, proven=proven)
 
     def pest(self, taxon, predicate="regulated_in"):
         KnowledgeFact.objects.create(fact_id=f"{taxon.pk}-{predicate}", subject=f"species:{taxon.valid_species_id}", section="places",
@@ -69,10 +74,10 @@ class UsefulCase(GameCase):
         rnd = GameRound.objects.create(player=player, mode=mode, items=[], finished_at=timezone.now())
         return GameAnswer.objects.create(round=rnd, player=player, mode=mode, index=0, roi_id=roi, **fields)
 
-    def pick(self, n=2, pool=None, player=None):
+    def pick(self, n=2, pool=None, player=None, target=0.5):
         """The items for n beetles to name, all of them from the order."""
         with override_settings(GAME_USEFUL_SHARE=1.0):
-            return game_useful.pick(player or self.user, game.open_rois() if pool is None else pool, n, 0.5)
+            return game_useful.pick(player or self.user, game.open_rois() if pool is None else pool, n, target)
 
     def picked(self, n=2, **kw):
         return {item["a"] for item in self.pick(n, **kw)}
@@ -98,30 +103,46 @@ class WhoGetsWhichTests(UsefulCase):
         self.assertEqual(got, {pest.pop(): {"why": "none", "pest": True}, few.pop(): {"why": "few", "pest": False}})
 
     def test_who_knows_a_genus(self):
-        self.knows("Xyleborus", 9, 10)
-        self.knows("Ips", 8, 10)            # not right often enough
-        self.knows("Betus", 9, 9)           # too few answers
-        self.knows("Gammini", 10, 10, rank="genus")
-        self.knows("Gammus", 10, 10, player=get_user_model().objects.create_user("other", password="pw"))
+        self.knows("Xyleborus")
+        self.knows("Ips", proven=False)   # all right, but only of a few of its species
+        self.knows("Gammini", rank="genus")
+        self.knows("Gammus", player=get_user_model().objects.create_user("other", password="pw"))
         self.assertEqual(game_useful.knows(self.user), {"Xyleborus"})
 
-    @override_settings(GAME_CANDIDATE_OVERSAMPLE=1)
-    def test_who_knows_a_genus_gets_as_many_of_each_kind(self):
-        self.knows()
-        gaps, species = self.wait(self.t_betus, 6), self.wait(self.t_ferr, 6)
+    def test_an_expert_only_gets_species_of_the_genera_they_know(self):
+        self.roi(self.t_plat)
+        self.knows("Xyleborus")
+        ferr, plat = self.wait(self.t_ferr, 2), self.wait(self.t_plat, 2)
         review_order.refresh()
-        got = self.picked(4)
-        self.assertEqual((len(got & gaps), len(got & species)), (2, 2))
+        self.assertEqual(self.picked(6), ferr)
+        self.knows("Platypus")
+        self.assertEqual(self.picked(6), ferr | plat)
 
-    @override_settings(GAME_CANDIDATE_OVERSAMPLE=1)
+    def test_an_expert_gets_as_many_of_each_kind_however_hard_they_are(self):
+        self.knows()
+        gaps, species = self.wait(self.t_betus, 8, hard=0.9), self.wait(self.t_ferr, 8, hard=0.1)
+        review_order.refresh()
+        for target in (0.0, 0.9) * 3:
+            got = self.picked(4, target=target)
+            self.assertEqual((len(got & gaps), len(got & species)), (2, 2))
+
+    def test_of_the_first_ones_the_ones_at_the_players_level(self):
+        self.knows()
+        self.wait(self.t_betus, 20)
+        self.wait(self.t_ferr, 20)
+        review_order.refresh()
+        with mock.patch.object(game, "_pick_near", side_effect=lambda ids, n, target: ids[:n]) as near:
+            self.pick(4, target=0.7)
+        self.assertEqual([(len(ids), n, target) for (ids, n, target), _ in near.call_args_list], [(12, 2, 0.7), (12, 2, 0.7)])
+
     def test_one_beetle_is_of_either_kind(self):
         self.knows()
         self.wait(self.t_betus, 3)
         self.wait(self.t_ferr, 3)
         review_order.refresh()
         self.assertEqual([len(self.pick(n)) for n in (1, 2, 3, 5)], [1, 2, 3, 5])
+        self.assertEqual({self.pick(1)[0]["useful"]["why"] for _ in range(40)}, {"genus", "none"})
 
-    @override_settings(GAME_CANDIDATE_OVERSAMPLE=1)
     def test_one_kind_fills_in_when_the_other_runs_short(self):
         self.knows()
         for one, many in ((self.t_betus, self.t_ferr), (self.t_ferr, self.t_betus)):
@@ -149,6 +170,16 @@ class WhoGetsWhichTests(UsefulCase):
         with mock.patch.object(review_order, "ENOUGH", 1):
             self.assertEqual(self.pick(3), [])
 
+    def test_a_gap_is_one_also_for_who_knows_the_genus(self):
+        """Its photos were validated when they became an expert, and are not any more."""
+        self.knows("Betus")
+        gaps = self.wait(self.t_betus, 4)
+        review_order.refresh()
+        for _ in range(8):
+            items = self.pick(4)
+            self.assertEqual({item["a"] for item in items}, gaps)
+            self.assertEqual([item["useful"] for item in items], [{"why": "genus"}] * 4)
+
     def test_a_name_that_stops_at_the_genus_helps_only_with_the_genus(self):
         genus_only = make_taxon(subfamily="Scolytinae", tribe="Xyleborini", genus="Xyleborus", species="sp. undetermined",
                                 scientific_name="Xyleborus sp. undetermined")
@@ -171,6 +202,33 @@ class WhoseTurnTests(UsefulCase):
         self.answer(skipped, self.user, skipped=True)
         self.answer(similar, self.user, mode="pair", pair_answer="genus")   # another game: they have not named it
         self.assertEqual(self.picked(4), {similar, new})
+
+    def test_photos_of_one_specimen_are_one_beetle(self):
+        top, side = self.wait(self.t_betus, specimen="S1 ").pop(), self.wait(self.t_betus, specimen="s1").pop()
+        others = self.wait(self.t_betus, 2) | self.wait(self.t_betus, 2, specimen="")   # nobody wrote which these are
+        review_order.refresh()
+        got = self.picked(6)
+        self.assertEqual((len(got), len(got & {top, side}), others <= got), (5, 1, True))
+
+    def test_not_another_photo_of_a_specimen_the_player_has_had(self):
+        top, side = self.wait(self.t_betus, specimen="S1 ").pop(), self.wait(self.t_betus, specimen="s1").pop()
+        other = self.wait(self.t_betus, specimen="S2").pop()
+        self.answer(top, self.user, **BETUS)
+        left = {other}
+        for unwritten in (None, ""):
+            had, new = self.wait(self.t_betus, 2, specimen=unwritten)
+            self.answer(had, self.user, **BETUS)
+            left.add(new)
+        review_order.refresh()
+        self.assertEqual(self.picked(8), left)
+        self.assertEqual(len(self.picked(8, player=self.staff) & {top, side}), 1)
+
+    def test_not_another_photo_of_a_specimen_that_is_still_to_come(self):
+        now, same = self.wait(self.t_betus, specimen="S2").pop(), self.wait(self.t_betus, specimen=" s2").pop()
+        review_order.refresh()
+        self.assertEqual(len(self.picked(2) & {now, same}), 1)
+        GameRound.objects.create(player=self.user, mode="classify", items=[{"a": now, "b": None, "check": False}])
+        self.assertEqual(self.picked(2), set())
 
     @override_settings(GAME_PEER_MAX_OTHERS=1)
     def test_after_enough_others_it_is_the_next_ones_turn(self):
@@ -293,6 +351,24 @@ class BatchTests(UsefulCase):
         for _ in range(5):
             self.assertEqual({item["a"] for item in self.batch() if not item["check"]}, set(few))
 
+    def test_nor_on_another_photo_of_its_specimen(self):
+        Beetles.objects.filter(pk__in=self.others).delete()
+        Beetles.objects.filter(pk__in=self.gaps).update(depicts_specimen="S1")
+        for roi in sorted(self.gaps)[:6]:
+            self.answer(roi, **BETUS)
+        for _ in range(5):
+            self.assertEqual([item["useful"] for item in self.batch() if not item["check"]], [{"why": "genus"}])
+
+    def test_the_ones_others_named_count_as_second_opinions(self):
+        def beside(roi_ids):
+            for roi in roi_ids:
+                self.answer(roi, **AFFINIS)
+            with mock.patch.object(game_relearn, "identification_open", return_value=[]) as rest:
+                game.build_classify_items(self.user, 10)
+            return rest.call_args.args[1]
+        self.assertEqual(beside(sorted(self.others)[:6]), 2)   # 2 useful ones, 4 second opinions and 2 others
+        self.assertEqual(beside(self.gaps), 4)                 # the 2 useful ones are second opinions: 2 more, and 4 others
+
     @override_settings(GAME_USEFUL_SHARE=0)
     def test_it_can_be_turned_off(self):
         self.assertFalse(any("useful" in item for item in self.batch()))
@@ -317,21 +393,24 @@ class BatchTests(UsefulCase):
         """Over batches that start small, grow, and are built while the one before is still being played."""
         self.client.force_login(self.user)
         self.unlock_mode("classify")
-        had = Counter()
+        had, useful = Counter(), set()
         with mock.patch("beetlesgallery.beetles_app.game_grow.grow_later"):
             data = self.post("game_start", {"mode": "classify"}).json()
             rnd, item = GameRound.objects.get(id=data["round"]), data["item"]
             for _ in range(20):
                 game_grow.grow(rnd)
                 self.client.get(reverse("game_upcoming", args=[rnd.id]), {"index": item["index"]})
-                had[rnd.items[item["index"]]["a"]] += "useful" in rnd.items[item["index"]]
+                shown = rnd.items[item["index"]]
+                had[shown["a"]] += 1
+                useful |= {shown["a"]} if "useful" in shown else set()
                 data = self.post("game_answer", dict(AFFINIS, index=item["index"]), rnd.id).json()
                 if "item" not in data:
                     break
                 item = data["item"]
                 rnd = GameRound.objects.get(id=data.get("round") or rnd.id)
-        self.assertEqual({roi for roi, useful in had.items() if useful}, self.gaps)
-        self.assertEqual(max(had.values()), 1)
+        self.assertLessEqual(useful, self.gaps)
+        self.assertGreaterEqual(len(useful), 8)   # of the 12: ten or more of the 20 were to be named
+        self.assertEqual(max(had[roi] for roi in self.gaps), 1)
 
 
 class WhyTests(UsefulCase):

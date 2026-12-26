@@ -87,10 +87,15 @@ games did not change.
 | Who | Gets |
 |---|---|
 | Everybody who plays Naming | Beetles of a genus without a validated photo. A tribe or a subfamily helps there too |
-| Players who name the species of a genus reliably: 9 of 10 right, over at least 10 validated beetles of that genus (`game_trust.is_reliable`; every Naming expert is) | These, and about as many pests and species with few validated photos of that genus |
+| Naming experts for the species of a genus (`game_trust.is_proven`) | These, and about as many pests and species with few validated photos of that genus |
 
-- A player gets each of them once. A beetle that more than 4 others have had (`GAME_PEER_MAX_OTHERS`) makes room for the
-  next one, also when they skipped it. In a genus somebody knows, only answers that name a species count for this.
+- A player gets each of them once, and only one photo of a specimen. A beetle that more than 4 others have had
+  (`GAME_PEER_MAX_OTHERS`) makes room for the next one, also when they skipped it. For a pest or a rare species, only
+  answers that name a species count for this.
+- An expert has named most species of the genus, not only the common ones. In a genus where nobody is one yet, pests and
+  rare species still come by chance.
+- Each kind is picked by itself. IBBI-AI is less sure of a genus it has no photos of. Picked together, by how hard they
+  are, the strongest players would get only those.
 - With a focus, only beetles in the focus.
 - Nothing says that a beetle is one of these before the answer. The review after it does, in one line: "This could be the
   first checked photo of its genus." It goes by the last night. The word "pest" is a fact, so only players who may open the

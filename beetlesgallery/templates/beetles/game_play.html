@@ -4305,8 +4305,8 @@
     const hideZero = earned === 0 && (r.skipped || r.held || (r.points && r.points.basis !== "truth"));
     const headPts = ptsMatch && !hideZero ? ptsMatch[2] : "";
     const head = node("p", "rv-head", dot, node("span", "", headTitle), headPts ? pointsPill(headPts, earned) : null);
-    // Under the headline at most one short line of what matters (#569): the names are on the photos, the points on
-    // the tiles, and the rings and dots need no legend
+    // Under the headline at most one short line of what matters (#569), and why the beetle matters for the few the
+    // gallery needs most: the names are on the photos, the points on the tiles, and the rings and dots need no legend
     const line = r.classify ? classifyLine(r.classify) : r.pair ? pairLine(r.pair) : r.grid ? parts(r.grid.note || []) : [];
     const votes = r.grid ? (r.grid.tiles || []).filter((t) => t && (t.state === "vote" || t.state === "pick")).length : 0;
     // a pick on a beetle nobody has checked earns as stronger players or the AI agree (game_scoring._grid_agreement)

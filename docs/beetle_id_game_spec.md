@@ -573,7 +573,8 @@ that tribe and its subfamily too (`game_trust.skill_counts`, `grid_claims`).
 
 Of the unvalidated beetles in a batch, `GAME_USEFUL_SHARE` (0.25: 2 in a batch of 10) come from the top of the stored order
 "Most useful first" (`game_useful.py`; the rule and who gets which are in `docs/review_order.md`): beetles of a genus without
-a validated photo for everybody, and pests and species with few validated photos for players who name the species of that
-genus reliably. Then the beetles others named (`GAME_PEER_SHARE`, half), and the rest as before. The item is marked in the
-stored batch (`useful`), never in what the browser gets; the review after the answer says why the beetle matters
-(`classify.why`). The page reads the stored order only, so before the first night it is empty and nothing changes.
+a validated photo for everybody, and pests and species with few validated photos for Naming experts in that genus. Unlike
+other hard beetles, they do not wait for the easier games. Those that others named already count towards `GAME_PEER_SHARE`,
+so second opinions stay about half. The item is marked in the stored batch (`useful`), never in what the browser gets; the
+review after the answer says why the beetle matters (`classify.why`). The game reads the stored order only, so before the
+first night it is empty and nothing changes.

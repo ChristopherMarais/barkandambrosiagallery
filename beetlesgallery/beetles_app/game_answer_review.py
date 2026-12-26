@@ -12,7 +12,8 @@ beetle, or, for one nobody has validated, the most likely name at each rank from
 sure they are. That gives every grid beetle away, so each one waits a while before it is scored for this player again
 (game.held_back_ids), and then it no longer counts towards their accuracy or expertise (GameAnswer.seen_before).
 The text under the photos stays short (#569): a headline and at most one line of what matters, such as the odd one or
-the beetles missed; the names, rings and each tile's points are on the photos.
+the beetles missed; the names, rings and each tile's points are on the photos. Only one of the beetles the gallery needs
+most has another line, which says why (game_useful).
 
 What it never shows: any name for a skipped answer, or for one held while its name is checked.
 """

@@ -644,13 +644,18 @@ def pools(player):
     return checks, opens
 
 
+def _others_opinions(player):
+    """The answers of other players that give a beetle a name, or say how close it is to another."""
+    return GameAnswer.objects.filter(skipped=False).exclude(player=player).exclude(mode__in=["odd", "select"])
+
+
 def peer_rois(player, pool):
     """
     Beetles in ``pool`` that a few other players have already named (1 to GAME_PEER_MAX_OTHERS of them) and this
     player has not: showing them to more people is how a name gets agreed on.
     """
     counts = (
-        GameAnswer.objects.filter(skipped=False, roi__in=pool).exclude(player=player).exclude(mode__in=["odd", "select"])
+        _others_opinions(player).filter(roi__in=pool)
         .values("roi_id").annotate(n=Count("player", distinct=True))
         .filter(n__lte=game_setting("GAME_PEER_MAX_OTHERS", 4)).values("roi_id")
     )
@@ -681,13 +686,15 @@ def build_classify_items(player, size, fresh_only=False):
     def pick_open(n):
         # about a quarter of them the beetles the gallery needs most, for a player who can help with them (game_useful)
         useful = game_useful.pick(player, open_pool, n, target)
-        ids = [item["a"] for item in useful]
-        # about half of them beetles others have named, so names get a second and third opinion
-        n_peer = min(round(n * game_setting("GAME_PEER_SHARE", 0.5)), n - len(ids))
-        ids += _sample(peer_rois(player, open_pool), n_peer, target, exclude=ids, allow_seen=False)
+        picked = [item["a"] for item in useful]
+        taken = list(same_specimen(picked))   # nor another photo of these
+        # about half of them beetles others have named, so names get a second and third opinion; some of these are already
+        named = _others_opinions(player).filter(roi__in=picked).aggregate(n=Count("roi", distinct=True))["n"]
+        n_peer = min(round(n * game_setting("GAME_PEER_SHARE", 0.5)) - named, n - len(picked))
+        ids = _sample(peer_rois(player, open_pool), n_peer, target, exclude=taken, allow_seen=False)
         # placed beetles first; hard, unplaced ones wait for the easier games (game_relearn, #490)
-        ids += game_relearn.identification_open(open_pool, n - len(ids), target, seen_open, ids, fresh_only)
-        return useful + [{"a": str(i), "b": None, "check": False} for i in ids[len(useful):]]
+        ids += game_relearn.identification_open(open_pool, n - len(picked) - len(ids), target, seen_open, taken + ids, fresh_only)
+        return useful + [{"a": str(i), "b": None, "check": False} for i in ids]
 
     checks, opens = _fill(n_checks, n_open, pick_checks, pick_open)
     return checks + opens   # beetles they got wrong come back in every game's batches (game_relearn)
