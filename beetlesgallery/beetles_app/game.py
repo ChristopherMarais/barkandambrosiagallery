@@ -27,14 +27,17 @@ import contextvars
 import math
 import random
 import uuid
-from collections import defaultdict
+from collections import defaultdict, namedtuple
 from datetime import datetime, timedelta
+from functools import cached_property
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import connection
-from django.db.models import Count, Exists, F, OuterRef, Q, QuerySet
+from django.db.models import Count, Exists, F, OuterRef, Q, QuerySet, Value
 from django.db.models.expressions import RawSQL
+from django.db.models.functions import Coalesce, Lower, Trim
+from django.db.models.lookups import In
 from django.utils import timezone
 
 from . import game_ai_calls
@@ -123,15 +126,33 @@ avoiding = contextvars.ContextVar("game_avoiding", default=frozenset())
 # separate parameters a list of thousands cost more than the query itself.
 ARRAY_FROM = 100
 
+# Every photo of one specimen, in a list of beetles (reveals, among): photos show the same specimen when their
+# depicts_specimen is the same, in any case and with any spaces around it (``name``: in lower case, without them). One
+# specimen can have a great many photos, so the lists hold its name instead of them.
+Specimen = namedtuple("Specimen", "name")
+SPECIMEN_NAME = Coalesce(Lower(Trim("depicts_specimen")), Value(""))   # a photo's; "" for no known specimen
+
 
 def among(ids):
-    """Q for beetles whose id is one of ``ids`` (ids, UUIDs, or a queryset of ids), for filter() and exclude()."""
+    """
+    Q for beetles whose id is one of ``ids`` (ids, UUIDs, or a queryset of ids), or that show a Specimen in it, for
+    filter() and exclude().
+    """
     if isinstance(ids, QuerySet):
         return Q(id__in=ids)
-    ids = [str(i) for i in ids]
-    if len(ids) < ARRAY_FROM:
-        return Q(id__in=ids)
-    return Q(id__in=RawSQL("SELECT unnest(%s::uuid[])", (ids,)))
+    names, photos = [], []
+    for i in ids:
+        if isinstance(i, Specimen):
+            names.append(i.name)
+        else:
+            photos.append(str(i))
+    if len(photos) < ARRAY_FROM:
+        found = Q(id__in=photos)
+    else:
+        found = Q(id__in=RawSQL("SELECT unnest(%s::uuid[])", ("{%s}" % ",".join(photos),)))
+    if names:
+        found |= Q(In(SPECIMEN_NAME, RawSQL("SELECT unnest(%s::text[])", (names,))))
+    return found
 
 
 def _random_ids(qs, n):
@@ -164,7 +185,7 @@ def _seen(player, mode, is_check):
 reveals_memo = contextvars.ContextVar("game_reveals_memo", default=None)
 
 
-HISTORY_CACHE = "game:history:v2:{}:{}:{}"   # kind, player, the player's answers (count and last moment)
+HISTORY_CACHE = "game:history:v3:{}:{}:{}"   # kind, player, the player's answers (count and last moment)
 HISTORY_SECONDS = 10 * 60
 
 
@@ -189,11 +210,11 @@ def per_history(player, kind, compute):
 
 def reveals(player):
     """
-    {roi_id: {"at", "modes", "seen"}}: the ROIs whose names this player has been shown after an answer, when last, in
-    which games and how many times (once per answer): every scored item, every validated partner in a pair, and every
-    beetle of a grid (the review names them all at every rank, #541; a grid at species names them in its prompt too,
-    skipped or not), with every other photo of the same specimen (#386: once its name was shown, any photo of it tests
-    memory first; the specimen's showings count for each of its photos).
+    {roi_id or Specimen: {"at", "modes", "seen"}}: the ROIs whose names this player has been shown after an answer, when
+    last, in which games and how many times (once per answer): every scored item, every validated partner in a pair, and
+    every beetle of a grid (the review names them all at every rank, #541; a grid at species names them in its prompt
+    too, skipped or not). A photo of a known specimen stands for every photo of it, as one Specimen (#386: once its name
+    was shown, any photo of it tests memory first; the specimen's showings count for each of its photos).
     """
     memo = reveals_memo.get()
     if memo is None:
@@ -203,56 +224,12 @@ def reveals(player):
     return memo[player.pk]
 
 
-def _reveals(player):
-    out = {}
-
-    def shown(roi_id, at, mode):
-        entry = out.setdefault(roi_id, {"at": at, "modes": set(), "times": set()})
-        entry["at"] = max(entry["at"], at)
-        entry["modes"].add(mode)
-        entry["times"].add(at)   # one showing an answer, however many times the answer shows it
-
-    answers = GameAnswer.objects.filter(player=player)
-    for roi_id, at, mode in answers.filter(is_check=True).values_list("roi_id", "answered_at", "mode"):
-        shown(roi_id, at, mode)
-    # the validated partner of a pair, and the odd one an Odd One Out round was built around
-    for roi_id, at, mode in (answers.filter(mode__in=["pair", "odd"], roi_b__isnull=False)
-                             .values_list("roi_b_id", "answered_at", "mode")):
-        shown(roi_id, at, mode)
-    for tiles, at, mode in (answers.filter(mode__in=["odd", "select"]).filter(Q(skipped=False) | Q(grid_rank="species"))
-                            .values_list("tiles", "answered_at", "mode")):
-        for t in tiles or []:
-            shown(uuid.UUID(str(t)), at, mode)
-    from django.db.models.functions import Lower, Trim
-
-    by_specimen = Beetles.objects.annotate(specimen=Lower(Trim("depicts_specimen"))).exclude(specimen="")
-    specimen_of = dict(by_specimen.filter(id__in=list(out)).values_list("id", "specimen"))
-    if specimen_of:
-        groups = defaultdict(list)
-        siblings = by_specimen.filter(specimen__in=set(specimen_of.values()) - {None})
-        for roi_id, specimen in siblings.values_list("id", "specimen"):
-            groups[specimen].append(roi_id)
-        merged = {}   # specimen: every showing of any of its photos
-        for roi_id, specimen in specimen_of.items():
-            if specimen is not None:
-                into = merged.setdefault(specimen, {"at": out[roi_id]["at"], "modes": set(), "times": set()})
-                into["at"] = max(into["at"], out[roi_id]["at"])
-                into["modes"] |= out[roi_id]["modes"]
-                into["times"] |= out[roi_id]["times"]
-        for specimen, entry in merged.items():
-            for sibling in groups[specimen]:
-                out[sibling] = {"at": entry["at"], "modes": set(entry["modes"]), "times": set(entry["times"])}
-    for entry in out.values():
-        entry["seen"] = len(entry.pop("times"))
-    return out
-
-
-# Which of some beetles the player's answers of a time have shown the names of (reveals), or of another photo of the same
-# specimen. Postgres works it out, from the answers to the beetles they showed: a specimen can have a great many photos,
-# and looking for each of them in the answers took most of the time of an answer.
-SHOWN_AMONG = """
+# The ROIs whose names a player's answers have shown (reveals), one row for each time: the item scored, the validated
+# partner of a pair and the odd one an Odd One Out round was built around, and the tiles of a grid. For the answers from
+# ``since`` to ``until``, without ``exclude`` (None: all of them).
+SHOWN = """
     WITH answers AS (
-        SELECT roi_id, roi_b_id, mode, is_check,
+        SELECT roi_id, roi_b_id, mode, is_check, answered_at,
                CASE WHEN mode IN ('odd', 'select') AND (NOT skipped OR grid_rank = 'species')
                          AND jsonb_typeof(tiles) = 'array' THEN tiles ELSE '[]' END AS tiles
         FROM game_answer
@@ -260,30 +237,46 @@ SHOWN_AMONG = """
               AND answered_at >= COALESCE(%(since)s::timestamptz, '-infinity')
               AND answered_at <= COALESCE(%(until)s::timestamptz, 'infinity')
     ), shown AS (
-        SELECT roi_id AS id FROM answers WHERE is_check
-        UNION ALL SELECT roi_b_id FROM answers WHERE mode IN ('pair', 'odd') AND roi_b_id IS NOT NULL
-        UNION ALL SELECT tile::uuid FROM answers, jsonb_array_elements_text(tiles) AS tile
-    ), asked AS (
-        SELECT asked.id, NULLIF(LOWER(TRIM(photo.depicts_specimen)), '') AS specimen
-        FROM unnest(%(ids)s::uuid[]) AS asked(id) LEFT JOIN beetles photo ON photo.id = asked.id
-    )
-    SELECT id FROM asked WHERE id IN (SELECT id FROM shown)
-    UNION SELECT asked.id FROM asked JOIN beetles photo ON LOWER(TRIM(photo.depicts_specimen)) = asked.specimen
-          WHERE photo.id IN (SELECT id FROM shown)
-"""
+        SELECT roi_id AS id, mode, answered_at FROM answers WHERE is_check
+        UNION ALL SELECT roi_b_id, mode, answered_at FROM answers WHERE mode IN ('pair', 'odd') AND roi_b_id IS NOT NULL
+        UNION ALL SELECT tile::uuid, mode, answered_at FROM answers, jsonb_array_elements_text(tiles) AS tile
+    )"""
+
+
+def _ask_shown(sql, player, since=None, until=None, exclude=None, **params):
+    """The rows of a query that goes on from SHOWN."""
+    with connection.cursor() as cursor:
+        cursor.execute(SHOWN + sql, dict(params, player=player.pk, since=since, until=until, exclude=exclude))
+        return cursor.fetchall()
+
+
+def _reveals(player):
+    rows = _ask_shown("""
+        SELECT photo.specimen, CASE WHEN photo.specimen IS NULL THEN shown.id END, MAX(answered_at),
+               ARRAY_AGG(DISTINCT mode::text), COUNT(DISTINCT answered_at)
+        FROM shown LEFT JOIN (SELECT id, NULLIF(LOWER(TRIM(depicts_specimen)), '') AS specimen FROM beetles) photo
+             ON photo.id = shown.id
+        GROUP BY 1, 2""", player)
+    return {Specimen(specimen) if specimen else roi_id: {"at": at, "modes": set(modes), "seen": seen}
+            for specimen, roi_id, at, modes, seen in rows}
 
 
 def _shown_among(player, roi_ids, since=None, until=None, exclude=None):
     """
-    Which of these ROIs (UUIDs) the player's answers from ``since`` to ``until``, without the answer ``exclude``, have
-    shown the names of, or of another photo of the same specimen (SHOWN_AMONG).
+    Which of these ROIs (UUIDs) the player was shown the names of, or of another photo of the same specimen (reveals, for
+    a few beetles), by their answers from ``since`` to ``until``, without ``exclude``. Postgres goes from the answers to
+    the beetles they showed: looking for every photo of the specimens in the answers took most of the time of an answer.
     """
     ids = {str(uuid.UUID(str(i))) for i in roi_ids}
     if not ids:
         return set()
-    with connection.cursor() as cursor:
-        cursor.execute(SHOWN_AMONG, {"player": player.pk, "ids": list(ids), "since": since, "until": until, "exclude": exclude})
-        return {roi_id for roi_id, in cursor.fetchall()}
+    return {roi_id for roi_id, in _ask_shown(""", asked AS (
+            SELECT asked.id, NULLIF(LOWER(TRIM(photo.depicts_specimen)), '') AS specimen
+            FROM unnest(%(ids)s::uuid[]) AS asked(id) LEFT JOIN beetles photo ON photo.id = asked.id
+        )
+        SELECT id FROM asked WHERE id IN (SELECT id FROM shown)
+        UNION SELECT asked.id FROM asked JOIN beetles photo ON LOWER(TRIM(photo.depicts_specimen)) = asked.specimen
+              WHERE photo.id IN (SELECT id FROM shown)""", player, since, until, exclude, ids=list(ids))}
 
 
 def was_shown(player, roi_ids, since=None):
@@ -336,7 +329,16 @@ def revealed_ids(player):
     within GAME_EXPERTISE_RECALL_DAYS, not for accuracy or expertise (seen_recently), and it comes back only after a
     while (held_back_ids).
     """
-    return set(reveals(player))
+    return set(Beetles.objects.filter(among(reveals(player))).values_list("id", flat=True))
+
+
+def showings(player, roi_ids):
+    """{roi_id: its entry in reveals(), its specimen's when that is known, or None} for these ROIs (UUIDs)."""
+    if not roi_ids:
+        return {}
+    shown = reveals(player)
+    names = dict(Beetles.objects.filter(among(roi_ids)).annotate(name=SPECIMEN_NAME).values_list("id", "name"))
+    return {i: shown.get(Specimen(names[i]) if names.get(i) else i) for i in roi_ids}
 
 
 # On while a chosen game that came up empty tries again with a wider pool (build_chosen)
@@ -355,10 +357,10 @@ def seen_again_after(times):
 
 def held_back_ids(player, now=None, shown=None):
     """
-    The revealed ROIs that wait before they come back to this player, by the rule of 3 (SEEN_AGAIN) counted from the
-    last time they were shown. A chosen game that ran short (build_chosen) takes back every one past the first wait. A
-    beetle they got wrong comes back only as a retry, on the same schedule (game_relearn.due). ``shown``:
-    reveals(player).
+    The revealed ROIs (and Specimens, for among) that wait before they come back to this player, by the rule of 3
+    (SEEN_AGAIN) counted from the last time they were shown. A chosen game that ran short (build_chosen) takes back every
+    one past the first wait. A beetle they got wrong comes back only as a retry, on the same schedule (game_relearn.due).
+    ``shown``: reveals(player).
     """
     from .game_relearn import open_mistakes
 
@@ -371,7 +373,10 @@ def held_back_ids(player, now=None, shown=None):
 
 
 def shown_in(shown, mode):
-    """The revealed ROIs (from reveals) shown in this game: they come back in another game first, if there are others."""
+    """
+    The revealed ROIs and Specimens (from reveals) shown in this game: they come back in another game first, if there are
+    others.
+    """
     return {roi_id for roi_id, entry in shown.items() if mode in entry["modes"]}
 
 
@@ -940,8 +945,8 @@ def _named_test(rank):
 
 class _Pool:
     """
-    A batch build's validated beetles (pools()), read once: each one's id and taxon, in id order, and the names of those
-    taxa at every rank. Its grids ask the same few things of them over and over: a group's beetles at a rank, the other
+    A batch build's validated beetles (pools()), read once: each one's id, taxon and specimen, in id order, and the names
+    of those taxa at every rank. Its grids ask the same few things of them over and over: a group's beetles at a rank, the other
     groups', a parent's, leaving out the beetles to avoid. Each was a query (hundreds for a batch of big grids, most of
     the time it took); here they are worked out from that one read, by the same random walk as _random_ids, so the same
     beetles come out as likely as before. A question is a test of a taxon's names (_in_group, _named_test), kept in
@@ -960,33 +965,32 @@ class _Pool:
         if self.rows is None:
             # ids as text (lower case, so in the same order as the ids themselves): only the ones picked become UUIDs
             text = Cast("id", CharField())
-            self.rows = list(self.qs.order_by("id").annotate(text=text).values_list("text", "taxon_id"))
-            self.ids = [roi for roi, _ in self.rows]
-            taxa = {taxon for _, taxon in self.rows}
+            self.rows = list(self.qs.order_by("id").annotate(text=text, name=SPECIMEN_NAME)
+                             .values_list("text", "taxon_id", "name"))
+            self.ids = [roi for roi, _, _ in self.rows]
+            taxa = {taxon for _, taxon, _ in self.rows}
             self.names = {row[0]: {r: v.upper() if isinstance(v, str) else v for r, v in zip(RANKS, row[1:])}
                           for row in Taxon.objects.filter(id__in=taxa).values_list("id", *RANKS)}
         return self.rows
 
     def random_ids(self, test, n, avoid=()):
         """
-        _random_ids in memory: up to n ids of beetles passing ``test`` and not in ``avoid``, from a random place in id
-        order, wrapping around, in random order.
+        _random_ids in memory: up to n ids of beetles passing ``test`` and not in ``avoid`` (a set of ids and Specimens),
+        from a random place in id order, wrapping around, in random order.
         """
         rows = self._load()
         if n <= 0 or not rows:
             return []
-        skip = {str(i).lower() for i in (*avoid, *avoiding.get())}
+        specimens, taken = {i.name for i in avoid if isinstance(i, Specimen)}, avoiding.get()
         start = bisect.bisect_left(self.ids, str(uuid.uuid4()))
         ids, passed = [], {}   # passed: taxon -> its answer to the test
         for k in range(len(rows)):
-            roi, taxon = rows[(start + k) % len(rows)]
-            if roi in skip:
-                continue
+            roi, taxon, specimen = rows[(start + k) % len(rows)]
             ok = passed.get(taxon)
             if ok is None:
                 ok = passed[taxon] = test(self.names[taxon])
-            if ok:
-                ids.append(uuid.UUID(roi))
+            if ok and specimen not in specimens and roi not in taken and (beetle := uuid.UUID(roi)) not in avoid:
+                ids.append(beetle)
                 if len(ids) >= n:
                     break
         random.shuffle(ids)
@@ -1093,23 +1097,27 @@ class _Grids:
         self.wanted = self.plan.get("odds", 1)   # Odd One Out: the odd ones the grid being built hides (build)
         self.check_pool, self.open_pool = pools(player)
         self.checks = _Pool(self.check_pool)   # its questions answered in memory (_Pool)
-        self._open_ids = None
+        self._open_beetles = None
         self.target = target_difficulty(player)
         # Beetles whose names the player has just been shown wait a while (held_back_ids); ones shown in this game come
         # back in another game first, so they are used here only when a grid can't be built without them
         shown = reveals(player)
         self.avoid = held_back_ids(player, shown=shown) | {uuid.UUID(str(i)) for i in avoid}
         self.later = shown_in(shown, game_key) - self.avoid
+        self.waiting = frozenset(self.avoid)   # avoid grows with each grid's beetles (items), this doesn't
         game_ai_calls.refresh()   # IBBI-AI's calls, read again if predictions were uploaded since
         self.prefer_ai = ai_preferred()
         self.pairs = {}   # rank: whether IBBI-AI's predictions could give a grid there a sure and an unsure beetle
 
     @property
-    def open_ids(self):
-        """The open pool's ids, read once: IBBI-AI's beetles drawn for every grid are checked against them in memory."""
-        if self._open_ids is None:
-            self._open_ids = frozenset(self.open_pool.values_list("id", flat=True))
-        return self._open_ids
+    def open_beetles(self):
+        """
+        The open pool as {id: its specimen's name}, read once: IBBI-AI's beetles drawn for every grid are checked against
+        it in memory.
+        """
+        if self._open_beetles is None:
+            self._open_beetles = dict(self.open_pool.annotate(name=SPECIMEN_NAME).values_list("id", "name"))
+        return self._open_beetles
 
     def items(self, n):
         items = []
@@ -1129,9 +1137,15 @@ class _Grids:
                 found = self.build()
             finally:
                 self.avoid = avoid
-            if found is not None:
+            if found is not None or not self.some_later:
                 return found
         return self.build()
+
+    @cached_property
+    def some_later(self):
+        """Whether ``later`` holds a beetle that doesn't wait: every photo of a Specimen in it can, one by one."""
+        return (any(not isinstance(i, Specimen) for i in self.later)
+                or Beetles.objects.filter(among(self.later)).exclude(among(self.waiting)).exists())
 
     def build(self):
         """
@@ -1166,7 +1180,7 @@ class _Grids:
             return False
         if rank not in self.pairs:
             sure, unsure, _ = ai_bands()
-            self.pairs[rank] = all(game_ai_calls.draw(self.open_ids, rank, None, *band, 1) for band in (sure, unsure))
+            self.pairs[rank] = all(game_ai_calls.draw(self.open_beetles, rank, None, *band, 1) for band in (sure, unsure))
         return self.pairs[rank]
 
     def finish(self, grid, rank):
@@ -1232,7 +1246,7 @@ class _Grids:
             return None
         # The rest share the group: AI beetles (a sure and an unsure one when there are predictions), then validated
         # ones, at least the anchor
-        opens, kinds = _ai_beetles(self.open_ids, rank, value, self.odd_ai(most, pair), self.target, self.avoid,
+        opens, kinds = _ai_beetles(self.open_beetles, rank, value, self.odd_ai(most, pair), self.target, self.avoid,
                                    photos, pair)
         rest = _distinct_photos(
             self.checks.sample(same, (most - 2) * 3, self.target, self.avoid | {anchor.id}), photos, most - 2)
@@ -1260,7 +1274,7 @@ class _Grids:
             self.checks.sample(same, (SELECT_MEMBERS[most][1] - 1) * 3, self.target, self.avoid | {anchor.id}), photos,
             SELECT_MEMBERS[most][1] - 1)
         # AI beetles: a sure and an unsure one first when there are predictions. Taps on them are votes, never scored
-        opens, kinds = _ai_beetles(self.open_ids, rank, value, self.select_ai(most, pair), self.target, self.avoid,
+        opens, kinds = _ai_beetles(self.open_beetles, rank, value, self.select_ai(most, pair), self.target, self.avoid,
                                    photos, pair)
         # The rest: validated beetles of other groups at this rank; near relatives (the same parent) on harder rounds
         want = most - SELECT_MEMBERS[most][0]

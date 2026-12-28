@@ -103,6 +103,6 @@ class AiDrawTests(GridCase):
                 random.seed(7)
                 by_query = game_ai_calls.draw(pool, rank, value, 0.0, 1.01, 10)
                 random.seed(7)
-                read_once = game_ai_calls.draw(frozenset(ids(pool)), rank, value, 0.0, 1.01, 10)
+                read_once = game_ai_calls.draw(dict.fromkeys(ids(pool), ""), rank, value, 0.0, 1.01, 10)
                 self.assertEqual(read_once, by_query)
                 self.assertNotIn(self.unknown["affinis"][0].id, read_once)
