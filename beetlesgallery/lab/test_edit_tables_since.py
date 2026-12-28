@@ -1,6 +1,7 @@
 """Edits by table: what somebody else did in the meantime, other vials of the same event, who identified a beetle, and undoing it all."""
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from unittest import mock
+from zoneinfo import ZoneInfo
 
 from django.utils import timezone
 
@@ -9,6 +10,8 @@ from .at_the_lab import RECORDS
 from .models import LONG_AGO, Event, Identification, Load, Name, Sample, Update, Vial
 from .test_edit_tables import MAJOR, MINOR, TableCase
 from .testing import make_sample, make_species
+
+FLORIDA = ZoneInfo("America/New_York")
 
 
 class InTheMeantimeTests(TableCase):
@@ -78,15 +81,54 @@ class InTheMeantimeTests(TableCase):
         for text, said in (("2026-12-28 14:03:12", "2026-12-28T14:03:12"), ("12/28/2026 2:03 PM", "2026-12-28T14:03:00"), ("28.12.2026 14:03", "2026-12-28T14:03:00"),
                            ("12/28/2026 12:03 AM", "2026-12-28T00:03:00"), ("6/7/2026 14:03", "2026-06-07T14:03:00"), ("28.12.2026 14.03", "2026-12-28T14:03:00"),
                            ("2026-12-28T14:03:12", "2026-12-28T14:03:12")):
-            self.assertEqual(tables._moment(text).replace(tzinfo=None).isoformat(), said, text)
+            self.assertEqual(tables._moment(text, FLORIDA), datetime.fromisoformat(said).replace(tzinfo=FLORIDA), text)
+        for text in ("2026-12-28 14:03:12 UTC", "2026-12-28T14:03:12Z", "2026-12-28 2:03:12 pm UTC"):   # this is what is in a download
+            self.assertEqual(tables._moment(text, FLORIDA), datetime(2026, 12, 28, 14, 3, 12, tzinfo=UTC), text)
         number = make_sample(12, country="Norwya").pk
         for text in ("2026-12-28", "yesterday 14:03", "2026-12-28 25:03", "x" * 1000):
-            self.assertIsNone(tables._moment(text), text)
+            self.assertIsNone(tables._moment(text, FLORIDA), text)
             load = self.check(f"catalogNumber,country,downloadedOn\n{number},Norway,{text}")   # else what others did since would be gone without a word
             self.assertEqual((load.state, load.problem), (Load.State.FAILED, f"Row 2: “{text[:50]}” in the column “downloadedOn” is not a day with a time. "
                                                                              "Write it like 2026-12-28 14:05."))
         load = self.check(f"catalogNumber,country,downloadedOn\n{number},Norway,")
         self.assertEqual((load.state, load.report["as_of"]), (Load.State.CHECKED, None))
+
+    def test_people_in_two_time_zones(self):
+        """The pages know the time zone of who looks at them, and the background job does not."""
+        sample = make_sample(12, country="Norwya", sex="f")
+        with timezone.override("Asia/Bangkok"):   # it is seven hours later there than in UTC
+            data = self.downloaded(lambda cells: cells[sample.pk, "sex"].__setattr__("value", "m"), when=self.when)
+        editing.save_vial(sample.vial_id, {"country": ("Norwya", "Norway")}, self.other)
+        with timezone.override(FLORIDA):   # and five hours earlier here
+            load = tables.receive("samples.xlsx", data, self.by)
+            typed = f"{timezone.localtime(self.when):%m/%d/%Y %H:%M}"
+        loading.check(load.pk)
+        load.refresh_from_db()
+        self.assertEqual((load.state, self.changes(load), load.report["older"]["count"]), (Load.State.CHECKED, [("Sex", "f", "m", 1)], 1))
+        with timezone.override(FLORIDA):
+            load = tables.receive("own.csv", f"catalogNumber,country,sex,downloadedOn\n{sample.pk},Norwya,m,{typed}".encode(), self.by)
+        loading.check(load.pk)
+        load.refresh_from_db()
+        self.assertEqual((load.state, self.changes(load), load.report["older"]["count"]), (Load.State.CHECKED, [("Sex", "f", "m", 1)], 1))
+
+    def test_what_was_undone_does_not_count(self):
+        """People undo a table, correct the file and upload it again. And nobody else has to know that it was there."""
+        sample = make_sample(12, species=MINOR, country="Norwya", sex="f")
+
+        def change(cells):
+            for column, value in {"country": "Norway", "sex": "m", "nameAsGiven": MAJOR}.items():
+                cells[sample.pk, column].value = value
+        data = self.downloaded(change, when=self.when)
+        load = self.save(data)
+        before = self.changes(load)
+        self.assertEqual(len(before), 4)
+        undoing.undo(load.pk, self.other)
+        again = self.save(data)
+        self.assertEqual((self.changes(again), again.report["older"]["count"], again.report["stays"]["count"]), (before, 0, 0))
+        undoing.undo(again.pk, self.by)
+        self.by = self.other   # who has the same file
+        load = self.save(data)
+        self.assertEqual((self.changes(load), load.report["older"]["count"], load.report["stays"]["count"]), (before, 0, 0))
 
     def test_a_beetle_that_was_moved(self):
         """What its row says about the vial is about the one that it was in."""
@@ -310,7 +352,7 @@ class UndoTests(TableCase):
         load.refresh_from_db()
         self.assertEqual((load.state, load.report["undone"]["by"], load.report["vials"]), (Load.State.UNDONE, "other", 3))
         update = Update.objects.filter(table=Update.VIAL, number=third.vial_id).last()
-        self.assertEqual((update.by, update.load, update.why, update.values["country"]), (self.other, None, "Undone: samples.csv", ["Sweden", "Norwya"]))
+        self.assertEqual((update.by, update.load, update.why, update.values["country"]), (self.other, load, "Undone: samples.csv", ["Sweden", "Norwya"]))
         self.assertIsNone(self.undo(load))   # only once
 
     def test_what_somebody_updated_since_stays(self):

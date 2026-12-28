@@ -74,7 +74,7 @@ class WhatIsInItTests(TestCase):
     def test_when_it_was_made(self):
         """Never too late: what was updated after it is not in it (tables.py)."""
         header, *rows = sheets(table_of(make_sample(), make_sample()))["Samples"]
-        self.assertEqual([dict(zip(header, row))["downloadedOn"] for row in rows], ["2026-12-28 14:03:12"] * 2)
+        self.assertEqual([dict(zip(header, row))["downloadedOn"] for row in rows], ["2026-12-28 14:03:12 UTC"] * 2)
         before = timezone.now()
         self.assertTrue(before <= table.moment() <= timezone.now())
         load = Load.objects.create(state=Load.State.LOADING, state_since=before - timedelta(minutes=2))

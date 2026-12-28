@@ -67,7 +67,7 @@ def receive(name, data, user, kind=files.SQLITE):
         waiting = (Load.State.CHECKING, Load.State.CHECKED)
         for pk in Load.objects.filter(kind=Load.Kind.COPY, state__in=waiting).values_list("pk", flat=True):
             Load.move(pk, waiting, Load.State.DISCARDED)   # one waits at a time
-        load = Load.objects.create(file_name=name[:255], by=user, content=content, report=about_it)
+        load = Load.objects.create(file_name=name[:255], by=user, content=content, report=about_it | {"zone": timezone.get_current_timezone_name()})
     from .tasks import check_load_task
     transaction.on_commit(lambda: check_load_task.delay(load.pk))
     return load
@@ -243,11 +243,12 @@ def bring_in(pk):
 # The work
 
 def work(load):
-    """A table goes the same way (tables.py)."""
-    if load.kind == Load.Kind.TABLE:
-        from . import tables
-        return tables.do(load)
-    return do(load)
+    """A table goes the same way (tables.py). A day is that of who sent the file, like on every page."""
+    with timezone.override(load.report.get("zone", "UTC")):
+        if load.kind == Load.Kind.TABLE:
+            from . import tables
+            return tables.do(load)
+        return do(load)
 
 
 def do(load):

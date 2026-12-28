@@ -5,6 +5,8 @@ them is.
 
 Nothing is left out for being private: it is for people who may see all of that.
 """
+from datetime import UTC
+
 import xlsxwriter
 from django.utils import timezone
 from xlsxwriter.utility import xl_range
@@ -49,7 +51,7 @@ def row_of(sample, link=None, when=None):
         "removedOn": sample.gone_since and timezone.localdate(sample.gone_since),
         "project": vial.project and vial.project.name,
         "public": "yes" if vial.is_public else f"from {vial.public_from}" if vial.public_from else "no", "link": link,
-        "downloadedOn": when and f"{timezone.localtime(when):%Y-%m-%d %H:%M:%S}"}
+        "downloadedOn": when and f"{when.astimezone(UTC):%Y-%m-%d %H:%M:%S} UTC"}   # it can be uploaded in another time zone
 
 
 def in_order(samples, numbers):

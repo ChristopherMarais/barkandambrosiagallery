@@ -11,6 +11,7 @@ from datetime import date
 from django.db import transaction
 
 from beetlesgallery.beetles_app.models import Taxon
+from beetlesgallery.beetles_app.player_names import shown_name
 
 from . import editing, locking, shown
 from .editing import AGAIN, TABLE_OF, readable
@@ -27,10 +28,10 @@ def undo(pk, by):
             return None
         updates, why = {table: [*load.updates.filter(table=table).order_by("pk")] for table in Update.HERE}, f"Undone: {load.file_name}"
         with editing.saving():
-            vials, stays = _vials_back(updates[Update.VIAL], by, why)
-            beetles, stay_too = _beetles_back(updates[Update.BEETLE], by, why)
+            vials, stays = _vials_back(updates[Update.VIAL], by, load, why)
+            beetles, stay_too = _beetles_back(updates[Update.BEETLE], by, load, why)
         stays += stay_too
-        about = {"by": editing.name_of(by), "vials": len(vials), "beetles": len(beetles), "stays": {"count": len(stays), "first": stays[:LISTED]}}
+        about = {"by": shown_name(by.username), "vials": len(vials), "beetles": len(beetles), "stays": {"count": len(stays), "first": stays[:LISTED]}}
         Load.move(pk, [Load.State.LOADED], Load.State.UNDONE, report=load.report | {"undone": about})
         return about
 
@@ -46,7 +47,7 @@ def raw(field, value):
     return value
 
 
-def _vials_back(updates, by, why):
+def _vials_back(updates, by, load, why):
     """(the ids of the vials that are different now, what stays: [a field in words, what it says, where])"""
     vials, places = Vial.objects.select_related("event", "project").in_bulk([one.number for one in updates]), places_of([one.number for one in updates])
     changes, stays = {}, []
@@ -54,7 +55,7 @@ def _vials_back(updates, by, why):
         vial = vials.get(update.number)
         changes[update.number], its = _as_it_was(update.values, {Vial: vial, Event: vial and vial.event})
         stays += [[*said, places.get(update.number)] for said in its]
-    return editing.save_vials({pk: its for pk, its in changes.items() if its}, by, only_these=True, why=why), stays
+    return editing.save_vials({pk: its for pk, its in changes.items() if its}, by, only_these=True, load=load, why=why), stays
 
 
 def _as_it_was(values, things):
@@ -73,7 +74,7 @@ def _as_it_was(values, things):
     return changes, stays
 
 
-def _beetles_back(updates, by, why):
+def _beetles_back(updates, by, load, why):
     """The same for beetles. When the table said that somebody looked at one again, that is gone, and the identification before counts."""
     records, written, different, stays = [one.number for one in updates], defaultdict(dict), [], []
     samples = Sample.objects.in_bulk(records)
@@ -112,7 +113,7 @@ def _beetles_back(updates, by, why):
                 written[pk][field] = [readable(now), readable(was)]
             different += [(thing, fields)] if fields else []
     editing.save_fields(different)
-    return editing.write_down(Update.BEETLE, written, by, why=why), stays
+    return editing.write_down(Update.BEETLE, written, by, load, why), stays
 
 
 def _differences(before, now):

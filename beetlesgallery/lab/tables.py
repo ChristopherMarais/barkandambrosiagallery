@@ -18,7 +18,7 @@ import gzip
 import json
 import re
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import UTC, datetime
 from functools import lru_cache
 from itertools import islice
 from typing import NamedTuple
@@ -120,7 +120,8 @@ def _wait(name, content, about, by):
         waiting = (Load.State.CHECKING, Load.State.CHECKED)
         for pk in Load.objects.filter(kind=Load.Kind.TABLE, by=by, state__in=waiting).values_list("pk", flat=True):
             Load.move(pk, waiting, Load.State.DISCARDED)   # one of each person waits at a time
-        load = Load.objects.create(kind=Load.Kind.TABLE, file_name=name[:255], by=by, content=content, report=about | {"whose": by.pk})
+        about = about | {"whose": by.pk, "zone": timezone.get_current_timezone_name()}
+        load = Load.objects.create(kind=Load.Kind.TABLE, file_name=name[:255], by=by, content=content, report=about)
     from .tasks import check_load_task
     transaction.on_commit(lambda: check_load_task.delay(load.pk))
     return load
@@ -193,21 +194,22 @@ def _as_row(line, texts, headings, columns, about):
             raise Unusable(f"Row {line}: “{text[:50]}” is in a column without a heading. In a .csv file, a text with a comma in it has to be between quotation marks.")
         elif text:
             about["not_known"][heading] += 1
-    if (said := cells.pop(WHEN, "")) and not _moment(said):
+    if (said := cells.pop(WHEN, "")) and not (when := _moment(said, timezone.get_current_timezone())):
         raise Unusable(f"Row {line}: “{said[:50]}” in the column “{WHEN}” is not a day with a time. Write it like 2026-12-28 14:05.")
-    return line, _moment(said), cells
+    return line, when if said else None, cells
 
 
 @lru_cache(maxsize=100)   # it is the same in each row
-def _moment(text):
-    """When a table was downloaded, also after Excel has turned that round: "12/28/2026 2:03 PM". None when it does not say so."""
-    found = re.fullmatch(r"(.{6,20}?)[ t](\d\d?)[:.](\d\d)(?:[:.](\d\d))?(?: ?([ap])m)?", text.casefold())
+def _moment(text, zone):
+    """When a table was downloaded, also when somebody wrote that in their own way: "12/28/2026 2:03 PM". None when it does not say so."""
+    found = re.fullmatch(r"(.{6,20}?)[ t](\d\d?)[:.](\d\d)(?:[:.](\d\d))?(?: ?([ap])m)?( ?utc|z)?", text.casefold())
     days = [day for day in shown.days_meant(found[1]) if len(day) == 10] if found else []
     if not days:
         return None
     hour = int(found[2]) % 12 + (12 if found[5] == "p" else 0) if found[5] else int(found[2])
     try:
-        return timezone.make_aware(parse_datetime(f"{min(days)} {hour:02}:{found[3]}:{found[4] or '00'}"))   # of two days it can be the first
+        when = parse_datetime(f"{min(days)} {hour:02}:{found[3]}:{found[4] or '00'}")   # of two days it can be the first
+        return timezone.make_aware(when, UTC if found[6] else zone)
     except ValueError:   # 25 o'clock
         return None
 
@@ -319,7 +321,7 @@ class Before(NamedTuple):
 
 
 class _Since:
-    """All that was updated in these samples since this moment."""
+    """All that was updated in these samples since this moment. Not by a table that is undone: people correct it, and upload it again."""
 
     def __init__(self, moment, samples):
         self.records = defaultdict(list)   # {a vial: the records in it}: the lab says everything about a vial in each of them
@@ -327,7 +329,7 @@ class _Since:
             self.records[vial].append(record)
         self.updates = defaultdict(list)
         about = {Update.BEETLE: [sample.pk for sample in samples], Update.VIAL: self.records.keys(), RECORDS: [one for some in self.records.values() for one in some]}
-        for update in Update.objects.filter(made_at__gte=moment).filter(
+        for update in Update.objects.filter(made_at__gte=moment).exclude(load__state=Load.State.UNDONE).filter(
                 Q(*(Q(table=table, number__in=[*numbers]) for table, numbers in about.items()), _connector=Q.OR)).select_related("by").order_by("pk"):
             self.updates[update.table, update.number].append(update)
         named = {sample.current.name_id for sample in samples if sample.current}
