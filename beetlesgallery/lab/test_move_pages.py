@@ -70,16 +70,22 @@ class AccessTests(MovePageCase):
         self.assertContains(page, 'data-testid="take-out"', count=1)
         self.assertContains(page, 'data-testid="put-back"', count=1)
 
-    def test_not_before_the_switch_day(self):
-        make_sample(id=4, vial=5, gone_since=timezone.now())
+    def test_before_the_switch_day(self):
+        """Out and back is possible, but not to another vial."""
         editing.go_back()
         page = self.client.get(reverse("samples_vial", args=[5]))
-        for button in ("take-out", "put-back"):
-            self.assertNotContains(page, f'data-testid="{button}"')
-        for name in (MOVE, REMOVE):
-            self.assertRedirects(self.client.post(reverse(name, args=[1])), reverse("samples_vial", args=[5]))
-        self.assertEqual(self.put_back(4), [CLOSED])
+        self.assertContains(page, reverse(REMOVE, args=[1]))
+        self.assertNotContains(page, reverse(MOVE, args=[1]))
+        for ask in (self.client.get, self.client.post):
+            self.page = ask(reverse(MOVE, args=[1]), {"numbered": "none"})
+            self.assertRedirects(self.page, reverse("samples_vial", args=[5]), fetch_redirect_response=False)
+            self.assertEqual(self.told(), [CLOSED])
+            self.client.get(self.page["Location"])
         self.assertFalse(Update.objects.exists())
+        self.open(REMOVE, self.one)
+        self.send(why="Lost")
+        self.assertSaved("Removed.")
+        self.assertEqual(self.put_back(), ["Record 1 is back. It is public, like all of vial 5."])
 
     def test_while_a_copy_is_loaded(self):
         self.open(REMOVE, self.one)

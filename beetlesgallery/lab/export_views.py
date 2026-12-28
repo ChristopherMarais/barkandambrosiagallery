@@ -16,7 +16,6 @@ from . import browse, old_site
 from .darwin_core import write_archive
 from .links import page_of
 from .locking import one_moment
-from .models import SwitchDay
 from .table import in_order, write_table
 from .views import asked_for
 from .visible import public_samples, visible_samples
@@ -51,12 +50,10 @@ def samples_darwin_core(request):
 @area_required(SAMPLES_LOAD)
 @require_GET
 def samples_old_site(request):
-    switch_day, day = SwitchDay.objects.first(), timezone.localdate()
-    if switch_day is None:
-        messages.error(request, "Samples are still entered at the lab's own site, so it has all of them.")
+    out, day = io.TextIOWrapper(tempfile.TemporaryFile(), encoding="utf-8", newline="\n"), timezone.localdate()
+    if not old_site.write(out, visible_samples(request.user, removed=True), day=day):
+        messages.error(request, "Nothing was edited here that the lab's old site does not know about.")
         return redirect("samples_data")
-    out = io.TextIOWrapper(tempfile.TemporaryFile(), encoding="utf-8", newline="\n")
-    old_site.write(out, visible_samples(request.user, removed=True), since=timezone.localdate(switch_day.since), day=day)
     out.seek(0)
     return FileResponse(out.detach(), as_attachment=True, filename=f"samples_for_the_old_site_{day.isoformat()}.sql",
                         content_type="application/sql")

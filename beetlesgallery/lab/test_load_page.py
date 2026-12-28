@@ -12,8 +12,8 @@ from django.utils import timezone
 from beetlesgallery.beetles_app import areas
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_LOAD, SAMPLES_PRIVATE
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
-from beetlesgallery.lab import editing, loading
-from beetlesgallery.lab.models import Load, Sample
+from beetlesgallery.lab import editing, files, load_views, loading
+from beetlesgallery.lab.models import Load, Sample, Vial
 from beetlesgallery.lab.tasks import bring_in_task, check_load_task
 from beetlesgallery.lab.test_names import ours
 from beetlesgallery.lab.testing import lab_file, person
@@ -144,6 +144,101 @@ class FromFileToSamplesTests(LoadPageCase):
             self.assertIn("ann", found)
             self.assertNotIn("ann@example.org", found)
 
+    def bring(self, *samples):
+        """Upload a copy with these samples, and check it."""
+        self.upload(lab_file({"resources": samples}))
+        load = Load.objects.first()
+        check_load_task(load.pk)
+        return load
+
+    def answer(self, load, **choices):
+        """Press Load with these answers: {field: "here" or "lab"}."""
+        keys = {question["field"]: f"answer-{question['key']}" for question in Load.objects.get(pk=load.pk).report["questions"]}
+        with mock.patch.object(bring_in_task, "delay") as self.queued, self.captureOnCommitCallbacks(execute=True):
+            self.page = self.client.post(reverse("samples_load", args=[load.pk]), {"do": "load", **{keys[field]: choice for field, choice in choices.items()}}, follow=True)
+        load.refresh_from_db()
+        return load.state
+
+    def test_what_both_sides_updated_is_a_question(self):
+        rows = [{"uffeID": number, "uffeVialID": number, "locality": "Old <i>Mil", "county": "Mud"} for number in range(1, 8)]
+        load = self.bring(*rows)
+        self.do(load, "load")
+        bring_in_task(load.pk)
+        for vial in Vial.objects.all():
+            editing.save_vial(vial.pk, {"locality": ("Old <i>Mil", "Old <b>Mill"), "county": ("Mud", "Clay" if vial.number == 1 else "Mud")}, self.superuser)
+        load = self.bring(*(row | {"locality": "New Mill", "county": "Levy" if row["uffeID"] == 1 else "Mud", "editedByUser": "jd"} for row in rows))
+        page = self.client.get(reverse("samples_load", args=[load.pk]))
+        self.assertContains(page, 'data-testid="question"', count=2)
+        self.assertContains(page, 'form="load-form" required', count=4)
+        for text in ("<strong class=\"text-gray-900\">Place</strong>, 7 times: ", ">vial 5</a> and others", "Old &lt;b&gt;Mill", "Before: Old &lt;i&gt;Mil", "New Mill", "At the lab: jd<",
+                     f"Here: {self.superuser.username}, "):
+            self.assertContains(page, text)
+        self.assertContains(page, '>Load</button>', count=1)   # under the questions
+        self.assertContains(page, 'data-testid="answer-all"')
+
+        self.assertEqual(self.answer(load), State.CHECKED)
+        self.assertContains(self.page, "Nothing is loaded yet: there are 2 more questions.")
+        self.assertEqual(self.answer(load, Place="lab", County="both"), State.CHECKED)
+        self.assertContains(self.page, "Nothing is loaded yet: there is 1 more question.")
+        self.assertContains(self.page, " checked", count=1)   # that one is remembered
+        self.queued.assert_not_called()
+        self.assertEqual(self.answer(load, County="here"), State.LOADING)
+        self.queued.assert_called_once_with(load.pk)
+        self.assertNotContains(self.page, 'data-testid="question"')
+        bring_in_task(load.pk)
+        page = self.client.get(reverse("samples_load", args=[load.pk]))
+        self.assertContains(page, 'County <span class="tabular-nums text-gray-500"><span class="digit-group">1</span></span>')
+        self.assertNotContains(page, 'data-testid="question"')
+        self.assertEqual({(vial.event.locality, vial.event.county) for vial in Vial.objects.select_related("event")}, {("New Mill", "Clay"), ("New Mill", "Mud")})
+
+    def test_a_second_question_while_somebody_answers_the_first(self):
+        load = self.bring({"uffeID": 1, "uffeVialID": 5, "locality": "Old Mil", "county": "Mud"})
+        self.do(load, "load")
+        bring_in_task(load.pk)
+        vial = Vial.objects.get()
+        editing.save_vial(vial.pk, {"locality": ("Old Mil", "Old Mill")}, self.superuser)
+        load = self.bring({"uffeID": 1, "uffeVialID": 5, "locality": "New Mill", "county": "Levy"})
+        self.assertEqual(self.answer(load, Place="here"), State.LOADING)
+        editing.save_vial(vial.pk, {"county": ("Mud", "Clay")}, self.superuser)   # before the worker starts
+        bring_in_task(load.pk)
+        page = self.client.get(reverse("samples_load", args=[load.pk]))
+        self.assertContains(page, 'data-testid="question"', count=2)
+        self.assertContains(page, " checked", count=1)
+        self.assertEqual(self.answer(load, County="lab"), State.LOADING)
+
+    def test_more_questions_than_fit_on_a_page(self):
+        rows = [{"uffeID": number, "uffeVialID": number, "locality": f"Place {number}"} for number in range(1, 6)]
+        load = self.bring(*rows)
+        self.do(load, "load")
+        bring_in_task(load.pk)
+        for vial in Vial.objects.all():
+            editing.save_vial(vial.pk, {"locality": (f"Place {vial.number}", f"Here {vial.number}")}, self.superuser)
+        load = self.bring(*(row | {"locality": f"Lab {row['uffeID']}"} for row in rows))
+        address = reverse("samples_load", args=[load.pk])
+        with mock.patch.object(load_views, "ASKED_AT_ONCE", 2):
+            for asked, still_open in ((2, 3), (2, 1), (1, 0)):
+                page = self.client.get(address)
+                self.assertContains(page, "There are 5 questions. These are the first 2, and the others come after them.")
+                keys = [question["key"] for question in page.context["questions"] if question["answer"] is None]
+                self.assertEqual(len(keys), asked)
+                with mock.patch.object(bring_in_task, "delay"):
+                    self.client.post(address, {"do": "load", **{f"answer-{key}": "lab" for key in keys}})
+                load.refresh_from_db()
+                self.assertEqual((loading.unanswered(load.report), load.state), (still_open, State.CHECKED if still_open else State.LOADING))
+
+    def test_what_was_edited_here_and_has_no_place_any_more(self):
+        load = self.bring({"uffeID": 1, "uffeVialID": 5}, {"uffeID": 2, "uffeVialID": 6}, {"uffeID": 3, "uffeVialID": 7})
+        self.do(load, "load")
+        bring_in_task(load.pk)
+        for vial in Vial.objects.filter(number__lt=7):
+            editing.save_vial(vial.pk, {"preparations": ("", "pinned")}, self.superuser)
+        load = self.bring({"uffeID": 1, "uffeVialID": 7}, {"uffeID": 3, "uffeVialID": 7})
+        page = self.client.get(reverse("samples_load", args=[load.pk]))
+        self.assertContains(page, "Vial 5: kept in.")
+        self.assertContains(page, reverse("samples_record", args=[1]))
+        self.assertContains(page, "no longer in the lab")
+        self.assertContains(page, reverse("samples_vial", args=[6]))
+
     def test_a_file_with_nothing_new_says_so(self):
         for _ in range(2):
             self.upload()
@@ -187,11 +282,11 @@ class FromFileToSamplesTests(LoadPageCase):
         """It has the lab's passwords in it, and the folder for uploads goes into the backups."""
         there = []
         with tempfile.TemporaryDirectory() as folder, override_settings(FILE_UPLOAD_MAX_MEMORY_SIZE=10, FILE_UPLOAD_TEMP_DIR=folder):
-            def take(data):
+            def look(data):
                 there.append((len(data), [path.name for path in Path(folder).iterdir()]))
-                raise loading.Unusable("stop here")
+                raise files.Unknown("stop here")
 
-            with mock.patch.object(loading, "take", take):
+            with mock.patch.object(files, "opened", look):
                 self.upload(b"x" * 1000)
         self.assertEqual(there, [(1000, [])])
 
@@ -210,10 +305,18 @@ class FromFileToSamplesTests(LoadPageCase):
         self.assertEqual((send(**{"x-csrftoken": str(page.context["csrf_token"])}), Load.objects.count()), (200, 1))
 
     def test_a_wrong_file_says_what_is_wrong(self):
-        page = self.client.get(self.upload(b"no database", name="<b>notes.txt").json()["url"])
-        self.assertContains(page, "This is not an SQLite database.")
-        self.assertContains(page, "&lt;b&gt;notes")
-        self.assertNotContains(page, "<b>notes")
+        """At the box where they chose it. There is no page about it, and nothing of it is kept."""
+        for data, problem in ((b"", "The file is empty."), (b"\x89PNG\r\n\0\0", "This kind of file cannot be read here."),
+                              (b"SQLite format 3\0" + b"x" * 100, "The file is damaged."), (lab_file({}), "There are no samples in the file.")):
+            answer = self.upload(data)
+            self.assertEqual(answer.status_code, 400)
+            self.assertIn(problem, answer.json()["error"])
+        self.assertFalse(Load.objects.exists())
+
+    def test_the_name_of_a_file_is_only_a_name(self):
+        page = self.client.get(self.upload(name="<b>lab.sqlite").json()["url"])
+        self.assertContains(page, "&lt;b&gt;lab")
+        self.assertNotContains(page, "<b>lab")
 
     def test_staging_takes_no_samples(self):
         with override_settings(STAGING=True):

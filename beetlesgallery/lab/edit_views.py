@@ -22,7 +22,7 @@ from .models import Vial
 from .templatetags.lab_names import species
 from .views import found
 
-CLOSED = "Samples are still entered at the lab's own site, so they cannot be edited here yet."
+CLOSED = "Samples are still entered at the lab's own site, so they cannot be added or moved here yet. What is written about them can be corrected."
 
 
 def edit(request, number, form_class, title, about):
@@ -64,6 +64,8 @@ def edit(request, number, form_class, title, about):
         return reverse("samples_add_beetle", args=[its.pk]) if form.then == "beetle" and its.vial.number else links.page_of(its)
 
     try:
+        if form_class.gives_a_number and not editing.entered_here():
+            raise editing.Closed
         if request.method == "POST":
             with editing.saving():   # already while we look at what they typed, so that nobody else changes anything in between
                 page = make_page(request.POST)
@@ -74,10 +76,8 @@ def edit(request, number, form_class, title, about):
                         said = with_a_link(said, form.sample)
                     messages.success(request, said)
                     return redirect(to)
-        elif editing.is_open():
-            page = make_page()
         else:
-            raise editing.Closed
+            page = make_page()
     except editing.Closed:
         messages.error(request, CLOSED)
         return redirect(make_page()["back"])
@@ -186,8 +186,8 @@ def samples_put_back(request, number):
             if vial.public_from:
                 about = f" It is {shown.how_public(vial)}{f', like all of vial {vial.number}' if vial.number else ''}."
             messages.success(request, f"Record {number} is back.{about}")
-    except (Busy, editing.Closed) as problem:
-        messages.error(request, BUSY if isinstance(problem, Busy) else CLOSED)
+    except Busy:
+        messages.error(request, BUSY)
     return redirect(links.page_of(sample))
 
 
@@ -234,7 +234,7 @@ def samples_switch_day(request):
         elif editing.go_back():
             messages.success(request, "Samples are entered at the lab's own site again.")
         else:
-            messages.error(request, "Somebody has saved something here, so this cannot be undone any more.")
+            messages.error(request, "Somebody has added or moved a sample here, so this cannot be undone any more.")
     except Busy:
         messages.error(request, BUSY)
     return redirect("samples_data")

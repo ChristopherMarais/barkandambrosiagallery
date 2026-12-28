@@ -70,6 +70,7 @@ class LockingTests(TestCase):
         """It does that by itself, once in a while, and locks the table. That is no reason to tell somebody to try again."""
         for how in ("SHARE UPDATE EXCLUSIVE", "ACCESS EXCLUSIVE"):   # to tidy up, and to give back what is empty at the end
             with self.subTest(how=how), self.somebody.connection.cursor() as cursor:
+                cursor.execute("SET lock_timeout = '30s'")   # it can be doing that right now, and stops a second after somebody asks for the table
                 cursor.execute(f"LOCK TABLE lab_packedrows IN {how} MODE")
                 with locking.updating():
                     pass

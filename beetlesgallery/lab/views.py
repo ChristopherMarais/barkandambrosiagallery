@@ -24,9 +24,9 @@ PER_PAGE = 50   # in the list; the table for Excel (export_views.py) has all of 
 OTHER_VIALS = 20   # of the same collecting event, on the page of a vial; the list has all of them
 
 
-def may_edit(user):
-    """Whether this person can change samples here now, and add them."""
-    return has_area(user, SAMPLES_EDIT) and editing.is_open()
+def may_add(user):
+    """Whether this person can add samples here now, and put them in another vial."""
+    return has_area(user, SAMPLES_EDIT) and editing.entered_here()
 
 
 def asked_for(request):
@@ -89,7 +89,7 @@ def removed_samples(user):
 def samples(request):
     """The list of samples, with a search box and filters that are all kept in the address."""
     private, images = has_area(request.user, SAMPLES_PRIVATE), links.sees_images(request.user)
-    link, can_edit = has_area(request.user, TAXONOMY_BROWSE), may_edit(request.user)
+    link, can_add = has_area(request.user, TAXONOMY_BROWSE), may_add(request.user)
     asked, visible, rows, problems, sort = asked_for(request)
     unread = browse.unread_days(asked)   # then there is no list: not one of everything else either
     if asked:   # searching and filtering is the slow part: do it once, then count and page what it found
@@ -99,7 +99,7 @@ def samples(request):
     else:
         counts = rows.aggregate(samples=Count("id"), vials=Count("vial__number", distinct=True))
         if not counts["samples"]:
-            return render(request, "lab/samples.html", {"nothing_loaded": True, "can_edit": can_edit, "private": private})
+            return render(request, "lab/samples.html", {"nothing_loaded": True, "can_add": can_add, "private": private})
 
     # First which ones are on the page, then everything about those: sorting whole rows is three times as slow
     pages = Paginator(browse.ordered(rows, sort, asked).values_list("pk", flat=True), PER_PAGE)
@@ -152,7 +152,7 @@ def samples(request):
         "counts": counts, "page": page, "lines": lines, "asked": asked, "chips": chips, "problems": problems,
         "here": here.urlencode(), "among_removed": not lines and instead(removed_samples(request.user), "removed", "1"),
         "meant": meant, "among_meant": meant and instead(visible, "q", meant), "numbers": numbers,
-        "choices": offered, "private": private, "images": images, "link": link, "can_edit": can_edit,
+        "choices": offered, "private": private, "images": images, "link": link, "can_add": can_add,
         "sorts": [(key, label) for key, (label, _) in sorts_for(private).items()], "sort": sort,
         "about": elsewhere.of_filters(asked, request.user), "unread": unread, "day_note": browse.day_note(asked.get("q", "")),
         "no_vial": no_such_vial(request.user, asked, private), "year": browse.as_a_year(asked.get("q", ""), visible), "not_public_choices": list(browse.NOT_PUBLIC.items()),
@@ -245,7 +245,7 @@ def vial_page(request, vial, rows, title):
     context = {"title": title, "vial": vial, "not_public": shown.not_public(vial), "beetles": beetles, "where": shown.where_when_who(vial.event),
                "event": shown.of_event(vial.event), "own": shown.of_vial(vial, private),
                "others": listed, "other_count": others, "count": len(there), "event_record": there[0] if there else None,
-               "link": has_area(request.user, TAXONOMY_BROWSE), "can_edit": may_edit(request.user)}
+               "link": has_area(request.user, TAXONOMY_BROWSE), "can_edit": has_area(request.user, SAMPLES_EDIT), "can_add": may_add(request.user)}
     if private:
         found = list(Update.objects.filter(Q(table__in=(RECORDS, Update.BEETLE), number__in=numbers) | Q(table=Update.VIAL, number=vial.pk))
                      .select_related("by").order_by("-made_at", "-id"))

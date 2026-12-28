@@ -266,6 +266,7 @@ class SampleForm(forms.Form):
     only_when = {}  # {a box that is not always asked for: (the field with a choice, the choices that need it)}
     empty_when = {} # {a box that is filled in already: the choice with which that is not right}
     is_about_the_vial = False   # the one that the sample was in when they opened the page, and not the one that it is in by now
+    gives_a_number = False   # to a vial or a record. That can only be done from the switch day on (editing.py)
     can_wait = True   # until a sample that is removed is put back
     user = None     # who types: what they may not see is not in a question (edit_views.py)
     help_after = "" # the field after which the page has what helps to say which species it is
@@ -462,6 +463,11 @@ class VialForm(SampleForm):
                "public": (("no", "No"), ("yes", "Yes"), ("later", "From a later day"))}
     only_when = {"number": ("numbered", "this"), "public_day": ("public", "later")}
 
+    def __init__(self, sample, data=None):
+        if not editing.entered_here():   # until then the lab gives the numbers
+            self.sections = [(title, often.removeprefix("numbered number "), *rarely) for title, often, *rarely in self.sections]
+        super().__init__(sample, data)
+
     def field_for(self, name):
         if name in self.CHOICES:
             return choice({"numbered": "Vial number", "public": "Public"}[name], self.CHOICES[name])
@@ -541,6 +547,8 @@ class VialForm(SampleForm):
         if said.get("stateProvince"):
             said["stateProvince"] = full_state(said.get("country", ""), said["stateProvince"])
         super().clean()
+        if "number" not in self.fields and any(self.data.get(name) != self.data.get(self.add_initial_prefix(name)) for name in ("numbered", "number")):
+            self.add_error(None, "The lab's own site gives the vial numbers again, so this one stays as it is. Save again to save the rest.")
 
     def look(self, said, changed):
         super().look(said, changed)
@@ -768,7 +776,7 @@ class NewForm(WithAKey, BeetleForm):
     """
     start = None
     subject = {}
-    is_about_the_vial = True
+    is_about_the_vial = gives_a_number = True
     gaps = ("scientificName", "individualCount")   # to ask about when they stay empty: this is the moment that somebody knows
     can_be_blank = False
     ways_on = ()   # (what the page says that they want to do after this, its button)
@@ -919,6 +927,7 @@ def now_it_is_in(vial):
 class MoveForm(WithAKey, SampleForm):
     """Which vial a beetle goes to. When there are more of its kind, some of them can go, to a record of their own."""
     edits = False
+    gives_a_number = True
     button, done = "Move", "moved"
     if_right = "If that is the right one, press Move again."
     only_when = {"individualCount": ("which", "some"), "sex": ("which", "some"),

@@ -18,6 +18,7 @@ from .darwin_core import full_state, tidy_sex
 from .models import LONG_AGO, Event, Identification, Sample, Vial, days_in
 
 RECORDS, NAMES = "resources", "taxa"
+FROM_HERE = "gallery"   # who has edited a row there last, when that came with a file from here (old_site.py)
 
 # The fields of a record at the lab, in the lab's order, and what people call them
 FIELDS = {

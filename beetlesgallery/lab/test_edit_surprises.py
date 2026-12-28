@@ -8,12 +8,9 @@ from unittest import mock
 from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
-from django.urls import reverse
 from django.utils import timezone
-from django.utils.html import escape
 
 from . import editing, names, shown
-from .edit_views import CLOSED
 from .locking import BUSY, Busy
 from .models import LONG_AGO, Event, Identification, Name, Project, Sample, Update, Vial
 from .test_edit_pages import BEETLE, IDENTIFY, VIAL, EditPageCase
@@ -325,12 +322,20 @@ class OneStepTests(EditPageCase):
         self.assertSaved()
 
     def test_the_switch_day_was_undone(self):
-        self.open(VIAL, make_sample(vial=1))
-        editing.go_back()
-        self.send(country="Norway")
-        self.assertRedirects(self.page, reverse("samples_vial", args=[1]), fetch_redirect_response=False)
-        self.assertContains(self.client.get(self.page["Location"]), escape(CLOSED))
-        self.assertEqual(Event.objects.get().country, "")
+        """While somebody typed another number. They read that this is not saved, and all else is."""
+        for number, typed in enumerate(({"number": "7"}, {"numbered": "none"}, {}), 1):
+            editing.start(self.ann)
+            sample = make_sample(vial=number)
+            self.open(VIAL, sample)
+            editing.go_back()
+            self.send(country="Norway", **typed)
+            if typed:
+                self.assertEqual(self.problems(), {"": "The lab's own site gives the vial numbers again, so this one stays as it is. Save again to save the rest."})
+                self.assertFalse(Update.objects.filter(number=sample.vial_id).exists())
+                self.send()
+            self.assertSaved()
+            vial = Vial.objects.select_related("event").get(pk=sample.vial_id)
+            self.assertEqual((vial.number, vial.event.country), (number, "Norway"))
 
 
 class QuestionsTests(EditPageCase):

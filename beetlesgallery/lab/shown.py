@@ -302,9 +302,19 @@ def of_row(values):
 
 def updates(found):
     """What happened to a vial and its beetles, at the lab and here."""
-    return [{"when": update.made_at, "at_the_lab": update.load_id is not None, "by": update.by, "kind": update.get_kind_display(),
+    return [{"when": update.made_at, "at_the_lab": not update.is_here, "by": update.by,
+             "kind": "Identified again" if "again" in update.values else update.get_kind_display(),
              "record": update.number if update.table != update.VIAL else None, "values": _what_changed(update), "why": update.why}
             for update in found]
+
+
+def in_words(field, value):
+    """A value of one of our fields, the way an update keeps it, as text; "" for what was not filled in."""
+    if field == "public_from":
+        return f"from {day(value)}" if value and value != "always" else "yes" if value else "no"
+    if field in ("eventDate", "dateIdentified"):
+        return day(value)
+    return "" if value is None else str(value)
 
 
 def _what_changed(update):
@@ -312,13 +322,7 @@ def _what_changed(update):
     [(what people call the field, what it was, what it became)], as text; "" for what was not filled in. Of what happened at the
     lab, that is as the lab wrote it.
     """
-    said, is_here = [], update.load_id is None
-    labels = OURS if is_here else FIELDS
-    for name in sorted(update.values, key=[*labels, *update.values].index):   # the database does not keep them in order
-        values = update.values[name]
-        if is_here and name == "public_from":
-            values = [f"from {day(value)}" if value and value != "always" else "yes" if value else "no" for value in values]
-        elif is_here and name in ("eventDate", "dateIdentified"):
-            values = [day(value) for value in values]
-        said.append((labels.get(name, name), *("" if value is None else str(value) for value in values)))
+    labels, said = OURS if update.is_here else FIELDS, []
+    for name in sorted(update.values.keys() - {"again"}, key=[*labels, *update.values].index):   # the database does not keep them in order
+        said.append((labels.get(name, name), *(in_words(name if update.is_here else "", value) for value in update.values[name])))
     return said

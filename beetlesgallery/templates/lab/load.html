@@ -35,9 +35,9 @@
   {% endif %}
 
   {% if load.state == "checked" or load.state == "checking" or load.takes_long %}
-  <form method="post" class="flex flex-wrap gap-2" data-testid="load-actions">{% csrf_token %}
-    {% if load.state == "checked" %}<button name="do" value="load" class="btn-primary hit-area">Load</button>{% endif %}
-    <button name="do" value="discard" class="btn-secondary hit-area">Discard</button>
+  <form method="post" id="load-form" class="flex flex-wrap gap-2" data-testid="load-actions">{% csrf_token %}
+    {% if load.state == "checked" and not questions %}<button name="do" value="load" class="btn-primary hit-area">Load</button>{% endif %}
+    <button name="do" value="discard" formnovalidate class="btn-secondary hit-area">Discard</button>
   </form>
   {% elif load.state == "failed" or load.state == "discarded" %}
   <a href="{% url 'samples_data' %}#load" class="btn-secondary hit-area">Choose a file</a>
@@ -45,6 +45,38 @@
   <div class="flex flex-wrap gap-2">
     <a href="{% url 'samples' %}" class="btn-secondary hit-area">Browse samples</a>
     {% if areas.samples_names and load.report.made.names_to_decide %}<a href="{% url 'samples_names' %}" class="btn-secondary hit-area" data-testid="to-names">Names to decide</a>{% endif %}
+  </div>
+  {% endif %}
+
+  {% if questions %}
+  <div class="space-y-4" data-testid="load-questions">
+    <div>
+      <h2 class="section-heading mb-1">Updated here and at the lab</h2>
+      <p class="max-w-2xl text-sm text-gray-700">Both sides say something else than before. Choose what it should say from now on, and then load the file.{% if question_count > questions|length %} There are {{ question_count|digit_groups_text }} questions. These are the first {{ questions|length }}, and the others come after them.{% endif %}</p>
+    </div>
+    {% if questions|length > 1 %}
+    <div class="flex flex-wrap gap-2" data-testid="answer-all">
+      <button type="button" class="btn-secondary hit-area" data-answer-all="here">Keep all from here</button>
+      <button type="button" class="btn-secondary hit-area" data-answer-all="lab">Take all from the lab</button>
+    </div>
+    {% endif %}
+    {% for question in questions %}
+    <fieldset data-testid="question">
+      <legend class="text-sm text-gray-700"><strong class="text-gray-900">{{ question.field }}</strong>{% if question.count > 1 %}, {{ question.count|digit_groups_text }} times{% endif %}: {% for kind, number in question.where %}{% if not forloop.first %}, {% endif %}<a href="{% if kind == 'vial' %}{% url 'samples_vial' number %}{% else %}{% url 'samples_record' number %}{% endif %}" target="_blank" rel="noopener" class="underline hit-area">{{ kind }} {{ number }}</a>{% endfor %}{% if question.count > question.where|length %} and others{% endif %}</legend>
+      <div class="mt-1 grid sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-gray-200 rounded-lg border border-gray-200 bg-white overflow-hidden">
+        <label class="flex items-start gap-3 px-4 py-3 cursor-pointer hover:bg-gray-50">
+          <input type="radio" name="answer-{{ question.key }}" value="here" form="load-form" required{% if question.answer == "here" %} checked{% endif %} class="mt-0.5 h-4 w-4 shrink-0 accent-gray-600">
+          <span class="min-w-0 text-sm"><span class="block text-xs text-gray-500">Here{% if question.by_here %}: {{ question.by_here }}{% endif %}</span><span class="block whitespace-pre-line break-words font-medium text-gray-900">{{ question.here|default:"empty" }}</span></span>
+        </label>
+        <label class="flex items-start gap-3 px-4 py-3 cursor-pointer hover:bg-gray-50">
+          <input type="radio" name="answer-{{ question.key }}" value="lab" form="load-form" required{% if question.answer == "lab" %} checked{% endif %} class="mt-0.5 h-4 w-4 shrink-0 accent-gray-600">
+          <span class="min-w-0 text-sm"><span class="block text-xs text-gray-500">At the lab{% if question.by_lab %}: {{ question.by_lab }}{% endif %}</span><span class="block whitespace-pre-line break-words font-medium text-gray-900">{{ question.lab|default:"empty" }}</span></span>
+        </label>
+      </div>
+      <p class="mt-1 whitespace-pre-line break-words text-xs text-gray-500">Before: {{ question.was|default:"empty" }}</p>
+    </fieldset>
+    {% endfor %}
+    <button name="do" value="load" form="load-form" class="btn-primary hit-area">Load</button>
   </div>
   {% endif %}
 
@@ -78,6 +110,29 @@
     </ul>
   </div>
   {% endif %}
+
+  {% with edited=load.report.edited %}{% if edited.stays or edited.gone or edited.no_place %}
+  <div class="space-y-3" data-testid="load-edited">
+    <h2 class="section-heading">Edited here</h2>
+    {% if edited.stays %}
+    <div>
+      <p class="max-w-2xl text-sm text-gray-700">This stays the way it was written here. The lab can get it from “The lab's old site”.</p>
+      <ul class="mt-2 flex flex-wrap gap-2 text-sm">
+        {% for label, n in edited.stays %}<li class="rounded-full border border-gray-200 bg-white px-3 py-1 text-gray-700">{{ label }} <span class="tabular-nums text-gray-500">{{ n|digit_groups }}</span></li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    {% if edited.no_place %}
+    <div class="max-w-2xl text-sm text-gray-700">
+      <p>At the lab the beetles of these vials are in others now. What was edited here about the vial does not count any more. It is still under “Updates” of its first beetle.</p>
+      <ul class="mt-1 space-y-1">{% for place, fields, record in edited.no_place %}<li class="break-words">{{ place.0|capfirst }} {{ place.1 }}: {{ fields|join:", "|lower }}. <a href="{% url 'samples_record' record %}" class="underline hit-area">Record {{ record }}</a></li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    {% if edited.gone %}
+    <p class="max-w-2xl break-words text-sm text-gray-700">Edited here, but no longer in the lab's database: {% for kind, number in edited.gone %}{% if not forloop.first %}, {% endif %}<a href="{% if kind == 'vial' %}{% url 'samples_vial' number %}{% else %}{% url 'samples_record' number %}{% endif %}" class="underline hit-area">{{ kind }} {{ number }}</a>{% endfor %}.</p>
+    {% endif %}
+  </div>
+  {% endif %}{% endwith %}
 
   {% with made=load.report.made odd=load.report.odd disagree=load.report.disagree %}
   <div data-testid="load-made">
@@ -130,6 +185,15 @@
   {% endif %}
 </section>
 
+{% if questions|length > 1 %}
+<script>
+  document.querySelectorAll('[data-answer-all]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      document.querySelectorAll('input[form="load-form"][value="' + button.dataset.answerAll + '"]').forEach(function (choice) { choice.checked = true; });
+    });
+  });
+</script>
+{% endif %}
 {% if load.is_busy %}
 <script>
   (function follow() {

@@ -1,28 +1,32 @@
 """
-For the lab's old site: everything that was added, updated or removed here since the switch day, as SQL for its database
-(docs/samples.md, "The lab's old site"). Nobody enters samples there any more, but people can go on looking things up.
+For the lab's old site: everything that was added, updated or removed here and that it does not know about, as SQL for its database
+(docs/samples.md, "The lab's old site"). After the switch day nobody enters samples there any more, but people can go on looking things
+up. Until then they work there, and what somebody corrects here gets there this way.
 
 What nobody has touched here is not in it. Of a sample that is in it, what the lab wrote stays the way the lab wrote it, as long
-as it says the same as what is here. The file can be loaded more than once, and a new one has all that the earlier ones had.
+as it says the same as what is here. The file can be loaded more than once, and a new one has all that the earlier ones had, but for what
+came back from the lab with a copy of its database.
 
-Should somebody go on working there, nothing of that is overwritten. What comes from here is marked there, and the lab's
-database knows when each sample was edited last. What is newer there than what this file has stays as it is, also when that came
-from a newer file. At its end the file lists what it left alone.
+Nothing that somebody does there is overwritten. What comes from here is marked there, and the lab's database knows when each sample was
+edited last. What is newer there than what this file has stays as it is, also when that came from a newer file. At its end the file
+lists what it left alone.
 """
+import re
 from itertools import islice
 
 from django.db.models import Max, Prefetch, Q
 
-from .at_the_lab import FIELDS, NAMES, RECORDS, SAME, Reader, lab_values, letters
+from .at_the_lab import FIELDS, FROM_HERE, NAMES, RECORDS, SAME, Reader, lab_values, letters
 from .darwin_core import name_of
-from .loading import samples_here
+from .editing import entered_here
+from .loading import last_copy
 from .locking import one_moment
 from .models import Identification, Name, Update
 from .names import RANKS, filled, words
 from .rows import all_rows, rows_with
 from .visible import read, with_everything
 
-MARKS = {RECORDS: ("uffeID", "editedByUser", "gallery"), NAMES: ("taxonID", "taxonRemarks", "Added in the gallery")}   # of what comes from here
+MARKS = {RECORDS: ("uffeID", "editedByUser", FROM_HERE), NAMES: ("taxonID", "taxonRemarks", "Added in the gallery")}   # of what comes from here
 
 # The columns at the lab that belong to a field of ours. For the other fields it is just one (SAME)
 COLUMNS = {"number": ("uffeVialID",), "project": ("uffeProject",), "public_from": ("uffeIsPublic", "uffeDaysUntilPublic"),
@@ -36,11 +40,12 @@ CLASSIFICATION = {"taxonKingdom": "kingdom", "taxonPhylum": "phylum", "taxonClas
                   "scientificNameAuthorship": "scientificNameAuthorship", "nomenclaturalCode": "nomenclaturalCode"}
 
 AT_ONCE = 500
+A_TIME = r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d"   # of the lab. What else is in that column does not get into the SQL
 HEAD = """\
--- What was added, updated or removed in the Bark and Ambrosia Beetle Gallery since {since}, for the lab's old site.
+-- What was added, updated or removed in the Bark and Ambrosia Beetle Gallery, for the lab's old site.
 -- Made on {day}. It has private samples and lab notes in it: do not pass it on.
 -- Make a backup of the lab's database first. Then: mysql --default-character-set=utf8mb4 <its name> < <this file>
--- It can be loaded more than once, and a new file has all that the earlier ones had.
+-- It can be loaded more than once. Load the newest one: it has all that the lab does not have yet.
 -- What somebody has added or edited there in the meantime stays that way, and samples of the lab that they deleted stay deleted.
 -- It lists the numbers when it is done.
 SET NAMES utf8mb4;
@@ -52,17 +57,27 @@ START TRANSACTION;
 
 
 def touched(samples):
-    """Those of these samples that somebody has added, updated, moved, removed or put back here."""
-    return samples.filter(Q(pk__in=Update.objects.filter(table=Update.BEETLE).values("number"))
-                          | Q(vial__in=Update.objects.filter(table=Update.VIAL).values("number")))
+    """
+    Those of these samples that somebody has added, updated, moved, removed or put back here, as far as the lab does not know that: since
+    its last copy came, and of what was there before, the ones that still said something else here then (merging.py).
+    """
+    copy = last_copy()
+    here = Update.objects.filter(made_at__gt=copy.state_since) if copy else Update.objects.all()
+    still = copy.report.get("edited", {}).get("differ", []) if copy else []
+    return samples.filter(Q(pk__in=still) | Q(pk__in=here.filter(table=Update.BEETLE).values("number"))
+                          | Q(vial__in=here.filter(table=Update.VIAL).values("number")))
 
 
 # What the lab's tables should say
 
 class SpeciesList:
-    """The lab's species list, to say which row of it a sample belongs to. `added` is what is not in it yet, and who is one."""
+    """
+    The lab's species list, to say which row of it a sample belongs to. `added` is what is not in it yet, and who is one. Until the
+    switch day nothing is added to it: the lab would go on counting from our numbers.
+    """
 
     def __init__(self):
+        self.can_be_added = entered_here()
         self.rows = {number: row for number, row, gone_since in all_rows(NAMES) if not gone_since}
         self.genera, self.of_ours, self.added = {}, {}, {}
         for number, row in sorted(self.rows.items(), reverse=True):   # of several the first one counts
@@ -79,6 +94,8 @@ class SpeciesList:
             return said.name_id
         if said.taxon_id in self.of_ours:   # the lab has it too, written another way
             return self.of_ours[said.taxon_id]
+        if not self.can_be_added:
+            return None
         self.added.setdefault(said.name_id, []).append(said)
         return said.name_id
 
@@ -174,27 +191,31 @@ def left_alone(loaded, expected, species):
                f"WHERE NOT EXISTS (SELECT 1 FROM {RECORDS} WHERE uffeID = number);\n")
 
 
-def write(out, samples, *, since, day):
+def write(out, samples, *, day):
     """
     Write the file into `out`, for these samples (from visible_samples, with the removed ones), a few at a time. Says how many
-    of them somebody has touched here since the switch day.
+    of them are in it.
     """
     with one_moment():
-        as_of, species_list, loaded, expected, projects = samples_here()["newest"], SpeciesList(), {}, [], set()
+        copy = last_copy()
+        as_of, species_list, loaded, expected, projects = copy and copy.report.get("newest"), SpeciesList(), {}, [], set()
         reader = Reader(lambda table: () if table == RECORDS else all_rows(table))
         last = {(table, number): at for table, number, at in   # when each beetle and each vial was updated last
-                Update.objects.filter(load=None).values_list("table", "number").annotate(at=Max("made_at"))}
+                Update.objects.filter(table__in=Update.HERE).values_list("table", "number").annotate(at=Max("made_at"))}
         put_back = set(Update.objects.filter(table=Update.BEETLE, kind=Update.Kind.BACK).values_list("number", flat=True))
         earlier = Prefetch("identifications", Identification.objects.filter(is_current=False).order_by("pk"), to_attr="earlier")
         found = read(with_everything(touched(samples)).select_related("current__name").prefetch_related(earlier)
                      .order_by("pk").iterator(chunk_size=AT_ONCE))
-        out.write(HEAD.format(since=since.isoformat(), day=day.isoformat()))
+        out.write(HEAD.format(day=day.isoformat()))
         while some := list(islice(found, AT_ONCE)):
             theirs = rows_with(RECORDS, [sample.pk for sample in some])
             for sample in some:
+                row = theirs[sample.pk].values if sample.pk in theirs else None
                 when = max(last[thing] for thing in ((Update.BEETLE, sample.pk), (Update.VIAL, sample.vial_id)) if thing in last)
-                when = loaded[sample.pk] = f"{when:%Y-%m-%d %H:%M:%S}"   # in UTC, like in the lab's copies
-                row, untouched = theirs[sample.pk].values if sample.pk in theirs else None, is_ours(RECORDS, when)
+                when = f"{when:%Y-%m-%d %H:%M:%S}"   # in UTC, like in the lab's copies
+                if row and re.fullmatch(A_TIME, there := str(row.get("dateLastModified"))):   # the lab can have edited something else of it since
+                    when = max(when, there)
+                loaded[sample.pk], untouched = when, is_ours(RECORDS, when)
                 if row and as_of:   # or it is the way it was in the last copy of the lab's database
                     untouched += f" OR dateLastModified <= {sql(as_of)}"
                 if sample.gone_since:

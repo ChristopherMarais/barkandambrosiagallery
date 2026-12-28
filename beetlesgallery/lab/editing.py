@@ -1,8 +1,10 @@
 """
 Editing samples here (docs/samples.md, "Editing samples").
 
-That starts on the switch day. Until then samples are entered at the lab's own site, and every copy of its database that is
-loaded makes all samples again, so nobody can edit them here. After it no copies are loaded any more.
+Until the switch day samples are entered at the lab's own site, and copies of its database are loaded here. What is written here about a
+sample can be corrected all the same: merging.py puts that together with the next copy. But only from the switch day on are samples added
+here, put in another vial, or given a number: before it the lab would give the same number to something else. After it no copies are loaded
+any more.
 
 People edit two things: a vial, with all about the collecting event it comes from, and a beetle in it, with what it is said to
 be. What they save is {field: (what it is now, what it should be)}, only of the fields they changed. So two people can work on the
@@ -22,14 +24,14 @@ from datetime import date
 
 from django.core.management.color import no_style
 from django.db import connection, transaction
-from django.db.models import Count, Max
+from django.db.models import Count, Max, Q
 from django.utils import timezone
 
 from beetlesgallery.beetles_app.player_names import shown_name
 
 from . import links, locking, names, shown
 from .darwin_core import share
-from .models import LONG_AGO, Event, Identification, Load, Name, Project, Sample, SwitchDay, Update, Vial
+from .models import LONG_AGO, Event, Identification, Load, Project, Sample, SwitchDay, Update, Vial
 
 # The table that each field is in. A place on Earth is one thing here (Event.coordinates)
 TABLE_OF = {field.name: table for table in (Event, Vial, Sample, Identification) for field in table._meta.concrete_fields} | {"coordinates": Event}
@@ -45,11 +47,12 @@ OWNER = ("rightsHolder", "ownerInstitutionCode", "institutionCode", "collectionC
 # lab notes: nobody would notice a wrong one that came along by itself.
 IN_COMMON = ("project", "associatedTaxa", "preparations", "storageLocation", *OWNER)
 NEXT = "next"   # instead of a vial number: the next free one. Which one that is, is only known while the vial is saved
+AGAIN = "again"   # in an update: somebody looked at the beetle again. [the identification that counted, the one that counts now]
 TOO_LONG = 2 ** 31 - 1   # what the lab's own database made of a number that did not fit
 
 
 class Closed(Exception):
-    """Samples are still entered at the lab's own site."""
+    """Samples are still entered at the lab's own site, so nothing new gets a number here."""
 
 
 class Clash(Exception):
@@ -58,8 +61,14 @@ class Clash(Exception):
 
 # The switch day
 
-def is_open():
+def entered_here():
+    """Whether samples are entered here now, and not at the lab's own site any more."""
     return SwitchDay.objects.exists()
+
+
+def _only_when_entered_here():
+    if not entered_here():
+        raise Closed
 
 
 def start(by=None):
@@ -70,18 +79,20 @@ def start(by=None):
     with transaction.atomic():
         locking.for_a_load(wait=False)
         waiting = (Load.State.CHECKING, Load.State.CHECKED)
-        for pk in Load.objects.filter(state__in=waiting).values_list("pk", flat=True):
+        for pk in Load.objects.filter(kind=Load.Kind.COPY, state__in=waiting).values_list("pk", flat=True):
             Load.move(pk, waiting, Load.State.DISCARDED)
         _, is_new = SwitchDay.objects.get_or_create(defaults={"by": by})
         if is_new:
             with connection.cursor() as cursor:
-                for line in connection.ops.sequence_reset_sql(no_style(), [Event, Vial, Sample, Identification, Name]):
+                for line in connection.ops.sequence_reset_sql(no_style(), [Vial, Sample]):   # the others: migration 0002
                     cursor.execute(line)
 
 
 def can_go_back():
-    """Only as long as nobody has saved anything here: the next copy of the lab's database would undo it."""
-    return is_open() and not Update.objects.filter(load=None).exists()
+    """Only as long as nothing has got a number here, or another vial: the lab would not know about that. All else can wait for its next copy."""
+    given = Update.objects.filter(table__in=Update.HERE).filter(
+        Q(kind=Update.Kind.ADDED) | Q(values__has_any_keys=["number", "vial", "moved", "taken"]))
+    return entered_here() and not given.exists()
 
 
 def go_back():
@@ -97,8 +108,7 @@ def go_back():
 def saving():
     """One save at a time, and none while a copy is loaded. It can go around more than one of the functions below."""
     with locking.updating():
-        if not SwitchDay.objects.select_for_update():
-            raise Closed
+        locking.one_at_a_time()
         yield
 
 
@@ -128,6 +138,8 @@ def save_vial(pk, changes, by, only_this=False):
     with saving():
         vial = Vial.objects.select_related("event", "project").get(pk=pk)
         event = vial.event
+        if "number" in changes:
+            _only_when_entered_here()
         if changes.get("number", (None, None))[1] == NEXT:   # when it has the highest one, that is the next free one too
             changes = {**changes, "number": (changes["number"][0], _next(vial))}
         values = _set(changes, event, vial)
@@ -151,7 +163,7 @@ def _given_up():
     The updates of vials that became a pin or a slide. The number that such a vial had is on a label somewhere, and images can have
     it. But one that somebody corrected was a typing mistake, and nobody has it.
     """
-    return Update.objects.filter(load=None, values__number__1=None)
+    return Update.objects.filter(table__in=Update.HERE, values__number__1=None)
 
 
 def highest(but):
@@ -249,8 +261,8 @@ def identify_again(pk, said, by, name):
             Identification.objects.filter(pk=before.pk).update(is_current=False)
         now = Identification.objects.create(sample=sample, name=name, taxon=name.taxon, **said)
         both = {field: [readable(getattr(one, field)) for one in (before or Identification(), now)] for field in OF_AN_IDENTIFICATION}
-        Update.objects.create(table=Update.BEETLE, number=pk, kind=Update.Kind.UPDATED, by=by,
-                              values={field: [was, became] for field, (was, became) in both.items() if was != became})
+        Update.objects.create(table=Update.BEETLE, number=pk, kind=Update.Kind.UPDATED, by=by, values={
+            AGAIN: [before and before.pk, now.pk], **{field: [was, became] for field, (was, became) in both.items() if was != became}})
 
 
 # Adding
@@ -289,6 +301,7 @@ def add(sample, changes, by, name=None, once=None):
     key of the form that it comes from: nothing else can be added with the same one.
     """
     with saving():
+        _only_when_entered_here()
         vial, event, said = sample.vial, sample.vial.event, sample.current
         values = _set(changes, event, vial, sample, said)
         if vial._state.adding:
@@ -335,6 +348,7 @@ def move(pk, to, by, preparations="", some=None, once=None):
     they are; `once` is the key of the form then, as in add(). Returns the sample that went.
     """
     with saving():
+        _only_when_entered_here()
         sample = Sample.objects.select_related("vial__event", "vial__project").get(pk=pk)
         if some:
             sample = _taken_from(sample, *some, by, once)
