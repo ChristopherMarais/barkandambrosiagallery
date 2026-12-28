@@ -32,6 +32,7 @@ from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.db.models import Count, Exists, F, OuterRef, Q, QuerySet
 from django.db.models.expressions import RawSQL
 from django.utils import timezone
@@ -246,25 +247,52 @@ def _reveals(player):
     return out
 
 
+# Which of some beetles the player's answers of a time have shown the names of (reveals), or of another photo of the same
+# specimen. Postgres works it out, from the answers to the beetles they showed: a specimen can have a great many photos,
+# and looking for each of them in the answers took most of the time of an answer.
+SHOWN_AMONG = """
+    WITH answers AS (
+        SELECT roi_id, roi_b_id, mode, is_check,
+               CASE WHEN mode IN ('odd', 'select') AND (NOT skipped OR grid_rank = 'species')
+                         AND jsonb_typeof(tiles) = 'array' THEN tiles ELSE '[]' END AS tiles
+        FROM game_answer
+        WHERE player_id = %(player)s AND id IS DISTINCT FROM %(exclude)s::uuid
+              AND answered_at >= COALESCE(%(since)s::timestamptz, '-infinity')
+              AND answered_at <= COALESCE(%(until)s::timestamptz, 'infinity')
+    ), shown AS (
+        SELECT roi_id AS id FROM answers WHERE is_check
+        UNION ALL SELECT roi_b_id FROM answers WHERE mode IN ('pair', 'odd') AND roi_b_id IS NOT NULL
+        UNION ALL SELECT tile::uuid FROM answers, jsonb_array_elements_text(tiles) AS tile
+    ), asked AS (
+        SELECT asked.id, NULLIF(LOWER(TRIM(photo.depicts_specimen)), '') AS specimen
+        FROM unnest(%(ids)s::uuid[]) AS asked(id) LEFT JOIN beetles photo ON photo.id = asked.id
+    )
+    SELECT id FROM asked WHERE id IN (SELECT id FROM shown)
+    UNION SELECT asked.id FROM asked JOIN beetles photo ON LOWER(TRIM(photo.depicts_specimen)) = asked.specimen
+          WHERE photo.id IN (SELECT id FROM shown)
+"""
+
+
+def _shown_among(player, roi_ids, since=None, until=None, exclude=None):
+    """
+    Which of these ROIs (UUIDs) the player's answers from ``since`` to ``until``, without the answer ``exclude``, have
+    shown the names of, or of another photo of the same specimen (SHOWN_AMONG).
+    """
+    ids = {str(uuid.UUID(str(i))) for i in roi_ids}
+    if not ids:
+        return set()
+    with connection.cursor() as cursor:
+        cursor.execute(SHOWN_AMONG, {"player": player.pk, "ids": list(ids), "since": since, "until": until, "exclude": exclude})
+        return {roi_id for roi_id, in cursor.fetchall()}
+
+
 def was_shown(player, roi_ids, since=None):
     """
     Whether this player has been shown the names of any of these ROIs, or of another photo of the same specimen
-    (reveals, asked about a few beetles: a handful of EXISTS queries instead of all the player's answers). With
-    ``since``, only reveals from then on count.
+    (reveals, asked about a few beetles: one query instead of all the player's answers). With ``since``, only reveals
+    from then on count.
     """
-    ids = same_specimen(roi_ids)
-    if not ids:
-        return False
-    answers = GameAnswer.objects.filter(player=player)
-    if since is not None:
-        answers = answers.filter(answered_at__gte=since)
-    in_grid = Q()
-    for i in ids:
-        in_grid |= Q(tiles__contains=[str(i)])
-    return (answers.filter(is_check=True, roi_id__in=ids).exists()
-            or answers.filter(mode__in=["pair", "odd"], roi_b_id__in=ids).exists()
-            or answers.filter(mode__in=["odd", "select"]).filter(Q(skipped=False) | Q(grid_rank="species"))
-            .filter(in_grid).exists())
+    return bool(_shown_among(player, roi_ids, since=since))
 
 
 def seen_recently(player, roi_ids, now=None):
@@ -281,36 +309,11 @@ def seen_recently_ids(player, roi_ids, now=None, exclude=None):
     """
     seen_recently, photo by photo: which of these ROIs (UUIDs) the player was shown the names of, or of another photo
     of the same specimen, in the GAME_EXPERTISE_RECALL_DAYS before ``now``. ``exclude``: an answer left out (the one
-    being reviewed). A grid's review marks each of these tiles "Seen before" (#600). A few queries for the whole grid.
+    being reviewed). A grid's review marks each of these tiles "Seen before" (#600). One query for the whole grid.
     """
-    from django.db.models.functions import Lower, Trim
-
-    ids = [uuid.UUID(str(i)) for i in roi_ids if i]
-    if not ids:
-        return set()
-    by_specimen = Beetles.objects.annotate(specimen=Lower(Trim("depicts_specimen"))).exclude(specimen="")
-    specimen_of = {i: s for i, s in by_specimen.filter(id__in=ids).values_list("id", "specimen") if s}
-    photos = defaultdict(set)
-    if specimen_of:
-        for i, s in by_specimen.filter(specimen__in=set(specimen_of.values())).values_list("id", "specimen"):
-            photos[s].add(i)
-    family = {i: {i} | photos.get(specimen_of.get(i), set()) for i in ids}
-    every = set().union(*family.values())
     days = game_setting("GAME_EXPERTISE_RECALL_DAYS", 30)
-    answers = GameAnswer.objects.filter(player=player, answered_at__gte=(now or timezone.now()) - timedelta(days=days))
-    if now is not None:
-        answers = answers.filter(answered_at__lte=now)
-    if exclude is not None:
-        answers = answers.exclude(pk=exclude)
-    shown = set(answers.filter(is_check=True, roi_id__in=every).values_list("roi_id", flat=True))
-    shown |= set(answers.filter(mode__in=["pair", "odd"], roi_b_id__in=every).values_list("roi_b_id", flat=True))
-    in_grid = Q()
-    for i in every:
-        in_grid |= Q(tiles__contains=[str(i)])
-    grids = answers.filter(mode__in=["odd", "select"]).filter(Q(skipped=False) | Q(grid_rank="species")).filter(in_grid)
-    for tiles in grids.values_list("tiles", flat=True):
-        shown |= {uuid.UUID(str(t)) for t in tiles or []} & every
-    return {i for i in ids if family[i] & shown}
+    since = (now or timezone.now()) - timedelta(days=days)
+    return _shown_among(player, [i for i in roi_ids if i], since=since, until=now, exclude=exclude)
 
 
 def same_specimen(roi_ids):
