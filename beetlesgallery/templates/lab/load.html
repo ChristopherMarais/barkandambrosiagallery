@@ -62,7 +62,7 @@
     {% endif %}
     {% for question in questions %}
     <fieldset data-testid="question">
-      <legend class="text-sm text-gray-700"><strong class="text-gray-900">{{ question.field }}</strong>{% if question.count > 1 %}, {{ question.count|digit_groups_text }} times{% endif %}: {% for kind, number in question.where %}{% if not forloop.first %}, {% endif %}<a href="{% if kind == 'vial' %}{% url 'samples_vial' number %}{% else %}{% url 'samples_record' number %}{% endif %}" target="_blank" rel="noopener" class="underline hit-area">{{ kind }} {{ number }}</a>{% endfor %}{% if question.count > question.where|length %} and others{% endif %}</legend>
+      <legend class="text-sm text-gray-700"><strong class="text-gray-900">{{ question.field }}</strong>{% if question.count > 1 %}, {{ question.count|digit_groups_text }} times{% endif %}: {% include "lab/includes/where.html" with where=question.where count=question.count %}</legend>
       <div class="mt-1 grid sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-gray-200 rounded-lg border border-gray-200 bg-white overflow-hidden">
         <label class="flex items-start gap-3 px-4 py-3 cursor-pointer hover:bg-gray-50">
           <input type="radio" name="answer-{{ question.key }}" value="here" form="load-form" required{% if question.answer == "here" %} checked{% endif %} class="mt-0.5 h-4 w-4 shrink-0 accent-gray-600">
@@ -194,21 +194,5 @@
   });
 </script>
 {% endif %}
-{% if load.is_busy %}
-<script>
-  (function follow() {
-    const page = document.querySelector('[data-ask]');
-    function ask() {
-      fetch(page.dataset.ask, { headers: { 'X-Silent-Loading': '1' }, cache: 'no-store' })
-        .then(function (answer) { return answer.ok ? answer.json() : null; })
-        .then(function (load) {
-          if (load && (load.state !== page.dataset.state || load.takes_long && !('takesLong' in page.dataset))) window.location.reload();
-          else setTimeout(ask, 2000);
-        })
-        .catch(function () { setTimeout(ask, 5000); });
-    }
-    setTimeout(ask, 1000);
-  })();
-</script>
-{% endif %}
+{% if load.is_busy %}{% include "lab/includes/follow.html" %}{% endif %}
 {% endblock %}

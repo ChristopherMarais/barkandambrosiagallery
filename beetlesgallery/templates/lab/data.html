@@ -7,17 +7,29 @@
 <section class="max-w-4xl space-y-6" data-testid="samples-data-page">
   <div>
     <h1 class="page-title">Sample data</h1>
-    <p class="page-intro max-w-2xl">{% if switch_day %}Take the samples out as a file.{% else %}Bring the samples here up to date with a copy of the lab's database, or take them out as a file.{% endif %}</p>
+    <p class="page-intro max-w-2xl">{% if areas.samples_load and not switch_day %}Bring the samples here up to date with a copy of the lab's database{% if areas.samples_bulk %}, edit many of them at once{% endif %}, or take them out as a file.{% elif areas.samples_load %}{% if areas.samples_bulk %}Edit many samples at once, or take{% else %}Take{% endif %} them out as a file.{% else %}Edit many samples at once.{% endif %}</p>
   </div>
 
-  {% if open_load %}
+  {% for load in open_loads %}
   <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3" data-testid="open-load">
-    <p class="min-w-0 text-sm text-amber-900 break-words"><strong>{{ open_load.file_name }}</strong>: {{ open_load.get_state_display|lower }}.</p>
-    <a href="{% url 'samples_load' open_load.pk %}" class="btn-secondary hit-area">Open</a>
+    <p class="min-w-0 text-sm text-amber-900 break-words"><strong>{{ load.file_name }}</strong>: {{ load.says|lower }}.</p>
+    <a href="{{ load.page }}" class="btn-secondary hit-area">Open</a>
   </div>
-  {% endif %}
+  {% endfor %}
 
   <div class="divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white overflow-hidden">
+    {% if areas.samples_bulk %}
+    <button type="button" onclick="openModal('modal-edit-many')" data-testid="open-edit-many"
+      class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
+      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-edit" aria-hidden="true"></i></span>
+      <span class="flex-1 min-w-0">
+        <span class="block text-sm font-semibold text-gray-900">Edit many samples</span>
+        <span class="block text-xs text-gray-500">Upload a table that you edited in Excel.</span>
+      </span>
+      <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0" aria-hidden="true"></i>
+    </button>
+    {% endif %}
+    {% if areas.samples_load %}
     <button type="button" onclick="openModal('modal-load-samples')" data-testid="open-load-samples"
       class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
       <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-database" aria-hidden="true"></i></span>
@@ -45,6 +57,7 @@
       </span>
       <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0" aria-hidden="true"></i>
     </button>
+    {% endif %}
     {% if user.is_superuser %}
     <button type="button" onclick="openModal('modal-switch-day')" data-testid="open-switch-day"
       class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
@@ -59,6 +72,48 @@
   </div>
 </section>
 
+{% if areas.samples_bulk %}
+<div id="modal-edit-many" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="edit-many-heading" role="dialog" aria-modal="true" data-testid="edit-many-modal">
+  <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-edit-many')"></div>
+  <div class="flex min-h-screen items-center justify-center p-4">
+    <form id="form-edit-many" method="post" action="{% url 'samples_load_file' %}" enctype="multipart/form-data" data-max-bytes="{{ max_bytes }}"
+      class="relative w-full max-w-2xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90dvh]">
+      {% csrf_token %}
+      <div class="px-4 py-3 sm:px-6 sm:py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
+        <h2 id="edit-many-heading" class="text-lg font-bold text-gray-900 flex items-center gap-2">
+          <i class="fi fi-rr-edit text-gray-500" aria-hidden="true"></i>
+          Edit many samples
+        </h2>
+        <button type="button" onclick="closeModal('modal-edit-many')" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition hit-area">
+          <i class="fi fi-rr-cross text-lg" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="p-4 sm:p-6 overflow-y-auto space-y-5">
+        <ol class="list-decimal space-y-1 pl-5 text-sm text-gray-700">
+          <li>Find the samples in <a href="{% url 'samples' %}" class="underline hit-area">Browse</a>, and press “Download”.</li>
+          <li>Edit the table in Excel. An empty cell changes nothing: write CLEAR to empty a field.</li>
+          <li>Save it, and choose it here.</li>
+        </ol>
+        {% include "beetles/includes/drop_zone.html" with input_id="edits-file" name="file" label="Table" type_label=".xlsx or .csv" max_mb=max_mb accept=".xlsx,.csv,.tsv,.txt,.zip" required=True small=True %}
+        <p class="text-sm text-gray-600">You see what becomes different, and nothing is saved until you say so. You can undo it later. The table can also be one of your own: it needs a column “catalogNumber” with the record numbers, and the others are called what they are called in the download.</p>
+        <div id="progress-container-edits" class="hidden">
+          <div class="progress-bar h-1.5">
+            <div id="progress-bar-edits" class="progress-bar-fill transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <p id="progress-text-edits" class="text-sm text-gray-500 mt-2 text-center break-words" role="status">Loading</p>
+        </div>
+        {% include "lab/includes/earlier.html" with loads=tables title="Earlier edits" testid="earlier-edits" %}
+      </div>
+      <div class="px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50 flex flex-wrap justify-end gap-2 shrink-0">
+        <button type="button" onclick="closeModal('modal-edit-many')" class="btn-secondary hit-area">Close</button>
+        <button type="submit" id="btn-edit-many" class="btn-primary hit-area">Check the table</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+{% if areas.samples_load %}
 <div id="modal-load-samples" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="load-samples-heading" role="dialog" aria-modal="true" data-testid="load-samples-modal">
   <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-load-samples')"></div>
   <div class="flex min-h-screen items-center justify-center p-4">
@@ -90,24 +145,7 @@
         </div>
         {% endif %}
 
-        {% if loads %}
-        <div class="space-y-3 pt-2 border-t border-gray-200" data-testid="earlier-loads">
-          <h3 class="text-base font-semibold text-gray-900">Earlier files</h3>
-          <ul class="divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white overflow-hidden">
-            {% for load in loads %}
-            <li>
-              <a href="{% url 'samples_load' load.pk %}" class="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-gray-50 transition">
-                <span class="min-w-0">
-                  <span class="block font-medium text-gray-900 truncate">{{ load.file_name }}</span>
-                  <span class="block text-xs text-gray-500">{% if load.by %}{{ load.by.username|player_name }}, {% endif %}{{ load.made_at|date:"j M Y" }}</span>
-                </span>
-                <span class="shrink-0 text-xs">{% if load.state == "checked" %}<span class="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">{{ load.get_state_display }}</span>{% else %}<span class="text-gray-500">{{ load.get_state_display }}</span>{% endif %}</span>
-              </a>
-            </li>
-            {% endfor %}
-          </ul>
-        </div>
-        {% endif %}
+        {% include "lab/includes/earlier.html" with title="Earlier files" testid="earlier-loads" %}
       </div>
       <div class="px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50 flex flex-wrap justify-end gap-2 shrink-0">
         <button type="button" onclick="closeModal('modal-load-samples')" class="btn-secondary hit-area">Close</button>
@@ -192,6 +230,8 @@
   </div>
 </div>
 
+{% endif %}
+
 {% if user.is_superuser %}
 <div id="modal-switch-day" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="switch-day-heading" role="dialog" aria-modal="true" data-testid="switch-day-modal">
   <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-switch-day')"></div>
@@ -234,10 +274,13 @@
 {% include "beetles/includes/upload_handler_js.html" %}
 <script>
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') ['modal-load-samples', 'modal-darwin-core', 'modal-old-site', 'modal-switch-day'].forEach(closeModal);
+    if (e.key === 'Escape') ['modal-edit-many', 'modal-load-samples', 'modal-darwin-core', 'modal-old-site', 'modal-switch-day'].forEach(closeModal);
   });
   attachUploadHandler('form-load-samples', 'progress-container-samples', 'progress-bar-samples', 'progress-text-samples', 'btn-load-samples',
     function (answer) { window.location.href = answer.url; });
-  if (window.location.hash === '#load') openModal('modal-load-samples');
+  attachUploadHandler('form-edit-many', 'progress-container-edits', 'progress-bar-edits', 'progress-text-edits', 'btn-edit-many',
+    function (answer) { window.location.href = answer.url; });
+  const asked = { '#load': 'modal-load-samples', '#edit': 'modal-edit-many' }[window.location.hash];
+  if (asked) openModal(asked);
 </script>
 {% endblock %}

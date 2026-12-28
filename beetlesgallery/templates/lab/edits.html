@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% load beetle_tags %}
+
+{% block title %}Edit many samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+
+{% block content %}
+{% with report=load.report what=load.state %}
+<section class="max-w-4xl" data-testid="edits-page" data-state="{{ what }}"{% if load.is_busy %} data-ask="{% url 'samples_edits_state' load.pk %}"{% endif %}{% if load.takes_long %} data-takes-long{% endif %}>
+  <form method="post" class="space-y-6">
+  {% csrf_token %}
+  <div>
+    <h1 class="page-title">{% if what == "checked" %}Check before saving{% elif what == "failed" or what == "discarded" %}Nothing is saved{% else %}{{ load.says }}{% endif %}</h1>
+    <p class="page-intro max-w-2xl break-words" data-testid="edits-say">
+      <strong>{{ load.file_name }}</strong>{% if what == "checking" %} is compared with the samples here. You can leave this page.
+      {% elif what == "checked" %}{% if report.changes.different %} is not saved yet. This is what it does.{% else %} changes nothing: all that it says is here already, or stays as it is.{% endif %}
+      {% elif what == "loading" %} is being saved. You can leave this page.
+      {% elif what == "loaded" %}, saved{% if load.by %} by {{ load.by.username|player_name }}{% endif %} on {{ load.state_since|date:"j M Y" }}.
+      {% elif what == "undone" %} was undone by {{ report.undone.by }} on {{ load.state_since|date:"j M Y" }}.
+      {% elif what == "discarded" %} was discarded on {{ load.state_since|date:"j M Y" }}.
+      {% else %} could not be used.{% endif %}
+    </p>
+  </div>
+
+  {% if load.problem %}
+  <p class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 break-words" role="alert" data-testid="edits-problem">{{ load.problem }}</p>
+  {% endif %}
+
+  {% if load.is_busy %}
+  <p class="flex items-center gap-3 text-sm text-gray-700" role="status"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span>Loading</p>
+  {% if load.takes_long %}<p class="text-sm text-gray-600" data-testid="takes-long">This takes longer than usual. The server may be busy with something else, or it stopped halfway. In that case nothing was updated: discard this and try it again.</p>{% endif %}
+  {% if what == "checking" or load.takes_long %}<button name="do" value="discard" class="btn-secondary hit-area">Discard</button>{% endif %}
+  {% elif what == "failed" or what == "discarded" %}
+  <a href="{% if again %}{{ again }}{% else %}{% url 'samples_data' %}#edit{% endif %}" class="btn-secondary hit-area" data-testid="once-more">{% if again %}Write it again{% else %}Choose a file{% endif %}</a>
+  {% elif what == "loaded" or what == "undone" %}
+  <div class="flex flex-wrap gap-2">
+    <a href="{% url 'samples_data' %}#edit" class="btn-secondary hit-area">Edit more</a>
+    {% if what == "loaded" and report.changes.different %}<button name="do" value="undo" class="btn-secondary hit-area" onclick="return confirm('Undo all of it? What somebody has updated since then stays.')" data-testid="undo"><i class="fi fi-rr-undo" aria-hidden="true"></i> Undo</button>{% endif %}
+  </div>
+  {% endif %}
+
+  {% if report.undone %}
+  <div class="space-y-2" data-testid="undone">
+    <p class="max-w-2xl text-sm text-gray-700">{{ report.undone.vials|digit_groups_text }} vial{{ report.undone.vials|pluralize }} and {{ report.undone.beetles|digit_groups_text }} beetle{{ report.undone.beetles|pluralize }} say again what they said before.{% if report.undone.stays.count %} {{ report.undone.stays.count|digit_groups_text }} time{{ report.undone.stays.count|pluralize }} something stays, because somebody has updated it since then:{% endif %}</p>
+    {% if report.undone.stays.first %}
+    <ul class="max-h-80 divide-y divide-gray-200 overflow-y-auto rounded-lg border border-gray-200 bg-white text-sm text-gray-700" tabindex="0" aria-label="What stays">
+      {% for field, now, place in report.undone.stays.first %}<li class="px-4 py-3 break-words"><strong class="text-gray-900">{{ field }}</strong> “{{ now|default:"empty"|truncatechars:200 }}”{% if place %}: <a href="{% if place.0 == 'vial' %}{% url 'samples_vial' place.1 %}{% else %}{% url 'samples_record' place.1 %}{% endif %}" target="_blank" rel="noopener" class="underline hit-area">{{ place.0 }} {{ place.1 }}</a>{% endif %}</li>{% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if report.errors.count %}
+  {% include "lab/includes/remarks.html" with found=report.errors title="To correct" testid="errors" %}
+  {% endif %}
+
+  {% if report.changes.different %}
+  <div class="space-y-3" data-testid="edits-summary">
+    <h2 class="section-heading">{% if what == "checked" or what == "loading" %}What is updated{% else %}What was updated{% endif %}</h2>
+    <p class="max-w-2xl text-sm text-gray-700"><strong class="text-gray-900">{{ report.samples|digit_groups_text }} sample{{ report.samples|pluralize }}</strong>: {% if report.vials %}{{ report.vials|digit_groups_text }} vial{{ report.vials|pluralize }}, with all beetles in {{ report.vials|pluralize:"it,them" }}{% endif %}{% if report.vials and report.beetles %}, and {% endif %}{% if report.beetles %}{{ report.beetles|digit_groups_text }} beetle{{ report.beetles|pluralize }} by {{ report.beetles|pluralize:"itself,themselves" }}{% endif %}.</p>
+    <ul class="flex flex-wrap gap-2 text-sm" data-testid="edits-fields">
+      {% for label, n in report.fields %}<li class="rounded-full border border-gray-200 bg-white px-3 py-1 text-gray-700">{{ label }} <span class="tabular-nums text-gray-500">{{ n|digit_groups }}</span></li>{% endfor %}
+    </ul>
+    {% if report.public %}<p class="max-w-2xl rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="edits-public">{{ report.public|digit_groups_text }} sample{{ report.public|pluralize }} {% if what == "checked" or what == "loading" %}become{{ report.public|pluralize:"s," }}{% else %}became{% endif %} public. Everybody with “Browse samples” sees {{ report.public|pluralize:"it,them" }} then.</p>{% endif %}
+    {% if report.again %}<p class="max-w-2xl text-sm text-gray-700" data-testid="edits-again">{{ report.again|digit_groups_text }} beetle{{ report.again|pluralize:" is,s are" }} identified again. What {{ report.again|pluralize:"it was,they were" }} said to be before stays under “Before”.</p>{% endif %}
+    {% if report.corrected %}<p class="max-w-2xl text-sm text-gray-700" data-testid="edits-corrected">{{ report.corrected|digit_groups_text }} name{{ report.corrected|pluralize:" is,s are" }} corrected, and the wrong one is gone. When somebody looked at the beetle again, also write who it was (identifiedBy) or when (dateIdentified): then the name before stays too.</p>{% endif %}
+  </div>
+
+  {% for question in report.questions %}
+  <fieldset class="space-y-2" data-testid="others">
+    <legend class="max-w-2xl text-sm text-gray-700"><strong class="text-gray-900">{{ question.count|digit_groups_text }} other vial{{ question.count|pluralize:" is,s are" }} from the same collecting event{{ question.count|pluralize }}</strong>, and not among these: {% include "lab/includes/where.html" with where=question.where count=question.count %}. What is updated about the event goes for:</legend>
+    <div class="grid sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-gray-200 rounded-lg border border-gray-200 bg-white overflow-hidden">
+      {% if what == "checked" %}
+      <label class="flex items-start gap-3 px-4 py-3 cursor-pointer hover:bg-gray-50">
+        <input type="radio" name="others" value="all" required class="mt-0.5 h-4 w-4 shrink-0 accent-gray-600">
+        <span class="min-w-0 text-sm"><span class="block font-medium text-gray-900">All vials from it</span><span class="block text-xs text-gray-500">A correction: it was wrong for all of them.</span></span>
+      </label>
+      <label class="flex items-start gap-3 px-4 py-3 cursor-pointer hover:bg-gray-50">
+        <input type="radio" name="others" value="these" required class="mt-0.5 h-4 w-4 shrink-0 accent-gray-600">
+        <span class="min-w-0 text-sm"><span class="block font-medium text-gray-900">Only these</span><span class="block text-xs text-gray-500">The others stay as they are. These get an event of their own.</span></span>
+      </label>
+      {% else %}<p class="px-4 py-3 text-sm font-medium text-gray-900">{% if question.answer == "all" %}All vials from it{% else %}Only these{% endif %}</p>{% endif %}
+    </div>
+  </fieldset>
+  {% endfor %}
+  {% endif %}
+
+  {% if report.look_at.count %}
+  {% include "lab/includes/remarks.html" with found=report.look_at title="Worth a look" testid="look-at" about="This can be a mistake. When you press Save, it is saved the way it is." %}
+  {% endif %}
+
+  {% if report.stays.count %}
+  {% include "lab/includes/remarks.html" with found=report.stays title="Stays as it is here" testid="stays" is_theirs=True about="Somebody has updated this here in the meantime, so what you say about it is not saved. To edit it all the same, download it again." %}
+  {% endif %}
+
+  {% if report.older.count or report.not_known or report.read_only or report.empty or report.partly or not report.as_of and report.headings and report.changes.different %}
+  <div class="space-y-2" data-testid="left-out">
+    <h2 class="section-heading">Good to know</h2>
+    <ul class="max-w-2xl list-disc space-y-1 pl-5 text-sm text-gray-700 break-words">
+      {% if not report.as_of and report.headings and report.changes.different %}<li data-testid="no-moment">The table does not say when it was downloaded (downloadedOn). So nobody can tell whether somebody has updated the same since then.</li>{% endif %}
+      {% for one in report.older.first %}<li data-testid="older">{{ one.column }}, {{ one.count|digit_groups_text }} time{{ one.count|pluralize }}: updated here by {{ one.why }}, after the table was downloaded. The table still has what was there before, so this stays as it is now.</li>{% endfor %}
+      {% for column, vials, did, not in report.partly %}<li data-testid="partly">{{ column }}: row {{ did }} says something new, and row {{ not }} is about the same vial and does not. It goes for the whole vial.{% if vials > 1 %} There are {{ vials|digit_groups_text }} vials like that.{% endif %}</li>{% endfor %}
+      {% if report.empty %}<li data-testid="empty">{{ report.empty|digit_groups_text }} cell{{ report.empty|pluralize }} {{ report.empty|pluralize:"is,are" }} empty, where there is something here. That stays. To empty a field, write CLEAR in the cell.</li>{% endif %}
+      {% for column, count in report.read_only %}<li data-testid="read-only">{{ column }}, {{ count|digit_groups_text }} time{{ count|pluralize }}: this column is only to read, so what is different in it is not used.</li>{% endfor %}
+      {% if report.not_known %}<li data-testid="not-known">Nothing here is called {% for heading in report.not_known %}{% if not forloop.first %}, {% endif %}“{{ heading }}”{% endfor %}, so {{ report.not_known|length|pluralize:"this column is,these columns are" }} not used.</li>{% endif %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% if report.changes.different %}
+  <div class="space-y-2" data-testid="edits-all">
+    <h2 class="section-heading">Everything that is updated</h2>
+    <div class="rounded-lg border border-gray-200 bg-white overflow-hidden">
+      <table class="table-cards w-full text-sm text-left">
+        <thead class="bg-gray-50 text-xs text-gray-500 border-b border-gray-200">
+          <tr><th class="px-4 py-2 font-semibold">Field</th><th class="px-4 py-2 font-semibold">Before</th><th class="px-4 py-2 font-semibold">After</th><th class="px-4 py-2 font-semibold">Where</th></tr>
+        </thead>
+        <tbody class="divide-y divide-gray-200">
+          {% for one in report.changes.first %}
+          <tr>
+            <td class="px-4 py-2 align-top font-medium text-gray-900" data-label="">{{ one.field }}</td>
+            <td class="px-4 py-2 align-top break-words text-gray-700">{% if one.was %}{{ one.was|truncatechars:300 }}{% else %}<span class="text-gray-500">empty</span>{% endif %}</td>
+            <td class="px-4 py-2 align-top break-words text-gray-900">{% if one.became %}{{ one.became|truncatechars:300 }}{% else %}<span class="text-gray-500">empty</span>{% endif %}</td>
+            <td class="px-4 py-2 align-top break-words text-gray-700">{% if one.count > 1 %}{{ one.count|digit_groups_text }} times: {% endif %}{% include "lab/includes/where.html" with where=one.where count=one.count %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if report.changes.different > report.changes.first|length %}<p class="text-sm text-gray-500">These are the first {{ report.changes.first|length }} of {{ report.changes.different|digit_groups_text }} different ones. All of them come in the updates of their vials and beetles.</p>{% endif %}
+  </div>
+  {% endif %}
+
+  {% if what == "checked" %}
+  <div class="sticky bottom-4 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white/95 backdrop-blur-xs px-4 py-3 shadow-lg" data-testid="buttons">
+    {% if report.changes.different %}<button name="do" value="save" class="btn-primary h-11" data-testid="save">Save</button>{% endif %}
+    <button name="do" value="discard" formnovalidate class="btn-secondary h-11">Discard</button>
+    {% if report.changes.different %}<p class="text-sm text-gray-500 sm:ml-auto">{{ report.samples|digit_groups_text }} sample{{ report.samples|pluralize }}. You can undo it later.</p>{% endif %}
+  </div>
+  {% endif %}
+  </form>
+</section>
+{% endwith %}
+{% if load.is_busy %}{% include "lab/includes/follow.html" %}{% endif %}
+{% endblock %}

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import compare_views, edit_views, export_views, load_views, name_views, views
+from . import compare_views, edit_views, export_views, load_views, name_views, table_views, views
 
 urlpatterns = [
     path("", views.samples, name="samples"),
@@ -23,10 +23,13 @@ urlpatterns = [
     path("names/<int:pk>/", name_views.samples_name, name="samples_name"),
     path("names/species/", name_views.samples_species, name="samples_species"),
     path("compare/", compare_views.samples_compare, name="samples_compare"),
+    path("edit-all/", table_views.samples_edit_all, name="samples_edit_all"),
     path("data/", load_views.samples_data, name="samples_data"),
     path("data/load/", load_views.samples_load_file, name="samples_load_file"),
     path("data/load/<int:pk>/", load_views.samples_load, name="samples_load"),
     path("data/load/<int:pk>/state/", load_views.samples_load_state, name="samples_load_state"),
+    path("data/table/<int:pk>/", table_views.samples_edits, name="samples_edits"),
+    path("data/table/<int:pk>/state/", table_views.samples_edits_state, name="samples_edits_state"),
     path("data/darwin-core/", export_views.samples_darwin_core, name="samples_darwin_core"),
     path("data/old-site/", export_views.samples_old_site, name="samples_old_site"),
     path("data/switch-day/", edit_views.samples_switch_day, name="samples_switch_day"),
