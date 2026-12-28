@@ -240,6 +240,8 @@ class EditedHere:
                 self.decided[thing.table, thing.number] |= changed(field, before, after)
             if question["answer"] == LAB:
                 return False
+            if not question["answer"]:   # nothing is loaded before there is one
+                return True
         self._it_stays(label, thing)
         return True
 

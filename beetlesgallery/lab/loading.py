@@ -407,7 +407,7 @@ def make_samples(edited):
         for model in (Identification, Sample, Vial, Event):   # not TRUNCATE: people go on reading what was there
             cursor.execute(f"DELETE FROM {model._meta.db_table}")
     to_decide = Counter()   # {a name that has no entry in our list yet: its samples}
-    vials, events, made = iter(reader.vials), {}, Counter()
+    vials, events, made, events_here = iter(reader.vials), {}, Counter(), set()   # `made` leaves out the samples that were removed, like all pages
     while some := list(islice(vials, VIALS_AT_ONCE)):
         rows, new = rows_with(RECORDS, chain.from_iterable(some)), {Event: [], Vial: [], Sample: [], Identification: []}
         for its_rows in ([rows[number] for number in numbers] for numbers in some):
@@ -418,25 +418,29 @@ def make_samples(edited):
                 event.derive()
                 new[Event].append(event)
             new[Vial].append(vial)
-            made["in vials" if vial.number else "not in vials"] += len(samples)
+            here = 0
             for row, said in samples:
                 sample, said = making.beetle(row, said)
                 sample.vial_id = vial.pk
-                for one in edited.into_beetle(sample, said, row):
-                    new[Identification].append(one)
-                    if not one.is_current:
-                        continue
-                    if one.taxon_id:
-                        made["in_our_list"] += 1
-                    elif one.name_id and not names[one.name_id].decided_at:
-                        to_decide[one.name_id] += 1
+                all_said = edited.into_beetle(sample, said, row)
                 new[Sample].append(sample)
+                new[Identification] += all_said
+                if sample.gone_since:
+                    continue
+                here += 1
+                for one in all_said:
+                    if one.is_current and one.taxon_id:
+                        made["in_our_list"] += 1
+                    elif one.is_current and one.name_id and not names[one.name_id].decided_at:
+                        to_decide[one.name_id] += 1
+            if here:
+                made.update(sample=here, vial=1)
+                events_here.add(vial.event_id)
         for model, things in new.items():
             model.objects.bulk_create(things)
-            made[model._meta.model_name] += len(things)
     wanted = [making.projects[name] for name in reader.projects]
     Project.objects.exclude(pk__in=wanted).filter(vials=None).delete()   # one that somebody chose here stays for as long as a vial has it
-    made.update(in_our_list=0, projects=Project.objects.count(), names_to_decide=len(to_decide), samples_to_decide=to_decide.total())   # also when it is 0
+    made.update(sample=0, vial=0, event=len(events_here), in_our_list=0, names_to_decide=len(to_decide), samples_to_decide=to_decide.total())   # also when it is 0
     return {"made": made, "no_place": reader.no_place.most_common(),
             **{name: {"count": len(found), "first": found[:LISTED]} for name, found in (("odd", sorted(reader.odd)), ("disagree", reader.disagree))}}
 

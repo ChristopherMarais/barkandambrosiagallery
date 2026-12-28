@@ -579,7 +579,7 @@ class VialForm(SampleForm):
         """The place in what is around it, the county in its state, that in its country, and the coordinates. One question for each at a time."""
         for name, around in places.INSIDE:
             where = places.look_around(name, around, said, self.other_events) if {name, around} & changed else []
-            if {*where} - {*self.alike.get(around, ())}:   # else they know already that others wrote it that way
+            if where and {*where}.isdisjoint(self.alike.get(around, ())):   # else they know already that others wrote it that way
                 # The one that they did not change is most likely the wrong one: it was right for another place
                 at, instead = (around, where) if name in changed else (name, [])
                 self.ask(at, f"So far {said[name]} was always in {' or '.join(where)}.", *instead)
@@ -634,7 +634,8 @@ class VialForm(SampleForm):
             if usual != country:
                 self.ask("country", "Here it is written another way.", usual)
         elif country and country not in used:
-            self.ask("country", "We do not know this country.", *almost(country, filter(country_code, used), 0.75))   # "Norwya"
+            self.alike["country"] = almost(country, filter(country_code, used), 0.75)   # "Norwya"
+            self.ask("country", "We do not know this country.", *self.alike["country"])
 
     def changes(self):
         changes, said, now = super().changes(), self.cleaned_data, self.vial.public_from

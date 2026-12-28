@@ -240,7 +240,7 @@ class WhatIsInTheVialTests(AddPageCase):
 
     def test_the_page_says_what_is_in_it(self):
         self.open(VIAL, self.sample)
-        self.assertContains(self.page, "how it is kept. In it: <i>Fictus minor</i></p>")
+        self.assertContains(self.page, ">In it: <i>Fictus minor</i></p>")
         for scientificName in ("Alius sp.", "", ""):
             make_sample(vial=8, scientificName=scientificName)
         editing.remove(make_sample(vial=8, scientificName="Secretus novus").pk, "Lost", self.superuser)

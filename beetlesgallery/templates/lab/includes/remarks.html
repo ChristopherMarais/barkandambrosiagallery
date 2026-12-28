@@ -1,14 +1,13 @@
-{% comment %}What there is to say about cells of a table (tables.Remarks). Needs found, title and testid; about says what it means, and is_theirs that somebody updated it.{% endcomment %}
-{% load beetle_tags %}<div class="space-y-2" data-testid="{{ testid }}">
+{% comment %}What there is to say about cells of a table (tables.Remarks). Needs found, title and testid; is_theirs when somebody else updated it.{% endcomment %}
+{% load beetle_tags %}<div data-testid="{{ testid }}">
   <h2 class="section-heading">{{ title }} <span class="tabular-nums font-normal text-gray-500">{{ found.count|digit_groups }}</span></h2>
-  {% if about %}<p class="max-w-2xl text-sm text-gray-700">{{ about }}</p>{% endif %}
   <ul class="max-h-80 divide-y divide-gray-200 overflow-y-auto rounded-lg border border-gray-200 bg-white text-sm text-gray-700" tabindex="0" aria-label="{{ title }}">
     {% for one in found.first %}
     <li class="px-4 py-3 break-words" data-testid="remark">
       <p><strong class="text-gray-900">{{ one.column }}</strong>{% if one.text %} “{{ one.text|truncatechars:200 }}”{% endif %}{% if one.count > 1 %}, {{ one.count|digit_groups_text }} times{% endif %}: {% include "lab/includes/where.html" with where=one.where count=one.count %}</p>
-      <p class="mt-1">{% if is_theirs %}{% if one.now %}Here it says “{{ one.now|truncatechars:200 }}”: {% endif %}{{ one.why }}{% else %}{{ one.why }}{% if one.instead %} Did you mean {% for text in one.instead %}{% if not forloop.first %}{% if forloop.last %} or {% else %}, {% endif %}{% endif %}“{{ text }}”{% endfor %}?{% endif %}{% endif %}</p>
+      <p class="mt-1">{% if is_theirs and one.now %}Here it says “{{ one.now|truncatechars:200 }}”: {% endif %}{{ one.why }}{% if one.instead %} Did you mean {% for text in one.instead %}{% if not forloop.first %}{% if forloop.last %} or {% else %}, {% endif %}{% endif %}“{{ text }}”{% endfor %}?{% endif %}</p>
     </li>
     {% endfor %}
   </ul>
-  {% if found.different > found.first|length %}<p class="text-sm text-gray-500">These are the first {{ found.first|length }} of {{ found.different|digit_groups_text }}.</p>{% endif %}
+  {% if found.different > found.first|length %}<p class="mt-2 text-sm text-gray-500">These are the first {{ found.first|length }} of {{ found.different|digit_groups_text }}.</p>{% endif %}
 </div>

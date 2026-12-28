@@ -25,7 +25,7 @@ FILTERS = ("event", "place", "subfamily", "tribe", "genus", "species", "identifi
 FOR_INSIDERS = ("private", "removed")   # only with "See private samples"
 FOR_EDITORS = ("mine",)                 # only with "Edit samples"
 NOT_PUBLIC = {"1": "Not public", "later": "Not public yet, from a later day"}   # the choices of the filter "private"
-LABELS = {"event": "Collecting event", "place": "Place", "subfamily": "Subfamily", "tribe": "Tribe", "genus": "Genus", "species": "Species",
+LABELS = {"q": "Text", "event": "Collecting event", "place": "Place", "subfamily": "Subfamily", "tribe": "Tribe", "genus": "Genus", "species": "Species",
           "identification": "Identification", "name": "Name at the lab", "country": "Country", "state": "State or province", "collector": "Collector",
           "host": "Host", "project": "Project", "protocol": "How it was collected", "kept": "Kept in",
           "from": "Collected from", "until": "Collected until", "images": "With images here", "private": "Public",

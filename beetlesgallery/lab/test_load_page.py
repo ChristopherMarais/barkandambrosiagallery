@@ -121,7 +121,7 @@ class FromFileToSamplesTests(LoadPageCase):
         ours("Fictus minor")
         taxa = [{"taxonID": 1, "scientificName": "Fictus minor"}, {"taxonID": 2, "scientificName": "Fictus minorr"}]
         self.upload(lab_file({"resources": [{"uffeID": 1, "taxonID": 1}, {"uffeID": 2, "taxonID": 2}, {"uffeID": 3, "taxonID": 2}], "taxa": taxa}))
-        load, says = Load.objects.get(), "1 of them has an entry in our species list. For 1 name of the lab, with 2 samples, a person decides which entry it is."
+        load, says = Load.objects.get(), "1 of them is in our species list. 1 name, with 2 samples, is still to decide."
         check_load_task(load.pk)
         self.assertContains(self.client.get(reverse("samples_load", args=[load.pk])), says)
         self.do(load, "load")
@@ -218,7 +218,7 @@ class FromFileToSamplesTests(LoadPageCase):
         with mock.patch.object(load_views, "ASKED_AT_ONCE", 2):
             for asked, still_open in ((2, 3), (2, 1), (1, 0)):
                 page = self.client.get(address)
-                self.assertContains(page, "There are 5 questions. These are the first 2, and the others come after them.")
+                self.assertContains(page, "These are the first 2 of 5.")
                 keys = [question["key"] for question in page.context["questions"] if question["answer"] is None]
                 self.assertEqual(len(keys), asked)
                 with mock.patch.object(bring_in_task, "delay"):
@@ -332,7 +332,7 @@ class FromFileToSamplesTests(LoadPageCase):
         self.assertEqual((answer.status_code, answer.json()["error"]), (400, loading.ENDED))
         self.assertFalse(Load.objects.exists())
         page = self.client.get(reverse("samples_data"))
-        self.assertContains(page, "copies of the lab's database are not loaded any more")
+        self.assertContains(page, "so no more copies are loaded.")
         self.assertNotContains(page, 'id="samples-file"')
 
     def test_one_that_takes_long_can_be_discarded(self):

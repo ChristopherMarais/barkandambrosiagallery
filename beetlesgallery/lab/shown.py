@@ -314,7 +314,16 @@ def in_words(field, value):
         return f"from {day(value)}" if value and value != "always" else "yes" if value else "no"
     if field in ("eventDate", "dateIdentified"):
         return day(value)
+    if field == "taxon":   # without its species ID, which editing.readable writes behind the name
+        return re.sub(r" \[[^\[\]]+\]$", "", value or "")
     return "" if value is None else str(value)
+
+
+def is_only_the_species(values):
+    """Whether an update has the name as given and the species, and the one is just the other, with or without its author."""
+    return {"scientificName", "taxon"} <= values.keys() and all(
+        re.fullmatch(re.escape(given or "") + r"(?: \(?[^\W\d_a-z].*)?", in_words("taxon", species))
+        for given, species in zip(values["scientificName"], values["taxon"]))
 
 
 def _what_changed(update):
@@ -322,7 +331,9 @@ def _what_changed(update):
     [(what people call the field, what it was, what it became)], as text; "" for what was not filled in. Of what happened at the
     lab, that is as the lab wrote it.
     """
-    labels, said = OURS if update.is_here else FIELDS, []
-    for name in sorted(update.values.keys() - {"again", "name"}, key=[*labels, *update.values].index):   # the database does not keep them in order
+    labels, said, not_told = OURS if update.is_here else FIELDS, [], {"again", "name"}
+    if update.is_here and is_only_the_species(update.values):
+        not_told |= {"scientificName"}
+    for name in sorted(update.values.keys() - not_told, key=[*labels, *update.values].index):   # the database does not keep them in order
         said.append((labels.get(name, name), *(in_words(name if update.is_here else "", value) for value in update.values[name])))
     return said

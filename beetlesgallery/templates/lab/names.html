@@ -1,12 +1,18 @@
 {% extends "base.html" %}
-{% load beetle_tags %}
+{% load beetle_tags lab_info %}
 
 {% block title %}Names | Samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {% block content %}
 <section class="max-w-4xl" data-testid="names-page">
-  <h1 class="page-title">Names</h1>
-  <p class="page-intro max-w-2xl">{{ about }}</p>
+  <div class="page-title-row mb-2">
+    <h1 class="page-title">Names</h1>
+    {% info "How Names works" %}
+    {% for label, what in about %}<div><dt>{{ label }}</dt><dd>{{ what }}</dd></div>{% endfor %}
+    <div><dt>Not in our list</dt><dd>Say this when our species list does not have it. The samples keep the name that the lab wrote.</dd></div>
+    {% endinfo %}
+  </div>
+  <p class="page-intro max-w-2xl">What the names of the lab are in our species list.</p>
 
   <div class="mt-5 flex flex-wrap items-center justify-between gap-3">
     <div class="page-tabs-scroll max-w-full overflow-x-auto py-1" style="scrollbar-width: none">

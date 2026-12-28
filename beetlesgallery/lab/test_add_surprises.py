@@ -308,12 +308,13 @@ class HowPublicTests(AddPageCase):
     """A beetle that is added to a vial is as public as the vial. Nobody has to find out afterwards."""
     def test_the_page_says_so(self):
         later = timezone.now().date() + timedelta(days=9)
-        for public_from, said in ((None, ""), (LONG_AGO, " It will be public, like all of vial 5."),
-                                  (later, f" It will be public from {shown.day(later.isoformat())}, like all of vial 5.")):
+        for public_from, said in ((None, ""), (LONG_AGO, "It will be public, like all of vial 5."),
+                                  (later, f"It will be public from {shown.day(later.isoformat())}, like all of vial 5.")):
             sample = make_sample(vial=5)
             Vial.objects.update(public_from=public_from)
             self.open(BEETLE_TOO, sample)
-            self.assertContains(self.page, f"Another kind of beetle in the same vial.{said}</p>")
+            self.assertEqual(self.page.context["about"], said)
+            self.assertEqual(self.page.content.decode().count("page-intro"), bool(said))
 
     def test_and_so_it_does_when_that_changed_in_the_meantime(self):
         later = timezone.now().date() + timedelta(days=9)

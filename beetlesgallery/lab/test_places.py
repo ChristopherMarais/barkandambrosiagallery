@@ -119,6 +119,22 @@ class StateAndCountyTests(EditPageCase):
         self.send()
         self.assertSaved()
 
+    def test_one_mistake_is_one_question(self):
+        """Not one more about what is in the country or the state that is written wrong, when it was there so far."""
+        for state in ("Florida", "Ohio"):
+            self.there(3, country="Norway", stateProvince=state, locality="Old Mill")
+        sample = make_sample(vial=1, country="Norway", stateProvince="Ohio", locality="Old Mill")
+        for typed, question in (({"stateProvince": "Colima"}, {"locality": "So far Old Mill was always in Florida or Ohio."}),
+                                ({"stateProvince": "Floridaa"}, {"stateProvince": "Others wrote it another way."}),
+                                ({"country": "Sweden"}, {"stateProvince": "So far Ohio was always in Norway.", "locality": "So far Old Mill was always in Norway."}),
+                                ({"country": "Norwya"}, {"country": "We do not know this country."})):
+            with self.subTest(typed=typed):
+                self.open(VIAL, sample)
+                self.send(**typed)
+                self.assertEqual(self.problems(), question)
+        self.send()   # and it can be right all the same
+        self.assertEqual(self.page.status_code, 302)
+
 
 class AnotherPlaceTests(AddPageCase):
     """Most new vials are made like the last one, and then something of the last place can stay behind."""
@@ -363,7 +379,7 @@ class PlaceFilterTests(BrowseCase):
         self.assertEqual(self.found(place=" Old  Mill"), [5, 2, 1])
         self.assertEqual(self.found(self.insider, place="Old Mill", country="Freedonia"), [2, 1])
         page = self.get(self.browser, place="Old Mill")
-        self.assertContains(page, "<span>Place: <strong>Old Mill</strong></span>")
+        self.assertContains(page, "Place: Old Mill</span>")
         self.assertContains(page, '<input type="hidden" name="place" value="Old Mill">')   # another filter comes on top of it
         self.assertContains(self.client.get(reverse("samples_vial", args=[5])),
                             f'<a href="{reverse("samples")}?country=Sylvania&amp;state=South&amp;place=Old+Mill" class="underline decoration-gray-300 hover:text-gray-600 hit-area">Old Mill</a>, <a')

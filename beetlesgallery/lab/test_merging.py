@@ -124,6 +124,7 @@ class ValueTests(MergingCase):
     def test_somebody_edits_it_between_the_check_and_the_load(self):
         self.save(1, locality="Old Mill")
         load = self.check({"resources": [self.row | {"locality": "New Mill", "county": "Fen"}], "taxa": self.taxa, "users": self.users})
+        self.assertEqual(load.report["edited"]["stays"], [])   # whether it does is the question
         answers = {load.report["questions"][0]["key"]: HERE}
         self.save(1, county="Levy")
         Load.move(load.pk, [State.CHECKED], State.LOADING, answers=answers)

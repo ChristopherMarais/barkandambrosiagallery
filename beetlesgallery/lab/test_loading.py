@@ -142,7 +142,7 @@ class CheckTests(LoadingCase):
         self.assertEqual(self.counts(load), {"added": 1, "updated": 1, "gone": 1})
         self.assertEqual(self.counts(load, "taxa"), {"added": 1})
         self.assertEqual(sorted(load.report["fields"]), [["county", 1], ["locality", 1], ["scientificName", 1]])
-        self.assertEqual((load.report["made"]["sample"], load.report["made"]["not in vials"]), (4, 4))
+        self.assertEqual([load.report["made"][what] for what in ("sample", "vial", "event")], [3, 3, 3])   # without the one that is not there any more
         self.assertEqual(self.everything(), before)
 
     def test_the_check_says_the_same_as_the_load(self):

@@ -52,7 +52,7 @@ def samples_darwin_core(request):
 def samples_old_site(request):
     out, day = io.TextIOWrapper(tempfile.TemporaryFile(), encoding="utf-8", newline="\n"), timezone.localdate()
     if not old_site.write(out, visible_samples(request.user, removed=True), day=day):
-        messages.error(request, "Nothing was edited here that the lab's old site does not know about.")
+        messages.error(request, "Nothing was edited here that the lab's old site does not have.")
         return redirect("samples_data")
     out.seek(0)
     return FileResponse(out.detach(), as_attachment=True, filename=f"samples_for_the_old_site_{day.isoformat()}.sql",

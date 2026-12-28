@@ -48,7 +48,7 @@ def edit(request, number, form_class, title, about):
             form.stopped = f"Record {number} was moved in the meantime. {forms.now_it_is_in(sample.vial)}{f' Open vial {was_in.number} again.' if was_in else ''}"
         this_beetle, is_new = None if form.is_about_the_vial else sample, isinstance(form, forms.NewVialForm)
         page = {"form": form, "title": words(title, form, its), "back": links.page_of(sample) if sample else reverse("samples"), "vial": vial,
-                "this_beetle": this_beetle, "not_public": sample and not is_new and shown.not_public(sample.vial),
+                "this_beetle": this_beetle, "like": is_new and its["vial"], "not_public": sample and not is_new and shown.not_public(sample.vial),
                 "about": "" if form.stopped else words(about, form, its)}
         if form.help_after:   # beside the species
             box, said = (form["scientificName"].value() or "").replace("\0", ""), form.said
@@ -110,8 +110,7 @@ def samples_add_vial(request):
     """A new vial. With ?like=<record number> it starts as one like that."""
     like = request.GET.get("like")
     return edit(request, browse.a_number(like) if like else None, forms.NewVialForm, "Add a vial",
-                "From the same collecting event as {vial}, for as long as you change nothing about that." if like else
-                "Where, when and by whom it was collected, how it is kept, and what is in it.")
+                "From the same collecting event as {vial}." if like else "")
 
 
 @never_cache
@@ -119,8 +118,7 @@ def samples_add_vial(request):
 @require_http_methods(["GET", "POST"])
 def samples_add_beetle(request, number):
     def about(form):
-        it_will_be = f" It will be {shown.how_public(form.vial)}, like all of {shown.called(form.of)}." if form.vial.public_from else ""
-        return f"Another kind of beetle in the same vial.{it_will_be}"
+        return f"It will be {shown.how_public(form.vial)}, like all of {shown.called(form.of)}." if form.vial.public_from else ""
     return edit(request, number, forms.NewBeetleForm, "Add a beetle to {vial}", about)
 
 
@@ -130,7 +128,7 @@ def samples_add_beetle(request, number):
 def samples_edit_vial(request, number):
     def about(form):   # what is in it, because that is as public as the vial
         in_it = (form.vial.number or len(form.beetles) > 1) and forms.listed(form.beetles.values())
-        return format_html("Where, when and by whom it was collected, and how it is kept.{}", format_html(" In it: {}", in_it) if in_it else "")
+        return format_html("In it: {}", in_it) if in_it else ""
     return edit(request, number, forms.VialForm, "Edit {vial}", about)
 
 
@@ -139,8 +137,8 @@ def samples_edit_vial(request, number):
 @require_http_methods(["GET", "POST"])
 def samples_edit_beetle(request, number):
     def about(form):
-        return format_html('To correct what is written here. When somebody looked at the beetle again, <a href="{}" class="underline hit-area">identify it again</a>.',
-                           reverse("samples_identify", args=[number])) if species(form.sample.current) else "What is known about it."
+        return format_html('Did somebody look at the beetle again? <a href="{}" class="underline hit-area">Identify it again</a>.',
+                           reverse("samples_identify", args=[number])) if species(form.sample.current) else ""
     return edit(request, number, forms.BeetleForm, "Edit beetle", about)
 
 
@@ -148,9 +146,7 @@ def samples_edit_beetle(request, number):
 @area_required(SAMPLES_EDIT)
 @require_http_methods(["GET", "POST"])
 def samples_identify(request, number):
-    return edit(request, number, forms.IdentificationForm, lambda form: "Identify again" if species(form.sample.current) else "Identify",
-                lambda form: "This counts from now on. What it was said to be before stays under “Before”." if species(form.sample.current)
-                else "What it is, and who says so.")
+    return edit(request, number, forms.IdentificationForm, lambda form: "Identify again" if species(form.sample.current) else "Identify", "")
 
 
 @never_cache
@@ -159,11 +155,9 @@ def samples_identify(request, number):
 def samples_move(request, number):
     """To another vial, or out of it."""
     def about(form):
-        number = form.vial.number
-        images = links.images_of_vial(number, request.user).values("image_asset").distinct().count()
-        return (f"It is in vial {number} now." if number else "It is not in a vial now.") + (
-            f" {digit_groups_text(images)} image{pluralize(images)} here {pluralize(images, 'has,have')} the number of this vial, and will not go along."
-            if images else "")
+        images = links.images_of_vial(form.vial.number, request.user).values("image_asset").distinct().count()
+        return (f"{digit_groups_text(images)} image{pluralize(images)} here {pluralize(images, 'has,have')} the number of this vial, and will not go along."
+                if images else "")
     return edit(request, number, forms.MoveForm, lambda form: f"Move {these(form)}", about)
 
 
@@ -172,7 +166,7 @@ def samples_move(request, number):
 @require_http_methods(["GET", "POST"])
 def samples_remove(request, number):
     return edit(request, number, forms.RemoveForm, lambda form: f"Remove {these(form)}",
-                "It will not be in any list or count. It keeps its numbers, and you can put it back.")
+                "It leaves all lists and counts. You can put it back.")
 
 
 @area_required(SAMPLES_EDIT)

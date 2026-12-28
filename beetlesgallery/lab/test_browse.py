@@ -159,7 +159,7 @@ class SearchTests(BrowseCase):
         self.assertEqual((self.found(name="77"), self.found(self.insider, name="77"), self.found(name="78"), self.found(name="x")),
                          ([17], [18, 17], [], []))
         response = self.get(self.browser, name="77")
-        self.assertContains(response, "Name at the lab: <strong>Fictus minorr</strong>")
+        self.assertContains(response, "Name at the lab: Fictus minorr</span>")
         self.assertContains(response, 'name="name" value="77"')   # it stays when another filter is applied
         hidden = make_sample(id=19, name=Name.objects.create(id=78, name="Occultus absconditus"), public=False)
         self.assertNotContains(self.get(self.browser, name="78"), "Occultus")

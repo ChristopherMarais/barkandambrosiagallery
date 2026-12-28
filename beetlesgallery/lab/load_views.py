@@ -36,7 +36,8 @@ def samples_data(request):
                             for kind, area in ((Load.Kind.COPY, SAMPLES_LOAD), (Load.Kind.TABLE, SAMPLES_BULK)))
     waiting = [*loads, *(load for load in tables_before if load.by_id == request.user.pk)]   # each person edits a table of their own
     about = {"loads": loads, "tables": tables_before, "open_loads": [load for load in waiting if load.state in Load.OPEN],
-             "max_bytes": settings.MAX_UPLOAD_SIZE_SAMPLES, "max_mb": settings.MAX_UPLOAD_SIZE_SAMPLES // MB, "chunk_bytes": chunked_upload.CHUNK_BYTES}
+             "max_bytes": settings.MAX_UPLOAD_SIZE_SAMPLES, "max_mb": settings.MAX_UPLOAD_SIZE_SAMPLES // MB, "chunk_bytes": chunked_upload.CHUNK_BYTES,
+             "columns_to_edit": tables.TO_EDIT, "columns_to_read": tables.TO_READ}
     if not has_area(request.user, SAMPLES_LOAD):
         return render(request, "lab/data.html", about)
     switch_day = SwitchDay.objects.select_related("by").first()

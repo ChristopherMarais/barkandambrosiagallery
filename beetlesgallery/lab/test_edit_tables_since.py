@@ -42,7 +42,7 @@ class InTheMeantimeTests(TableCase):
         load = self.save(data)
         self.assertEqual([(self.said(one).vial.event.country, self.said(one).vial.event.county) for one in (first, second)], [("Norway", "Mudd"), ("Sweden", "")])
         stays = load.report["stays"]["first"][0]
-        self.assertEqual((stays["column"], stays["text"], stays["now"], stays["why"].split(",")[0], stays["count"]), ("Country", "Sweden", "Norway", "other", 1))
+        self.assertEqual((stays["column"], stays["text"], stays["now"], stays["why"].split(",")[0], stays["count"]), ("Country", "Sweden", "Norway", "updated by other", 1))
 
     def test_who_edits_the_same_table_again(self):
         """The same person has the same file open for days, and uploads it now and then. What they did themselves is not in their way."""
@@ -121,7 +121,7 @@ class InTheMeantimeTests(TableCase):
         data = self.downloaded(change, when=self.when)
         load = self.save(data)
         before = self.changes(load)
-        self.assertEqual(len(before), 4)
+        self.assertEqual([field for field, *_ in before], ["Country", "Sex", "Species"])   # the name as given is the same name
         undoing.undo(load.pk, self.other)
         again = self.save(data)
         self.assertEqual((self.changes(again), again.report["older"]["count"], again.report["stays"]["count"]), (before, 0, 0))
@@ -166,7 +166,7 @@ class InTheMeantimeTests(TableCase):
             Update.objects.create(table=RECORDS, number=sample.pk, load=copy, values={"country": ["Norwya", "Norway"], "uffeLabNotes": ["old", "new"]})
         load = self.check(f"catalogNumber,country,labNotes,downloadedOn\n{first.pk},norwya,mine,{self.when:%Y-%m-%d %H:%M:%S}")
         self.assertEqual((load.report["fields"], load.report["older"]["count"]), ([], 1))
-        self.assertEqual((self.remarks(load, "stays")[0][:2], self.remarks(load, "stays")[0][2].split(",")[0]), (("Lab notes", "mine"), "the lab"))
+        self.assertEqual((self.remarks(load, "stays")[0][:2], self.remarks(load, "stays")[0][2].split(",")[0]), (("Lab notes", "mine"), "updated by the lab"))
 
     def test_a_name_that_somebody_has_decided_about(self):
         """All samples with it follow, and their history does not say so."""
@@ -249,7 +249,7 @@ class WhoSaysWhatItIsTests(TableCase):
         load = self.save(self.table(scientificName=MAJOR))
         self.assertEqual(self.said_that(), [(MAJOR, "Doe, Jane", "2017-06-14", "by its size", "F. m.", True)])
         self.assertEqual((self.said(self.sample).current.taxon.scientific_name, load.report["corrected"], load.report["again"]), (MAJOR, 1, 0))
-        self.assertEqual(self.changes(load)[0][:3], ("Species", f"{MINOR} Doe, 1900 [made-up {MINOR}]", f"{MAJOR} Roe, 1910 [made-up {MAJOR}]"))
+        self.assertEqual(self.changes(load)[0][:3], ("Species", f"{MINOR} Doe, 1900", f"{MAJOR} Roe, 1910"))
 
     def test_somebody_looked_at_it_again(self):
         """What it was said to be before stays. Only the label is still the same, and what the table says."""
@@ -258,7 +258,7 @@ class WhoSaysWhatItIsTests(TableCase):
         self.assertEqual(self.said_that(), [before, (MAJOR, "Roe, Rick", "2026", "", "F. m.", True)])
         self.assertEqual((self.said(self.sample).sex, load.report["corrected"], load.report["again"], load.report["beetles"]), ("m", 0, 1, 1))
         self.assertEqual(self.remarks(load, "look_at"), [])
-        self.assertEqual({field for field, *_ in self.changes(load)}, {"Sex", "Species", "Name as given", "Identified by", "Identified on", "Remarks on the identification"})
+        self.assertEqual({field for field, *_ in self.changes(load)}, {"Sex", "Species", "Identified by", "Identified on", "Remarks on the identification"})
 
     def test_what_the_table_has_goes_along(self):
         load = self.save(self.table(scientificName=MAJOR, identifiedBy="Roe, Rick", dateIdentified="2017-06-14", identificationRemarks="by its size"))

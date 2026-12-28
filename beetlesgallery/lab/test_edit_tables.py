@@ -285,6 +285,15 @@ class WhatElseItSaysTests(TableCase):
         self.go_on(load)
         self.assertEqual(self.said(sample).vial.event.country, "Norwya")
 
+    def test_a_country_written_wrong_is_told_once(self):
+        """And not also at the place and the state, that were always in the right one."""
+        samples = [make_sample(number, country="Norway", stateProvince="Oslo", locality="Old Mill") for number in range(20, 24)]
+        load = self.check(f"catalogNumber,country\n{samples[0].pk},Norwya")
+        self.assertEqual(self.remarks(load, "look_at"), [("Country", "Norwya", "We do not know this country.")])
+        load = self.check(f"catalogNumber,country\n{samples[0].pk},Sweden")
+        self.assertEqual([(field, why) for field, _, why in self.remarks(load, "look_at")],
+                         [("Place", "So far Old Mill was always in Norway."), ("State or province", "So far Oslo was always in Norway.")])
+
     def test_who_corrects_all_of_them_is_not_asked(self):
         """That others wrote it as it is now is why they correct it. But one of many can be a typing mistake."""
         samples = [make_sample(number, locality="Old Mil") for number in range(10, 16)]
@@ -318,11 +327,11 @@ class WhatElseItSaysTests(TableCase):
         self.assertEqual((load.state, self.remarks(load, "look_at")), (Load.State.CHECKED, [("Number of beetles", "3", "“2 f, 9 m” makes 11.")]))
 
     def test_only_some_rows_of_a_vial(self):
-        """One is enough, and that is told."""
+        """One is enough."""
         samples = [make_sample(12, country="Norwya"), make_sample(12), make_sample(12)]
         load = self.save(f"catalogNumber,country\n{samples[0].pk},Norway\n{samples[1].pk},Norwya\n{samples[2].pk},")
         self.assertEqual(self.said(samples[1]).vial.event.country, "Norway")
-        self.assertEqual((load.report["partly"], load.report["vials"], load.report["samples"]), ([["Country", 1, 2, 3]], 1, 3))
+        self.assertEqual((load.report["vials"], load.report["samples"]), (1, 3))
 
     def test_the_same_for_many_is_said_once(self):
         samples = [make_sample(number, country="Norwya", public=False) for number in range(10, 30)]

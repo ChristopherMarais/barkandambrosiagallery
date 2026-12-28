@@ -54,7 +54,8 @@ SPECIES, GIVEN = "scientificName", "nameAsGiven"   # what the gallery calls it, 
 DAYS = {"eventDate", "dateIdentified", "enteredOn", "removedOn"}
 # The field that a column is about, when that has another name (editing.TABLE_OF)
 FIELD = {**dict.fromkeys(HALVES, "coordinates"), GIVEN: "scientificName", "public": "public_from", VIAL: "number"}
-LABELS = COLUMNS | {SPECIES: "Species", "coordinates": "Coordinates"}
+LABELS = COLUMNS | {SPECIES: "Species", "coordinates": "Coordinates", "public": "Public"}
+TO_EDIT, TO_READ = ({column: what for column, what in COLUMNS.items() if (column in ONLY_TO_READ | NO_EDIT | {VIAL}) == is_it} for is_it in (False, True))
 AN_ERROR = re.compile(r"#(?:N/A|REF!|VALUE!|NAME\?|DIV/0!|NUM!|NULL!|SPILL!|CALC!)")
 A_NUMBER = re.compile(r"-?\d+(?:[.,]\d+)?")
 NOT_A_FIELD = {editing.AGAIN, "name"}   # in an update: which identification, and which Name
@@ -141,7 +142,6 @@ def _what_is_different(load):
     column: the text}]. This can take a while, and people go on updating samples. So do() looks at these rows again.
     """
     start, kept, about = timezone.now(), [], {"not_known": Counter(), "read_only": Counter(), "rows": 0, "empty": 0, "as_of": None}
-    by_vial = defaultdict(list)   # {a vial: [(a line about it, the columns in which that is different)]}
     try:
         headings, rows = sheets.read(*files.opened(bytes(load.content)), _are_headings)
         columns = _columns_of(headings)
@@ -155,7 +155,6 @@ def _what_is_different(load):
                     different = _different(cells, samples)
                     about["read_only"].update(column for column in different if column in ONLY_TO_READ)
                     different = {column: text for column, text in different.items() if column not in ONLY_TO_READ}
-                    by_vial[samples[0].vial_id].append((line, {column for column in different if _table_of(column) == Update.VIAL}))
                     if not different:
                         continue
                     cells = {which: cells[which]} | different
@@ -164,8 +163,7 @@ def _what_is_different(load):
         raise Unusable(str(problem)) from problem
     return kept, about | {
         "headings": {column: heading.strip() for column, heading in zip(columns, headings) if column}, "as_of": about["as_of"] and about["as_of"].isoformat(),
-        "not_known": [*about["not_known"]], "read_only": [[LABELS[column], count] for column, count in about["read_only"].most_common()],
-        "partly": [*_partly(by_vial)][:LISTED]}
+        "not_known": [*about["not_known"]], "read_only": [[LABELS[column], count] for column, count in about["read_only"].most_common()]}
 
 
 def _columns_of(headings):
@@ -212,18 +210,6 @@ def _moment(text, zone):
         return timezone.make_aware(when, UTC if found[6] else zone)
     except ValueError:   # 25 o'clock
         return None
-
-
-def _partly(by_vial):
-    """What only some of the rows about a vial have changed: [a column, in how many vials, a line that did, a line that did not]."""
-    found = defaultdict(list)
-    for rows in by_vial.values():
-        for column in sorted(set().union(*(columns for _, columns in rows))):
-            did, did_not = ([line for line, columns in rows if (column in columns) == is_it] for is_it in (True, False))
-            if did_not:
-                found[column].append((did[0], did_not[0]))
-    for column, lines in sorted(found.items(), key=lambda one: -len(one[1])):
-        yield [LABELS[column], len(lines), *lines[0]]
 
 
 # What a row is about, and what is different in it
@@ -358,7 +344,7 @@ def _was(cell, field, value):
     if field == "taxon":
         return bool(value) and value.endswith(f" [{_leads_to(cell.wanted)}]")
     if cell.column == "public":
-        value = "no" if value is None else "yes" if value == "always" or value <= timezone.localdate().isoformat() else f"from {value}"
+        value = "no" if value is None else "yes" if value == "always" or value <= timezone.now().date().isoformat() else f"from {value}"   # like Vial.is_public
     elif cell.column in HALVES:
         value = value and value.split(", ")[HALVES.index(cell.column)]
     elif field == "vial":
@@ -449,7 +435,7 @@ class _Table:
         if older := next((one for one in updates if one.is_older), None):
             self.older.add(cell, older.who, text="")
         elif theirs := next((one for one in reversed(updates) if one.by != self.whose), None):
-            self.stays.add(cell, theirs.who, now=str(_now(sample)[cell.column] or ""))
+            self.stays.add(cell, f"updated by {theirs.who}", now=str(_now(sample)[cell.column] or ""))
         elif sample.gone_since:
             self.stays.add(cell, "This record was removed. Put it back first.")
         elif AN_ERROR.fullmatch(cell.text):
@@ -632,7 +618,7 @@ def _what_happened(load):
     fields, found = Counter(), {}
     for table, number, values in updates:
         for field, (was, became) in values.items():
-            if field in NOT_A_FIELD:
+            if field in NOT_A_FIELD or field == SPECIES and shown.is_only_the_species(values):
                 continue
             fields[field] += 1
             one = found.setdefault((field, was, became), {

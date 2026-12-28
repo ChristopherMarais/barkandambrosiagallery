@@ -34,7 +34,7 @@ Every new page, component, modal, form, and pull request must follow these rules
 
 ## 3. Navigation, Sliding Tabs & Back-Button Policy
 
-- **Section navigation (`beetles_app/site_sections.py`):** every main section (`Images`, `Taxonomy`, `AI identification`, `Play`, `Account`) uses the shared sliding segmented tab strip (`beetles/includes/page_tabs.html`, `.tab-segmented-group`, `static/js/page_tabs.js`).
+- **Section navigation (`beetles_app/site_sections.py`):** every main section (`Images`, `Taxonomy`, `Samples`, `AI identification`, `Play`, `Account`) uses the shared sliding segmented tab strip (`beetles/includes/page_tabs.html`, `.tab-segmented-group`, `static/js/page_tabs.js`).
   - **Desktop:** fixed top tab bar in the same position across every section.
   - **Mobile:** compact inline segmented tabs inside the 56px top bar next to the menu toggle (hiding the redundant section title when 2+ tabs exist).
   - **Sliding selection:** `page_tabs.js` animates the white pill smoothly across clicks on every `.tab-segmented-group`.
@@ -63,7 +63,7 @@ Always pick button classes from `beetlesgallery/static/css/input.css` by **role*
 - **Form inputs:** `rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-gray-900`; selects use `.select-chevron`; file inputs use `beetles/includes/drop_zone.html`.
 - **Focus rings:** rely on the global `:focus-visible` rule in `input.css` (2px `gray-600`, 2px offset). Never add `outline-none`, `outline-hidden`, or custom `focus:ring-*` overrides.
 - **Touch targets:** add `.hit-area` (44×44px minimum coarse-pointer hit area) on every small link or icon button.
-- **Page info / "How it works" buttons:** complex pages (Taxonomy browser, Edit taxonomy, Image browser, Annotate, Multi-validate, AI identification, Play home) place a single uniform borderless icon-only `.btn-info-icon hit-area` button (`fi-rr-info`, `title` and `aria-label`, no visible text label or outer box at rest, subtle circular hover tint) beside `<h1 class="page-title">` that opens a standardized modal panel instead of navigating away or printing multi-sentence helper paragraphs on the page.
+- **Page info / "How it works" buttons:** complex pages (Taxonomy browser, Edit taxonomy, Image browser, Annotate, Multi-validate, AI identification, Play home, every page of Samples) place a single uniform borderless icon-only `.btn-info-icon hit-area` button (`fi-rr-info`, `title` and `aria-label`, no visible text label or outer box at rest, subtle circular hover tint) beside `<h1 class="page-title">` that opens a standardized modal panel instead of navigating away or printing multi-sentence helper paragraphs on the page.
 - **Filter panels:** selecting checkboxes or dropdown options inside a filter panel should stage the filter and apply when the user clicks **Apply** (never auto-reloading mid-selection).
 
 ---
@@ -79,7 +79,7 @@ Always pick button classes from `beetlesgallery/static/css/input.css` by **role*
 
 ## 6. Data Hubs & Modals
 
-- Every section's **Data** tab (`Images → Data`, `Taxonomy → Data`, `AI identification → Data`) uses the same white divided list-row menu (`divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white overflow-hidden`) where **each row opens a pop-up modal** instead of navigating away to a separate subpage.
+- Every section's **Data** tab (`Images → Data`, `Taxonomy → Data`, `Samples → Data`, `AI identification → Data`) uses the same white divided list-row menu (`divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white overflow-hidden`) where **each row opens a pop-up modal** instead of navigating away to a separate subpage.
 - **Standardized modal chrome:**
   - Outer wrapper: `hidden fixed inset-0 z-50 overflow-y-auto` with `role="dialog" aria-modal="true"`.
   - Backdrop: `fixed inset-0 bg-gray-900/50 backdrop-blur-xs`.

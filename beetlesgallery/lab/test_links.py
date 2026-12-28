@@ -322,7 +322,7 @@ class ImagesInTheListTests(LinksCase):
         self.assertEqual(self.found(self.reader, images="yes", q="vial 12"), [2, 1])
         response = self.page(self.reader, self.url, images="yes")
         self.assertEqual(response.context["counts"], {"samples": 3, "vials": 1})
-        self.assertContains(response, "With images here: <strong>yes</strong>")
+        self.assertContains(response, "With images here: yes</span>")
         self.assertContains(response, '<option value="yes" selected>')
 
     def test_only_images_this_person_may_see(self):

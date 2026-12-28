@@ -78,6 +78,6 @@ def samples_compare(request):
             samples[number].append(sample)
     lines = [line(row, samples[row["number"]]) for row in page if samples[row["number"]]]   # a load in between can have hidden them
     return render(request, "lab/compare.html", {
-        "views": [(key, label, len(rows[key])) for key, (label, _) in VIEWS.items()], "view": view, "about": VIEWS[view][1],
+        "views": [(key, label, len(rows[key])) for key, (label, _) in VIEWS.items()], "view": view, "about": VIEWS.values(),
         "page": page, "lines": lines, "link": has_area(request.user, TAXONOMY_BROWSE),
     })

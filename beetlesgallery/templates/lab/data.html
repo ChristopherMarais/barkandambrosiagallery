@@ -1,13 +1,24 @@
 {% extends "base.html" %}
-{% load beetle_tags %}
+{% load beetle_tags lab_info %}
 
 {% block title %}Sample data | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {% block content %}
 <section class="max-w-4xl space-y-6" data-testid="samples-data-page">
   <div>
-    <h1 class="page-title">Sample data</h1>
-    <p class="page-intro max-w-2xl">{% if areas.samples_load and not switch_day %}Bring the samples here up to date with a copy of the lab's database{% if areas.samples_bulk %}, edit many of them at once{% endif %}, or take them out as a file.{% elif areas.samples_load %}{% if areas.samples_bulk %}Edit many samples at once, or take{% else %}Take{% endif %} them out as a file.{% else %}Edit many samples at once.{% endif %}</p>
+    <div class="page-title-row mb-2">
+      <h1 class="page-title">Sample data</h1>
+      {% info "How sample data works" %}
+      {% if areas.samples_bulk %}<div><dt>Edit many samples</dt><dd>Download samples in Browse, edit the table in Excel, and upload it here. You see what it updates before anything is saved, and you can undo all of it later.</dd></div>{% endif %}
+      {% if areas.samples_load %}
+      <div><dt>Load samples</dt><dd>A copy of the lab's database brings the samples here up to date. What was edited here stays, and where both sides updated the same field, you choose. Passwords and email addresses are not copied, and the file is not kept.</dd></div>
+      <div><dt>Darwin Core Archive</dt><dd>A zip file that GBIF, iDigBio and other collections can read. Lab notes are not in it.</dd></div>
+      <div><dt>The lab's old site</dt><dd>A file with all that was edited here, for who looks after that site. How to load it is written at the top of the file.</dd></div>
+      {% endif %}
+      {% if user.is_superuser %}<div><dt>Switch day</dt><dd>Until that day, samples are entered at the lab's own site, and here people only correct what is written about them. From then on they are entered here, and copies are not loaded any more.</dd></div>{% endif %}
+      {% endinfo %}
+    </div>
+    <p class="page-intro max-w-2xl">{% if not areas.samples_load %}Edit many samples at once.{% elif switch_day and areas.samples_bulk %}Edit many samples at once, or download them.{% elif switch_day %}Download the samples.{% elif areas.samples_bulk %}Load the samples, edit many of them at once, or download them.{% else %}Load the samples, or download them.{% endif %}</p>
   </div>
 
   {% for load in open_loads %}
@@ -90,18 +101,18 @@
       </div>
       <div class="p-4 sm:p-6 overflow-y-auto space-y-5">
         <ol class="list-decimal space-y-1 pl-5 text-sm text-gray-700">
-          <li>Find the samples in <a href="{% url 'samples' %}" class="underline hit-area">Browse</a>, and press “Download”.</li>
-          <li>Edit the table in Excel. An empty cell changes nothing: write CLEAR to empty a field.</li>
-          <li>Save it, and choose it here.</li>
+          <li>Download the samples in <a href="{% url 'samples' %}" class="underline hit-area">Browse</a>.</li>
+          <li>Edit the table in Excel.</li>
+          <li>Upload it here, and see what it updates before you save it.</li>
         </ol>
         {% include "beetles/includes/drop_zone.html" with input_id="edits-file" name="file" label="Table" type_label=".xlsx or .csv" max_mb=max_mb accept=".xlsx,.csv,.tsv,.txt,.zip" required=True small=True %}
-        <p class="text-sm text-gray-600">You see what becomes different, and nothing is saved until you say so. You can undo it later. The table can also be one of your own: it needs a column “catalogNumber” with the record numbers, and the others are called what they are called in the download.</p>
         <div id="progress-container-edits" class="hidden">
           <div class="progress-bar h-1.5">
             <div id="progress-bar-edits" class="progress-bar-fill transition-all duration-300" style="width: 0%"></div>
           </div>
           <p id="progress-text-edits" class="text-sm text-gray-500 mt-2 text-center break-words" role="status">Loading</p>
         </div>
+        {% include "lab/includes/columns_help.html" %}
         {% include "lab/includes/earlier.html" with loads=tables title="Earlier edits" testid="earlier-edits" %}
       </div>
       <div class="px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50 flex flex-wrap justify-end gap-2 shrink-0">
@@ -131,12 +142,12 @@
       </div>
       <div class="p-4 sm:p-6 overflow-y-auto space-y-5">
         {% if staging %}
-        <p class="text-sm text-gray-700" data-testid="not-on-staging">This is the staging site. The samples here are made up, and the lab's own are never loaded here.</p>
+        <p class="text-sm text-gray-700" data-testid="not-on-staging">The samples on this staging site are made up. The lab's own are never loaded here.</p>
         {% elif switch_day %}
-        <p class="text-sm text-gray-700" data-testid="loading-ended">Samples are entered here since {{ switch_day.since|date:"j M Y" }}, so copies of the lab's database are not loaded any more.</p>
+        <p class="text-sm text-gray-700" data-testid="loading-ended">Samples are entered here since {{ switch_day.since|date:"j M Y" }}, so no more copies are loaded.</p>
         {% else %}
         {% include "beetles/includes/drop_zone.html" with input_id="samples-file" name="file" label="Copy of the lab's database" type_label=".sql or .sqlite, also zipped" max_mb=max_mb accept=".sql,.sqlite,.sqlite3,.db,.gz,.zip" required=True small=True %}
-        <p class="text-sm text-gray-600">The file is checked first. You see what would be updated, and nothing is loaded until you say so. Passwords and email addresses in it are not copied, and the file itself is not kept.</p>
+        <p class="text-xs text-gray-500">You see what it updates before anything is loaded.</p>
         <div id="progress-container-samples" class="hidden">
           <div class="progress-bar h-1.5">
             <div id="progress-bar-samples" class="progress-bar-fill transition-all duration-300" style="width: 0%"></div>
@@ -184,12 +195,11 @@
               <input type="radio" name="samples" value="all" class="h-4 w-4 shrink-0 accent-gray-600">
               <span class="min-w-0">
                 <span class="block text-sm font-semibold text-gray-900">All samples <span class="font-normal tabular-nums text-gray-500" data-testid="count-all">{{ take_out.all|digit_groups }}</span></span>
-                <span class="block text-xs text-gray-500">Private ones too, for the lab's own use.</span>
+                <span class="block text-xs text-gray-500">Private ones too, for the lab's own use. It can take ten seconds to start.</span>
               </span>
             </label>
           </div>
         </fieldset>
-        <p class="text-sm text-gray-600">A zip file for GBIF, iDigBio and other collections. Lab notes are not in it. With all samples it can take ten seconds before the download starts.</p>
       </div>
       <div class="px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50 flex flex-wrap justify-end gap-2 shrink-0">
         <button type="button" onclick="closeModal('modal-darwin-core')" class="btn-secondary hit-area">Close</button>
@@ -215,11 +225,10 @@
       </div>
       <div class="p-4 sm:p-6 overflow-y-auto space-y-3 text-sm text-gray-700">
         {% if touched %}
-        <p data-testid="touched"><strong>{{ touched|digit_groups }} sample{{ touched|pluralize }}</strong> {{ touched|pluralize:"was,were" }} edited here, and the lab's old site does not know about that.</p>
-        <p>With this file it gets up to date. Somebody who looks after that site loads it into its database. How to do that is written at the top of the file.</p>
+        <p data-testid="touched"><strong>{{ touched|digit_groups }} sample{{ touched|pluralize }}</strong> {{ touched|pluralize:"was,were" }} edited here. This file brings the lab's old site up to date with {{ touched|pluralize:"it,them" }}.</p>
         <p>Private samples and lab notes are in it: do not pass it on.</p>
         {% else %}
-        <p data-testid="touched">Nothing was edited here that the lab's old site does not know about.</p>
+        <p data-testid="touched">Nothing was edited here that the lab's old site does not have.</p>
         {% endif %}
       </div>
       <div class="px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50 flex flex-wrap justify-end gap-2 shrink-0">
@@ -253,13 +262,13 @@
         <p>Samples are entered here since {{ switch_day.since|date:"j M Y" }}{% if switch_day.by %} ({{ switch_day.by.username|player_name }}){% endif %}.</p>
         <p data-testid="can-go-back">{% if can_go_back %}Nobody has added or moved a sample yet, so this can still be undone.{% else %}Somebody has added or moved a sample here, so this cannot be undone any more.{% endif %}</p>
         {% else %}
-        <p>Until the switch day, samples are entered at the lab's own site, and copies of its database are loaded here. What is written about them can be corrected here too. After it, samples are entered and moved here, and no copies are loaded any more.</p>
+        <p>From this day on samples are entered here, and no more copies are loaded.</p>
         <ol class="list-decimal space-y-1 pl-5">
-          <li>Everybody at the lab stops entering samples at the lab's own site.</li>
+          <li>Everybody stops entering samples at the lab's own site.</li>
           <li>You load the last copy of its database.</li>
           <li>You start here.</li>
         </ol>
-        <p>This can be undone until somebody adds or moves a sample here.</p>
+        <p>You can undo it until somebody adds or moves a sample here.</p>
         {% endif %}
       </div>
       <div class="px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50 flex flex-wrap justify-end gap-2 shrink-0">

@@ -121,7 +121,7 @@ class MovePageTests(MovePageCase):
         self.open(MOVE, self.one)
         self.assertContains(self.page, "Move beetle</h1>")
         self.assertIn("Fictus minor, vial 5, record 1", " ".join(strip_tags(self.page.content.decode()).split()))
-        self.assertContains(self.page, "It is in vial 5 now.")
+        self.assertNotContains(self.page, "page-intro")   # nothing else to say
         self.assertContains(self.page, 'data-field="number" data-when="numbered" data-is="this"')
         self.assertContains(self.page, 'data-field="preparations" data-when="numbered" data-is="next none"')
         for number, problem in (("", "Type the number."), ("99", "There is no vial with this number."), ("5", "It is in this vial already."),
@@ -195,7 +195,7 @@ class MovePageTests(MovePageCase):
         self.assertSaved("Moved. Write UFFE 1 on its label.")
         self.assertRedirects(self.page, reverse("samples_record", args=[1]))
         self.open(MOVE, self.one)
-        self.assertContains(self.page, "It is not in a vial now.")
+        self.assertNotContains(self.page, "page-intro")
         self.assertNotContains(self.page, 'value="none"')
 
     def test_what_the_page_filled_in(self):
@@ -228,8 +228,8 @@ class MovePageTests(MovePageCase):
         for number in (5, 5, 7):
             make_beetle(depicts_specimen=f"Vial_{number}")
         make_beetle(depicts_specimen="UFFE 1")
-        for sample, said in ((self.one, "It is in vial 5 now. 2 images here have the number of this vial, and will not go along."),
-                             (self.far, "It is in vial 7 now. 1 image here has the number of this vial, and will not go along.")):
+        for sample, said in ((self.one, "2 images here have the number of this vial, and will not go along."),
+                             (self.far, "1 image here has the number of this vial, and will not go along.")):
             self.open(MOVE, sample)
             self.assertContains(self.page, said)
 

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load beetle_tags lab_links lab_names %}
+{% load beetle_tags lab_info lab_links lab_names %}
 
 {% block title %}{{ title }} | Samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
@@ -13,11 +13,20 @@
 {% block content %}
 <section data-testid="vial-page" class="max-w-4xl">
   {% url 'samples' as samples_url %}{% include "beetles/includes/back_link.html" with url=samples_url label="All samples" %}
-  <div class="flex flex-wrap items-center gap-3">
-    <h1 class="page-title">{{ title }}</h1>
-    {% if not_public %}{% include "lab/includes/lock.html" %}{% endif %}
+  <div class="page-title-row mb-2">
+    <div class="flex min-w-0 flex-wrap items-center gap-3">
+      <h1 class="page-title">{{ title }}</h1>
+      {% if not_public %}{% include "lab/includes/lock.html" %}{% endif %}
+    </div>
+    {% info "How this page works" %}
+    <div><dt>Vials and samples</dt><dd>A vial can have several kinds of beetles. Each of them is one sample, with a record number of its own.</dd></div>
+    <div><dt>Collecting event</dt><dd>Where, when and by whom it was collected. Vials that were collected together have the same one{% if can_edit %}, and you can edit it for all of them or for this vial only{% endif %}.</dd></div>
+    {% if can_edit %}<div><dt>Edit, or identify again</dt><dd><strong>Edit</strong> corrects what is written. When somebody looked at the beetle again, click <strong>Identify again</strong>: the name before stays under “Before”.</dd></div>{% endif %}
+    {% if can_edit or areas.upload %}<div data-testid="about-photos"><dt>Images</dt><dd>A photo appears here when it has the specimen ID that stands under “Images”.{% if areas.upload or areas.annotate %} Type it {% if areas.upload %}in the column “depicts_specimen” when you <a href="{% url 'images_data' %}" class="underline hit-area">upload images</a>{% if areas.annotate %}, or later {% endif %}{% endif %}{% if areas.annotate %}in <a href="{% url 'tool_annotate' %}" class="underline hit-area">Annotate</a>{% endif %}.{% endif %}</dd></div>{% endif %}
+    {% if updates %}<div><dt>Updates</dt><dd>At the bottom of the page: what was updated, when and by whom.</dd></div>{% endif %}
+    {% endinfo %}
   </div>
-  {% if where %}<p class="mt-1 break-words text-gray-900" data-testid="where">{{ where }}</p>{% endif %}
+  {% if where %}<p class="break-words text-gray-900" data-testid="where">{{ where }}</p>{% endif %}
   <p class="page-intro">{% if vial.number is None %}Not in a vial.{% elif not count %}This vial is empty.{% else %}{{ count }} sample{{ count|pluralize }} in this vial.{% endif %}</p>
 
   <div class="mt-4 space-y-4">

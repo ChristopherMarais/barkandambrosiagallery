@@ -28,7 +28,7 @@ OF_THE_SPECIES = {"scientificName": "Species: the name in the gallery's list, or
                   "specificEpithet": "Second part of the species name"}
 COLUMNS = {"vialNumber": "Vial number", "catalogNumber": "Record number", **OF_THE_SPECIES, "nameAsGiven": "Name as given",
            **{column: str(model._meta.get_field(name).verbose_name) for model, fields in FIELDS.items() for name, column in fields.items()},
-           "project": "Project", "public": "Public", "link": "Its page in the gallery",
+           "project": "Project", "public": "Public: yes, no, or from which day on", "link": "Its page in the gallery",
            "downloadedOn": "Downloaded on"}   # {the column: what it is}
 
 

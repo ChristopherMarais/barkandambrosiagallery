@@ -115,7 +115,7 @@ def samples(request):
 
     offered = browse.choices(visible, asked)
     chips = []
-    for name in browse.FILTERS:
+    for name in ("q", *browse.FILTERS):
         if name in asked:
             without = request.GET.copy()
             without.pop(name, None)
@@ -149,7 +149,7 @@ def samples(request):
     meant = not lines and browse.did_you_mean(asked.get("q", ""), offered)
     _, numbers = browse.asked_numbers(asked.get("q", "")) or ("", [])
     return render(request, "lab/samples.html", {
-        "counts": counts, "page": page, "lines": lines, "asked": asked, "chips": chips, "problems": problems,
+        "counts": counts, "page": page, "lines": lines, "asked": asked, "chips": chips, "filter_count": len(asked.keys() - {"q"}), "problems": problems,
         "here": here.urlencode(), "among_removed": not lines and instead(removed_samples(request.user), "removed", "1"),
         "meant": meant, "among_meant": meant and instead(visible, "q", meant), "numbers": numbers,
         "choices": offered, "private": private, "images": images, "link": link, "can_add": can_add,

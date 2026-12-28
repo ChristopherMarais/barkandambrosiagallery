@@ -82,7 +82,8 @@ class ForAllForm(forms.Form):
 def samples_edit_all(request):
     """One new value for all samples that the list has for this address."""
     asked, _, rows, _, _ = asked_for(request)
-    if not asked or browse.unread_days(asked):   # the list says what is wrong. And nobody means all samples that there are
+    count = asked and not browse.unread_days(asked) and rows.count()   # nobody means all samples that there are
+    if not count:   # the list says what is wrong
         return redirect(f"{reverse('samples')}?{request.GET.urlencode()}")
     form = ForAllForm(request.POST or None, initial={name: request.GET.get(name) for name in OF_THE_FORM})
     if form.is_valid():
@@ -92,4 +93,4 @@ def samples_edit_all(request):
         load = tables.for_all(rows, said["field"], tables.CLEAR if said["empty"] else said["value"], request.user, asked=here.urlencode())
         return redirect(load.page)
     return render(request, "lab/edit_all.html", {
-        "form": form, "count": rows.count(), "here": request.GET.urlencode(), "examples": EXAMPLES_HERE, "written": sorted(AGAIN)})
+        "form": form, "count": count, "here": request.GET.urlencode(), "examples": EXAMPLES_HERE, "written": sorted(AGAIN)})

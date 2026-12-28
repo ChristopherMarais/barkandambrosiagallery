@@ -479,7 +479,7 @@ class PageTests(PageBehaviourCase):
         self.address = reverse("samples_old_site")
 
     def test_there_is_nothing_to_tell(self):
-        nothing = "Nothing was edited here that the lab's old site does not know about."
+        nothing = "Nothing was edited here that the lab's old site does not have."
         self.assertContains(self.client.get(reverse("samples_data")), nothing)
         answer = self.client.get(self.address)
         self.assertRedirects(answer, reverse("samples_data"), fetch_redirect_response=False)
@@ -493,7 +493,7 @@ class PageTests(PageBehaviourCase):
         Sample.objects.create(pk=1, vial=vial)
         editing.save_vial(vial.pk, {"country": ("Freedonia", "Sylvan\u00eda")}, self.loader)
         page = self.client.get(reverse("samples_data"))
-        self.assertContains(page, "1</span> sample</strong> was edited here, and the lab's old site does not know about that.")
+        self.assertContains(page, "1</span> sample</strong> was edited here. This file brings the lab's old site up to date with it.")
         self.assertContains(page, "Download</button>", 2)
         file = self.client.get(self.address)
         self.assertEqual((file["Content-Type"], file["Cache-Control"], file["Content-Disposition"]), (

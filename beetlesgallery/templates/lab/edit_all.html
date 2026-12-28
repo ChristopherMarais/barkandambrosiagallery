@@ -1,28 +1,34 @@
 {% extends "base.html" %}
-{% load beetle_tags %}
+{% load beetle_tags lab_info %}
 
 {% block title %}Edit all | Samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {% block content %}
 <section class="max-w-4xl" data-testid="edit-all-page">
-  <h1 class="page-title">Edit {{ count|digit_groups_text }} sample{{ count|pluralize }}</h1>
-  <p class="page-intro max-w-2xl">One field gets the same new value in all samples of <a href="{% url 'samples' %}?{{ here }}" class="underline hit-area">this list</a>. You see what becomes different before anything is saved.</p>
+  <div class="page-title-row mb-2">
+    <h1 class="page-title">Edit {{ count|digit_groups_text }} sample{{ count|pluralize }}</h1>
+    {% info "How editing many samples works" %}
+    <div><dt>One new value for all</dt><dd>The field gets the same value in every sample of the list. Choose “Empty it” to leave nothing in it.</dd></div>
+    <div><dt>First look, then save</dt><dd>“Check” shows what is updated before anything is saved. Afterwards you can undo all of it with one button.</dd></div>
+    <div><dt>Different values</dt><dd><a href="{% url 'samples_table' %}?{{ here }}" class="underline hit-area" data-no-nav-loading>Download the list</a>, edit it in Excel, and upload it on <a href="{% url 'samples_data' %}#edit" class="underline hit-area">Data</a>.</dd></div>
+    {% endinfo %}
+  </div>
+  <p class="page-intro max-w-2xl">One new value for all samples of <a href="{% url 'samples' %}?{{ here }}" class="underline hit-area">this list</a>.</p>
   <form method="post" class="card mt-5 grid grid-cols-1 sm:grid-cols-2 gap-4" autocomplete="off" autocorrect="off" spellcheck="false" data-written="{% url 'samples_written' %}" data-species="{% url 'samples_species' %}" novalidate>
     {% csrf_token %}
     {% for field in form %}{% if field.name != "empty" %}
     <div class="min-w-0">
       <label class="block text-sm font-semibold text-gray-700">{{ field.label }}{{ field }}</label>
       {% for error in field.errors %}<p class="mt-1 text-sm text-red-700" role="alert">{{ error }}</p>{% endfor %}
+      {% if field.name == "value" %}<label class="inline-flex min-h-11 items-center gap-2 text-sm text-gray-700">{{ form.empty }} Empty it</label>{% endif %}
     </div>
     {% endif %}{% endfor %}
     <datalist id="written"></datalist>
-    <label class="inline-flex min-h-11 items-center gap-2 text-sm text-gray-700 sm:col-start-2">{{ form.empty }} Empty it</label>
     <div class="flex flex-wrap gap-2 sm:col-span-2">
       <button class="btn-primary h-11" data-testid="check">Check</button>
       <a href="{% url 'samples' %}?{{ here }}" class="btn-secondary h-11">Cancel</a>
     </div>
   </form>
-  <p class="mt-4 max-w-2xl text-sm text-gray-500">For different values, <a href="{% url 'samples_table' %}?{{ here }}" class="underline hit-area" data-no-nav-loading>download the list</a>, edit it in Excel and upload it on <a href="{% url 'samples_data' %}#edit" class="underline hit-area">Data</a>.</p>
 </section>
 {{ examples|json_script:"examples" }}
 {{ written|json_script:"written-again" }}

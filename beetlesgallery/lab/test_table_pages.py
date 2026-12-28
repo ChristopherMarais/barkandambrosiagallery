@@ -139,8 +139,8 @@ class FromTableToSamplesTests(TablePageCase):
         sample = make_sample(12, country="Norwya", public=False)
         make_sample(12)
         page = self.page_of(self.upload(f"catalogNumber,country,public,Shelf\n{sample.pk},Norway,yes,3"))
-        for text in ("<strong>samples.csv</strong> is not saved yet.", "<strong class=\"text-gray-900\">2 samples</strong>: 1 vial, with all beetles in it.",
-                     "2 samples become public.", "Nothing here is called “Shelf”, so this column is not used.", 'data-testid="no-moment"',
+        for text in ("<strong>samples.csv</strong> is not saved yet.", "<strong class=\"text-gray-900\">2 samples</strong>: 1 vial with all beetles in it.",
+                     "2 samples become public, for everybody with “Browse samples”.", "No such column here: “Shelf”", 'data-testid="no-moment"',
                      'data-testid="save"', f'<a href="{reverse("samples_vial", args=[12])}"'):
             self.assertContains(page, text)
         self.assertNotContains(page, 'data-testid="others"')
@@ -149,7 +149,7 @@ class FromTableToSamplesTests(TablePageCase):
 
         page = self.press("save")
         self.assertContains(page, "<strong>samples.csv</strong>, saved by bulk on ")
-        self.assertContains(page, "2 samples became public.")
+        self.assertContains(page, "2 samples became public, for everybody with “Browse samples”.")
         self.assertContains(page, 'data-testid="undo"')
         self.assertNotContains(page, 'data-testid="save"')
         vial = Vial.objects.get()
@@ -157,7 +157,7 @@ class FromTableToSamplesTests(TablePageCase):
 
         page = self.press("undo")
         self.assertContains(page, "<strong>samples.csv</strong> was undone by bulk on ")
-        self.assertContains(page, "1 vial and 0 beetles say again what they said before.")
+        self.assertContains(page, "1 vial and 0 beetles are as they were before.")
         self.assertNotContains(page, 'data-testid="undo"')
         vial = Vial.objects.get()
         self.assertEqual((vial.event.country, vial.public_from), ("Norwya", None))
@@ -181,19 +181,19 @@ class FromTableToSamplesTests(TablePageCase):
         first, second = make_sample(12, locality="Old Mil"), make_sample(13)
         Vial.objects.filter(pk=second.vial_id).update(event=first.vial.event)
         page = self.page_of(self.upload(f"catalogNumber,locality\n{first.pk},Old Mill"))
-        self.assertContains(page, "1 other vial is from the same collecting event</strong>, and not among these: ")
-        self.assertContains(page, 'name="others" value="all" required')
+        self.assertContains(page, "1 more vial is from the same collecting event</strong>: ")
+        self.assertContains(page, 'name="others" value="all" form="edits-form" required')
         page = self.press("save")
         self.assertContains(page, "Nothing is saved yet: say first which vials this is for.")
         self.assertEqual(Load.objects.get().state, State.CHECKED)
         page = self.press("save", others="these")
-        self.assertContains(page, "Only these")
+        self.assertContains(page, "1 more vial from the same collecting event, not updated: ")
         self.assertEqual({vial.number: vial.event.locality for vial in Vial.objects.select_related("event")}, {12: "Old Mill", 13: "Old Mil"})
 
     def test_nothing_new(self):
         sample = make_sample(12, country="Norway")
         page = self.page_of(self.upload(f"catalogNumber,country\n{sample.pk},Norway"))
-        self.assertContains(page, "changes nothing: all that it says is here already, or stays as it is.")
+        self.assertContains(page, "<strong>samples.csv</strong> says nothing new.")
         self.assertNotContains(page, 'data-testid="save"')
         self.assertContains(self.press("discard"), "was discarded on")
 
@@ -205,11 +205,11 @@ class FromTableToSamplesTests(TablePageCase):
         page = self.page_of(self.upload(f"catalogNumber,country,locality,sex,downloadedOn\n{sample.pk},Iceland,Old Mil,,{moment:%Y-%m-%d %H:%M:%S}\n"
                                         f"{Sample.objects.first().pk},,,,"))
         self.assertContains(page, 'data-testid="stays"')
-        self.assertContains(page, f"Here it says “Finland”: {self.superuser.username}, ")
+        self.assertContains(page, f"Here it says “Finland”: updated by {self.superuser.username}, ")
         self.assertContains(page, 'data-testid="look-at"')
         self.assertContains(page, "Others wrote it another way. Did you mean “Old Mill”?")
         self.assertNotContains(page, 'data-testid="no-moment"')
-        self.assertContains(page, "2 cells are empty, where there is something here.")
+        self.assertContains(page, "2 empty cells. To empty a field, write CLEAR.")
 
     def test_a_busy_table_asks_for_its_state(self):
         load = Load.objects.create(kind=Load.Kind.TABLE, file_name="x.xlsx", state=State.CHECKING, by=self.by)
