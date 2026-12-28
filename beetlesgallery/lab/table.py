@@ -10,7 +10,7 @@ from django.utils import timezone
 from xlsxwriter.utility import xl_range
 
 from .darwin_core import DC, DWC, FROM_DUBLIN_CORE, OCCURRENCE, name_of
-from .models import Event, Identification, Sample, Vial
+from .models import Event, Identification, Load, Sample, Vial
 from .visible import read, with_everything
 
 AT_ONCE = 500
@@ -26,10 +26,21 @@ OF_THE_SPECIES = {"scientificName": "Species: the name in the gallery's list, or
                   "specificEpithet": "Second part of the species name"}
 COLUMNS = {"vialNumber": "Vial number", "catalogNumber": "Record number", **OF_THE_SPECIES, "nameAsGiven": "Name as given",
            **{column: str(model._meta.get_field(name).verbose_name) for model, fields in FIELDS.items() for name, column in fields.items()},
-           "project": "Project", "public": "Public", "link": "Its page in the gallery"}   # {the column: what it is}
+           "project": "Project", "public": "Public", "link": "Its page in the gallery",
+           "downloadedOn": "Downloaded on"}   # {the column: what it is}
 
 
-def row_of(sample, link):
+def moment():
+    """
+    Until when updates are in a table that is made now, for who edits it and uploads it again (tables.py). Ask this before anything else.
+    What a load does that goes on now is not there yet, but will have been made since it began.
+    """
+    now = timezone.now()
+    busy = Load.objects.filter(state=Load.State.LOADING, state_since__gt=now - Load.LONG).order_by("state_since").first()
+    return min(now, busy.state_since) if busy else now
+
+
+def row_of(sample, link=None, when=None):
     vial, said = sample.vial, sample.current or Identification()
     row = {column: getattr(thing, name) for thing in (said, sample, vial.event, vial) for name, column in FIELDS[type(thing)].items()}
     species = name_of(said)
@@ -37,7 +48,8 @@ def row_of(sample, link):
         "vialNumber": vial.number, "catalogNumber": sample.pk, "nameAsGiven": said.scientificName,
         "removedOn": sample.gone_since and timezone.localdate(sample.gone_since),
         "project": vial.project and vial.project.name,
-        "public": "yes" if vial.is_public else f"from {vial.public_from}" if vial.public_from else "no", "link": link}
+        "public": "yes" if vial.is_public else f"from {vial.public_from}" if vial.public_from else "no", "link": link,
+        "downloadedOn": when and f"{timezone.localtime(when):%Y-%m-%d %H:%M:%S}"}
 
 
 def in_order(samples, numbers):
@@ -48,8 +60,8 @@ def in_order(samples, numbers):
         yield from (here[number] for number in some)
 
 
-def write_table(out, samples, link_of):
-    """Write the table into the file `out`. `link_of(sample)` is the address of its page."""
+def write_table(out, samples, link_of, when):
+    """Write the table into the file `out`. `link_of(sample)` is the address of its page, and `when` the moment() of it."""
     book = xlsxwriter.Workbook(out, {"constant_memory": True})
     heading = book.add_format({"bold": True})
     sheet = book.add_worksheet("Samples")
@@ -58,7 +70,7 @@ def write_table(out, samples, link_of):
     _write_row(sheet, 0, COLUMNS, heading)
     count = 0
     for count, sample in enumerate(samples, 1):
-        row = row_of(sample, link_of(sample))
+        row = row_of(sample, link_of(sample), when)
         _write_row(sheet, count, (row[column] for column in COLUMNS))
     sheet.autofilter(0, 0, count, len(COLUMNS) - 1)
     sheet.ignore_errors({"number_stored_as_text": xl_range(0, 0, count, len(COLUMNS) - 1)})   # no green corner on a field number

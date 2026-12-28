@@ -23,6 +23,7 @@ from beetlesgallery.beetles_app.models import Synonym, Taxon
 from .at_the_lab import NAMES, NOTHING, letters, one_line
 from .locking import for_a_load, updating
 from .models import Identification, Load, Name
+from .remembering import asked_once
 from .rows import all_rows
 
 Found = Name.Found
@@ -333,6 +334,7 @@ def full_name(entry):
     return name if not author or author == name else f"{name} {author}"
 
 
+@asked_once
 def typed_here(written):
     """
     The Name for what somebody says that a beetle is. When nobody used it before, it is looked up like a name of the lab, and not
@@ -340,10 +342,16 @@ def typed_here(written):
     """
     if known := _known(written):
         return known
-    ours = OurNames()
+    ours = _our_names()
     return settle(Name(name=written), ours.find({"scientificName": written}), ours.ids)
 
 
+@asked_once
+def _our_names():
+    return OurNames()
+
+
+@asked_once
 def are_several(written):
     """Whether these look like the names of two kinds of beetle: "Fictus minor, Novus major", or "Fictus minor / major"."""
     parts = [part.split() for part in re.split(r"[,;/&+]|\band\b|\bor\b", re.sub(r"\([^()]*\)", " ", written)) if part.strip()]
@@ -462,6 +470,7 @@ def written_almost_like(said, most=3):
     return [(entry, "") for *_, entry in found[:most]]
 
 
+@asked_once
 def meant_by(written, most=3):
     """
     What a name can be that is not in our list, as somebody would write it: a short one ("X. affinis"), or one with a typing error. For a

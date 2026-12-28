@@ -25,7 +25,8 @@ from datetime import date, timedelta
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
-from django.db.models.functions import Lower
+from django.db.models.functions import Lower, Upper
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.functional import cached_property
 from simple_history.models import HistoricalRecords
@@ -244,6 +245,9 @@ class Name(models.Model):
     decided_at = models.DateTimeField(null=True)
     history = HistoricalRecords(no_db_index=["taxon", "decided_by"])   # of what people decided
 
+    class Meta:
+        indexes = [models.Index(Upper("name"), name="lab_name_written")]   # found by what somebody types, whatever the capitals
+
     def __str__(self):
         return self.name
 
@@ -363,6 +367,17 @@ class Load(models.Model):
         return self.state in (self.State.CHECKING, self.State.LOADING)
 
     @property
+    def says(self):
+        """Its state, for people. A copy is loaded, and what is in a table is saved."""
+        words = {self.State.LOADING: "Saving", self.State.LOADED: "Saved"} if self.kind == self.Kind.TABLE else {}
+        return words.get(self.state) or self.get_state_display()
+
+    @property
+    def page(self):
+        """The address of its page."""
+        return reverse("samples_edits" if self.kind == self.Kind.TABLE else "samples_load", args=[self.pk])
+
+    @property
     def takes_long(self):
         """Busy for so long that the worker may have stopped halfway."""
         return self.is_busy and timezone.now() - self.state_since > self.LONG
@@ -392,7 +407,7 @@ class Update(models.Model):
     number = models.PositiveIntegerField()         # the lab's number of the row; or the id of our Vial or Sample
     kind = models.CharField(max_length=10, choices=Kind.choices)
     values = models.JSONField(default=dict)        # {the lab's name of a column, or our field: [what it was, what it became]}
-    why = models.TextField(blank=True, default="") # it was removed here
+    why = models.TextField(blank=True, default="") # it was removed here, or updated with a table
     load = models.ForeignKey(Load, models.PROTECT, null=True, related_name="updates", db_index=False)   # the file that it came with
     by = a_person()   # who saved it here
     once = models.UUIDField(null=True)             # the key of the form that a record was made with: it makes one, not two

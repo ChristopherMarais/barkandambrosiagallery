@@ -34,6 +34,7 @@ from beetlesgallery.beetles_app.player_names import shown_name
 from . import links, locking, names, shown
 from .darwin_core import share
 from .models import LONG_AGO, Event, Identification, Load, Project, Sample, SwitchDay, Update, Vial
+from .remembering import asked_once
 
 # The table that each field is in. A place on Earth is one thing here (Event.coordinates)
 TABLE_OF = {field.name: table for table in (Event, Vial, Sample, Identification) for field in table._meta.concrete_fields} | {"coordinates": Event}
@@ -54,6 +55,8 @@ IN_COMMON = ("project", "associatedTaxa", "preparations", "storageLocation", *OW
 NEXT = "next"   # instead of a vial number: the next free one. Which one that is, is only known while the vial is saved
 AGAIN = "again"   # in an update: somebody looked at the beetle again. [the identification that counted, the one that counts now]
 TOO_LONG = 2 ** 31 - 1   # what the lab's own database made of a number that did not fit
+AT_ONCE = 500
+FEW = 10   # different values, that are saved one after the other
 
 
 class Closed(Exception):
@@ -66,6 +69,7 @@ class Clash(Exception):
 
 # The switch day
 
+@asked_once
 def entered_here():
     """Whether samples are entered here now, and not at the lab's own site any more."""
     return SwitchDay.objects.exists()
@@ -148,10 +152,10 @@ def save_vial(pk, changes, by, only_this=False):
         return len(save_vials({pk: changes}, by, only_these=only_this))
 
 
-def save_vials(changes, by, only_these=False, load=None):
+def save_vials(changes, by, only_these=False, load=None, why=""):
     """
-    The same for many, {the id of a vial: its changes}; `load` is the table that they come from. When they say different things about one
-    event, it becomes more than one. Returns the ids of all vials that are different now.
+    The same for many, {the id of a vial: its changes}; `load` is the table that they come from, and `why` is what the history says about
+    it. When they say different things about one event, it becomes more than one. Returns the ids of all vials that are different now.
     """
     with saving():
         there = Vial.objects.select_related("project").in_bulk(changes)
@@ -166,8 +170,8 @@ def save_vials(changes, by, only_these=False, load=None):
             if "number" in values[vial.pk] and is_taken(vial.number, vial):
                 raise Clash("number")
         _save_projects(vials.values())
-        _save_fields((vial, [field for field in values[vial.pk] if field not in OF_AN_EVENT]) for vial in vials.values())
-        return _write_down(Update.VIAL, values, by, load)
+        save_fields((vial, [field for field in values[vial.pk] if field not in OF_AN_EVENT]) for vial in vials.values())
+        return write_down(Update.VIAL, values, by, load, why)
 
 
 def _change_events(about, only_these):
@@ -211,7 +215,7 @@ def _save_events(changed):
             there.setdefault(event.all_about_it, event)
     now = [there.get(event.all_about_it, event) for event in events]
     kept = [(event, fields) for (event, fields), one in zip(changed, now) if one is event]
-    _save_fields((event, fields) for event, fields in kept if event.pk)
+    save_fields((event, fields) for event, fields in kept if event.pk)
     Event.objects.bulk_create([event for event, _ in kept if not event.pk])
     return now
 
@@ -227,24 +231,28 @@ def _save_projects(vials):
             vial.project = there[name.casefold()]
 
 
-def _save_fields(things):
-    """Save some fields of these, [(a vial or so, the fields)]: all that get the same values at once."""
-    alike = defaultdict(list)
+def save_fields(things):
+    """Save some fields of these, [(a vial or so, the fields)]: all that get the same values at once, or many when nearly all differ."""
+    alike = defaultdict(lambda: defaultdict(list))
     for thing, fields in things:
-        columns = [column for field in sorted(fields) for column in COLUMNS_OF.get(field, (field,))]
-        alike[type(thing), tuple((column, getattr(thing, column)) for column in columns)].append(thing.pk)
-    for (table, values), pks in alike.items():
-        if values:
-            table.objects.filter(pk__in=pks).update(**dict(values))
+        if columns := tuple(column for field in sorted(fields) for column in COLUMNS_OF.get(field, (field,))):
+            alike[type(thing), columns][tuple(getattr(thing, column) for column in columns)].append(thing)
+    for (table, columns), ways in alike.items():
+        if len(ways) > FEW:
+            table.objects.bulk_update([thing for some in ways.values() for thing in some], columns, batch_size=AT_ONCE)
+            continue
+        for values, some in ways.items():
+            table.objects.filter(pk__in=[thing.pk for thing in some]).update(**dict(zip(columns, values)))
 
 
-def _write_down(table, values, by, load=None):
+def write_down(table, values, by, load=None, why=""):
     """
     What was updated in these vials or beetles, {the id of one: {field: [what it was, what it is now]}}. Returns the ids of those that are
     different now.
     """
     different = [pk for pk, said in values.items() if said]
-    Update.objects.bulk_create(Update(table=table, number=pk, kind=Update.Kind.UPDATED, values=values[pk], by=by, load=load) for pk in different)
+    Update.objects.bulk_create(
+        Update(table=table, number=pk, kind=Update.Kind.UPDATED, values=values[pk], by=by, load=load, why=why) for pk in different)
     return different
 
 
@@ -314,13 +322,14 @@ def save_beetle(pk, changes, by, name=None):
     return bool(save_beetles({pk: changes}, by, {changes["scientificName"][1]: name} if name else {}))
 
 
-def save_beetles(changes, by, named, load=None):
+def save_beetles(changes, by, named, load=None, why=""):
     """
-    The same for many, {the record number: its changes}; `named` is {a name that somebody gives: its Name}, and `load` the table that they
-    come from. Returns the record numbers of all that are different now.
+    The same for many, {the record number: its changes}; `named` is {a name that somebody gives: its Name}, and `load` and `why` are as in
+    save_vials. Returns the record numbers of all that are different now.
     """
     with saving():
-        named, samples, current = _keep(named), Sample.objects.in_bulk(changes), _current(changes)
+        named = _keep(named, {its["scientificName"][1] for its in changes.values() if "scientificName" in its})
+        samples, current = Sample.objects.in_bulk(changes), _current(changes)
         values, different, new = {}, [], []
         for pk, its in changes.items():
             sample, said = samples[pk], current.get(pk) or Identification(sample_id=pk)
@@ -329,17 +338,20 @@ def save_beetles(changes, by, named, load=None):
             # Of an identification only what is changed here: somebody can decide about its name at the same time
             about_it = [field for field in values[pk] if field in OF_AN_IDENTIFICATION]
             if "scientificName" in about_it:   # with its Name, also when the species stays the same: what somebody decides now is about the old one
-                was, said.name = said.taxon, named.get(said.scientificName)
+                was, was_name = said.taxon, said.name_id
+                said.name = named.get(said.scientificName)
                 said.taxon = said.name and said.name.taxon
+                if load:   # to undo it (undoing.py)
+                    values[pk]["name"] = [was_name, said.name_id]
                 if said.taxon != was:
                     values[pk]["taxon"] = [readable(was), readable(said.taxon)]
             if said._state.adding:
                 new += [said] if about_it else []
             else:
                 different.append((said, about_it))
-        _save_fields(different)
+        save_fields(different)
         Identification.objects.bulk_create(new)
-        return _write_down(Update.BEETLE, values, by, load)
+        return write_down(Update.BEETLE, values, by, load, why)
 
 
 def identify_again(pk, said, by, name):
@@ -350,22 +362,22 @@ def identify_again(pk, said, by, name):
     identify_many({pk: said}, by, {said["scientificName"]: name})
 
 
-def identify_many(said, by, named, load=None):
-    """The same for many, {the record number: what they say}; `named` and `load` as in save_beetles."""
+def identify_many(said, by, named, load=None, why=""):
+    """The same for many, {the record number: what they say}; all else as in save_beetles."""
     with saving():
-        named, current, values = _keep(named), _current(said), {}
+        named, current, values = _keep(named, {its["scientificName"] for its in said.values()}), _current(said), {}
         Identification.objects.filter(pk__in=[before.pk for before in current.values()]).update(is_current=False)
         for now in Identification.objects.bulk_create(
                 Identification(sample_id=pk, name=named[its["scientificName"]], taxon=named[its["scientificName"]].taxon, **its) for pk, its in said.items()):
             before = current.get(now.sample_id)
             both = {field: [readable(getattr(one, field)) for one in (before or Identification(), now)] for field in OF_AN_IDENTIFICATION}
             values[now.sample_id] = {AGAIN: [before and before.pk, now.pk], **{field: [was, became] for field, (was, became) in both.items() if was != became}}
-        _write_down(Update.BEETLE, values, by, load)
+        write_down(Update.BEETLE, values, by, load, why)
 
 
-def _keep(named):
-    """These Names in the database. Before anything about an identification: who decides about a name does it in that order too."""
-    return {written: names.keep(name) for written, name in sorted(named.items())}
+def _keep(named, wanted):
+    """The Names of what is `wanted`, in the database. Before anything about an identification: who decides about a name does it in that order too."""
+    return {written: names.keep(name) for written, name in sorted(named.items()) if written in wanted}
 
 
 def _current(records):

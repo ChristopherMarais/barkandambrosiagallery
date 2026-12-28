@@ -716,13 +716,14 @@ class IdentifyingForm(SampleForm):
     def look(self, said, changed):
         super().look(said, changed)
         if its := self.its_name:
-            known = Taxon.objects.in_bulk(its.candidates, field_name="valid_species_id")
-            instead = [names.full_name(known[one]) for one in its.candidates if one in known] or names.meant_by(said["scientificName"])
             if names.are_several(said["scientificName"]):
                 self.ask("scientificName", "These look like two kinds of beetle. Write one of them here. With “Add a beetle” the other one "
                                            "gets its own place in the vial.")
-            elif not its.taxon_id and not its.decided_at and (instead or its._state.adding):   # else it waits for a decision already
-                self.ask("scientificName", "This name is not in our species list.", *instead)
+            elif not its.taxon_id and not its.decided_at:
+                known = Taxon.objects.in_bulk(its.candidates, field_name="valid_species_id")
+                instead = [names.full_name(known[one]) for one in its.candidates if one in known] or names.meant_by(said["scientificName"])
+                if instead or its._state.adding:   # else it waits for a decision already
+                    self.ask("scientificName", "This name is not in our species list.", *instead)
         when = said.get("eventDate", self.event.eventDate)
         collected, identified = days_in(when), days_in(said.get("dateIdentified", ""))
         if {"dateIdentified", "eventDate"} & changed and collected and identified and identified[1] < collected[0]:

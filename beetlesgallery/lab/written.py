@@ -14,6 +14,7 @@ from django.db.models.functions import Lower
 from .at_the_lab import OTHER_NAMES, WORDS, letters
 from .darwin_core import country_code
 from .models import Event, Identification, Project, Sample, Vial
+from .remembering import asked_once
 
 COLUMNS = {field.name: field for model in (Event, Vial, Sample, Identification) for field in model._meta.concrete_fields}
 # What people write again and again
@@ -25,6 +26,7 @@ KIND_OF_PLACE = re.compile(r"\b(province|provincia|prov|state|estado|district|di
                            r"( (de|del|do|da|of)\b)?")
 
 
+@asked_once
 def written_before(name):
     """{what people wrote in this field so far: how many times}, the most used first. Projects in the order of the alphabet."""
     if name == "project":
@@ -129,6 +131,7 @@ def almost(text, others, alike=ALIKE, what=letters):
 
 # People
 
+@asked_once
 def people():
     """{everybody who collected or identified a beetle: how many times}, the most often first."""
     times = Counter()

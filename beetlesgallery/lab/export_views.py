@@ -16,7 +16,7 @@ from . import browse, old_site
 from .darwin_core import write_archive
 from .links import page_of
 from .locking import one_moment
-from .table import in_order, write_table
+from .table import in_order, moment, write_table
 from .views import asked_for
 from .visible import public_samples, visible_samples
 
@@ -69,8 +69,9 @@ def samples_table(request):
         return redirect(reverse("samples") + "?" + request.GET.urlencode())
     out = tempfile.TemporaryFile()
     with one_moment():
+        when = moment()
         numbers = list(browse.ordered(rows, sort, asked).values_list("pk", flat=True))
-        write_table(out, in_order(visible, numbers), lambda sample: request.build_absolute_uri(page_of(sample)))
+        write_table(out, in_order(visible, numbers), lambda sample: request.build_absolute_uri(page_of(sample)), when)
     out.seek(0)
     return FileResponse(out, as_attachment=True, filename=f"samples_{timezone.localdate().isoformat()}.xlsx",
                         content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")

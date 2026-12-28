@@ -119,6 +119,7 @@ class IndexTests(TestCase):
                 ("lab_identification", "(name_id)"),
                 ("lab_identification", "(sample_id) WHERE (NOT is_current)"),   # the current one is there only once
                 ("lab_identification", "(taxon_id)"),
+                ("lab_name", "(upper(name))"),   # what somebody types, whatever its capitals
                 ("lab_sample", "(vial_id)"),
                 ("lab_update", '("table", number)'),
                 ("lab_vial", "(event_id)"),

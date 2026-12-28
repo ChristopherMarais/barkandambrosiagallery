@@ -323,6 +323,6 @@ def _what_changed(update):
     lab, that is as the lab wrote it.
     """
     labels, said = OURS if update.is_here else FIELDS, []
-    for name in sorted(update.values.keys() - {"again"}, key=[*labels, *update.values].index):   # the database does not keep them in order
+    for name in sorted(update.values.keys() - {"again", "name"}, key=[*labels, *update.values].index):   # the database does not keep them in order
         said.append((labels.get(name, name), *(in_words(name if update.is_here else "", value) for value in update.values[name])))
     return said

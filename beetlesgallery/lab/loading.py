@@ -46,10 +46,11 @@ SECONDS = 60                          # to read it
 
 
 class Unusable(Exception):
-    """The file cannot be loaded. The text is for the person who uploaded it."""
+    """The file cannot be loaded. The text is for the person who uploaded it, and a `report` says more."""
 
-    def __init__(self, text):
+    def __init__(self, text, report=None):
         super().__init__(text.replace("\0", " ")[:300])   # it can have a value of the file in it
+        self.report = report
 
 
 # 1. Take what we keep out of the file
@@ -163,15 +164,20 @@ def check(pk):
         return
     try:
         with transaction.atomic():
-            report = do(load)
+            report = work(load)
             transaction.set_rollback(True)
     except Unusable as problem:
-        Load.move(pk, [Load.State.CHECKING], Load.State.FAILED, problem=str(problem))
+        _failed(load, problem)
     except Exception:
         logger.exception("Checking load %s stopped", pk)
         Load.move(pk, [Load.State.CHECKING], Load.State.FAILED, problem="The check stopped with an error.")
-    else:
-        Load.move(pk, [Load.State.CHECKING], Load.State.CHECKED, report=report)
+    else:   # of a table the content is only what is different in it now
+        Load.move(pk, [Load.State.CHECKING], Load.State.CHECKED, report=report, **{"content": load.content} if load.kind == Load.Kind.TABLE else {})
+
+
+def _failed(load, problem):
+    report = {"report": problem.report} if problem.report else {}
+    Load.move(load.pk, [load.state], Load.State.FAILED, problem=str(problem), **report)
 
 
 def warnings_about(report, here):
@@ -195,15 +201,15 @@ def warnings_about(report, here):
 
 def say_yes(pk, answers, by):
     """
-    Somebody wants to load it, with these answers to what it asks: {the key of a question: HERE or LAB}. Says how many questions are still
-    open: then the answers are kept, and it goes on waiting. None when it does not wait for anybody.
+    Somebody wants to load it, with these answers to what it asks: {the key of a question: one of its choices}. Says how many questions are
+    still open: then the answers are kept, and it goes on waiting. None when it does not wait for anybody.
     """
     with transaction.atomic():
         load = Load.objects.defer("content").select_for_update().filter(pk=pk, state=Load.State.CHECKED).first()
         if load is None:
             return None
         for question in load.report.get("questions", ()):
-            if answers.get(question["key"]) in (HERE, LAB):
+            if answers.get(question["key"]) in question.get("choices", (HERE, LAB)):
                 question["answer"] = load.answers[question["key"]] = answers[question["key"]]
         after = Load.State.CHECKED if (still_open := unanswered(load.report)) else Load.State.LOADING
         Load.move(pk, [Load.State.CHECKED], after, by=by, answers=load.answers, report=load.report)
@@ -214,12 +220,13 @@ def say_yes(pk, answers, by):
 
 
 def bring_in(pk):
+    load = None
     try:
         with transaction.atomic():
             load = Load.objects.select_for_update().filter(pk=pk, state=Load.State.LOADING).first()
             if load is None:   # discarded in the meantime, or done already
                 return
-            report = do(load)
+            report = work(load)
             if ask := unanswered(report):   # somebody edited something here since the check
                 transaction.set_rollback(True)
             else:
@@ -227,13 +234,21 @@ def bring_in(pk):
         if ask:
             Load.move(pk, [Load.State.LOADING], Load.State.CHECKED, report=report)
     except Unusable as problem:
-        Load.move(pk, [Load.State.LOADING], Load.State.FAILED, problem=str(problem))
+        _failed(load, problem)
     except Exception:
         logger.exception("Loading %s stopped", pk)
         Load.move(pk, [Load.State.LOADING], Load.State.FAILED, problem="Loading stopped with an error.")
 
 
 # The work
+
+def work(load):
+    """A table goes the same way (tables.py)."""
+    if load.kind == Load.Kind.TABLE:
+        from . import tables
+        return tables.do(load)
+    return do(load)
+
 
 def do(load):
     """Bring everything up to date with the file, and say what happened."""

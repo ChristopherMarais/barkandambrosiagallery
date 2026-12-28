@@ -3,7 +3,9 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-from . import editing, loading, names
+from beetlesgallery.beetles_app.areas import SAMPLES_BULK
+
+from . import editing, loading, names, tables, undoing
 from .at_the_lab import FROM_HERE, NAMES, RECORDS
 from .merging import FIRST_HERE, HERE, LAB
 from .models import LONG_AGO, Event, Identification, Load, Name, Project, Sample, Update, Vial
@@ -21,7 +23,7 @@ class MergingCase(LoadingCase):
     @classmethod
     def setUpTestData(cls):
         super().setUpTestData()
-        cls.ann, cls.ben = person("ann"), person("ben")
+        cls.ann, cls.ben = person("ann"), person("ben", SAMPLES_BULK)
         for name in ("Fictus minor", "Fictus novus", "Alius unus"):
             make_species(name)
 
@@ -459,6 +461,41 @@ class ThereAndBackTests(MergingCase):
         self.save(1, locality="Old Mil")
         [question] = self.ask(self.there | {"sex": "2 f"} | BY_JANE)   # was that place theirs, or ours?
         self.assertEqual((question["was"], question["lab"], question["here"]), ("Old Mil", "Old Mill", "Old Mil"))
+
+
+class TableTests(MergingCase):
+    """What a table has edited here (tables.py), and the next copy."""
+    rows = [{"uffeID": number, "uffeVialID": number, "locality": "Old Mil", "sex": "f", "taxonID": 5} for number in (1, 2, 3)]
+    edits = 'catalogNumber,locality,sex,scientificName,identifiedBy\n1,Old Mill,m,Fictus novus,"Poe, Pat"\n2,Old Mill,,Alius unus,\n'
+
+    def setUp(self):
+        self.load(*self.rows)
+        self.table = tables.receive("edits.csv", self.edits.encode(), person("editor", SAMPLES_BULK))
+        loading.check(self.table.pk)
+        self.bring_in(self.table, {})
+
+    def here(self):
+        said = Sample.objects.order_by("pk").values_list("vial__event__locality", "sex")
+        return [(*one, self.identified(pk)) for pk, one in enumerate(said, 1)]
+
+    def test_what_it_has_edited_stays(self):
+        now = self.here()
+        self.assertEqual(now[0], ("Old Mill", "m", [("Fictus novus", "Poe, Pat", "Fictus novus"), ("Fictus minor", "", "Fictus minor")]))
+        self.assertEqual(now[1:], [("Old Mill", "f", [("Alius unus", "", "Alius unus")]), ("Old Mil", "f", [("Fictus minor", "", "Fictus minor")])])
+        self.load(self.rows[0] | {"country": "Norway"}, *self.rows[1:])   # somebody works on it at the lab too
+        self.assertEqual((self.here(), self.event(1).country), (now, "Norway"))
+
+    def test_both_have_edited_the_same(self):
+        [question] = self.ask(self.rows[0] | {"locality": "The old mill"}, *self.rows[1:])
+        self.assertEqual((question["was"], question["lab"], question["here"]), ("Old Mil", "The old mill", "Old Mill"))
+
+    def test_it_is_undone_after_the_next_copy(self):
+        self.load(self.rows[0] | {"country": "Norway"}, *self.rows[1:])
+        self.assertEqual(undoing.undo(self.table.pk, self.ann)["stays"]["count"], 0)
+        as_at_the_lab = [("Old Mil", "f", [("Fictus minor", "", "Fictus minor")])] * 3
+        self.assertEqual((self.here(), self.event(1).country), (as_at_the_lab, "Norway"))
+        self.load(*self.rows)
+        self.assertEqual((self.here(), self.event(1).country), (as_at_the_lab, ""))
 
 
 class NumberTests(MergingCase):

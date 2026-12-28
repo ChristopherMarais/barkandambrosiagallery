@@ -16,14 +16,22 @@ AT_MOST = "2s"   # tidy_up() waits so long for a table that somebody reads, and 
 def check_load_task(pk):
     from .loading import check
     check(pk)
-    tidy_up("VACUUM (ANALYZE)")   # the load can use the room again that the check took
+    if makes_everything_again(pk):
+        tidy_up("VACUUM (ANALYZE)")   # the load can use the room again that the check took
 
 
 @shared_task(ignore_result=True)
 def bring_in_task(pk):
     from .loading import bring_in
     bring_in(pk)
-    tidy_up("VACUUM (FULL, ANALYZE)")
+    if makes_everything_again(pk):
+        tidy_up("VACUUM (FULL, ANALYZE)")
+
+
+def makes_everything_again(pk):
+    """A table does not (tables.py)."""
+    from .models import Load
+    return Load.objects.filter(pk=pk, kind=Load.Kind.COPY).exists()
 
 
 def tidy_up(how):
