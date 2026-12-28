@@ -91,20 +91,21 @@ def grow(rnd, n=None):
             return 0
         want = missing if n is None else min(n, missing)
         taken, items, built = _taken(rnd), [], []
-        for _attempt in range(2):   # a second go when some still came out as beetles it has already
-            token = game.avoiding.set(frozenset(taken))
-            try:
-                built, _ = game.batch_items(rnd.player, rnd.mode, size=want - len(items), fresh_only=spec["fresh_only"],
-                                            choice=spec.get("choice"))
-            finally:
-                game.avoiding.reset(token)
-            for it in built:
-                found = {str(i) for i in game._item_ids(it)}
-                if len(items) < want and taken.isdisjoint(found):
-                    items.append(it)
-                    taken |= found
-            if len(items) >= want or not built:
-                break
+        with game.shared_pools():
+            for _attempt in range(2):   # a second go when some still came out as beetles it has already
+                token = game.avoiding.set(frozenset(taken))
+                try:
+                    built, _ = game.batch_items(rnd.player, rnd.mode, size=want - len(items), fresh_only=spec["fresh_only"],
+                                                choice=spec.get("choice"))
+                finally:
+                    game.avoiding.reset(token)
+                for it in built:
+                    found = {str(i) for i in game._item_ids(it)}
+                    if len(items) < want and taken.isdisjoint(found):
+                        items.append(it)
+                        taken |= found
+                if len(items) >= want or not built:
+                    break
         if not items:
             # nothing playable: the batch ends where it is; only beetles it has already: try again, a few times
             spec["misses"] += 1
@@ -164,7 +165,7 @@ def _taken(rnd):
     for items in others:
         for item in items:
             ids |= game._item_ids(item)
-    return {str(i) for i in game.same_specimen(ids)}
+    return game.same_specimen_text(ids)
 
 
 def grow_later(rnd):

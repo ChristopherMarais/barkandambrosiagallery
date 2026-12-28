@@ -101,11 +101,11 @@ def refresh():
 
 def draw(pool, rank, value, low, high, n, avoid=()):
     """
-    Up to ``n`` ids, in random order, of beetles in ``pool`` (a Beetles queryset, or {id: its specimen's name} of one
-    already read), none in ``avoid`` (ids and game.Specimens), that IBBI-AI puts at ``value`` at ``rank`` (at any name
-    when ``value`` is None) with a confidence in [low, high).
+    Up to ``n`` ids, in random order, of beetles in ``pool`` (a Beetles queryset, or {id as text: its specimen's name} of
+    one already read, game._Pools), none in ``avoid`` (ids, some as text, and game.Specimens), that IBBI-AI puts at
+    ``value`` at ``rank`` (at any name when ``value`` is None) with a confidence in [low, high).
     """
-    from .game import SPECIMEN_NAME, Specimen
+    from .game import ID_TEXT, SPECIMEN_NAME, Specimen
 
     found = _calls["by_name"].get(_key(rank, value)) if value else _calls["by_rank"].get(rank)
     if n <= 0 or not found:
@@ -117,8 +117,11 @@ def draw(pool, rank, value, low, high, n, avoid=()):
     def check():
         usable = pool
         if isinstance(pool, QuerySet):
-            usable = dict(pool.filter(id__in=chunk).annotate(name=SPECIMEN_NAME).values_list("id", "name"))
-        out.extend(i for i in chunk if i in usable and Specimen(usable[i]) not in avoid)
+            usable = dict(pool.filter(id__in=chunk).annotate(text=ID_TEXT, name=SPECIMEN_NAME).values_list("text", "name"))
+        for roi in chunk:
+            text = str(roi)
+            if text in usable and text not in avoid and Specimen(usable[text]) not in avoid:
+                out.append(roi)
         chunk.clear()
 
     # From a random place in the list, which was shuffled once (_shuffled), as far as needed: random like a walk from a

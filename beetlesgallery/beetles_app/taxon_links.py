@@ -9,6 +9,8 @@ A name we do not have gets none and stays plain text on the page.
 import logging
 from urllib.parse import urlencode
 
+from django.db.models import Min, Q, Value
+from django.db.models.functions import Concat
 from django.urls import reverse
 
 from beetlesgallery.tools import ibbi_models
@@ -101,10 +103,27 @@ def _key(name):
     return ibbi_models.clean(name).lower()
 
 
+def _species_rows(keys):
+    """
+    The rows of our species list that a species by one of these names (_key) can be in, in the order of their keys, for
+    resolve_rank_urls to compare: the ones with the last word of a name in their scientific name (found by the search
+    index), and the few whose scientific name isn't just their genus and species.
+    """
+    named = Q()
+    for word in {key.split()[-1] for key in keys}:
+        named |= Q(scientific_name__icontains=word if word.isascii() else "")   # "": every name, as for other alphabets
+    rows = {}
+    for some in (named, ~Q(scientific_name=Concat("genus", Value(" "), "species"))):   # together they'd read every row
+        for pk, *row in Taxon.objects.filter(some).values_list("pk", *RANKS, "species", "valid_species_id", "scientific_name"):
+            rows[pk] = row
+    return [rows[pk] for pk in sorted(rows)]
+
+
 def resolve_rank_urls(rank_name_pairs, *, anchor=""):
     """
-    Resolve an iterable of ``(rank, name)`` pairs into ``{(rank, normalized_key): url}`` in one
-    batched query against ``Taxon``. Names not present in ``Taxon`` are omitted (stay plain text).
+    Resolve an iterable of ``(rank, name)`` pairs into ``{(rank, normalized_key): url}`` in at most three
+    queries against ``Taxon``, however many names. Names not present in ``Taxon`` are omitted (stay plain text).
+    The first row (by its key) with a name gives its link.
     """
     wanted = {rank: set() for rank in LEVELS}
     for pair in rank_name_pairs or ():
@@ -119,12 +138,13 @@ def resolve_rank_urls(rank_name_pairs, *, anchor=""):
         return {}
 
     clean_anchor = str(anchor or "").strip().lstrip("#")
-    resolved = {}
-    for subfamily, tribe, genus, species_ep, species_id, sci_name in (
-        Taxon.objects.order_by("pk").values_list(
-            "subfamily", "tribe", "genus", "species", "valid_species_id", "scientific_name"
-        )
-    ):
+    resolved, rows = {}, []
+    if any(wanted[rank] for rank in RANKS):   # each subfamily, tribe and genus together once, as in their first row
+        groups = Taxon.objects.values_list(*RANKS).annotate(first=Min("pk")).order_by("first")
+        rows += [(*names, None, None, None) for *names, _ in groups]
+    if wanted["species"]:
+        rows += _species_rows(wanted["species"])
+    for subfamily, tribe, genus, species_ep, species_id, sci_name in rows:
         above = [
             (subfamily or "").strip(),
             (tribe or "").strip(),
