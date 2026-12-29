@@ -52,6 +52,14 @@ class InTheMeantimeTests(TableCase):
         data = f"catalogNumber,country,sex,downloadedOn\n{sample.pk},Sweden,f,{self.when:%Y-%m-%d %H:%M:%S}"
         self.assertEqual(self.changes(self.save(data)), [("Country", "Norway", "Sweden", 1)])
 
+    def test_the_same_file_again_with_only_one_row_of_a_vial_edited(self):
+        """The other row still says what was there when the table was downloaded. That does not turn it back."""
+        first, second = make_sample(12, country="Norwya"), make_sample(12)
+        data = self.downloaded(lambda cells: cells[second.pk, "country"].__setattr__("value", "Norway"), when=self.when)
+        for different in (1, 0):
+            self.assertEqual(self.save(data).report["changes"]["different"], different)
+            self.assertEqual(self.said(first).vial.event.country, "Norway")
+
     def test_somebody_else_saves_it(self):
         """It does what the page said to who uploaded it: their own updates are not in the way, and those of the other one are."""
         first, second = make_sample(12, country="Norwya", sex="f"), make_sample(13, country="Norwya", sex="f")
