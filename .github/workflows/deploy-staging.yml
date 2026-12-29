@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     if: vars.STAGING_ENABLED == 'true'
     steps:
-      - name: Deploy main to the staging site
+      - name: Deploy this commit to the staging site
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.SERVER_IP }}
@@ -44,8 +44,9 @@ jobs:
             set -eu
             # The staging checkout, never production's (/opt/barkandambrosiagallery)
             cd /opt/barkandambrosia_staging/app || { echo "Staging is not set up: see docs/staging.md"; exit 1; }
-            git fetch origin main
-            git reset --hard origin/main
+            # The commit this run was started on: main's after a push, or that of the branch chosen in "Run workflow"
+            git fetch origin ${{ github.sha }}
+            git reset --hard ${{ github.sha }}
             bash scripts/staging_deploy.sh
             if [ "${{ inputs.refresh_data }}" = "true" ]; then
               bash scripts/staging_refresh.sh
