@@ -10,8 +10,8 @@ from django.utils import timezone
 
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_EDIT, SAMPLES_PRIVATE
 
-from . import loading, table, tables
-from .models import LONG_AGO, Load, Sample, Update
+from . import loading, noticing, table, tables
+from .models import LONG_AGO, Load, Sample, SwitchDay, Update
 from .testing import make_sample, make_species, person
 from .visible import read, visible_samples, with_everything
 
@@ -19,6 +19,8 @@ MINOR, MAJOR = "Fictus minor", "Fictus major"
 
 
 class TableCase(TestCase):
+    receive = staticmethod(tables.receive)
+
     @classmethod
     def setUpTestData(cls):
         cls.by, cls.other = (person(name, SAMPLES_BROWSE, SAMPLES_PRIVATE, SAMPLES_EDIT) for name in ("editor", "other"))
@@ -28,7 +30,7 @@ class TableCase(TestCase):
 
     def check(self, data, name="samples.csv"):
         """The Load of a table, checked: a text (CSV) or the bytes of a file."""
-        load = tables.receive(name, data.encode() if isinstance(data, str) else data, self.by)
+        load = self.receive(name, data.encode() if isinstance(data, str) else data, self.by)
         loading.check(load.pk)
         load.refresh_from_db()
         return load
@@ -197,6 +199,15 @@ class WhatIsWrongTests(TableCase):
             with self.subTest(data):
                 self.assertIn(problem, self.wrong(data))
 
+    def test_after_the_switch_day(self):
+        """Then there is a table for new samples too, and nobody needs what the lab's own site has."""
+        SwitchDay.objects.create()
+        self.assertEqual(self.wrong("place,date\nOld Mill,2017"), tables.NO_NUMBERS + " For new samples there is “Add many samples”.")
+        self.assertEqual(self.wrong("uffeID,editedByUser,dateLastModified\n1,x,y"), tables.OVER)
+        load = self.check("catalogNumber,country\n,Norway")
+        self.assertEqual(self.remarks(load, "errors"), [
+            ("Record number (catalogNumber)", "", "This row has no record number. For new samples there is “Add many samples”.")])
+
     def test_a_row_about_nothing(self):
         make_sample(12)
         self.assertEqual(self.wrong("catalogNumber,vialNumber,country\n999999,12,Norway\nabc,12,Norway\n,12,Norway\nVial 12,,Norway"), [
@@ -332,6 +343,21 @@ class WhatElseItSaysTests(TableCase):
         load = self.save(f"catalogNumber,country\n{samples[0].pk},Norway\n{samples[1].pk},Norwya\n{samples[2].pk},")
         self.assertEqual(self.said(samples[1]).vial.event.country, "Norway")
         self.assertEqual((load.report["vials"], load.report["samples"]), (1, 3))
+
+    def test_a_cell_that_somebody_dragged_down(self):
+        """Excel copies it then, but counts with a number that is in it."""
+        samples = [make_sample(number, country="Norway") for number in (12, 13, 14, 15)]
+        load = self.check("catalogNumber,locality,eventDate,decimalLatitude,decimalLongitude\n" + "\n".join(
+            f"{sample.pk},Plot {n},6/{28 + n}/2017,29.{n},{n - 83}.5" if n < 3 else f"{sample.pk},Plot {n},7/{n - 2}/2017,29.{n},{n - 83}.5"
+            for n, sample in enumerate(samples, 1)))
+        self.assertEqual([(column, text) for column, text, why in self.remarks(load, "look_at") if why == noticing.GOES_UP], [
+            ("Place (locality)", "Plot 1 … Plot 4"), ("Collected on (eventDate)", "6/29/2017 … 7/2/2017"),
+            ("Longitude (decimalLongitude)", "-82.5 … -79.5")])
+
+    def test_a_word_that_is_written_another_way_than_in_the_other_rows(self):
+        samples = [make_sample(number, country="Norway", locality="Hill") for number in range(12, 18)]
+        load = self.check("catalogNumber,locality\n" + "\n".join(f"{sample.pk},Old Mil{'l' if n else ''}" for n, sample in enumerate(samples)))
+        self.assertEqual([(one["text"], one["why"], one["instead"]) for one in load.report["look_at"]["first"]], [("Old Mil", noticing.ANOTHER_WAY, ["Old Mill"])])
 
     def test_the_same_for_many_is_said_once(self):
         samples = [make_sample(number, country="Norwya", public=False) for number in range(10, 30)]

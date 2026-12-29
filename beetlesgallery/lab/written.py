@@ -44,23 +44,29 @@ def to_choose_from(name):
         return list(before)
     if name in PEOPLE:   # by what each of them is called in all three: "Jane Doe" is offered as "Doe, Jane", when most people write that
         before = dict(sorted((before | people()).items(), key=lambda one: -one[1]))
-    mistakes = _mistakes(name, before)
+    mistakes = typing_mistakes(name, before)
     for text in before:
         if "?" not in text and text not in mistakes:
             found.setdefault(meaning(name, text), text)
     return list(found.values())
 
 
-def _mistakes(name, before):
-    """Only compared with what begins with the same letter: that is nearly always typed right, and all the others take too long."""
+def typing_mistakes(name, before):
+    """
+    {what hardly anybody wrote in this field: what is almost the same, and was written often}, of `before`: {a text: how many times}. Only compared
+    with what begins with the same letter: that is nearly always typed right, and all the others take too long.
+    """
     def start(text):
         return text[:1].casefold(), *_apart(text)
 
-    often = defaultdict(set)
+    often, found = defaultdict(dict), {}
     for text, times in before.items():
         if times >= OFTEN:
-            often[start(text)].add(plain(name, text))
-    return {text for text, times in before.items() if times < OFTEN and get_close_matches(plain(name, text), often[start(text)], 1, ALIKE)}
+            often[start(text)].setdefault(plain(name, text), text)
+    for text, times in before.items():
+        if times < OFTEN and (usual := get_close_matches(plain(name, text), often[start(text)], 1, ALIKE)):
+            found[text] = often[start(text)][usual[0]]
+    return found
 
 
 def _apart(text):

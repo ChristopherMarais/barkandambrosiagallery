@@ -171,8 +171,8 @@ def check(pk):
     except Exception:
         logger.exception("Checking load %s stopped", pk)
         Load.move(pk, [Load.State.CHECKING], Load.State.FAILED, problem="The check stopped with an error.")
-    else:   # of a table the content is only what is different in it now
-        Load.move(pk, [Load.State.CHECKING], Load.State.CHECKED, report=report, **{"content": load.content} if load.kind == Load.Kind.TABLE else {})
+    else:   # of a table the content is only what is needed of it now
+        Load.move(pk, [Load.State.CHECKING], Load.State.CHECKED, report=report, **{"content": load.content} if load.kind in Load.TABLES else {})
 
 
 def _failed(load, problem):
@@ -243,12 +243,10 @@ def bring_in(pk):
 # The work
 
 def work(load):
-    """A table goes the same way (tables.py). A day is that of who sent the file, like on every page."""
+    """A table goes the same way (tables.py, adding.py). A day is that of who sent the file, like on every page."""
+    from . import adding, tables
     with timezone.override(load.report.get("zone", "UTC")):
-        if load.kind == Load.Kind.TABLE:
-            from . import tables
-            return tables.do(load)
-        return do(load)
+        return {Load.Kind.COPY: do, Load.Kind.TABLE: tables.do, Load.Kind.NEW: adding.do}[load.kind](load)
 
 
 def do(load):

@@ -1,39 +1,75 @@
 """
-Take back what a table did (tables.py; docs/samples.md, "Many samples at once").
+Take back what a table did (tables.py, adding.py; docs/samples.md, "Many samples at once").
 
 Each update that it made is in the history of its vial or beetle, so nothing else is kept for this. A field goes back to what it said before,
-as long as it still says what the table made of it. What somebody has updated since stays as it is, and the page says so.
+as long as it still says what the table made of it, and samples that it added are taken out of the database. What somebody has updated since
+stays as it is, and the page says so.
 """
 import re
 from collections import defaultdict
 from datetime import date
 
 from django.db import transaction
+from django.db.models import Q
 
 from beetlesgallery.beetles_app.models import Taxon
 from beetlesgallery.beetles_app.player_names import shown_name
 
 from . import editing, locking, shown
+from .cells import LISTED
 from .editing import AGAIN, TABLE_OF, readable
 from .models import LONG_AGO, Event, Identification, Load, Name, Project, Sample, Update, Vial
-from .tables import LISTED, places_of
+from .tables import places_of
 
 
 def undo(pk, by):
     """Undo the table with this number, and say what happened. None when it is not there to be undone: somebody was first."""
     with transaction.atomic():
         locking.for_a_load(wait=False)
-        load = Load.objects.defer("content").filter(pk=pk, kind=Load.Kind.TABLE, state=Load.State.LOADED).first()
+        load = Load.objects.defer("content").filter(pk=pk, kind__in=Load.TABLES, state=Load.State.LOADED).first()
         if load is None:
             return None
-        updates, why = {table: [*load.updates.filter(table=table).order_by("pk")] for table in Update.HERE}, f"Undone: {load.file_name}"
         with editing.saving():
-            vials, stays = _vials_back(updates[Update.VIAL], by, load, why)
-            beetles, stay_too = _beetles_back(updates[Update.BEETLE], by, load, why)
-        stays += stay_too
+            vials, beetles, stays = _take_out(load) if load.kind == Load.Kind.NEW else _turn_back(load, by)
         about = {"by": shown_name(by.username), "vials": len(vials), "beetles": len(beetles), "stays": {"count": len(stays), "first": stays[:LISTED]}}
         Load.move(pk, [Load.State.LOADED], Load.State.UNDONE, report=load.report | {"undone": about})
         return about
+
+
+# New samples
+
+def _take_out(load):
+    """
+    The samples that a table added go, with all that is said about them. The next new vials get their numbers. But what somebody has updated since
+    stays, with all that is in the same new vial. Returns (the ids of the vials that went, the records that went, where the others are).
+    """
+    vials, records = ({*load.updates.filter(table=about, kind=Update.Kind.ADDED).values_list("number", flat=True)} for about in Update.HERE)
+    in_them = defaultdict(set)
+    for record, vial in Sample.objects.filter(Q(vial__in=vials) | Q(pk__in=records)).values_list("pk", "vial"):
+        in_them[vial].add(record)
+    since = Update.objects.exclude(load=load).exclude(load__state=Load.State.UNDONE)   # what is undone is not there any more
+    touched = {about: {*since.filter(table=about, number__in=there).values_list("number", flat=True)}
+               for about, there in ((Update.VIAL, vials), (Update.BEETLE, {record for some in in_them.values() for record in some}))}
+    kept = {vial for vial in vials if vial in touched[Update.VIAL] or in_them[vial] & touched[Update.BEETLE] or in_them[vial] - records}
+    stays = {record for vial, its in in_them.items() for record in its & records if vial in kept or vial not in vials and record in touched[Update.BEETLE]}
+    vials, records = vials - kept, records - stays
+
+    events = [*Vial.objects.filter(pk__in=vials).values_list("event", flat=True)]
+    Sample.objects.filter(pk__in=records).delete()
+    Vial.objects.filter(pk__in=vials).delete()
+    Event.objects.filter(pk__in=events, vials=None).delete()
+    Project.objects.filter(pk__in=load.report["projects"], vials=None).delete()
+    Update.objects.filter(Q(table=Update.VIAL, number__in=vials) | Q(table=Update.BEETLE, number__in=records)).delete()   # with the keys of the rows
+    return vials, records, [*places_of([vial for vial, its in in_them.items() if its & stays]).values()]
+
+
+# What was updated
+
+def _turn_back(load, by):
+    updates, why = {table: [*load.updates.filter(table=table).order_by("pk")] for table in Update.HERE}, f"Undone: {load.file_name}"
+    vials, stays = _vials_back(updates[Update.VIAL], by, load, why)
+    beetles, stay_too = _beetles_back(updates[Update.BEETLE], by, load, why)
+    return vials, beetles, stays + stay_too
 
 
 def raw(field, value):

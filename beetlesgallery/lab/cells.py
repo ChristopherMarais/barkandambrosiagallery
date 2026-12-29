@@ -4,9 +4,10 @@ say the same, and what the forms make of them (judging.py). For edits (tables.py
 """
 import re
 from collections import defaultdict
+from functools import lru_cache
 from typing import NamedTuple
 
-from . import editing, links, names, shown
+from . import editing, links, names, shown, written
 from .at_the_lab import FIELDS, SAME, letters, tidy
 from .judging import Judge
 from .loading import Unusable
@@ -136,28 +137,36 @@ def says_the_same(column, text, now):
         return bool(there) and shown.read_coordinates(said) == shown.read_coordinates(there)
     if re.fullmatch(r"\d\.\d+E\+\d\d", said) and there.isdigit():
         return format(float(there), f".{len(said) - 6}E") == said
-    return bool(A_NUMBER.fullmatch(said) and A_NUMBER.fullmatch(there)) and _as_float(said) == _as_float(there)
+    return bool(A_NUMBER.fullmatch(said) and A_NUMBER.fullmatch(there)) and as_float(said) == as_float(there)
 
 
+@lru_cache(maxsize=50_000)   # most of a table is the same in many rows
 def meaning(column, text):
     """
-    What a cell says, as something that is the same for all ways in which Excel writes it. It only depends on the text, and not on what is here
-    by now.
+    What a cell says, as something that is the same for all ways to write it: "6/14/2017" and "14 Jun 2017", "USA" and "United States". It only
+    depends on the text, and not on what is here by now.
     """
     said = _plain("" if text.upper() == CLEAR else text)
     if column == "public":
         when, day = public_in(said)
-        return [when, *(shown.days_meant(day) or [day])]
+        return when, *(shown.days_meant(day) or [day])
     if column in DAYS and (days := shown.days_meant(day_alone(said))):
-        return days
-    return _as_float(said) if A_NUMBER.fullmatch(said) else letters(said)
+        return tuple(days)
+    if column == "country" or column in written.PEOPLE:
+        return written.meaning(column, said)
+    return as_float(said) if A_NUMBER.fullmatch(said) else letters(said)
+
+
+def agree(column, text, now):
+    """The same as says_the_same, but also for two texts that only mean the same."""
+    return says_the_same(column, text, now) or meaning(column, text) == meaning(column, "" if now is None else str(now))
 
 
 def _plain(value):
     return tidy(value, False)
 
 
-def _as_float(text):
+def as_float(text):
     return float(text.replace(",", "."))
 
 
@@ -206,33 +215,51 @@ class Remarks:
 
 
 class Table:
-    """What the rows of a table do, before anything is saved. The forms look at it here."""
+    """
+    What the rows of a table do, before anything is saved. The forms look at it here. For Update.VIAL and Update.BEETLE each:
+
+    cells: {which one: {a column: its Cell}}
+    changes: {which one: {a field: (what it is now, what it should be)}}
+    """
 
     def __init__(self, load):
         headings = load.report.get("headings", {})
         self.load, self.columns, self.judge = load, {*headings}, Judge()
-        self.changes = {table: {} for table in Update.HERE}   # {what it is about: {a field: (what it is now, what it should be)}}
+        self.cells, self.changes = {table: defaultdict(dict) for table in Update.HERE}, {table: {} for table in Update.HERE}
         self.named = {}   # {a name that somebody gives: its Name}
         self.errors, self.questions = Remarks(headings), Remarks(headings)
 
+    def take_cell(self, which, cell):
+        """This cell says something about a vial or a beetle. More than one row can say it about the same one, but not something else."""
+        table = table_of(cell.column)
+        before = self.cells[table][which].setdefault(cell.column, cell)
+        if not (agree(cell.column, cell.text, before.wanted) or says_the_same(cell.column, before.text, cell.wanted)):
+            self.errors.add(cell, f"Row {before.line} says something else about the same {'vial' if table == Update.VIAL else 'record'}: “{before.text[:100]}”.")
+
     def look_at_vial(self, which, sample, cells):
         """What these cells, {a column: its Cell}, change about the vial of this sample. It is in `changes` then, under `which`."""
+        if found := self.boxes_of_vial(sample, cells):
+            boxes, of = found
+            self._keep(Update.VIAL, which, self.judge.look(Update.VIAL, sample, boxes), of, sample)
+
+    def boxes_of_vial(self, sample, cells):
+        """({a box of the form: what is in it}, {the box: the cell that it comes from}). None when they cannot be filled in."""
         boxes = {column: day_alone(cell.wanted) if column in DAYS else cell.wanted for column, cell in cells.items() if column not in (*HALVES, "public")}
-        of = {box: cells[box] for box in boxes}   # {a box of the form: the cell that it comes from}
+        of = {box: cells[box] for box in boxes}
         if "public" in cells:
             of["public"] = of["public_day"] = cells["public"]
             boxes["public"], boxes["public_day"] = when, day = public_in(cells["public"].wanted)
             if when == "later" and not shown.days_meant(day):
                 self.errors.add(cells["public"], "Write yes, no, or from which day on: “from 14 Jun 2030”.")
-                return
+                return None
         if halves := [cells[half] for half in HALVES if half in cells]:
             now = now_in(sample)
             north, east = (_with_a_point(cells[half].wanted if half in cells else str(now[half] or "")) for half in HALVES)
             if bool(north) != bool(east):
                 self.errors.add(halves[0], f"The {'latitude' if east else 'longitude'} is missing. The two belong together.")
-                return
+                return None
             of["coordinates"], boxes["coordinates"] = halves[0], ", ".join(filter(None, (north, east)))
-        self._keep(Update.VIAL, which, self.judge.look(Update.VIAL, sample, boxes), of, sample)
+        return boxes, of
 
     def look_at_beetle(self, which, sample, cells):
         """The same for what is said about the beetle itself."""

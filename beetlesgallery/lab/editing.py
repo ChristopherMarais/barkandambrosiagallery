@@ -14,7 +14,7 @@ Every save is written down as an Update: who, when, and what each value was befo
 (tables.py) goes the same way: save_vials, save_beetles and identify_many do it for one as well.
 
 What is new starts as a sample that is not in the database yet (new_vial, new_beetle). What people fill in are changes to that
-one, so that everything goes the same way (add).
+one, so that everything goes the same way (add; add_many for a table with new samples, adding.py).
 
 A beetle can go to another vial (move), also some of several that are one sample, and be taken out (remove) and put back. Nothing is
 ever deleted that somebody could miss.
@@ -32,6 +32,7 @@ from django.utils import timezone
 from beetlesgallery.beetles_app.player_names import shown_name
 
 from . import links, locking, names, shown
+from .at_the_lab import letters
 from .darwin_core import share
 from .models import LONG_AGO, Event, Identification, Load, Project, Sample, SwitchDay, Update, Vial
 from .remembering import asked_once
@@ -148,7 +149,7 @@ def save_vial(pk, changes, by, only_this=False):
         if "number" in changes:
             _only_when_entered_here()
             if changes["number"][1] == NEXT:   # when it has the highest one, that is the next free one too
-                changes = {**changes, "number": (changes["number"][0], _next(Vial(pk=pk)))}
+                changes = {**changes, "number": (changes["number"][0], _next(but=Vial(pk=pk)))}
         return len(save_vials({pk: changes}, by, only_these=only_this))
 
 
@@ -216,7 +217,7 @@ def _save_events(changed):
     now = [there.get(event.all_about_it, event) for event in events]
     kept = [(event, fields) for (event, fields), one in zip(changed, now) if one is event]
     save_fields((event, fields) for event, fields in kept if event.pk)
-    Event.objects.bulk_create([event for event, _ in kept if not event.pk])
+    Event.objects.bulk_create([event for event, _ in kept if not event.pk], batch_size=AT_ONCE)
     return now
 
 
@@ -256,26 +257,33 @@ def write_down(table, values, by, load=None, why=""):
     return different
 
 
-def _given_up():
+def given_up(but=None):
     """
-    The updates of vials that became a pin or a slide. The number that such a vial had is on a label somewhere, and images can have
+    The numbers of vials that became a pin or a slide, but not of this one. Such a number is on a label somewhere, and images can have
     it. But one that somebody corrected was a typing mistake, and nobody has it.
     """
-    return Update.objects.filter(table__in=Update.HERE, values__number__1=None)
+    updates = Update.objects.filter(table__in=Update.HERE, values__number__1=None).exclude(table=Update.VIAL, number=but and but.pk)
+    return {*updates.values_list("values__number__0", flat=True)}
 
 
-def highest(but):
+def highest(but=None):
     """The highest vial number that there ever was, but for the one that this vial has now: that can be a typing mistake."""
-    now = Vial.objects.filter(number__lt=TOO_LONG).exclude(pk=but.pk).aggregate(highest=Max("number"))["highest"] or 0
-    return max(number for number in (now, *_given_up().values_list("values__number__0", flat=True)) if number < TOO_LONG)
+    now = Vial.objects.filter(number__lt=TOO_LONG).exclude(pk=but and but.pk).aggregate(highest=Max("number"))["highest"] or 0
+    return max(number for number in (now, *given_up()) if number < TOO_LONG)
 
 
-def _next(vial):
-    """The next free number, for this vial. One that is on an image already is on a vial somewhere that is not here yet."""
-    number = highest(but=vial) + 1
-    while links.is_on_an_image(number):
-        number += 1
-    return number
+def _free_after(number, count=1):
+    """The next free numbers after this one. One that is on an image already is on a vial somewhere that is not here yet."""
+    while count:
+        some = range(number + 1, number + 1 + min(count, AT_ONCE))
+        on_images = links.on_images(some)
+        free = [one for one in some if one not in on_images]
+        yield from free
+        number, count = some[-1], count - len(free)
+
+
+def _next(but):
+    return next(_free_after(highest(but)))
 
 
 def is_taken(number, vial):
@@ -285,17 +293,20 @@ def is_taken(number, vial):
 
 def was_taken(number, vial):
     """Whether another vial than this one had it before."""
-    return _given_up().filter(values__number__0=number).exclude(table=Update.VIAL, number=vial.pk).exists()
+    return number in given_up(but=vial)
 
 
-def _save(vial):
-    """With a number that no other vial has, and its project."""
-    if vial.number == NEXT:
-        vial.number = _next(vial)
-    elif is_taken(vial.number, vial):
+def _save_new(vials):
+    """These vials, which are not here yet, with numbers that no other one has, and their projects."""
+    given = [vial.number for vial in vials if vial.number not in (NEXT, None)]
+    if len({*given}) < len(given) or Vial.objects.filter(number__in=given).exists():
         raise Clash("number")
-    _save_projects([vial])
-    vial.save()
+    waiting = [vial for vial in vials if vial.number == NEXT]
+    if waiting:
+        for vial, number in zip(waiting, _free_after(max([highest(), *given]), len(waiting))):
+            vial.number = number
+    _save_projects(vials)
+    Vial.objects.bulk_create(vials, batch_size=AT_ONCE)
 
 
 def twin_of(event):
@@ -393,23 +404,37 @@ def new_vial(like=None):
     same collecting event, and what nearly all vials from one event have in common is filled in.
     """
     if like is None:
-        whose = Vial.objects.exclude(rightsHolder="").values(*OWNER).annotate(times=Count("pk")).order_by("-times", *OWNER)
-        return _new(Vial(number=NEXT, event=Event(), **(whose.values(*OWNER).first() or {})))
+        return new_in(Vial(number=NEXT, event=Event(), **usual_owner({})))
     like = Sample.objects.select_related("vial__event", "vial__project").get(pk=like)
     vial = Vial(event=like.vial.event, **{field: getattr(like.vial, field) for field in IN_COMMON})
     vial.number = like.vial.number and NEXT
     vial.public_from = timezone.now().date() if like.vial.is_public else like.vial.public_from
-    return _new(vial, like)
+    return new_in(vial, like)
+
+
+def usual_owner(given):
+    """
+    What most vials say about who they belong to, of those that agree with what is `given` already: {a field of OWNER: the text}. Nothing when
+    no vial does.
+    """
+    said = {field: letters(text) for field, text in given.items()}
+    return next((owner for owner in _owners() if all(letters(owner[field]) == text for field, text in said.items())), {})
+
+
+@asked_once
+def _owners():
+    """All that vials say about that, the most used first."""
+    return [*Vial.objects.exclude(rightsHolder="").values(*OWNER).annotate(times=Count("pk")).order_by("-times", *OWNER).values(*OWNER)]
 
 
 def new_beetle(beside):
     """Another beetle in the vial of the sample with this record number."""
     beside = Sample.objects.select_related("vial__event").get(pk=beside)
-    return _new(beside.vial, beside)
+    return new_in(beside.vial, beside)
 
 
-def _new(vial, like=None):
-    """Who says what it is, and since when, is nearly always the same for the next one."""
+def new_in(vial, like=None):
+    """A beetle in this vial. Who says what it is, and since when, is nearly always the same for the next one."""
     sample, said = Sample(vial=vial), like and like.current
     sample.current = Identification(**{field: getattr(said, field) for field in WHO_AND_WHEN} if said else {})
     return sample
@@ -420,24 +445,44 @@ def add(sample, changes, by, name=None, once=None):
     Add a sample that new_vial or new_beetle made, with these changes to it. `name` is the Name of what the beetle is. `once` is the
     key of the form that it comes from: nothing else can be added with the same one.
     """
+    add_many([(sample, changes, once)], by, {changes["scientificName"][1]: name} if name else {})
+
+
+def add_many(new, by, named, load=None, why=""):
+    """
+    The same for many, [(a sample, the changes to it, its key)]; all else as in save_beetles. More than one of them can be in the same new
+    vial: then the first one says all about that.
+    """
     with saving():
         _only_when_entered_here()
-        vial, event, said = sample.vial, sample.vial.event, sample.current
-        values = _set(changes, event, vial, sample, said)
-        if vial._state.adding:
-            if event._state.adding or values.keys() & OF_AN_EVENT:
-                event.pk, event._state.adding = None, True
-                [vial.event] = _save_events([(event, OF_AN_EVENT)])
-            _save(vial)
-            Update.objects.create(table=Update.VIAL, number=vial.pk, kind=Update.Kind.ADDED, by=by)
-        sample.entered_by, sample.entered_on = name_of(by), timezone.localdate()
-        sample.save()
-        said.sample, said.name = sample, name and names.keep(name)
-        said.taxon = said.name and said.name.taxon
-        about_it = {field for field in OF_AN_IDENTIFICATION if getattr(said, field)}
-        if about_it - {*WHO_AND_WHEN} or about_it & values.keys():   # who and when say nothing when they only came along from the last one
-            said.save()
-        Update.objects.create(table=Update.BEETLE, number=sample.pk, kind=Update.Kind.ADDED, by=by, once=once)
+        named = _keep(named, {its["scientificName"][1] for _, its, _ in new if "scientificName" in its})
+        values = [_set(changes, sample.vial.event, sample.vial, sample, sample.current) for sample, changes, _ in new]
+        vials, of_new_events = {}, []
+        for (sample, _, _), its in zip(new, values):
+            vial, event = sample.vial, sample.vial.event
+            if vial._state.adding and id(vial) not in vials:
+                vials[id(vial)] = vial
+                if event._state.adding or its.keys() & OF_AN_EVENT:
+                    event.pk, event._state.adding = None, True
+                    of_new_events.append(vial)
+        for vial, event in zip(of_new_events, _save_events([(vial.event, OF_AN_EVENT) for vial in of_new_events])):
+            vial.event = event
+        _save_new([*vials.values()])
+        entered_by, entered_on, said = name_of(by), timezone.localdate(), []
+        for sample, _, _ in new:
+            sample.entered_by, sample.entered_on = entered_by, entered_on
+        Sample.objects.bulk_create([sample for sample, _, _ in new], batch_size=AT_ONCE)
+        for (sample, _, _), its in zip(new, values):
+            one = sample.current
+            one.sample, one.name = sample, named.get(one.scientificName)
+            one.taxon = one.name and one.name.taxon
+            about_it = {field for field in OF_AN_IDENTIFICATION if getattr(one, field)}
+            if about_it - {*WHO_AND_WHEN} or about_it & its.keys():   # who and when say nothing when they only came along from the last one
+                said.append(one)
+        Identification.objects.bulk_create(said, batch_size=AT_ONCE)
+        added = [(Update.VIAL, vial.pk, None) for vial in vials.values()] + [(Update.BEETLE, sample.pk, once) for sample, _, once in new]
+        Update.objects.bulk_create((Update(table=table, number=number, kind=Update.Kind.ADDED, by=by, load=load, why=why, once=once)
+                                    for table, number, once in added), batch_size=AT_ONCE)
 
 
 # To another vial, out, and back
@@ -477,7 +522,7 @@ def move(pk, to, by, preparations="", some=None, once=None):
         if to in (NEXT, None):
             after = copy(before)
             after.pk, after._state.adding, after.number, after.preparations = None, True, to, preparations
-            _save(after)
+            _save_new([after])
             Update.objects.create(table=Update.VIAL, number=after.pk, kind=Update.Kind.ADDED, by=by)
         else:
             after = Vial.objects.select_related("event", "project").get(number=to)

@@ -12,7 +12,6 @@ from django.views.decorators.http import require_GET
 
 from beetlesgallery.beetles_app.areas import (
     SAMPLES_BROWSE, SAMPLES_EDIT, SAMPLES_PRIVATE, TAXONOMY_BROWSE, area_required, has_area)
-from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 
 from . import browse, editing, elsewhere, links, shown
 from .at_the_lab import RECORDS
@@ -109,7 +108,7 @@ def samples(request):
     by_number = {sample.pk: sample for sample in read(with_everything(visible.filter(pk__in=numbers)))}
     pictures = links.count_images(by_number.values(), request.user)
     lines = [{"sample": sample, "images": pictures[sample.pk], "place": shown.place(sample.vial.event),
-              "when": shown.day(sample.vial.event.eventDate), "how_many": how_many(sample),
+              "when": shown.day(sample.vial.event.eventDate), "how_many": shown.how_many(sample),
               "not_public": shown.not_public(sample.vial)}
              for sample in (by_number[pk] for pk in numbers if pk in by_number)]   # a load in between can have hidden one
 
@@ -158,13 +157,6 @@ def samples(request):
         "no_vial": no_such_vial(request.user, asked, private), "year": browse.as_a_year(asked.get("q", ""), visible), "not_public_choices": list(browse.NOT_PUBLIC.items()),
         "can_mine": has_area(request.user, SAMPLES_EDIT),
     })
-
-
-def how_many(sample):
-    """"3 beetles, 2 f, 1 m", as far as somebody counted them: rows of one vial can look the same without it."""
-    number = sample.individualCount
-    beetles = number and f"{digit_groups_text(number)} beetle{'' if number == 1 else 's'}"
-    return ", ".join(filter(None, (beetles, sample.sex)))
 
 
 @never_cache

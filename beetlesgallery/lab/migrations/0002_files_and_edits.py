@@ -26,7 +26,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='load',
             name='kind',
-            field=models.CharField(choices=[('copy', "Copy of the lab's database"), ('table', 'Table')], default='copy', max_length=10),
+            field=models.CharField(choices=[('copy', "Copy of the lab's database"), ('table', 'Table'), ('new', 'New samples')], default='copy', max_length=10),
         ),
         migrations.AlterField(
             model_name='load',

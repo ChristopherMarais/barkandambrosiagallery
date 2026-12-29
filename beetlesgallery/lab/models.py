@@ -326,12 +326,13 @@ class PackedRows(models.Model):
 class Load(models.Model):
     """
     A file that somebody uploaded: checked first, and loaded when they say so. Either a copy of the lab's database (loading.py), or a
-    table with what to edit in many samples at once (tables.py).
+    table: with what to edit in many samples at once (tables.py), or with new ones (adding.py).
     `content` is what we take from the file. It is there only while the load waits; the file itself is never kept.
     """
     class Kind(models.TextChoices):
         COPY = "copy", "Copy of the lab's database"
         TABLE = "table", "Table"
+        NEW = "new", "New samples"
 
     class State(models.TextChoices):
         CHECKING = "checking", "Checking"
@@ -340,8 +341,9 @@ class Load(models.Model):
         LOADED = "loaded", "Loaded"
         DISCARDED = "discarded", "Discarded"
         FAILED = "failed", "Failed"
-        UNDONE = "undone", "Undone"   # a table: its samples say again what they said before
+        UNDONE = "undone", "Undone"   # a table: its samples say again what they said before, or are gone again
 
+    TABLES = (Kind.TABLE, Kind.NEW)   # each person has one of each kind at a time, and can undo it when it is saved
     OPEN = (State.CHECKING, State.CHECKED, State.LOADING)
     LONG = timedelta(minutes=15)
 
@@ -369,13 +371,13 @@ class Load(models.Model):
     @property
     def says(self):
         """Its state, for people. A copy is loaded, and what is in a table is saved."""
-        words = {self.State.LOADING: "Saving", self.State.LOADED: "Saved"} if self.kind == self.Kind.TABLE else {}
+        words = {self.State.LOADING: "Saving", self.State.LOADED: "Saved"} if self.kind in self.TABLES else {}
         return words.get(self.state) or self.get_state_display()
 
     @property
     def page(self):
         """The address of its page."""
-        return reverse("samples_edits" if self.kind == self.Kind.TABLE else "samples_load", args=[self.pk])
+        return reverse("samples_edits" if self.kind in self.TABLES else "samples_load", args=[self.pk])
 
     @property
     def takes_long(self):

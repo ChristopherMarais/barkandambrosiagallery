@@ -13,6 +13,8 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html, format_html_join
 
+from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
+
 from .at_the_lab import FIELDS, letters
 from .models import Event, Identification, Sample, Vial, days_in
 
@@ -170,6 +172,13 @@ def place_to_list(event):
 def called(sample):
     """The vial that it is in, or else the sample itself: "vial 12" or "record 34"."""
     return f"vial {sample.vial.number}" if sample.vial.number else f"record {sample.pk}"
+
+
+def how_many(sample):
+    """"3 beetles, 2 f, 1 m", as far as somebody counted them: rows of one vial can look the same without it."""
+    number = sample.individualCount
+    beetles = number and f"{digit_groups_text(number)} beetle{'' if number == 1 else 's'}"
+    return ", ".join(filter(None, (beetles, sample.sex)))
 
 
 def where_when_who(event):

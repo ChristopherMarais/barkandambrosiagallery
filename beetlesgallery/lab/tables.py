@@ -38,6 +38,7 @@ from .cells import (
     Cell, Remarks, Table, a_number, column_called, columns_of, is_of_the_lab, leads_to, now_in, says_the_same, table_of, texts_of)
 from .loading import Unusable
 from .models import Load, Name, Sample, Update, Vial
+from .noticing import notice
 from .remembering import remembering
 from .table import COLUMNS
 from .visible import read, visible_samples, with_everything
@@ -56,7 +57,9 @@ for _ours, _more in {"eventDate": ["eventDate", "latestDateCollected"], "recorde
 
 NO_NUMBERS = ("There is no column with record numbers. Start from a table that you download in Browse, or call a column “catalogNumber” (or “vialNumber”, "
               "for what is said about vials).")
+NEW_ONES = " For new samples there is “Add many samples”."   # from the switch day on (editing.py)
 THE_LABS_OWN = "This is a table of the lab's own site. To bring the samples here up to date with that, upload its whole database (.sql or .sqlite)."
+OVER = "This is a table of the lab's own site. Samples are entered here now, so what is there is not used any more."
 
 
 # 1. What is in the file
@@ -127,9 +130,9 @@ def _what_is_different(load):
 
 def _columns_of(headings):
     if headings is None:
-        raise Unusable(NO_NUMBERS)
+        raise Unusable(NO_NUMBERS + (NEW_ONES if editing.entered_here() else ""))
     if is_of_the_lab(headings):
-        raise Unusable(THE_LABS_OWN)
+        raise Unusable(OVER if editing.entered_here() else THE_LABS_OWN)
     return columns_of(headings)
 
 
@@ -160,6 +163,7 @@ def _moment(text, zone):
 
 def _about_these(rows, by):
     """For each of these rows: (the samples that it is about, what is wrong). That is the one with its record number, or else all in its vial."""
+    new_ones = NEW_ONES if editing.entered_here() else ""
     asked = [(kind, a_number(cells.get(kind, ""), kind)) for _, _, cells in rows for kind in [RECORD if RECORD in cells else VIAL]]
     here, there = visible_samples(by, removed=True), defaultdict(list)
     for sample in read(with_everything(here.filter(pk__in=[number for kind, number in asked if kind == RECORD and number]))):
@@ -170,7 +174,7 @@ def _about_these(rows, by):
     for (kind, number), (_, _, cells) in zip(asked, rows):
         text, what = cells.get(kind, ""), "record" if kind == RECORD else "vial"
         yield there[kind, number], (
-            f"There is no {what} with this number." if number else f"This is not the number of a {what}." if text else f"This row has no {what} number.")
+            f"There is no {what} with this number." if number else f"This is not the number of a {what}." if text else f"This row has no {what} number.{new_ones}")
 
 
 def _different(cells, samples):
@@ -258,13 +262,12 @@ def _day(when):
 # 2. What to say about it
 
 class _Table(Table):
-    """What the rows change, of what is here."""
+    """What the rows change: which one that is about is the id of a vial, or a record."""
 
     def __init__(self, load):
         super().__init__(load)
         headings = load.report.get("headings", {})
         self.whose = load.report["whose"]   # who made the table. Somebody else can save it
-        self.cells = {table: defaultdict(dict) for table in Update.HERE}   # {the id of a vial, or a record: {a column: its Cell}}
         self.again = {}   # {a record: what somebody else says that it is}
         self.corrected = 0   # names, of beetles that nobody has looked at again
         self.stays, self.older = Remarks(headings), Remarks(headings)
@@ -301,10 +304,7 @@ class _Table(Table):
         elif table == Update.BEETLE and len(samples) > 1:
             self.errors.add(cell, f"There are {len(samples)} kinds of beetle in vial {sample.vial.number}. A column “{RECORD}” says which one is meant.")
         else:
-            which = sample.vial_id if table == Update.VIAL else sample.pk
-            before = self.cells[table][which].setdefault(cell.column, cell)
-            if not (says_the_same(cell.column, cell.text, before.wanted) or says_the_same(cell.column, before.text, cell.wanted)):
-                self.errors.add(cell, f"Row {before.line} says something else about the same {'vial' if table == Update.VIAL else 'record'}: “{before.text[:100]}”.")
+            self.take_cell(sample.vial_id if table == Update.VIAL else sample.pk, cell)
 
     def look(self):
         """Let the forms look at it. First the vials: when it was collected counts for who identified the beetles."""
@@ -365,6 +365,7 @@ def do(load):
         table = _Table(load)
         table.take(json.loads(gzip.decompress(load.content)))
         table.look()
+        notice(table)
     report = load.report | {
         "errors": table.errors.as_report(), "stays": table.stays.as_report(), "older": table.older.as_report(),
         "look_at": _worth_a_look(table.questions), "corrected": table.corrected, "questions": []}
