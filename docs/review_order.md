@@ -2,7 +2,8 @@
 
 Multi-validate and Annotate can list images **most useful first** ("Sort by"), show only the images with one reason
 ("Why review it"), and say on each image why it is worth a look. Images -> Coverage shows how far we are and links into
-that order. The code is `beetles_app/review_order.py` (the rule) and `beetles_app/review_coverage.py` (the page).
+that order, and the game asks players about some of its beetles. The code is `beetles_app/review_order.py` (the rule),
+`beetles_app/review_coverage.py` (the page) and `beetles_app/game_useful.py` (the game).
 
 It only puts images in order. It never names, boxes or validates anything, and "Newest added" stays the first choice on
 both pages.
@@ -75,6 +76,31 @@ the day:
 
 They go by the names people gave, not by IBBI-AI's, and are at most 10 minutes old. An image or a specimen counts once in each
 group, also when two species of the genus are on it.
+
+## In the game
+
+A quarter of the beetles in Naming that nobody has validated come from the top of the order and not by chance: 2 in a batch
+of 10 (`GAME_USEFUL_SHARE`, on the game's Scoring page; 0 turns it off). New players get about 1, as more of their beetles
+are validated ones. The others are picked as before, so a batch is never a row of beetles that are hard to name. The other
+games did not change.
+
+| Who | Gets |
+|---|---|
+| Everybody who plays Naming | Beetles of a genus without a validated photo. A tribe or a subfamily helps there too |
+| Naming experts for the species of a genus (`game_trust.is_proven`) | These, and about as many pests and species with few validated photos of that genus |
+
+- A player gets each of them once, and only one photo of a specimen. A beetle that more than 4 others have had
+  (`GAME_PEER_MAX_OTHERS`) makes room for the next one, also when they skipped it. For a pest or a rare species, only
+  answers that name a species count for this.
+- An expert has named most species of the genus, not only the common ones. In a genus where nobody is one yet, pests and
+  rare species still come by chance.
+- Each kind is picked by itself. IBBI-AI is less sure of a genus it has no photos of. Picked together, by how hard they
+  are, the strongest players would get only those.
+- With a focus, only beetles in the focus.
+- Nothing says that a beetle is one of these before the answer. The review after it does, in one line: "This could be the
+  first checked photo of its genus." It goes by the last night. The word "pest" is a fact, so only players who may open the
+  taxon pages read it.
+- The answers count, score and reach the curators like all others in Naming. Nothing is validated.
 
 ## Who sees what
 

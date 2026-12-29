@@ -15,7 +15,8 @@ Hard beetles go through the easy games first. An unvalidated beetle is hard when
 take it to species, IBBI-AI is unsure of it, or nobody has answered it and IBBI-AI has no confident call (hard_q).
 Similarity leans towards hard beetles (hard_rois); Identification prefers beetles Similarity or a confident IBBI-AI
 has already placed in a subfamily or tribe, and holds hard, unplaced ones back for the easier games while there are
-others (identification_open). So a label is checked in more than one game before anyone names it.
+others (identification_open). So a label is checked in more than one game before anyone names it. The few beetles
+the gallery needs most do not wait (game_useful).
 """
 import random
 import uuid
