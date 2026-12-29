@@ -99,6 +99,8 @@ PARAMS = {
     "samples_name": lambda f, who: {"pk": 999999},
     "samples_load": lambda f, who: {"pk": 999999},
     "samples_load_state": lambda f, who: {"pk": 999999},
+    "samples_edits": lambda f, who: {"pk": 999999},
+    "samples_edits_state": lambda f, who: {"pk": 999999},
     "game_play": lambda f, who: {"mode": "classify"},
     "game_profile": lambda f, who: {"user_id": f["player"]},
     "game_player_expertise": lambda f, who: {"user_id": f["player"]},

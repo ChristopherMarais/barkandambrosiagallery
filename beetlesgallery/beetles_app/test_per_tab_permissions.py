@@ -289,6 +289,7 @@ class PerTabPermissionsTests(PageBehaviourCase):
             ("samples", "browse", areas.SAMPLES_BROWSE, "samples", False),
             ("samples", "names", areas.SAMPLES_NAMES, "samples_names", False),
             ("samples", "compare", areas.SAMPLES_BROWSE, "samples_compare", False),
+            ("samples", "data", areas.SAMPLES_BULK, "samples_data", False),
             ("samples", "data", areas.SAMPLES_LOAD, "samples_data", False),
             ("ai", "identify", areas.AI_IDENTIFY, "tool_classify", True),
             ("ai", "predictions", areas.PREDICTIONS, "upload_predictions", False),
