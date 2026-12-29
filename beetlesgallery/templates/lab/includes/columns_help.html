@@ -1,0 +1,15 @@
+{% comment %}In the window to upload a table: what is in one (TO_EDIT and TO_READ in lab/tables.py). Needs columns_to_edit and columns_to_read: {a column: what it is}.{% endcomment %}
+<details class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600" data-testid="columns-help">
+  <summary class="cursor-pointer font-semibold text-gray-700 hover:text-gray-900">What do the columns mean?</summary>
+  <div class="mt-3 space-y-3 text-xs text-gray-600 [&_code]:break-all">
+    <p>Each row is one sample, by its <code>catalogNumber</code>. An empty cell changes nothing: write <code>CLEAR</code> to empty a field. Columns that you do not need can go.</p>
+    <div class="space-y-1.5">
+      <p class="font-semibold text-gray-800">To edit</p>
+      <ul class="list-disc pl-5 space-y-1">{% for column, what in columns_to_edit.items %}<li><code>{{ column }}</code>: {{ what }}</li>{% endfor %}</ul>
+    </div>
+    <div class="space-y-1.5">
+      <p class="font-semibold text-gray-800">Only to read</p>
+      <ul class="list-disc pl-5 space-y-1">{% for column, what in columns_to_read.items %}<li><code>{{ column }}</code>: {{ what }}</li>{% endfor %}</ul>
+    </div>
+  </div>
+</details>

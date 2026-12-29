@@ -25,7 +25,8 @@ from datetime import date, timedelta
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
-from django.db.models.functions import Lower
+from django.db.models.functions import Lower, Upper
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.functional import cached_property
 from simple_history.models import HistoricalRecords
@@ -244,6 +245,9 @@ class Name(models.Model):
     decided_at = models.DateTimeField(null=True)
     history = HistoricalRecords(no_db_index=["taxon", "decided_by"])   # of what people decided
 
+    class Meta:
+        indexes = [models.Index(Upper("name"), name="lab_name_written")]   # found by what somebody types, whatever the capitals
+
     def __str__(self):
         return self.name
 
@@ -264,7 +268,7 @@ class Identification(models.Model):
     What somebody says that a sample is. One of them counts (is_current) and the earlier ones stay. `taxon` is empty as long as
     the name given is not in our list, and it follows `name` for as long as there is one.
     """
-    sample = models.ForeignKey(Sample, models.CASCADE, related_name="identifications", db_index=False)   # there are two below
+    sample = models.ForeignKey(Sample, models.CASCADE, related_name="identifications", db_index=False)   # it has one below, with a name
     taxon = our_species()
     name = models.ForeignKey(Name, models.PROTECT, null=True, blank=True, related_name="identifications", editable=False)
     scientificName = text("Name as given")   # with its author, the way it was said at the time
@@ -278,7 +282,8 @@ class Identification(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["sample"], condition=Q(is_current=True), name="lab_identification_that_counts")]
-        indexes = [models.Index(fields=["sample"], condition=Q(is_current=False), name="lab_identification_before"),
+        # With all of them in it, not only the earlier ones: for each sample that Undo takes out the database looks here for what still points to it
+        indexes = [models.Index(fields=["sample"], name="lab_identification_sample"),
                    models.Index(fields=["taxon"], name="lab_identification_species")]   # Django itself makes two for a text
 
     def __str__(self):
@@ -321,9 +326,15 @@ class PackedRows(models.Model):
 
 class Load(models.Model):
     """
-    A copy of the lab's database that somebody uploaded: checked first, and loaded when they say so.
+    A file that somebody uploaded: checked first, and loaded when they say so. Either a copy of the lab's database (loading.py), or a
+    table: with what to edit in many samples at once (tables.py), or with new ones (adding.py).
     `content` is what we take from the file. It is there only while the load waits; the file itself is never kept.
     """
+    class Kind(models.TextChoices):
+        COPY = "copy", "Copy of the lab's database"
+        TABLE = "table", "Table"
+        NEW = "new", "New samples"
+
     class State(models.TextChoices):
         CHECKING = "checking", "Checking"
         CHECKED = "checked", "Waiting for you"
@@ -331,14 +342,18 @@ class Load(models.Model):
         LOADED = "loaded", "Loaded"
         DISCARDED = "discarded", "Discarded"
         FAILED = "failed", "Failed"
+        UNDONE = "undone", "Undone"   # a table: its samples say again what they said before, or are gone again
 
+    TABLES = (Kind.TABLE, Kind.NEW)   # each person has one of each kind at a time, and can undo it when it is saved
     OPEN = (State.CHECKING, State.CHECKED, State.LOADING)
     LONG = timedelta(minutes=15)
 
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.COPY)
     file_name = models.CharField(max_length=255)
     state = models.CharField(max_length=10, choices=State.choices, default=State.CHECKING)
     state_since = models.DateTimeField(default=timezone.now)
     report = models.JSONField(default=dict)    # what loading does or did (loading.do)
+    answers = models.JSONField(default=dict)   # what somebody decided before it was loaded: {the key of a question: the answer}
     problem = models.TextField(blank=True)     # why it failed
     content = models.BinaryField(default=bytes)
     by = a_person()
@@ -355,6 +370,17 @@ class Load(models.Model):
         return self.state in (self.State.CHECKING, self.State.LOADING)
 
     @property
+    def says(self):
+        """Its state, for people. A copy is loaded, and what is in a table is saved."""
+        words = {self.State.LOADING: "Saving", self.State.LOADED: "Saved"} if self.kind in self.TABLES else {}
+        return words.get(self.state) or self.get_state_display()
+
+    @property
+    def page(self):
+        """The address of its page."""
+        return reverse("samples_edits" if self.kind in self.TABLES else "samples_load", args=[self.pk])
+
+    @property
     def takes_long(self):
         """Busy for so long that the worker may have stopped halfway."""
         return self.is_busy and timezone.now() - self.state_since > self.LONG
@@ -369,11 +395,11 @@ class Load(models.Model):
 
 class Update(models.Model):
     """
-    One thing that happened, kept for good. At the lab: to one of its rows, as far as a copy that was loaded shows it. Or here,
-    when somebody saved something (editing.py): to a vial with all about its collecting event, or to a beetle in it.
+    One thing that happened, kept for good. At the lab: to one of its rows, as far as a copy that was loaded shows it. Or here
+    (is_here), when somebody saved something (editing.py): to a vial with all about its collecting event, or to a beetle in it.
     A row that is new at the lab gets none: the report of the load counts those, and the row says who entered it and when.
     """
-    VIAL, BEETLE = "vial", "beetle"
+    VIAL, BEETLE = HERE = "vial", "beetle"
     class Kind(models.TextChoices):
         ADDED = "added", "Added"
         UPDATED = "updated", "Updated"
@@ -384,8 +410,8 @@ class Update(models.Model):
     number = models.PositiveIntegerField()         # the lab's number of the row; or the id of our Vial or Sample
     kind = models.CharField(max_length=10, choices=Kind.choices)
     values = models.JSONField(default=dict)        # {the lab's name of a column, or our field: [what it was, what it became]}
-    why = models.TextField(blank=True, default="") # it was removed here
-    load = models.ForeignKey(Load, models.PROTECT, null=True, related_name="updates", db_index=False)   # empty: it happened here
+    why = models.TextField(blank=True, default="") # it was removed here, or updated with a table
+    load = models.ForeignKey(Load, models.PROTECT, null=True, related_name="updates", db_index=False)   # the file that it came with
     by = a_person()   # who saved it here
     once = models.UUIDField(null=True)             # the key of the form that a record was made with: it makes one, not two
     made_at = models.DateTimeField(default=timezone.now)
@@ -396,3 +422,7 @@ class Update(models.Model):
 
     def __str__(self):
         return f"{self.table} {self.number}: {self.get_kind_display()}"
+
+    @property
+    def is_here(self):
+        return self.table in self.HERE

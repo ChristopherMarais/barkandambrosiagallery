@@ -21,6 +21,13 @@ def said(page):
     return " ".join(html.unescape(words(page.content.decode())).replace(" .", ".").replace(" ,", ",").split())
 
 
+def without_tips(page):
+    """What somebody reads who does not open the panel behind the info button."""
+    text = page.content.decode()
+    page.content = (text.partition("<dialog")[0] + text.partition("</dialog>")[2]).encode()
+    return said(page)
+
+
 def between(page, testid):
     """What the card with this data-testid says."""
     return " ".join(html.unescape(words("<" + page.content.decode().partition(f'data-testid="{testid}"')[2].partition("</article>")[0])).split())
@@ -45,12 +52,11 @@ class TopTests(ReadingCase):
     def test_where_when_and_who_are_under_the_title(self):
         make_sample(id=1, vial=12, locality="Old Mill", county="Clay", country="Freedonia", eventDate="2017-06-14", recordedBy="Doe, Jane")
         make_sample(id=2, vial=12)
-        page = said(self.vial(self.reader))
-        self.assertIn("Vial 12 Old Mill, Clay, Freedonia, 14 Jun 2017, Doe, Jane 2 samples in this vial.", page)
+        self.assertIn("Vial 12 Old Mill, Clay, Freedonia, 14 Jun 2017, Doe, Jane 2 samples in this vial.", without_tips(self.vial(self.reader)))
 
     def test_a_pin_says_the_same_and_that_it_is_not_in_a_vial(self):
         make_sample(id=7, country="Freedonia", eventDate="2017")
-        self.assertIn("Record 7 Freedonia, 2017 Not in a vial.", said(self.get(self.reader, "samples_record", 7)))
+        self.assertIn("Record 7 Freedonia, 2017 Not in a vial.", without_tips(self.get(self.reader, "samples_record", 7)))
 
     def test_nothing_written_down_leaves_no_empty_line(self):
         make_sample(id=1, vial=12)
@@ -188,15 +194,18 @@ class PhotoTests(ReadingCase):
         page = self.vial(self.editor)
         self.assertContains(page, 'data-testid="for-a-photo"')
         self.assertContains(page, "Vial_12")
-        self.assertNotContains(self.vial(self.reader), "for-a-photo")
+        for sign in ("for-a-photo", "about-photos"):
+            self.assertNotContains(self.vial(self.reader), sign)
         for user, where in ((self.editor, ""), (person("uploader", SAMPLES_BROWSE, UPLOAD), " Type it in the column “depicts_specimen” when you upload images."),
                             (person("annotator", SAMPLES_EDIT, ANNOTATE), " Type it in Annotate."),
                             (self.superuser, " Type it in the column “depicts_specimen” when you upload images, or later in Annotate.")):
             page = self.vial(user)
-            self.assertIn(f"A photo appears here when its specimen ID is Vial_12.{where} Collecting event", said(page).replace(" .", "."), user)
+            tip = page.content.decode().split('data-testid="about-photos"')[1].split("</div>")[0]
+            self.assertIn("Specimen ID for photos: Vial_12", said(page), user)
+            self.assertEqual(" ".join(words(f"<div{tip}").split()).replace(" .", ".").replace(" ,", ","),
+                             f"Images A photo appears here when it has the specimen ID that stands under “Images”.{where}", user)
             for address, there in ((reverse("images_data"), "upload" in where), (reverse("tool_annotate"), "Annotate" in where)):
-                part = page.content.decode().split('data-testid="for-a-photo"')[1].split("</p>")[0]
-                self.assertEqual(f'href="{address}"' in part, there, (user, address))
+                self.assertEqual(f'href="{address}"' in tip, there, (user, address))
 
 
 class PinTests(ReadingCase):

@@ -121,7 +121,7 @@ class NewVialTests(AddPageCase):
         self.send(county="Clay")
         self.assertEqual(self.problems(), dict.fromkeys(("country", "eventDate", "recordedBy", "scientificName", "individualCount"), EMPTY))
         self.assertContains(self.page, "Save again to leave it empty.", count=5)
-        self.assertNotContains(self.page, "keep what you wrote")
+        self.assertNotContains(self.page, "Save again to keep")
         self.send(country="Norway")
         self.assertSaved("Saved as vial 1. Write this number on it.")
         sample = Sample.objects.get()
@@ -233,7 +233,7 @@ class OneLikeItTests(AddPageCase):
 
     def test_what_is_the_same_is_filled_in(self):
         form = self.add_page(self.there)
-        self.assertContains(self.page, "From the same collecting event as vial 5, for as long as you change nothing about that.")
+        self.assertContains(self.page, "From the same collecting event as vial 5.</p>")
         self.assertEqual({name: form.initial[name] for name in ("country", "locality", "preparations", "identifiedBy", "numbered")},
                          {"country": "Norway", "locality": "Old Mill", "preparations": "pinned", "identifiedBy": "Roe, Rick", "numbered": "next"})
         self.assertNotContains(self.page, "on the left")

@@ -17,7 +17,7 @@ from beetlesgallery.beetles_app.models import AreaGrant
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 
 from . import table
-from .models import LONG_AGO, Event, Identification, Sample, Vial
+from .models import LONG_AGO, Event, Identification, Load, Sample, Vial
 from .test_tables import DARWIN_CORE
 from .testing import make_sample, make_species, person
 from .visible import visible_samples
@@ -29,14 +29,14 @@ def sheets(data):
 
 
 def rows_in(data):
-    """The samples in the file as {column: value}, without what is empty."""
+    """The samples in the file as {column: value}, without what is empty, and without when it was made: that is the same for all of them."""
     header, *rows = sheets(data)["Samples"]
-    return [{column: value for column, value in zip(header, row, strict=True) if value is not None} for row in rows]
+    return [{column: value for column, value in zip(header, row, strict=True) if value is not None and column != "downloadedOn"} for row in rows]
 
 
-def table_of(*samples):
+def table_of(*samples, when=datetime(2026, 12, 28, 14, 3, 12, 999_999, tzinfo=dt_timezone.utc)):
     out = io.BytesIO()
-    table.write_table(out, samples, lambda sample: f"page of {sample.pk}")
+    table.write_table(out, samples, lambda sample: f"page of {sample.pk}", when)
     return out.getvalue()
 
 
@@ -70,6 +70,17 @@ class WhatIsInItTests(TestCase):
     def test_a_sample_that_says_nothing(self):
         sample = make_sample(public=False)
         self.assertEqual(rows_in(table_of(sample)), [{"catalogNumber": sample.pk, "public": "no", "link": f"page of {sample.pk}"}])
+
+    def test_when_it_was_made(self):
+        """Never too late: what was updated after it is not in it (tables.py)."""
+        header, *rows = sheets(table_of(make_sample(), make_sample()))["Samples"]
+        self.assertEqual([dict(zip(header, row))["downloadedOn"] for row in rows], ["2026-12-28 14:03:12 UTC"] * 2)
+        before = timezone.now()
+        self.assertTrue(before <= table.moment() <= timezone.now())
+        load = Load.objects.create(state=Load.State.LOADING, state_since=before - timedelta(minutes=2))
+        self.assertEqual(table.moment(), load.state_since)   # what it updates has a time already, and is not here yet
+        Load.objects.update(state_since=before - timedelta(hours=1))   # it has stopped halfway
+        self.assertTrue(before <= table.moment())
 
     def test_a_name_that_is_not_in_our_list(self):
         row, = rows_in(table_of(make_sample(scientificName="Novus ignotus Nemo", verbatimIdentification="N. ignotus")))

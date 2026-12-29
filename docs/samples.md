@@ -10,13 +10,15 @@ when and by whom it was collected. The samples are not public. Only people a sup
 | Browse samples | The section, with the samples that are public |
 | See private samples | Also the samples that are not public, and the lab notes. Includes browsing |
 | Download samples | What a search finds as a table for Excel. Includes seeing private samples, because it has all that is said about them |
-| Edit samples | Add, correct, move and remove samples. Includes seeing private samples |
+| Edit samples | Correct, identify again and remove samples, and from the switch day on also add and move them. Includes seeing private samples |
+| Edit many samples | Add or edit many of them at once with a table, or with one new value for all that a search finds, and undo that. Includes editing and downloading samples |
 | Decide names | The page Names: say once which of our species a name of the lab is, for all samples with it. Shows the names of private samples too, and how many there are, but not those samples. Comes with none of the others, and none of them comes with it |
 | Load samples | Load a copy of the lab's database, and take all samples out as a file. Includes downloading and seeing private samples, because those files have all of them |
 
 - Only a superuser can give these, one person at a time. They cannot be opened to every account, and an access request
   cannot give them.
-- Taking a switch away from somebody takes away what includes it: without browsing there are no private samples either.
+- Taking a switch away from somebody takes away what includes it: without browsing there are no private samples either, and without
+  editing or downloading nobody edits many samples at once.
 - Somebody without "See private samples" gets no hint that there are more: a private sample is left out of lists,
   searches, links and numbers. The list tells them that they see the samples that are public and whom to ask for the others, whether
   there are any or not.
@@ -28,6 +30,9 @@ when and by whom it was collected. The samples are not public. Only people a sup
   too. Whoever can open the folder with the backups can read those.
 
 In the code: whatever shows samples starts at `visible_samples(user)` in `beetlesgallery/lab/visible.py`.
+
+How a page works stands behind its info button and not on the page itself: `{% info "How Names works" %}` in
+`lab/templatetags/lab_info.py`, for the tips that this person can use. On the page is only what somebody has to know there.
 
 ## Finding samples
 
@@ -55,7 +60,7 @@ list is shown as it was given, marked "not in our list".
   sample counts when its own period overlaps, and a day that cannot be read gives the reason, no list and no file), with
   images here or without, and with "See private samples" "Public": not public, or not yet but from a later day
   (`?private=1`, `?private=later`), and only the removed ones. With "Edit samples" "Only what I entered or updated"
-  (`?mine=1`). What they offer is only what the person may see. The name of a species in our list finds that species with its
+  (`?mine=1`), and from the page of an uploaded table what it added or updated (`?table=12`). What they offer is only what the person may see. The name of a species in our list finds that species with its
   subspecies, and not another one that begins the same; a part of a name finds everything with those letters.
 - **Countries and states** have more than one name: "Papua New Guinea" and "PNG", "Jiwaka" and "Jiwaka Province". Each is in its filter
   once, the way that most samples have it, and finds all of them (`written.meaning`).
@@ -159,13 +164,15 @@ about samples.
 
 ## Editing samples
 
-Samples are edited here from the **switch day** on. Until then the lab enters them at its own site. Every copy of its database
-that is loaded makes all samples here again, so nobody can edit them before that day.
+What is written about a sample can be corrected here at any time. New samples are entered at the lab's own site until the **switch
+day**. Before that day nobody can add or move a sample here, or give a vial another number, so that no number is used twice. What was
+edited here stays when a copy of the lab's database is loaded: see "When both sides were edited".
 
-A superuser decides when it is, in Samples, Data, "Switch day". From that moment on, no copy of the lab's database is loaded any
-more, and new numbers go on from those of the lab. It can be undone as long as nobody has saved anything here.
+A superuser decides when the switch day is, in Samples, Data, "Switch day". From that moment on, no copy of the lab's database is loaded
+any more, samples are entered here, and new numbers go on from those of the lab. It can be undone as long as nobody has added or moved a
+sample here, or given a vial another number.
 
-People with "Edit samples" then have these buttons on the page of a vial:
+People with "Edit samples" have these buttons on the page of a vial:
 
 | Button | What it is for |
 |---|---|
@@ -199,7 +206,7 @@ People with "Edit samples" then have these buttons on the page of a vial:
   box.
 - **A species with a typing error** is found too, also when it is only half typed ("Xylborus aff"). The page says that nothing was
   found, and what is written almost like it. That was tried with one typing error in 800 of our names: 99 in 100 were found.
-- **Nothing gets lost.** Enter goes to the next box, and Ctrl and Enter saves; the bar with the buttons says so. That bar is always in
+- **Nothing gets lost.** Enter goes to the next box, and Ctrl and Enter saves. The bar with the buttons is always in
   view, and lists what still needs an answer. Before a form is sent, the page asks whether the site is there and whether the person is
   still logged in (`/samples/ready/`). As soon as a suggestion does not come because they are not, the page says that too. Who logs in
   again in another tab can go on where they were.
@@ -221,8 +228,8 @@ People with "Edit samples" then have these buttons on the page of a vial:
   - coordinates that are more than 10 km from where this place was so far, or more than 300 km from everything else in the state;
   - the number of a vial that is on images already, when all of these show another species than what is in the vial;
   - a project that is not there yet;
-  - a species name that is not in our list, or two of them in one box. A name that waits for a decision already is only asked about
-    when there is something in our list that it can be;
+  - a species name that is not in our list, or of which only the genus is, and two names in one box. A name that waits for a decision
+    already is only asked about when there is something in our list that it can be;
   - a beetle that was identified before it was collected, more females and males than beetles, a sex that we cannot read, and more than
     500 beetles of one kind in a vial.
 
@@ -256,8 +263,8 @@ dates and coordinates. A new field of a table goes in one of the forms; a test f
 
 ### Adding samples
 
-The same people have "Add a vial" in Samples, Browse, and on the page of a vial "Add a beetle" (another kind in the same vial) and
-"Add a vial like this". The forms are the ones for editing, with the same questions about what looks like a mistake.
+From the switch day on, the same people have "Add a vial" in Samples, Browse, and on the page of a vial "Add a beetle" (another kind in
+the same vial) and "Add a vial like this". The forms are the ones for editing, with the same questions about what looks like a mistake.
 
 - **One like this.** It is from the same collecting event, and what nearly all vials from one event have in common is filled in: the
   project, the host, how and where it is kept, who it belongs to, whether it is public, and who identified it and when. The species,
@@ -283,11 +290,14 @@ The same people have "Add a vial" in Samples, Browse, and on the page of a vial 
 - **Sent twice, added once.** Every form has a key, and `lab_update.once` keeps it. That it is saved already is the first thing that
   the page says then, before anything else that could be wrong.
 
+For many new samples in one go, see "A table with new samples" below.
+
 In the code: `new_vial`, `new_beetle` and `add` in `editing.py`, and `NewForm` in `forms.py`.
 
 ### Moving and removing samples
 
-The same people have "Move to another vial or a pin" and "Remove" on the page of a vial, under "More" of a beetle.
+The same people have "Remove" on the page of a vial, under "More" of a beetle, and from the switch day on also "Move to another vial or a
+pin".
 
 - **Move.** To a vial that is there, to a new one with the next free number, or out of the vial, to a pin or a slide. Of a vial that
   is there, the page first says what is in it and what becomes different for this beetle: another collecting event, and whether it
@@ -310,23 +320,119 @@ The same people have "Move to another vial or a pin" and "Remove" on the page of
 - **While somebody has a page open for it.** When the beetle was removed in the meantime, the page says so before it saves anything,
   and all that they typed is still there. When it was moved, that goes for a page about the vial (to edit it, to add a beetle to it, or
   to add a vial like it): it stays about that vial, wherever the beetle is now, and says which one to open again. What is typed about
-  the beetle itself goes along with it.
+  the beetle itself goes along with it. When the table that a sample came with was undone, the sample is gone. Then nothing can be saved,
+  and the page has all that they typed, to copy it.
 
 In the code: `move`, `remove` and `put_back` in `editing.py`, and `MoveForm` and `RemoveForm` in `forms.py`. `visible_samples` leaves
 the removed ones out, unless a page asks for them: `visible_samples(user, removed=True)`.
 
+### Many samples at once
+
+People with "Edit many samples" have three ways to do this. The two for samples that are here already work before the switch day too:
+
+| Way | Where | What it does |
+|---|---|---|
+| A table with new samples | Samples, Data, "Add many samples", from the switch day on | Each row adds one kind of beetle: in a new vial, in one that is here already, or on a pin |
+| A table with edits | Samples, Browse, "Download", and then Samples, Data, "Edit many samples" | Each sample gets what the table says about it, after somebody has edited that in Excel |
+| One new value for all | Samples, Browse, "Edit all", after a search or a filter | One field gets the same new value in all samples of the list, or is emptied |
+
+First the page says what would be added or updated. Nothing is saved before somebody presses Save there, and "Undo" takes it back.
+For both kinds of tables:
+
+- **Which columns.** Those that nobody needs can go, and their order does not matter. A column is known by its name in the download, by
+  what the field is called on the pages, and by its name at the lab. What is not used is listed: columns that there are not, and what is
+  written in columns that are only to read, such as `taxonID` or `enteredBy`.
+- **Which files.** `.xlsx`, `.csv` or another text with a tab or a semicolon between the cells, also zipped, and up to 50 000 rows.
+- **What people see in Excel is not always what is in the file.** Merged cells are refused, because only the first of them says something.
+  So is a row with more cells than there are headings (in a `.csv`, a text with a comma needs quotation marks), and a ditto mark. Hidden
+  rows are read like all others, other sheets are not, and an old `.csv` does not say how its letters are written: then the page says how
+  it was read. Letters that nobody can see, such as a soft hyphen, are left out.
+- **A vial has one of everything.** What is said about a vial or its collecting event goes for every beetle in it, so one row that says
+  it is enough. Two rows that say different things about it are a mistake.
+- **Mistakes.** The forms look at every value as if somebody had typed it there. What a form refuses stops the whole table, and the page
+  says in which rows that is and what it could be instead.
+- **Worth a look.** What a form would only ask about is saved as it is, and listed. So is what looks wrong next to the other rows: a
+  name that most of them write another way, or a value that goes up by one from row to row, because Excel does that when somebody drags
+  a cell down.
+
+Checking and saving run in the background, like loading a copy. For a few hundred samples each takes a few seconds, for all samples of the
+lab half a minute to two minutes. Nobody else can save a sample just then. Of each person one table of each kind at a time waits to be
+saved.
+
+Everybody with this switch can open all tables, and undo them. Data lists the ones that wait and the last 20, and the "Updates" of a vial
+lead to the table that something came with, however old that is.
+
+In the code: `tables.py` finds what is different and saves it, and `adding.py` does that for new samples. `sheets.py` reads the files,
+`cells.py` knows the columns, `judging.py` lets the forms look at the values, `noticing.py` looks at the rows next to each other, and
+`undoing.py` takes a table back. Each update knows the table that it came from (`lab_update.load`).
+
+#### A table with edits
+
+- **Which rows.** Each row is one sample, by its record number (`catalogNumber`), or when that column is not there, by its vial number.
+  Rows that nobody needs can go. The number of a vial is not edited in a table: that is "Move".
+- **Only what is different counts.** A cell that still says what is here changes nothing, also when Excel has turned it round (a day, a
+  number, TRUE). Nor does an empty cell: `CLEAR`, in capitals, empties a field. "clear" is a word like any other: a sky can be clear.
+- **Other vials from the same event.** The page asks whether they get what is new about it too, or the vials in the table get an event of
+  their own.
+- **A corrected name, or identified again.** When only the name is new, it is a correction. When `identifiedBy` or `dateIdentified` is
+  new too, somebody looked at the beetle again: then the identification before stays, as with "Identify again".
+- **What somebody else has updated since.** `downloadedOn` says when the table was made. What another person has updated in a field after
+  that stays, and the page lists what the table says there. Without that column nobody can tell, and the page says so.
+- **Undo** gives each field what it said before, as long as it still says what the table made of it. What somebody has updated since stays,
+  and is listed.
+
+#### A table with new samples
+
+The window has an empty table for Excel. Its columns are in the order of the forms, first those that people often fill in, and beside each
+cell stands what to write in it. Texts stay the way somebody types them there: "1-2" does not become a day.
+
+`vialNumber` says where a beetle goes:
+
+| In the cell | Where |
+|---|---|
+| Nothing, "new", "next" or "new tube" | In a new vial, with the next free number. Each such row is a vial of its own |
+| "new 1", "new A" or "new trap 3" | In the same new vial as the other rows that say so |
+| 4711 | In the vial with that number. When it is not here yet, it is a new one |
+| "pin", "slide" or "none" | On a pin or a slide, without a number. Each such row is one of its own |
+
+- **Numbers** are given when the table is saved, in the order of the rows, because somebody else can add a vial after the check. The page
+  has them then, and "Open in Browse" shows the new samples (`?table=12`), also to download and print. "new 41" is not a number: the page
+  asks to look at it when it could be meant as one, because it is above the highest so far.
+- **A vial that is here already** gets another beetle. Whatever else a row says about that vial has to be the same as here: to correct it
+  is an edit.
+- **What is still empty**, such as the country or the day, is listed under "Worth a look", like the form asks for it. Who a new vial belongs
+  to is filled in the way that most vials here have it, unless the table says it. `CLEAR` leaves that empty.
+- **The same file again.** People go on with the file of last week, with new rows at the end. Rows that are here already are left out, also
+  after somebody has written the numbers of the vials into them, or corrected or removed such a sample here. To add one all the same, write a
+  remark in it.
+- **A corrected file.** When new rows are nearly the same as those of a table that is saved already, the page asks whether they are new
+  samples. If not, what is wrong would stay next to what is right: undo the earlier table first, or correct those samples. It compares them
+  with the table that other rows of the file are from, and with those of the last 30 days that have the same name ("catches (1)" and
+  "catches_v2" are "catches" too) or that the same person uploaded. For the last of these, 8 in 10 rows have to be alike: next week's
+  catches from the same traps look much like those of this week.
+- **Undo** takes the samples out again, with all that is said about them. Their numbers are not given to other vials, because they can be
+  written on the vials by now. The page says which ones that are: who writes them into the corrected table gets the same ones again.
+- **What somebody has updated since** stays when the table is undone, with all that is in the same new vial, and the table stays saved. Its
+  page has a button to remove those samples as well. That is the usual "Remove", so each of them can be put back.
+- **The lab's old site.** When a file for it was loaded there before a table is undone, the samples have to be deleted there by hand.
+
+Every new sample keeps the key of its row (`lab_update.once`), made of all that the row says. That is how the same row is known again.
+
 ## Loading a copy of the lab's database
 
-Until the switch day (see above) the samples come from the lab's own database. Samples, Data, "Load samples" takes an SQLite file
-of it, up to 95 MB.
+Until the switch day (see above) the samples come from the lab's own database. Samples, Data, "Load samples" takes a copy of it, up to
+95 MB: a dump of the old site's database (`.sql`, the way mysqldump, MariaDB or phpMyAdmin write one), or an SQLite file. Both can be
+zipped (`.zip` or `.gz`).
 
 1. **Choose the file.** Only our tables and columns are taken out of it. The lab's passwords and email addresses are not
-   copied, and the file itself is not kept: it is in memory while it comes in, never on the disk.
+   copied, and the file itself is not kept: it is in memory while it comes in, never on the disk. A dump is read and never run
+   (`dump.py`), and one that ends halfway is refused.
 2. **Look at the check.** For every table: how many rows are new, updated, gone or back, and which fields are updated in
    how many samples. Below that: how many samples get an entry of our species list, and how many names somebody has to
    decide about. Nothing is loaded yet. There is a warning when the file is older than the samples here, when more than
    1 in 100 samples are missing from it, when more than 1 in 5 would be updated, and when the lab has a new column.
-3. **Load or discard it.** Loading does all of it or nothing. It compares again, in case something was updated in between.
+3. **Answer the questions**, when the lab and somebody here have updated the same field (see "When both sides were edited").
+4. **Load or discard it.** Loading does all of it or nothing. It compares again, in case something was updated in between.
 
 A new file takes the place of one that is still waiting for an answer.
 
@@ -345,6 +451,29 @@ A new file takes the place of one that is still waiting for an answer.
   minute to read it. The lab's copy is far from all three (`LONGEST`, `MOST` and `SECONDS` in `loading.py`).
 - When the check or the load stops with an error, a report goes to Sentry (`docs/sentry.md`). It says where in the code that was
   and which error, without its text: that could have something of a private sample in it.
+
+### When both sides were edited
+
+Until the switch day the lab works at its own site while people here correct what is written about its samples. A new copy brings what is
+new at the lab, and keeps what was edited here, field by field:
+
+| In the new copy | Edited here | What it says from then on |
+|---|---|---|
+| The same as in the copy before | Yes | What was edited here |
+| Something new | No | What is new at the lab |
+| Something new | Yes | What a person chooses before the copy is loaded |
+
+- What a beetle is, who said so and when belong together: that is one choice.
+- The same update in many samples is asked about once. The page has at most 200 questions at a time, and buttons to give all of them the
+  same answer.
+- When the lab and somebody here wrote the same, there is nothing to choose, also when it is written with other capitals or spaces.
+- What was edited about a vial goes along with its beetles, also when the lab has given them another number. When the lab has put them in
+  different vials that were there already, it does not count any more, and the page lists it. It is still under "Updates" of the first beetle.
+- Removed here, or put back here: that stays too. A beetle that somebody here looked at again keeps that next to what the lab says.
+- The answers are in the history of each sample, with who gave them.
+
+In the code: `merging.py`. It reads the lab's row of the copy before once more with the rules of now, so a new rule or another way of
+writing is not taken for something that the lab has updated.
 
 ### What becomes of a row of the lab
 
@@ -390,6 +519,8 @@ with the name, in `lab_name`, and all samples with that name follow. Our own lis
 | Almost the same: another ending, a typing error, or another genus of the same tribe | A person decides |
 | Nothing | A person decides. The only suggestion is the group that the lab has it in |
 
+A comma or a semicolon around a word, a full stop behind a whole word and letters that nobody can see are no part of a name.
+
 **Samples, Names** has these names in three lists: To decide, Decided and Found. It takes the switch "Decide names", and works as
 soon as a copy is loaded, also before the switch day.
 
@@ -432,6 +563,8 @@ its own, because a file gets around more easily than a page.
 - `scientificName` is the accepted name of our species list with its author. A name that is not in the list is written as it was
   given, and then `taxonID` is empty.
 - It has what a sample is said to be now. The earlier identifications are in the Darwin Core Archive.
+- `nameAsGiven` is what somebody said that it is, and the column to edit. `public` is yes, no, or the day from which it is.
+- `downloadedOn` is when the table was made, in UTC. It can be edited and uploaded again: see "Many samples at once".
 - A number is a number. Everything else is a text, also when it looks like a formula, a link or a date.
 - Samples that were removed are in it only when the list shows those.
 
@@ -473,10 +606,12 @@ What goes in which column (`darwin_core.py`; a new field is not exported until i
 
 ## The lab's old site
 
-After the switch day nobody enters samples at the lab's own site any more, but people can go on looking things up there. To bring
-it up to date, Samples, Data, "The lab's old site" downloads a file with everything that was added, updated or removed here since
-the switch day. It is for the people with "Load samples". Before the switch day the button is not there: until then the old site has
-all samples.
+Samples, Data, "The lab's old site" downloads a file with everything that was added, updated or removed here and that the lab's own site
+does not have. It is for the people with "Load samples".
+
+- **Before the switch day** the lab works at its own site, and gets there what was corrected here. The next copy of its database then has
+  that too, so nobody has to choose. Until that day the file adds no species to the lab's list: the lab goes on counting there.
+- **After the switch day** nobody enters samples there any more, but people can go on looking things up.
 
 **Loading it.** The file is SQL for the lab's own database (MariaDB or MySQL), so somebody who can reach that database has to do it:
 
@@ -491,7 +626,7 @@ before somebody decided about it, and a vial that was not public yet. Load the n
 
 **What is in it.** It has private samples and lab notes, so it is not to be passed on.
 
-- Only what somebody touched here. A sample that nobody touched since the switch day is not in the file.
+- Only what somebody touched here. A sample that says the same here as in the last copy of the lab's database is not in the file.
 - What the lab wrote stays the way the lab wrote it, as long as it says the same as what is here: "unknown", `2017-06-00`, two
   spaces, a place that is not on Earth. Only what is different becomes what the gallery says.
 - A sample that was added here has the record number that it has here. "Last updated by" is `gallery`.
@@ -533,11 +668,12 @@ The section is its own Django app, `beetlesgallery/lab/` (`models.py`):
 | `lab_name`, `lab_historicalname` | A name in the lab's own species list, or one that somebody typed here, which entry of ours it is, and who said so |
 | `lab_project` | A project of the lab |
 | `lab_packedrows` | Up to 50 rows of the lab's own database, exactly as they last came. The tables above are made from these |
-| `lab_load`, `lab_update` | Which files were loaded, and everything that was updated, at the lab and here, with what it was before |
+| `lab_load`, `lab_update` | Which copies and tables were uploaded, and everything that was updated, at the lab and here, with what it was before |
 | `lab_switchday` | Since when samples are entered here. One row, or none |
 
 Two numbers matter. The **vial number** is written on the vial (`Vial_12` on an image). The **record number** belongs to one
-kind of beetle (`UFFE 34` on an image): it is the id of the sample, and part of its permanent ID. Neither is ever used again.
+kind of beetle (`UFFE 34` on an image): it is the id of the sample, and part of its permanent ID. Neither is ever given to something else,
+also when a table with new samples is undone.
 
 Rules for these tables:
 

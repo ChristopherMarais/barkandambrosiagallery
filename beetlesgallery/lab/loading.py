@@ -4,10 +4,10 @@ Loading a copy of the lab's database (docs/samples.md), in three steps:
 1. receive(): take what we keep out of the file. Nothing else in it is read, so the lab's passwords and email addresses
    get no further than the upload, and the file itself is not kept.
 2. check(): say what loading would do. It does all of it, writes down what happened, and undoes it.
-3. bring_in(): do it, once somebody has said so. All of it or nothing.
+3. bring_in(): do it, once somebody has said so (say_yes). All of it or nothing.
 
-do() is the work for both: it brings our copy of the lab's rows (rows.py) up to date, and makes the samples from them again.
-Nothing the lab ever had is deleted: a row that is gone there is marked.
+do() is the work for both: it brings our copy of the lab's rows (rows.py) up to date, makes the samples from them again, and puts back
+into them what was edited here (merging.py). Nothing the lab ever had is deleted: a row that is gone there is marked.
 """
 import gzip
 import io
@@ -16,6 +16,7 @@ import logging
 import sqlite3
 import time
 from collections import Counter
+from copy import copy
 from itertools import chain, islice
 
 from django.conf import settings
@@ -25,8 +26,9 @@ from django.utils import timezone
 
 from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 
-from . import locking
+from . import dump, files, locking
 from .at_the_lab import OF_THE_NAME, OF_THE_SAMPLE, PROJECT_NAMES, RECORDS, TABLES, WHOLE_NUMBERS, Reader, letters, whole
+from .merging import HERE, LAB, EditedHere, unanswered
 from .models import Event, Identification, Load, Name, Project, Sample, SwitchDay, Update, Vial
 from .names import OurNames, look_up_all, settle
 from .rows import Row, all_rows, put_rows, rows_with
@@ -43,51 +45,46 @@ MOST = 300_000_000                    # letters in all that is taken
 SECONDS = 60                          # to read it
 
 
-class Unusable(Exception):
-    """The file cannot be loaded. The text is for the person who uploaded it."""
+class Unusable(files.Unknown):
+    """The file cannot be loaded. A `report` says more."""
 
-    def __init__(self, text):
+    def __init__(self, text, report=None):
         super().__init__(text.replace("\0", " ")[:300])   # it can have a value of the file in it
+        self.report = report
 
 
 # 1. Take what we keep out of the file
 
-def receive(name, data, user):
-    """A file with the lab's database (its name and its bytes): keep what we need and put the check in the queue."""
+def receive(name, data, user, kind=files.SQLITE):
+    """
+    A file with the lab's database, its name and what files.opened() says about it: keep what we need and put the check in the queue. Says
+    Unusable when there is nothing to keep.
+    """
     if settings.STAGING:
         raise PermissionDenied("The lab's samples never go to the staging site.")
-    load = Load(file_name=name[:255], by=user)
-    try:
-        load.content, load.report = take(data)
-    except Unusable as problem:
-        load.state, load.problem = Load.State.FAILED, str(problem)
-        load.save()
-        return load
+    content, about_it = take(data, kind)
     with transaction.atomic():
-        for waiting in Load.objects.filter(state__in=(Load.State.CHECKING, Load.State.CHECKED)).values_list("pk", flat=True):
-            Load.move(waiting, (Load.State.CHECKING, Load.State.CHECKED), Load.State.DISCARDED)   # one waits at a time
-        load.save()
+        waiting = (Load.State.CHECKING, Load.State.CHECKED)
+        for pk in Load.objects.filter(kind=Load.Kind.COPY, state__in=waiting).values_list("pk", flat=True):
+            Load.move(pk, waiting, Load.State.DISCARDED)   # one waits at a time
+        load = Load.objects.create(file_name=name[:255], by=user, content=content, report=about_it | {"zone": timezone.get_current_timezone_name()})
     from .tasks import check_load_task
     transaction.on_commit(lambda: check_load_task.delay(load.pk))
     return load
 
 
-def take(data):
-    """What we keep of an SQLite file with the lab's database, packed, and what to know about the rest of it."""
-    if not data.startswith(b"SQLite format 3\0"):
-        raise Unusable("This is not an SQLite database.")
-    if data[18:20] == b"\2\2":   # it says that new values go to a second file first (WAL), and then SQLite does not open it in memory
-        data = data[:18] + b"\1\1" + data[20:]
-    copy, stop_at = sqlite3.connect(":memory:"), time.monotonic() + SECONDS
+def take(data, kind=files.SQLITE):
+    """What we keep of a copy of the lab's database, packed, and what to know about the rest of it."""
+    stop_at, there = time.monotonic() + SECONDS, None
     try:
-        copy.deserialize(data)
-        copy.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, LONGEST)
-        copy.set_progress_handler(lambda: time.monotonic() > stop_at, 100_000)   # yes: stop
-        for rule in ("trusted_schema = OFF", "ignore_check_constraints = ON"):   # nothing in somebody's file gets to run
-            copy.execute(f"PRAGMA {rule}")
-        if copy.execute("PRAGMA quick_check(1)").fetchone()[0] != "ok":
+        there, more = dump.read(data, SECONDS) if kind == files.DUMP else (_of_sqlite(data), {})
+        there.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, LONGEST)
+        there.set_progress_handler(lambda: time.monotonic() > stop_at, 100_000)   # yes: stop
+        if kind == files.SQLITE and there.execute("PRAGMA quick_check(1)").fetchone()[0] != "ok":
             raise Unusable("The file is damaged. Please make the copy again.")
-        return pack(copy), about(copy)
+        return pack(there), about(there) | more
+    except dump.Unreadable as problem:
+        raise Unusable(str(problem)) from problem
     except sqlite3.DataError as error:
         raise Unusable("There is a value in the file that is too long.") from error
     except sqlite3.DatabaseError as error:
@@ -95,7 +92,19 @@ def take(data):
             raise Unusable("It takes too long to read the file.") from error
         raise Unusable("The file is damaged. Please make the copy again.") from error
     finally:
-        copy.close()
+        if there:
+            there.close()
+
+
+def _of_sqlite(data):
+    """An SQLite file as a database in memory. Nothing in somebody's file gets to run."""
+    if data[18:20] == b"\2\2":   # it says that new values go to a second file first (WAL), and then SQLite does not open it in memory
+        data = data[:18] + b"\1\1" + data[20:]
+    there = sqlite3.connect(":memory:")
+    there.deserialize(data)
+    for rule in ("trusted_schema = OFF", "ignore_check_constraints = ON"):
+        there.execute(f"PRAGMA {rule}")
+    return there
 
 
 def pack(copy):
@@ -155,15 +164,20 @@ def check(pk):
         return
     try:
         with transaction.atomic():
-            report = do(load)
+            report = work(load)
             transaction.set_rollback(True)
+        content = {"content": load.content} if load.kind in Load.TABLES else {}   # of a table that is only what is needed of it now
+        Load.move(pk, [Load.State.CHECKING], Load.State.CHECKED, report=report, **content)
     except Unusable as problem:
-        Load.move(pk, [Load.State.CHECKING], Load.State.FAILED, problem=str(problem))
+        _failed(load, problem)
     except Exception:
         logger.exception("Checking load %s stopped", pk)
         Load.move(pk, [Load.State.CHECKING], Load.State.FAILED, problem="The check stopped with an error.")
-    else:
-        Load.move(pk, [Load.State.CHECKING], Load.State.CHECKED, report=report)
+
+
+def _failed(load, problem):
+    report = {"report": problem.report} if problem.report else {}
+    Load.move(load.pk, [load.state], Load.State.FAILED, problem=str(problem), **report)
 
 
 def warnings_about(report, here):
@@ -185,15 +199,42 @@ def warnings_about(report, here):
 
 # 3. Do it
 
+def say_yes(pk, answers, by):
+    """
+    Somebody wants to load it, with these answers to what it asks: {the key of a question: one of its choices}. Says how many questions are
+    still open: then the answers are kept, and it goes on waiting. None when it does not wait for anybody.
+    """
+    with transaction.atomic():
+        load = Load.objects.defer("content").select_for_update().filter(pk=pk, state=Load.State.CHECKED).first()
+        if load is None:
+            return None
+        for question in load.report.get("questions", ()):
+            if answers.get(question["key"]) in question.get("choices", (HERE, LAB)):
+                question["answer"] = load.answers[question["key"]] = answers[question["key"]]
+        after = Load.State.CHECKED if (still_open := unanswered(load.report)) else Load.State.LOADING
+        Load.move(pk, [Load.State.CHECKED], after, by=by, answers=load.answers, report=load.report)
+        if not still_open:
+            from .tasks import bring_in_task
+            transaction.on_commit(lambda: bring_in_task.delay(pk))
+        return still_open
+
+
 def bring_in(pk):
+    load = None
     try:
         with transaction.atomic():
             load = Load.objects.select_for_update().filter(pk=pk, state=Load.State.LOADING).first()
             if load is None:   # discarded in the meantime, or done already
                 return
-            Load.move(pk, [Load.State.LOADING], Load.State.LOADED, report=do(load))
+            report = work(load)
+            if ask := unanswered(report):   # somebody edited something here since the check
+                transaction.set_rollback(True)
+            else:
+                Load.move(pk, [Load.State.LOADING], Load.State.LOADED, report=report)
+        if ask:
+            Load.move(pk, [Load.State.LOADING], Load.State.CHECKED, report=report)
     except Unusable as problem:
-        Load.move(pk, [Load.State.LOADING], Load.State.FAILED, problem=str(problem))
+        _failed(load, problem)
     except Exception:
         logger.exception("Loading %s stopped", pk)
         Load.move(pk, [Load.State.LOADING], Load.State.FAILED, problem="Loading stopped with an error.")
@@ -201,21 +242,33 @@ def bring_in(pk):
 
 # The work
 
+def work(load):
+    """A table goes the same way (tables.py, adding.py). A day is that of who sent the file, like on every page."""
+    from . import adding, tables
+    with timezone.override(load.report.get("zone", "UTC")):
+        return {Load.Kind.COPY: do, Load.Kind.TABLE: tables.do, Load.Kind.NEW: adding.do}[load.kind](load)
+
+
 def do(load):
     """Bring everything up to date with the file, and say what happened."""
     locking.for_a_load()
     if SwitchDay.objects.exists():
         raise Unusable(ENDED)
-    here = samples_here()
-    report = load.report | compare(load) | make_samples()
+    here, edited = samples_here(), EditedHere(load.answers)
+    report = load.report | compare(load) | make_samples(edited) | edited.finish(load)
     connection.check_constraints()   # now, because the check never gets to the end where the database does it
     return report | {"warnings": warnings_about(report, here)}
 
 
 def samples_here():
-    """How many samples are here, and when the last of them was updated at the lab. The copy that was loaded last says that."""
-    newest = Load.objects.filter(state=Load.State.LOADED).order_by("-state_since").values_list("report__newest", flat=True).first()
-    return {"count": Sample.objects.filter(gone_since=None).count(), "newest": newest}
+    """How many samples are here, and when the last of them was updated at the lab."""
+    copy = last_copy()
+    return {"count": Sample.objects.filter(gone_since=None).count(), "newest": copy and copy.report.get("newest")}
+
+
+def last_copy():
+    """The load that brought the last copy of the lab's database, or None."""
+    return Load.objects.defer("content").filter(kind=Load.Kind.COPY, state=Load.State.LOADED).order_by("-state_since").first()
 
 
 # First our copy of the lab's rows
@@ -291,8 +344,8 @@ def differences(name, some):
 
 
 def differ(old, new):
-    """12 and "12" are the same: that depends on who made the file, not on the lab."""
-    return old != new and (old is None or new is None or str(old) != str(new))
+    """12 and "12" are the same, and so are "" and nothing: that depends on what made the file, not on the lab."""
+    return old != new and str("" if old is None else old) != str("" if new is None else new)
 
 
 def save(load, name, different):
@@ -304,63 +357,101 @@ def save(load, name, different):
 
 # Then the samples
 
-def make_samples():
+class Making:
+    """What the lab's rows become here. Nothing of it is in the database yet."""
+
+    def __init__(self, reader, projects, names, ours):
+        self.reader, self.projects, self.names, self.ours = reader, projects, names, ours
+        self.written = {letters(names[number].name): names[number] for number in sorted(names, reverse=True)}   # of two that are the same the first
+
+    def without_a_word(self):
+        """The same, for rows that are not in this copy any more: the report has nothing to say about those."""
+        reader = copy(self.reader)
+        reader.odd, reader.disagree, reader.no_place = [], [], Counter()
+        return Making(reader, self.projects, self.names, self.ours)
+
+    def vial(self, rows):
+        """A vial with its event, from its rows, and what each of these says: [(the row, {field: value})]."""
+        event, vial, samples = self.reader.vial(rows)
+        project = self.projects.get(vial.pop("project"))
+        return Event(id=rows[0].number, **event), Vial(id=rows[0].number, project_id=project, **vial), samples
+
+    def beetle(self, row, said):
+        """A beetle in it, and what it is said to be: an Identification, or None."""
+        sample = Sample(id=row.number, gone_since=row.gone_since, **{field: said[field] for field in OF_THE_SAMPLE})
+        given = {field: said[field] for field in OF_THE_NAME}
+        if not any(given.values()):
+            return sample, None
+        name = self.name(row.values.get("taxonID"), given["scientificName"])
+        return sample, Identification(id=row.number, sample_id=row.number, name_id=name.pk, taxon_id=name.taxon_id, **given)
+
+    def name(self, number, written):
+        """The Name with this number, or else the one that is written there: that can be from here. Or what it can be, when it is neither."""
+        return (self.names.get(number) or written and self.written.get(letters(written))
+                or settle(Name(), self.ours.find({"scientificName": written}), self.ours.ids))
+
+
+def make_samples(edited):
     """
-    Make the samples from the lab's rows, all of them again. Their numbers stay the same from one time to the next: a sample has
-    the lab's record number, a vial the lowest record number in it, and an event the number of its first vial. What people
-    decided about the lab's names stays as well.
+    Make the samples from the lab's rows, all of them again, with what was `edited` here (merging.EditedHere). Their numbers stay the same
+    from one time to the next: a sample has the lab's record number, a vial the lowest record number in it, and an event the number of its
+    first vial. What people decided about the lab's names stays as well.
     """
-    reader = Reader(all_rows)
+    reader, ours = Reader(all_rows), OurNames()
+    names, _ = look_up_all(ours)
+    making = Making(reader, bring_projects_up_to_date(reader.projects), names, ours)
+    edited.read_by(making)
     with connection.cursor() as cursor:
         for model in (Identification, Sample, Vial, Event):   # not TRUNCATE: people go on reading what was there
             cursor.execute(f"DELETE FROM {model._meta.db_table}")
-    projects = bring_projects_up_to_date(reader.projects)
-    ours = OurNames()
-    names, _ = look_up_all(ours)
     to_decide = Counter()   # {a name that has no entry in our list yet: its samples}
-    vials, events, made = iter(reader.vials), {}, Counter(projects=len(projects))
+    vials, events, made, events_here = iter(reader.vials), {}, Counter(), set()   # `made` leaves out the samples that were removed, like all pages
     while some := list(islice(vials, VIALS_AT_ONCE)):
         rows, new = rows_with(RECORDS, chain.from_iterable(some)), {Event: [], Vial: [], Sample: [], Identification: []}
-        for event, vial, samples in (reader.vial([rows[number] for number in numbers]) for numbers in some):
-            number = samples[0][0].number
-            event = Event(id=number, **event)
-            first = events.setdefault(event.all_about_it, number) if event.is_known else number
-            if first == number:
+        for its_rows in ([rows[number] for number in numbers] for numbers in some):
+            event, vial, samples = making.vial(its_rows)
+            edited.into_vial(event, vial, its_rows)
+            vial.event_id = events.setdefault(event.all_about_it, event.pk) if event.is_known else event.pk
+            if vial.event_id == event.pk:
                 event.derive()
                 new[Event].append(event)
-            project = projects.get(vial.pop("project"))
-            new[Vial].append(Vial(id=number, event_id=first, project_id=project, **vial))
-            made["in vials" if vial["number"] else "not in vials"] += len(samples)
+            new[Vial].append(vial)
+            here = 0
             for row, said in samples:
-                new[Sample].append(Sample(id=row.number, vial_id=number, gone_since=row.gone_since,
-                                          **{field: said[field] for field in OF_THE_SAMPLE}))
-                given = {field: said[field] for field in OF_THE_NAME}
-                if any(given.values()):
-                    name = names.get(row.values.get("taxonID"))   # or one that is not in the lab's list
-                    name = name or settle(Name(), ours.find({"scientificName": given["scientificName"]}), ours.ids)
-                    new[Identification].append(
-                        Identification(id=row.number, sample_id=row.number, name_id=name.pk, taxon_id=name.taxon_id, **given))
-                    if name.taxon_id:
+                sample, said = making.beetle(row, said)
+                sample.vial_id = vial.pk
+                all_said = edited.into_beetle(sample, said, row)
+                new[Sample].append(sample)
+                new[Identification] += all_said
+                if sample.gone_since:
+                    continue
+                here += 1
+                for one in all_said:
+                    if one.is_current and one.taxon_id:
                         made["in_our_list"] += 1
-                    elif name.pk and not name.decided_at:
-                        to_decide[name.pk] += 1
+                    elif one.is_current and one.name_id and not names[one.name_id].decided_at:
+                        to_decide[one.name_id] += 1
+            if here:
+                made.update(sample=here, vial=1)
+                events_here.add(vial.event_id)
         for model, things in new.items():
             model.objects.bulk_create(things)
-            made[model._meta.model_name] += len(things)
-    made.update(in_our_list=0, names_to_decide=len(to_decide), samples_to_decide=to_decide.total())   # also when it is 0
+    wanted = [making.projects[name] for name in reader.projects]
+    Project.objects.exclude(pk__in=wanted).filter(vials=None).delete()   # one that somebody chose here stays for as long as a vial has it
+    made.update(sample=0, vial=0, event=len(events_here), in_our_list=0, names_to_decide=len(to_decide), samples_to_decide=to_decide.total())   # also when it is 0
     return {"made": made, "no_place": reader.no_place.most_common(),
             **{name: {"count": len(found), "first": found[:LISTED]} for name, found in (("odd", sorted(reader.odd)), ("disagree", reader.disagree))}}
 
 
 def bring_projects_up_to_date(wanted):
-    """{the letters of its name: our number for it}. They keep their numbers, because addresses of pages can have them."""
+    """
+    {the letters of its name: our number for it}, of these ones and all others that are here. They keep their numbers, because addresses of
+    pages can have them.
+    """
     here = {letters(project.name): project for project in Project.objects.all()}
-    ours = {}
     for name, values in wanted.items():
-        project = here.pop(name, None) or Project()
+        project = here.setdefault(name, Project())
         for field, value in values.items():
             setattr(project, field, value)
         project.save()
-        ours[name] = project.pk
-    Project.objects.filter(pk__in=[project.pk for project in here.values()]).delete()
-    return ours
+    return {name: project.pk for name, project in here.items()}

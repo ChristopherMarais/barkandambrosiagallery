@@ -122,7 +122,7 @@ class OldSiteCase(LoadingCase):
 
     def file(self):
         out = io.StringIO()
-        self.count = old_site.write(out, visible_samples(self.loader, removed=True), since=date(2026, 12, 24), day=date(2027, 1, 15))
+        self.count = old_site.write(out, visible_samples(self.loader, removed=True), day=date(2027, 1, 15))
         return out.getvalue()
 
     @cached_property
@@ -218,11 +218,10 @@ class UpdateTests(OldSiteCase):
     def test_what_it_is(self):
         self.save(1, scientificName="Fictus novus Nobody, 1900", identifiedBy="Poe, Pat")
         number = Name.objects.get(name="Fictus novus Nobody, 1900").pk
-        self.assertEqual(number, 7)   # goes on from the lab's
         self.assertEqual(self.bring_up_to_date(), {1: {
-            "scientificName": ("Fictus  minor", "Fictus novus Nobody, 1900"), "taxonID": (5, 7),
+            "scientificName": ("Fictus  minor", "Fictus novus Nobody, 1900"), "taxonID": (5, number),
             "identifiedBy": ("Roe, Rick", "Poe, Pat"), "identificationByID": ("rr", None)}})
-        self.assertEqual(self.there.rows(NAMES)[7], {
+        self.assertEqual(self.there.rows(NAMES)[number], {
             "scientificName": "Fictus novus Nobody, 1900", "parentNameUsageID": 4, "parentNameUsage": "Fictus Nobody, 1900",
             "taxonKingdom": "Animalia", "taxonPhylum": "Arthropoda", "taxonClass": "Insecta", "taxonOrder": "Coleoptera",
             "taxonFamily": "Curculionidae", "taxonSubfamily": "Fictinae", "taxonTribe": "Fictini", "taxonGenus": "Fictus",
@@ -239,9 +238,9 @@ class UpdateTests(OldSiteCase):
         self.save(3, scientificName="Alius unus")
         self.save(4, scientificName="Nowhere in our list")
         self.bring_up_to_date()
-        there = self.there.rows(NAMES)
-        self.assertEqual((there[7]["taxonGenus"], there[7].get("parentNameUsageID")), ("Alius", None))
-        self.assertEqual(there[8], {"scientificName": "Nowhere in our list", "taxonRemarks": "Added in the gallery"})
+        alius, nowhere = [*self.there.rows(NAMES).values()][-2:]
+        self.assertEqual((alius["taxonGenus"], alius.get("parentNameUsageID")), ("Alius", None))
+        self.assertEqual(nowhere, {"scientificName": "Nowhere in our list", "taxonRemarks": "Added in the gallery"})
 
     def test_it_is_not_identified_any_more(self):
         self.save(1, scientificName="", identifiedBy="")
@@ -255,7 +254,7 @@ class UpdateTests(OldSiteCase):
         there = self.bring_up_to_date()[1]
         self.assertEqual((there["scientificName"][1], there["previousIdentifications"]),
                          ("Alius unus", ("Fictus vetus", "Fictus vetus | Fictus minor, Roe, Rick, 2018-03 | Fictus novus, Poe, Pat, 2027")))
-        self.assertEqual(list(self.there.rows(NAMES)), [3, 4, 5, 6, 8])   # not the one in between
+        self.assertEqual([row["scientificName"] for row in self.there.rows(NAMES).values()][4:], ["Alius unus"])   # not the one in between
 
 
 class AddTests(OldSiteCase):
@@ -299,15 +298,16 @@ class AddTests(OldSiteCase):
         self.assertEqual([self.add(editing.new_vial, name, number=editing.NEXT, country="Sylvania").pk for name in ("Alius unus", "Fictus novus", "Fictus novus")],
                          [10, 11, 12])
         self.save(1, country="Sylvania")
-        self.there.database.executescript("""
-            INSERT INTO taxa (taxonID, scientificName) VALUES (8, 'Mine');
-            INSERT INTO resources (uffeID, country, taxonID, dateLastModified) VALUES (12, 'Atlantis', 8, '2019-01-01 00:00:00');
+        unus, novus = (Name.objects.get(name=name).pk for name in ("Alius unus", "Fictus novus"))
+        self.there.database.executescript(f"""
+            INSERT INTO taxa (taxonID, scientificName) VALUES ({novus}, 'Mine');
+            INSERT INTO resources (uffeID, country, taxonID, dateLastModified) VALUES (12, 'Atlantis', {novus}, '2019-01-01 00:00:00');
             UPDATE resources SET country = 'Atlantis', editedByUser = 'jd', dateLastModified = '2019-01-02 03:04:06' WHERE uffeID = 2;""")
         self.before = self.there.rows()
         self.assertEqual(list(self.bring_up_to_date()), [1, 3, 10, 11])
-        self.assertEqual((self.others, self.there.rows(NAMES)[8]), ([8, 2, 12], {"scientificName": "Mine"}))
+        self.assertEqual((self.others, self.there.rows(NAMES)[novus]), ([novus, 2, 12], {"scientificName": "Mine"}))
         self.assertEqual({number: (self.before[number].get("scientificName"), self.before[number].get("taxonID")) for number in (10, 11, 12)},
-                         {10: ("Alius unus", 7), 11: ("Fictus novus", None), 12: (None, 8)})   # here "Fictus novus" is number 8
+                         {10: ("Alius unus", unus), 11: ("Fictus novus", None), 12: (None, novus)})   # there that is the number of theirs
         for number in (1, 2, 11, 12):
             editing.remove(number, "Lost", self.ann)
         self.assertEqual((list(self.bring_up_to_date()), self.others), ([1, 11], [2, 12]))
@@ -317,6 +317,10 @@ class AddTests(OldSiteCase):
 
 class LaterTests(OldSiteCase):
     """What is newer there than the file stays the way it is."""
+    def setUp(self):
+        super().setUp()
+        Load.objects.update(state_since=datetime(2020, 1, 1, tzinfo=UTC))
+
     def at(self, hour, do, *args, **values):
         """Somebody does this here at that time."""
         before = list(Update.objects.values_list("pk", flat=True))
@@ -474,25 +478,22 @@ class PageTests(PageBehaviourCase):
         self.client.force_login(self.loader)
         self.address = reverse("samples_old_site")
 
-    def test_before_the_switch_day(self):
-        self.assertNotContains(self.client.get(reverse("samples_data")), 'data-testid="open-old-site"')
+    def test_there_is_nothing_to_tell(self):
+        nothing = "Nothing was edited here that the lab's old site does not have."
+        self.assertContains(self.client.get(reverse("samples_data")), nothing)
         answer = self.client.get(self.address)
-        self.assertRedirects(answer, reverse("samples_data"))
-        self.assertEqual([str(message) for message in get_messages(answer.wsgi_request)], ["Samples are still entered at the lab's own site, so it has all of them."])
+        self.assertRedirects(answer, reverse("samples_data"), fetch_redirect_response=False)
+        self.assertEqual([str(message) for message in get_messages(answer.wsgi_request)], [nothing])
 
     def test_the_file(self):
-        editing.start()
-        started = timezone.now() - timedelta(days=9)
-        SwitchDay.objects.update(since=started)
-        page = self.client.get(reverse("samples_data"))
-        self.assertContains(page, "Nothing was added, updated or removed here since")
-        self.assertContains(page, "Download</button>", 1)   # only the other one
+        """Also before the switch day: then the people at the lab still work there."""
+        self.assertContains(self.client.get(reverse("samples_data")), "Download</button>", 1)   # only the other one
         put_rows(RECORDS, [Row(1, {"country": "Freedonia", "uffeIsPublic": 0})])
         vial = Vial.objects.create(event=editing.Event.objects.create(country="Freedonia"))
         Sample.objects.create(pk=1, vial=vial)
         editing.save_vial(vial.pk, {"country": ("Freedonia", "Sylvan\u00eda")}, self.loader)
         page = self.client.get(reverse("samples_data"))
-        self.assertContains(page, "1</span> sample</strong> was added, updated or removed here since")
+        self.assertContains(page, "1</span> sample</strong> was edited here. This file brings the lab's old site up to date with it.")
         self.assertContains(page, "Download</button>", 2)
         file = self.client.get(self.address)
         self.assertEqual((file["Content-Type"], file["Cache-Control"], file["Content-Disposition"]), (
@@ -501,10 +502,10 @@ class PageTests(PageBehaviourCase):
         text = b"".join(file.streaming_content).decode("utf-8")
         self.assertIn("country = 'Sylvan\u00eda'", text)
         self.assertIn("COMMIT;\nSELECT uffeID", text)
-        self.assertIn(f"since {timezone.localdate(started).isoformat()}, for the lab's old site.\n-- Made on {timezone.localdate().isoformat()}.", text)
+        self.assertIn(f"for the lab's old site.\n-- Made on {timezone.localdate().isoformat()}.", text)
 
         editing.remove(1, "Lost", self.loader)
-        self.assertContains(self.client.get(reverse("samples_data")), "1</span> sample</strong> was added, updated or removed here since")
+        self.assertContains(self.client.get(reverse("samples_data")), "1</span> sample</strong> was edited here")
         self.assertIn("DELETE FROM resources WHERE uffeID = 1 ", b"".join(self.client.get(self.address).streaming_content).decode())
 
     def test_only_for_people_who_load_samples(self):

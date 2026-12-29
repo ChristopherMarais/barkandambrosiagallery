@@ -142,7 +142,7 @@ class DayTests(BrowseCase):
     def test_the_filters_read_days_like_the_forms(self):
         for said_as in ("14 Jun 2017", "14.vi.2017", "2017-06-14", "June 14, 2017"):
             self.assertEqual(set(self.found(**{"from": said_as, "until": said_as})), {2}, said_as)
-            self.assertContains(self.get(self.browser, **{"from": said_as}), "Collected from: <strong>14 Jun 2017</strong>")
+            self.assertContains(self.get(self.browser, **{"from": said_as}), "Collected from: 14 Jun 2017</span>")
         self.assertContains(self.get(self.browser), 'placeholder="14 Jun 2019"')
 
     def test_a_day_that_cannot_be_read_gives_no_list(self):
@@ -222,7 +222,7 @@ class PublicFilterTests(BrowseCase):
         self.assertEqual(self.found(self.browser, private="later"), [1])
         page = self.get(self.insider, private="later")
         self.assertContains(page, '<option value="later" selected>Not public yet, from a later day</option>')
-        self.assertContains(page, "Public: <strong>Not public yet, from a later day</strong>")
+        self.assertContains(page, "Public: Not public yet, from a later day</span>")
         self.assertNotContains(self.get(self.browser), 'name="private"')
 
 
@@ -275,7 +275,7 @@ class MineTests(BrowseCase):
 class DownloadHintTests(BrowseCase):
     def test_who_may_not_download_is_told_whom_to_ask(self):
         make_sample(id=1, vial=10)
-        hint = f"To download this list, ask an administrator for “{LABELS[SAMPLES_DOWNLOAD]}”."
+        hint = f"To download the list as a table, ask an administrator for “{LABELS[SAMPLES_DOWNLOAD]}”."
         self.assertIn(hint, said(self.get(self.insider)))
         self.assertNotIn(hint, said(self.get(self.browser)))
         self.assertNotIn(hint, said(self.get(person("taker", SAMPLES_DOWNLOAD))))

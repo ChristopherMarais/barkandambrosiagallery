@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from django.db import connection, transaction
 
 LOCK_KEY = 0x6C616273   # any number that no other lock has (game_scoring.py)
+SAVE_KEY = LOCK_KEY + 1
 BUSY = "All samples are being updated at the moment. Please try again in a minute."
 
 
@@ -20,10 +21,10 @@ class Busy(Exception):
     """
 
 
-def _lock(shared, wait):
+def _lock(shared, wait, key=LOCK_KEY):
     """Until the end of the transaction."""
     with connection.cursor() as cursor:
-        cursor.execute(f"SELECT pg_{'' if wait else 'try_'}advisory_xact_lock{'_shared' if shared else ''}(%s)", [LOCK_KEY])
+        cursor.execute(f"SELECT pg_{'' if wait else 'try_'}advisory_xact_lock{'_shared' if shared else ''}(%s)", [key])
         if not wait and not cursor.fetchone()[0]:
             raise Busy
 
@@ -42,6 +43,11 @@ def updating(wait=False):
     with transaction.atomic():
         _lock(shared=True, wait=wait)
         yield
+
+
+def one_at_a_time():
+    """Inside `updating`: whoever saves something next waits until this transaction is over. It takes much less than a second."""
+    _lock(shared=False, wait=True, key=SAVE_KEY)
 
 
 @contextmanager

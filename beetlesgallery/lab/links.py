@@ -137,13 +137,23 @@ def images_of_vial(number, user):
 
 def species_of_vial(number, user):
     """What these images show: one image of each species."""
-    images = images_of_vial(number, user).select_related("taxon")
-    return [image for image in images.order_by("taxon__scientific_name", "id").distinct("taxon__scientific_name") if is_species(image.taxon)]
+    return species_of_vials([number], user).get(number, [])
 
 
-def is_on_an_image(number):
-    """Whether somebody gave an image the number of this vial, whoever asks, and also when that was deleted: it is on a label somewhere."""
-    return Beetles.objects.annotate(specimen=SPECIMEN).filter(specimen__in=spellings({(VIAL, number)})).exists()
+def species_of_vials(numbers, user):
+    """The same for many: {the number of a vial: one image of each species}."""
+    found, by = defaultdict(dict), ("taxon__scientific_name", "specimen")
+    images = visible_images(user).filter(specimen__in=spellings({(VIAL, number) for number in numbers})).select_related("taxon")
+    for image in images.order_by(*by, "id").distinct(*by):
+        if is_species(image.taxon):
+            found[read(image.depicts_specimen)[1]].setdefault(image.taxon, image)
+    return {number: [*its.values()] for number, its in found.items()}
+
+
+def on_images(numbers):
+    """Which of these vial numbers somebody gave an image, whoever asks, and also when that was deleted: they are on labels somewhere."""
+    images = Beetles.objects.annotate(specimen=SPECIMEN).filter(specimen__in=spellings({(VIAL, number) for number in numbers}))
+    return {read(specimen_id)[1] for specimen_id in images.values_list("depicts_specimen", flat=True)}
 
 
 def count_images(samples, user):

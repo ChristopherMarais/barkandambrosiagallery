@@ -1,4 +1,4 @@
-{% comment %}A filter you type in, with what there is to choose from. Needs name, label, value and options.{% endcomment %}<label class="block text-sm font-semibold text-gray-700">{{ label }}
-  <input type="text" name="{{ name }}" value="{{ value }}" list="choices-{{ name }}" autocomplete="off" class="mt-1 block h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900">
-  <datalist id="choices-{{ name }}">{% for option in options %}<option value="{{ option }}"></option>{% endfor %}</datalist>
+{% comment %}A filter you type in. Needs name, label and value, and options to choose from, or else an example.{% endcomment %}<label class="block text-xs font-semibold text-gray-600">{{ label }}
+  <input type="text" name="{{ name }}" value="{{ value }}"{% if options %} list="choices-{{ name }}"{% endif %}{% if example %} placeholder="{{ example }}"{% endif %} autocomplete="off" class="mt-1 block h-11 w-full min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900">
+  {% if options %}<datalist id="choices-{{ name }}">{% for option in options %}<option value="{{ option }}"></option>{% endfor %}</datalist>{% endif %}
 </label>

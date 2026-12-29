@@ -11,12 +11,11 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from beetlesgallery.beetles_app.areas import (
-    SAMPLES_BROWSE, SAMPLES_EDIT, SAMPLES_PRIVATE, TAXONOMY_BROWSE, area_required, has_area)
-from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
+    SAMPLES_BROWSE, SAMPLES_BULK, SAMPLES_EDIT, SAMPLES_PRIVATE, TAXONOMY_BROWSE, area_required, has_area)
 
 from . import browse, editing, elsewhere, links, shown
 from .at_the_lab import RECORDS
-from .models import Identification, Sample, Update, Vial
+from .models import Identification, Load, Sample, Update, Vial
 from .rows import rows_with
 from .visible import read, visible_samples, with_everything
 
@@ -24,9 +23,9 @@ PER_PAGE = 50   # in the list; the table for Excel (export_views.py) has all of 
 OTHER_VIALS = 20   # of the same collecting event, on the page of a vial; the list has all of them
 
 
-def may_edit(user):
-    """Whether this person can change samples here now, and add them."""
-    return has_area(user, SAMPLES_EDIT) and editing.is_open()
+def may_add(user):
+    """Whether this person can add samples here now, and put them in another vial."""
+    return has_area(user, SAMPLES_EDIT) and editing.entered_here()
 
 
 def asked_for(request):
@@ -89,7 +88,7 @@ def removed_samples(user):
 def samples(request):
     """The list of samples, with a search box and filters that are all kept in the address."""
     private, images = has_area(request.user, SAMPLES_PRIVATE), links.sees_images(request.user)
-    link, can_edit = has_area(request.user, TAXONOMY_BROWSE), may_edit(request.user)
+    link, can_add = has_area(request.user, TAXONOMY_BROWSE), may_add(request.user)
     asked, visible, rows, problems, sort = asked_for(request)
     unread = browse.unread_days(asked)   # then there is no list: not one of everything else either
     if asked:   # searching and filtering is the slow part: do it once, then count and page what it found
@@ -99,7 +98,7 @@ def samples(request):
     else:
         counts = rows.aggregate(samples=Count("id"), vials=Count("vial__number", distinct=True))
         if not counts["samples"]:
-            return render(request, "lab/samples.html", {"nothing_loaded": True, "can_edit": can_edit, "private": private})
+            return render(request, "lab/samples.html", {"nothing_loaded": True, "can_add": can_add, "private": private})
 
     # First which ones are on the page, then everything about those: sorting whole rows is three times as slow
     pages = Paginator(browse.ordered(rows, sort, asked).values_list("pk", flat=True), PER_PAGE)
@@ -109,18 +108,18 @@ def samples(request):
     by_number = {sample.pk: sample for sample in read(with_everything(visible.filter(pk__in=numbers)))}
     pictures = links.count_images(by_number.values(), request.user)
     lines = [{"sample": sample, "images": pictures[sample.pk], "place": shown.place(sample.vial.event),
-              "when": shown.day(sample.vial.event.eventDate), "how_many": how_many(sample),
+              "when": shown.day(sample.vial.event.eventDate), "how_many": shown.how_many(sample),
               "not_public": shown.not_public(sample.vial)}
              for sample in (by_number[pk] for pk in numbers if pk in by_number)]   # a load in between can have hidden one
 
     offered = browse.choices(visible, asked)
     chips = []
-    for name in browse.FILTERS:
+    for name in ("q", *browse.FILTERS):
         if name in asked:
             without = request.GET.copy()
             without.pop(name, None)
             without.pop("page", None)
-            said = "" if name in ("removed", *browse.FOR_EDITORS) else asked[name]
+            said = "" if name in ("removed", "mine") else asked[name]
             if name == "private":
                 said = browse.NOT_PUBLIC.get(said, browse.NOT_PUBLIC["1"])
             elif name in ("from", "until"):
@@ -133,6 +132,8 @@ def samples(request):
                 of_it = visible.filter(pk=browse.a_number(said)).select_related("vial__event").first()
                 event = of_it and of_it.vial.event
                 said = event and ", ".join(filter(None, (event.locality or event.country, shown.day(event.eventDate))))
+            elif name == "table":
+                said = Load.objects.filter(pk=browse.a_number(said), kind__in=Load.TABLES).values_list("file_name", flat=True).first() or said
             elif name == "name":   # only when they may see a sample with it
                 said = visible.filter(current__name=browse.a_number(said)).values_list("current__name__name", flat=True).first() or said
             chips.append({"label": browse.LABELS[name], "value": said, "without": without.urlencode()})
@@ -149,22 +150,15 @@ def samples(request):
     meant = not lines and browse.did_you_mean(asked.get("q", ""), offered)
     _, numbers = browse.asked_numbers(asked.get("q", "")) or ("", [])
     return render(request, "lab/samples.html", {
-        "counts": counts, "page": page, "lines": lines, "asked": asked, "chips": chips, "problems": problems,
+        "counts": counts, "page": page, "lines": lines, "asked": asked, "chips": chips, "filter_count": len(asked.keys() - {"q"}), "problems": problems,
         "here": here.urlencode(), "among_removed": not lines and instead(removed_samples(request.user), "removed", "1"),
         "meant": meant, "among_meant": meant and instead(visible, "q", meant), "numbers": numbers,
-        "choices": offered, "private": private, "images": images, "link": link, "can_edit": can_edit,
+        "choices": offered, "private": private, "images": images, "link": link, "can_add": can_add,
         "sorts": [(key, label) for key, (label, _) in sorts_for(private).items()], "sort": sort,
         "about": elsewhere.of_filters(asked, request.user), "unread": unread, "day_note": browse.day_note(asked.get("q", "")),
         "no_vial": no_such_vial(request.user, asked, private), "year": browse.as_a_year(asked.get("q", ""), visible), "not_public_choices": list(browse.NOT_PUBLIC.items()),
         "can_mine": has_area(request.user, SAMPLES_EDIT),
     })
-
-
-def how_many(sample):
-    """"3 beetles, 2 f, 1 m", as far as somebody counted them: rows of one vial can look the same without it."""
-    number = sample.individualCount
-    beetles = number and f"{digit_groups_text(number)} beetle{'' if number == 1 else 's'}"
-    return ", ".join(filter(None, (beetles, sample.sex)))
 
 
 @never_cache
@@ -245,11 +239,15 @@ def vial_page(request, vial, rows, title):
     context = {"title": title, "vial": vial, "not_public": shown.not_public(vial), "beetles": beetles, "where": shown.where_when_who(vial.event),
                "event": shown.of_event(vial.event), "own": shown.of_vial(vial, private),
                "others": listed, "other_count": others, "count": len(there), "event_record": there[0] if there else None,
-               "link": has_area(request.user, TAXONOMY_BROWSE), "can_edit": may_edit(request.user)}
+               "link": has_area(request.user, TAXONOMY_BROWSE), "can_edit": has_area(request.user, SAMPLES_EDIT), "can_add": may_add(request.user)}
     if private:
         found = list(Update.objects.filter(Q(table__in=(RECORDS, Update.BEETLE), number__in=numbers) | Q(table=Update.VIAL, number=vial.pk))
                      .select_related("by").order_by("-made_at", "-id"))
-        context["updates"], moves = shown.updates(found), came_from(found)
+        pages = {}   # of the tables that something came with
+        if has_area(request.user, SAMPLES_BULK):
+            tables = Load.objects.only("kind").filter(kind__in=Load.TABLES, pk__in={update.load_id for update in found} - {None})
+            pages = {load.pk: load.page for load in tables}
+        context["updates"], moves = shown.updates(found, pages), came_from(found)
         for beetle in beetles:
             beetle["came_from"] = moves.get(beetle["sample"].pk)
         context["at_the_lab"] = [{"record": number, "values": shown.of_row(row.values)}

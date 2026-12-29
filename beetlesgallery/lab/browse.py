@@ -16,20 +16,20 @@ from django.utils import timezone
 from beetlesgallery.beetles_app.models import Taxon as Species
 
 from . import links, shown
-from .models import Event, Sample, Update, days_in
+from .models import Event, Load, Sample, Update, days_in
 from .names import ALMOST
 from .written import meaning
 
 FILTERS = ("event", "place", "subfamily", "tribe", "genus", "species", "identification", "name", "country", "state", "collector", "host",
-           "project", "protocol", "kept", "from", "until", "images", "private", "removed", "mine")
+           "project", "protocol", "kept", "from", "until", "images", "private", "removed", "mine", "table")
 FOR_INSIDERS = ("private", "removed")   # only with "See private samples"
-FOR_EDITORS = ("mine",)                 # only with "Edit samples"
+FOR_EDITORS = ("mine", "table")         # only with "Edit samples"
 NOT_PUBLIC = {"1": "Not public", "later": "Not public yet, from a later day"}   # the choices of the filter "private"
-LABELS = {"event": "Collecting event", "place": "Place", "subfamily": "Subfamily", "tribe": "Tribe", "genus": "Genus", "species": "Species",
+LABELS = {"q": "Text", "event": "Collecting event", "place": "Place", "subfamily": "Subfamily", "tribe": "Tribe", "genus": "Genus", "species": "Species",
           "identification": "Identification", "name": "Name at the lab", "country": "Country", "state": "State or province", "collector": "Collector",
           "host": "Host", "project": "Project", "protocol": "How it was collected", "kept": "Kept in",
           "from": "Collected from", "until": "Collected until", "images": "With images here", "private": "Public",
-          "removed": "Only removed", "mine": "Only what I entered or updated"}
+          "removed": "Only removed", "mine": "Only what I entered or updated", "table": "Saved with"}
 EXACT = {"subfamily": "current__taxon__subfamily", "tribe": "current__taxon__tribe", "genus": "current__taxon__genus__iexact",
          "country": "vial__event__country", "state": "vial__event__stateProvince",
          "protocol": "vial__event__samplingProtocol", "kept": "vial__preparations"}
@@ -256,9 +256,16 @@ def narrow(rows, asked, visible, private, user):
         rows = rows.filter(later if asked["private"] == "later" else Q(vial__public_from=None) | later)
     if "mine" in asked:   # saved here by this person: the beetle, or its vial
         mine = Update.objects.filter(by=user)
-        rows = rows.filter(Q(pk__in=mine.filter(table=Update.BEETLE).values("number"))
-                           | Q(vial__in=mine.filter(table=Update.VIAL).values("number")))
+        rows = rows.filter(updated_in(mine))
+    if "table" in asked:   # from the page of a table that somebody uploaded on Data (table_views.py). A new vial can have other beetles by now
+        saved = Update.objects.filter(load=a_number(asked["table"]), load__kind__in=Load.TABLES)
+        rows = rows.filter(updated_in(saved.exclude(table=Update.VIAL, kind=Update.Kind.ADDED)))
     return rows, problems
+
+
+def updated_in(updates):
+    """Which samples these updates are about: the beetle, or the vial that it is in."""
+    return Q(pk__in=updates.filter(table=Update.BEETLE).values("number")) | Q(vial__in=updates.filter(table=Update.VIAL).values("number"))
 
 
 def every_way(name, said):

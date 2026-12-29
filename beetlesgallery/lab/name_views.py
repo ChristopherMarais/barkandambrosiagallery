@@ -26,10 +26,10 @@ from .rows import rows_with
 from .visible import visible_samples
 
 PER_PAGE = 50
-LISTS = {   # {which: (its label, the sentence above it)}
-    "decide": ("To decide", "Say once what each of these names is in our species list, and all its samples follow."),
-    "decided": ("Decided", "The names that somebody decided about, the latest first."),
-    "found": ("Found", "The names that were found in our species list for sure."),
+LISTS = {   # {which: (its label, what is in it)}
+    "decide": ("To decide", "Names that were not found in our species list for sure. Say once which species one is, and all its samples follow."),
+    "decided": ("Decided", "What people decided, the latest first. Undo takes a decision back."),
+    "found": ("Found", "Names that were found in our species list for sure. One that is wrong all the same can be changed."),
 }
 
 # How many samples have a name now: all of them, because they all follow what somebody decides
@@ -95,7 +95,7 @@ def samples_names(request):
     found = in_list(which, since)
     page = Paginator(found.filter(names.typed("name", said)) if said else found, PER_PAGE).get_page(request.GET.get("page"))
     return render(request, "lab/names.html", {
-        "lists": [(key, LISTS[key][0], count) for key, count in counts().items()], "which": which, "about": LISTS[which][1],
+        "lists": [(key, LISTS[key][0], count) for key, count in counts().items()], "which": which, "about": LISTS.values(),
         "said": said, "page": page, "names": with_entries(page, request.user), "link": has_area(request.user, TAXONOMY_BROWSE),
     })
 

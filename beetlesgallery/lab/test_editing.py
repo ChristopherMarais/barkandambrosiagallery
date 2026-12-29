@@ -1,11 +1,11 @@
 """Saving what somebody changed about a sample here: the switch day, vials with their collecting event, beetles and what they are."""
 from unittest import mock
 
-from django.db import connection
+from django.db import connection, transaction
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 
-from . import editing, loading, names
+from . import editing, loading, merging, names
 from .editing import Clash, Closed
 from .locking import Busy
 from .models import LONG_AGO, Event, Identification, Load, Name, Project, Sample, SwitchDay, Update, Vial
@@ -30,14 +30,25 @@ class EditingCase(TestCase):
 
 
 class SwitchDayTests(EditingCase):
-    def test_nothing_is_saved_before_it(self):
+    def test_before_it_people_correct_what_is_written(self):
         sample = make_sample(vial=1, country="Freedonia", species="Fictus minor")
         self.assertTrue(editing.go_back())
-        for save in (lambda: editing.save_vial(sample.vial_id, {"country": ("Freedonia", "Sylvania")}, self.ann),
-                     lambda: editing.save_beetle(sample.pk, {"sex": ("", "1 f")}, self.ann),
-                     lambda: editing.identify_again(sample.pk, {"scientificName": "Alius unus"}, self.ann, names.typed_here("Alius unus"))):
-            self.assertRaises(Closed, save)
-        self.assertEqual((Event.objects.get().country, Sample.objects.get().sex, Update.objects.count()), ("Freedonia", "", 0))
+        editing.save_vial(sample.vial_id, {"country": ("Freedonia", "Sylvania")}, self.ann)
+        editing.save_beetle(sample.pk, {"sex": ("", "1 f")}, self.ann)
+        editing.identify_again(sample.pk, {"scientificName": "Alius unus"}, self.ann, names.typed_here("Alius unus"))
+        now = Sample.objects.get()
+        self.assertEqual((now.vial.event.country, now.sex, now.current.scientificName, Update.objects.count()), ("Sylvania", "1 f", "Alius unus", 3))
+
+    def test_before_it_nothing_gets_a_number(self):
+        """The lab would give the same one to something else."""
+        sample = make_sample(vial=1, country="Freedonia")
+        self.assertTrue(editing.go_back())
+        for number in (2, editing.NEXT, None):
+            self.assertRaises(Closed, editing.save_vial, sample.vial_id, {"country": ("Freedonia", "Sylvania"), "number": (1, number)}, self.ann)
+            self.assertRaises(Closed, editing.move, sample.pk, number, self.ann)
+        self.assertRaises(Closed, editing.add, editing.new_vial(), {}, self.ann)
+        self.assertRaises(Closed, editing.add, editing.new_beetle(sample.pk), {}, self.ann)
+        self.assertEqual((Vial.objects.get().number, Event.objects.get().country, Sample.objects.count(), Update.objects.count()), (1, "Freedonia", 1, 0))
 
     def test_no_copy_is_loaded_after_it(self):
         """Not even one that somebody said yes to a moment before: that would make all samples again."""
@@ -59,7 +70,7 @@ class SwitchDayTests(EditingCase):
         self.assertEqual(bytes(Load.objects.get(pk=waiting.pk).content), b"")
 
     def test_our_numbers_go_on_from_those_of_the_lab(self):
-        """Also those of the names, and also when an older version of the site loaded the last copy."""
+        """Of what the lab still counts itself they start far from its own (test_merging.NumberTests)."""
         editing.go_back()
         content, report = loading.take(lab_file({"resources": [{"uffeID": 70, "uffeVialID": 3, "taxonID": 50}],
                                                  "taxa": [{"taxonID": 50, "scientificName": "Fictus unus"}]}))
@@ -67,27 +78,39 @@ class SwitchDayTests(EditingCase):
         editing.start(self.ann)
         editing.identify_again(70, {"scientificName": "Fictus alter"}, self.ann, name=names.typed_here("Fictus alter"))
         vial = Vial.objects.create(event=Event.objects.create())
-        numbers = vial.event.pk, vial.pk, Sample.objects.create(vial=vial).pk, Sample.objects.get(pk=70).current.pk, Name.objects.latest("id").pk
-        self.assertEqual(numbers, (71, 71, 71, 71, 51))
+        self.assertEqual((vial.pk, Sample.objects.create(vial=vial).pk), (71, 71))
+        for number in (vial.event.pk, Sample.objects.get(pk=70).current.pk, Name.objects.latest("id").pk):
+            self.assertGreaterEqual(number, merging.FIRST_HERE)
 
     def test_it_begins_once(self):
         since = SwitchDay.objects.get().since
         editing.start(person("ben"))
         self.assertEqual((SwitchDay.objects.get().since, SwitchDay.objects.get().by), (since, self.ann))
 
-    def test_it_is_undone_only_while_nobody_has_saved_anything(self):
-        sample = make_sample(vial=1)
-        self.assertTrue(editing.can_go_back())
-        editing.save_beetle(sample.pk, {"sex": ("", "1 f")}, self.ann)
-        self.assertFalse(editing.can_go_back())
-        self.assertFalse(editing.go_back())
-        self.assertTrue(editing.is_open())
+    def test_it_is_undone_only_while_the_lab_can_do_without_what_is_new_here(self):
+        """A correction can wait for its next copy. A new sample, or a beetle in another vial, is something that it would not know."""
+        one, _ = make_sample(vial=1), make_sample(vial=2)
+        for is_possible, changes in ((True, {
+            "corrected": lambda: editing.save_beetle(one.pk, {"sex": ("", "1 f")}, self.ann),
+            "its vial too": lambda: editing.save_vial(one.vial_id, {"preparations": ("", "pinned")}, self.ann),
+            "removed": lambda: editing.remove(one.pk, "Lost", self.ann),
+        }), (False, {
+            "added": lambda: editing.add(editing.new_beetle(one.pk), {}, self.ann),
+            "another number": lambda: editing.save_vial(one.vial_id, {"number": (1, 5)}, self.ann),
+            "to another vial": lambda: editing.move(one.pk, 2, self.ann),
+            "to a pin": lambda: editing.move(one.pk, None, self.ann),
+        })):
+            for label, change in changes.items():
+                with self.subTest(label), transaction.atomic():
+                    change()
+                    self.assertEqual((editing.can_go_back(), editing.go_back(), editing.entered_here()), (is_possible, is_possible, not is_possible))
+                    transaction.set_rollback(True)
 
     def test_not_while_a_copy_is_loaded(self):
         with mock.patch.object(editing.locking, "_lock", side_effect=Busy):
             self.assertRaises(Busy, editing.go_back)
             self.assertRaises(Busy, editing.save_beetle, 1, {}, self.ann)
-        self.assertTrue(editing.is_open())
+        self.assertTrue(editing.entered_here())
 
 
 class VialTests(EditingCase):
@@ -279,7 +302,7 @@ class IdentifiedAgainTests(EditingCase):
         self.assertEqual((now.taxon, now.identifiedBy, now.dateIdentified, now.typeStatus), (minor, "Roe, Rick", "2021-05-06", ""))
         self.assertEqual((earlier.pk, earlier.taxon, earlier.identifiedBy, earlier.typeStatus), (before.pk, unus, "Doe, Jane", "Paratype"))
         self.assertEqual(self.updates(), [("beetle", sample.pk, {
-            "scientificName": ["Alius unus", "Fictus minor"], "taxon": ["Alius unus [made-up Alius unus]", "Fictus minor [made-up Fictus minor]"],
+            "again": [before.pk, now.pk], "scientificName": ["Alius unus", "Fictus minor"], "taxon": ["Alius unus [made-up Alius unus]", "Fictus minor [made-up Fictus minor]"],
             "identifiedBy": ["Doe, Jane", "Roe, Rick"], "dateIdentified": ["2019", "2021-05-06"], "typeStatus": ["Paratype", ""]})])
 
     def test_of_a_beetle_that_was_not_identified_yet(self):

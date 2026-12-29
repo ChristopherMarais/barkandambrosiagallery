@@ -266,6 +266,7 @@ class SampleForm(forms.Form):
     only_when = {}  # {a box that is not always asked for: (the field with a choice, the choices that need it)}
     empty_when = {} # {a box that is filled in already: the choice with which that is not right}
     is_about_the_vial = False   # the one that the sample was in when they opened the page, and not the one that it is in by now
+    gives_a_number = False   # to a vial or a record. That can only be done from the switch day on (editing.py)
     can_wait = True   # until a sample that is removed is put back
     user = None     # who types: what they may not see is not in a question (edit_views.py)
     help_after = "" # the field after which the page has what helps to say which species it is
@@ -462,6 +463,11 @@ class VialForm(SampleForm):
                "public": (("no", "No"), ("yes", "Yes"), ("later", "From a later day"))}
     only_when = {"number": ("numbered", "this"), "public_day": ("public", "later")}
 
+    def __init__(self, sample, data=None):
+        if not editing.entered_here():   # until then the lab gives the numbers
+            self.sections = [(title, often.removeprefix("numbered number "), *rarely) for title, often, *rarely in self.sections]
+        super().__init__(sample, data)
+
     def field_for(self, name):
         if name in self.CHOICES:
             return choice({"numbered": "Vial number", "public": "Public"}[name], self.CHOICES[name])
@@ -541,6 +547,8 @@ class VialForm(SampleForm):
         if said.get("stateProvince"):
             said["stateProvince"] = full_state(said.get("country", ""), said["stateProvince"])
         super().clean()
+        if "number" not in self.fields and any(self.data.get(name) != self.data.get(self.add_initial_prefix(name)) for name in ("numbered", "number")):
+            self.add_error(None, "The lab's own site gives the vial numbers again, so this one stays as it is. Save again to save the rest.")
 
     def look(self, said, changed):
         super().look(said, changed)
@@ -563,26 +571,26 @@ class VialForm(SampleForm):
             self.look_at_event(said, changed & editing.OF_AN_EVENT)
 
     @property
-    def other_events(self):
-        """What was collected before, to compare with."""
-        return Event.objects.exclude(pk=self.event.pk)
+    def itself(self):
+        """The id of the event that this is about. It is compared with all the others."""
+        return self.event.pk
 
     def look_at_place(self, said, changed):
         """The place in what is around it, the county in its state, that in its country, and the coordinates. One question for each at a time."""
         for name, around in places.INSIDE:
-            where = places.look_around(name, around, said, self.other_events) if {name, around} & changed else []
-            if {*where} - {*self.alike.get(around, ())}:   # else they know already that others wrote it that way
+            where = places.look_around(name, around, said, self.itself) if {name, around} & changed else []
+            if where and {*where}.isdisjoint(self.alike.get(around, ())):   # else they know already that others wrote it that way
                 # The one that they did not change is most likely the wrong one: it was right for another place
                 at, instead = (around, where) if name in changed else (name, [])
                 self.ask(at, f"So far {said[name]} was always in {' or '.join(where)}.", *instead)
         before, still, spot = self.initial["locality"], set(), said.get("coordinates")
         if places.is_another(said.get("locality", ""), before):
             still = {name for name in places.OF_ONE_SPOT if said.get(name) not in (None, "")} - changed
-        far = places.look_at_distance(said, self.other_events) if spot and {"coordinates", "locality", "stateProvince", "country"} & changed else []
+        far = places.look_at_distance(said, self.itself) if spot and {"coordinates", "locality", "stateProvince", "country"} & changed else []
         for name in still:
             self.ask(name, f"This is still the same as for {before}.", *(far[1:] if name == "coordinates" else []))
         if spot and said.get("country") and {"coordinates", "country"} & changed and "coordinates" not in self.errors:
-            if (instead := places.look_at_country(said["country"], spot, self.other_events)) is not None:
+            if (instead := places.look_at_country(said["country"], spot, self.itself)) is not None:
                 self.ask("coordinates", f"That does not look like a place in {said['country']}.", *map(shown.coordinates, instead))
         if far and "coordinates" not in {*still, *self.errors}:
             self.ask("coordinates", *far)
@@ -626,7 +634,8 @@ class VialForm(SampleForm):
             if usual != country:
                 self.ask("country", "Here it is written another way.", usual)
         elif country and country not in used:
-            self.ask("country", "We do not know this country.", *almost(country, filter(country_code, used), 0.75))   # "Norwya"
+            self.alike["country"] = almost(country, filter(country_code, used), 0.75)   # "Norwya"
+            self.ask("country", "We do not know this country.", *self.alike["country"])
 
     def changes(self):
         changes, said, now = super().changes(), self.cleaned_data, self.vial.public_from
@@ -708,13 +717,16 @@ class IdentifyingForm(SampleForm):
     def look(self, said, changed):
         super().look(said, changed)
         if its := self.its_name:
-            known = Taxon.objects.in_bulk(its.candidates, field_name="valid_species_id")
-            instead = [names.full_name(known[one]) for one in its.candidates if one in known] or names.meant_by(said["scientificName"])
             if names.are_several(said["scientificName"]):
                 self.ask("scientificName", "These look like two kinds of beetle. Write one of them here. With “Add a beetle” the other one "
                                            "gets its own place in the vial.")
-            elif not its.taxon_id and not its.decided_at and (instead or its._state.adding):   # else it waits for a decision already
-                self.ask("scientificName", "This name is not in our species list.", *instead)
+            elif not its.taxon_id and not its.decided_at:
+                known = Taxon.objects.in_bulk(its.candidates, field_name="valid_species_id")
+                instead = [names.full_name(known[one]) for one in its.candidates if one in known] or names.meant_by(said["scientificName"])
+                if instead or its._state.adding or not names.is_used(its.pk):   # else it waits for a decision already
+                    self.ask("scientificName", "This name is not in our species list.", *instead)
+            elif its.found == names.Found.GROUP and not its.decided_at and (instead := names.more_than_its_genus(said["scientificName"])) is not None:
+                self.ask("scientificName", "Only the genus of this name is in our species list.", *instead)
         when = said.get("eventDate", self.event.eventDate)
         collected, identified = days_in(when), days_in(said.get("dateIdentified", ""))
         if {"dateIdentified", "eventDate"} & changed and collected and identified and identified[1] < collected[0]:
@@ -768,7 +780,7 @@ class NewForm(WithAKey, BeetleForm):
     """
     start = None
     subject = {}
-    is_about_the_vial = True
+    is_about_the_vial = gives_a_number = True
     gaps = ("scientificName", "individualCount")   # to ask about when they stay empty: this is the moment that somebody knows
     can_be_blank = False
     ways_on = ()   # (what the page says that they want to do after this, its button)
@@ -838,6 +850,7 @@ class NewVialForm(NewForm, VialForm):
     sections = (*VialForm.sections, *BeetleForm.sections)
     gaps = ("country", "eventDate", "recordedBy", *NewForm.gaps)
     vials = ()   # there is nothing to choose: with another place or day it is another event
+    itself = None   # so it is compared with the event of the other vial too
     ways_on = (("like", "Save, then one like it"), ("beetle", "Save, then another beetle in it"))
 
     @property
@@ -848,11 +861,6 @@ class NewVialForm(NewForm, VialForm):
     @property
     def entries(self):
         return [self.its_name and self.its_name.taxon]
-
-    @property
-    def other_events(self):
-        """Also the one that it is from as long as nothing about that is changed."""
-        return Event.objects.all()
 
     def parts(self):
         """In one like another most of it is filled in already, so what is different comes first."""
@@ -919,6 +927,7 @@ def now_it_is_in(vial):
 class MoveForm(WithAKey, SampleForm):
     """Which vial a beetle goes to. When there are more of its kind, some of them can go, to a record of their own."""
     edits = False
+    gives_a_number = True
     button, done = "Move", "moved"
     if_right = "If that is the right one, press Move again."
     only_when = {"individualCount": ("which", "some"), "sex": ("which", "some"),

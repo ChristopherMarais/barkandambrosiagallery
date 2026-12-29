@@ -437,10 +437,11 @@ class LoadingTests(LoadingCase):
         self.assertEqual((said.taxon_id, said.scientificName), (ID + "Fictus minor", "Fictus wrong"))
 
     def test_a_name_without_a_number_in_the_labs_list(self):
+        """It is the one that is written the same way there. When there is none, what our own list says."""
         self.load({"uffeID": 1, "scientificName": "Vetus minor"}, {"uffeID": 2, "taxonID": 99, "scientificName": "Fictus minorr"},
-                  {"uffeID": 3, "identifiedBy": "Ann Example"}, taxa=self.taxa)
+                  {"uffeID": 3, "identifiedBy": "Ann Example"}, {"uffeID": 4, "scientificName": "Fictus novissimus"}, taxa=self.taxa)
         self.assertEqual(list(Identification.objects.order_by("sample").values_list("name", "taxon")),
-                         [(None, ID + "Fictus minor"), (None, None), (None, None)])
+                         [(None, ID + "Fictus minor"), (2, None), (None, None), (None, None)])
 
     def test_what_somebody_decided_is_still_there_after_the_next_load(self):
         rows = [{"uffeID": 1, "taxonID": 2}, {"uffeID": 2, "taxonID": 4}]

@@ -14,6 +14,7 @@ from django.db.models.functions import Lower
 from .at_the_lab import OTHER_NAMES, WORDS, letters
 from .darwin_core import country_code
 from .models import Event, Identification, Project, Sample, Vial
+from .remembering import asked_once
 
 COLUMNS = {field.name: field for model in (Event, Vial, Sample, Identification) for field in model._meta.concrete_fields}
 # What people write again and again
@@ -25,6 +26,7 @@ KIND_OF_PLACE = re.compile(r"\b(province|provincia|prov|state|estado|district|di
                            r"( (de|del|do|da|of)\b)?")
 
 
+@asked_once
 def written_before(name):
     """{what people wrote in this field so far: how many times}, the most used first. Projects in the order of the alphabet."""
     if name == "project":
@@ -42,25 +44,32 @@ def to_choose_from(name):
         return list(before)
     if name in PEOPLE:   # by what each of them is called in all three: "Jane Doe" is offered as "Doe, Jane", when most people write that
         before = dict(sorted((before | people()).items(), key=lambda one: -one[1]))
-    mistakes = _mistakes(name, before)
+    mistakes = typing_mistakes(name, before)
     for text in before:
         if "?" not in text and text not in mistakes:
             found.setdefault(meaning(name, text), text)
     return list(found.values())
 
 
-def _mistakes(name, before):
-    """Only compared with what begins with the same letter: that is nearly always typed right, and all the others take too long."""
+def typing_mistakes(name, before):
+    """
+    {what hardly anybody wrote in this field: what is almost the same, and was written often}, of `before`: {a text: how many times}. Only compared
+    with what begins with the same letter: that is nearly always typed right, and all the others take too long.
+    """
     def start(text):
         return text[:1].casefold(), *_apart(text)
 
-    often = defaultdict(set)
+    often, found = defaultdict(dict), {}
     for text, times in before.items():
         if times >= OFTEN:
-            often[start(text)].add(plain(name, text))
-    return {text for text, times in before.items() if times < OFTEN and get_close_matches(plain(name, text), often[start(text)], 1, ALIKE)}
+            often[start(text)].setdefault(plain(name, text), text)
+    for text, times in before.items():
+        if times < OFTEN and (usual := get_close_matches(plain(name, text), often[start(text)], 1, ALIKE)):
+            found[text] = often[start(text)][usual[0]]
+    return found
 
 
+@asked_once
 def _apart(text):
     """
     What tells two of a kind apart that are written almost the same: "Plot 1" and "Plot 2", "North Carolina" and "South Carolina". As
@@ -69,6 +78,7 @@ def _apart(text):
     return tuple(re.findall(r"\d+", text)), tuple(re.findall(r"\b(north|south|east|west)", text.casefold()))
 
 
+@asked_once
 def plain(name, text):
     """
     The letters of what is written in this field, without what some people leave out: spaces, dots and accents, the "County" of a
@@ -87,13 +97,15 @@ def meaning(name, text):
 
 def as_most_write(name, text):
     """What people write most for what this means: "Papua New Guinea" for "PNG"."""
-    return next((one for one in written_before(name) if meaning(name, one) == meaning(name, text)), text)
+    what = meaning(name, text)
+    return next((one for one in written_before(name) if meaning(name, one) == what), text)
 
 
 def _without_accents(text):
     return "".join(letter for letter in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(letter))
 
 
+@asked_once
 def _bare(text):
     """The letters of it, without the dots that some people leave out: "Ft Lauderdale", "Doe, J". But 1.5 is not 15."""
     return re.sub(r"(?<!\d)\.|\.(?!\d)", "", letters(text))
@@ -129,6 +141,7 @@ def almost(text, others, alike=ALIKE, what=letters):
 
 # People
 
+@asked_once
 def people():
     """{everybody who collected or identified a beetle: how many times}, the most often first."""
     times = Counter()

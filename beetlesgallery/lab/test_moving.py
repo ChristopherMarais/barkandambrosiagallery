@@ -150,9 +150,10 @@ class RemoveTests(MovingCase):
         editing.add(new, {}, self.ann)
         self.assertEqual((new.vial.number, new.pk > 3), (8, True))
 
-    def test_not_before_the_switch_day(self):
+    def test_before_the_switch_day(self):
         editing.go_back()
-        for do in (lambda: self.move(self.one, 7), lambda: remove(1, "Lost", self.ann), lambda: put_back(1, self.ann)):
-            with self.assertRaises(Closed):
-                do()
-        self.assertFalse(Update.objects.exists() or Sample.objects.exclude(gone_since=None).exists())
+        with self.assertRaises(Closed):
+            self.move(self.one, 7)
+        self.assertFalse(Update.objects.exists())
+        remove(1, "Lost", self.ann)
+        self.assertTrue(put_back(1, self.ann))

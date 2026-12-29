@@ -67,7 +67,7 @@ class SiteWideFaviconTemplateAuditTests(SimpleTestCase):
             head = "\n".join(path.read_text(encoding="utf-8").splitlines()[:12])
             match = extends_re.search(head)
             parent = match.group(1) if match else None
-            if parent not in ("base.html", "admin/base_site.html"):
+            if parent not in ("base.html", "admin/base_site.html", "lab/table_page.html"):   # the last one extends base.html, and is checked here too
                 missing.append(f"{rel} -> {parent}")
         self.assertEqual(missing, [], "Page templates missing base.html or admin/base_site.html: " + ", ".join(missing))
 

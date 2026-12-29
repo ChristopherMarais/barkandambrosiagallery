@@ -1,0 +1,46 @@
+{% comment %}The window to upload a table on Data. Needs what ("edit-many" or "add-many"), title, icon, loads (the tables before this one) and earlier, their title.{% endcomment %}
+<div id="modal-{{ what }}" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="{{ what }}-heading" role="dialog" aria-modal="true" data-testid="{{ what }}-modal">
+  <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-{{ what }}')"></div>
+  <div class="flex min-h-screen items-center justify-center p-4">
+    <form id="form-{{ what }}" method="post" action="{% url 'samples_load_file' %}" enctype="multipart/form-data" data-max-bytes="{{ max_bytes }}"
+      class="relative w-full max-w-2xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90dvh]">
+      {% csrf_token %}
+      {% if what == "add-many" %}<input type="hidden" name="adds" value="yes">{% endif %}
+      <div class="px-4 py-3 sm:px-6 sm:py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
+        <h2 id="{{ what }}-heading" class="text-lg font-bold text-gray-900 flex items-center gap-2">
+          <i class="fi {{ icon }} text-gray-500" aria-hidden="true"></i>
+          {{ title }}
+        </h2>
+        <button type="button" onclick="closeModal('modal-{{ what }}')" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition hit-area">
+          <i class="fi fi-rr-cross text-lg" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="p-4 sm:p-6 overflow-y-auto space-y-5">
+        <ol class="list-decimal space-y-1 pl-5 text-sm text-gray-700">
+          {% if what == "add-many" %}
+          <li>Fill in the <a href="{% url 'samples_empty_table' %}" download class="underline hit-area" data-testid="empty-table">empty table</a> in Excel: a row for each kind of beetle in a vial.</li>
+          <li>Upload it here, and see the new samples before you save them.</li>
+          <li>Write their numbers on the vials.</li>
+          {% else %}
+          <li>Download the samples in <a href="{% url 'samples' %}" class="underline hit-area">Browse</a>.</li>
+          <li>Edit the table in Excel.</li>
+          <li>Upload it here, and see what it updates before you save it.</li>
+          {% endif %}
+        </ol>
+        {% include "beetles/includes/drop_zone.html" with input_id=what|add:"-file" name="file" label="Table" type_label=".xlsx or .csv" max_mb=max_mb accept=".xlsx,.csv,.tsv,.txt,.zip" required=True small=True %}
+        <div id="progress-container-{{ what }}" class="hidden">
+          <div class="progress-bar h-1.5">
+            <div id="progress-bar-{{ what }}" class="progress-bar-fill transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <p id="progress-text-{{ what }}" class="text-sm text-gray-500 mt-2 text-center break-words" role="status">Loading</p>
+        </div>
+        {% if what == "add-many" %}{% include "lab/includes/columns_to_add.html" %}{% else %}{% include "lab/includes/columns_help.html" %}{% endif %}
+        {% include "lab/includes/earlier.html" with loads=loads title=earlier testid=what|add:"-before" %}
+      </div>
+      <div class="px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50 flex flex-wrap justify-end gap-2 shrink-0">
+        <button type="button" onclick="closeModal('modal-{{ what }}')" class="btn-secondary hit-area">Close</button>
+        <button type="submit" id="btn-{{ what }}" class="btn-primary hit-area">Check the table</button>
+      </div>
+    </form>
+  </div>
+</div>

@@ -1,12 +1,21 @@
 {% extends "base.html" %}
-{% load beetle_tags %}
+{% load beetle_tags lab_info %}
 
 {% block title %}Load samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {% block content %}
 <section class="max-w-4xl space-y-6" data-testid="load-page" data-state="{{ load.state }}"{% if load.is_busy %} data-ask="{% url 'samples_load_state' load.pk %}"{% endif %}{% if load.takes_long %} data-takes-long{% endif %}>
   <div>
-    <h1 class="page-title">{% if load.state == "checked" %}Check before loading{% elif load.state == "loaded" %}Loaded{% elif load.is_busy %}{{ load.get_state_display }}{% else %}Not loaded{% endif %}</h1>
+    <div class="page-title-row mb-2">
+      <h1 class="page-title">{% if load.state == "checked" %}Check before loading{% elif load.state == "loaded" %}Loaded{% elif load.is_busy %}{{ load.get_state_display }}{% else %}Not loaded{% endif %}</h1>
+      {% info "How loading samples works" %}
+      <div><dt>First look, then load</dt><dd>You see what the file updates before anything is loaded. Passwords and email addresses are not copied, and the file is not kept.</dd></div>
+      <div><dt>Edited here</dt><dd>What was edited here stays. Where the lab updated the same field, you choose what it says from now on. The lab can get what was edited here from “The lab's old site” on Data.</dd></div>
+      <div><dt>In other vials now</dt><dd>When the lab put the beetles of a vial in others, what was edited here about that vial does not count any more. It is still under “Updates” of its first beetle.</dd></div>
+      <div><dt>Names to decide</dt><dd>A name of the lab that is not found in our species list for sure. Somebody says once under Names which entry it is, and all its samples follow.</dd></div>
+      <div><dt>Worth a look</dt><dd>None of this stops the file from being loaded. What the lab wrote is always kept.</dd></div>
+      {% endinfo %}
+    </div>
     <p class="page-intro max-w-2xl break-words" data-testid="load-says">
       {% if load.state == "checking" %}{{ load.file_name }} is compared with the samples here. You can leave this page.
       {% elif load.state == "checked" %}{{ load.file_name }}{% if as_of %} was last updated at the lab on {{ as_of|date:"j M Y" }}{% else %} is ready{% endif %}. {% if nothing_new %}Nothing in it is new, so there is no need to load it.{% else %}Nothing is loaded yet.{% endif %}
@@ -24,7 +33,7 @@
   {% if load.is_busy %}
   <p class="flex items-center gap-3 text-sm text-gray-700" role="status"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span>Loading</p>
   {% if load.takes_long %}
-  <p class="text-sm text-gray-600" data-testid="takes-long">This takes longer than usual. The server may be busy with something else, or it stopped halfway. In that case nothing was updated: discard this and choose the file again.</p>
+  <p class="text-sm text-gray-600" data-testid="takes-long">This takes longer than usual. Nothing is loaded yet: you can wait, or discard it and choose the file again.</p>
   {% endif %}
   {% endif %}
 
@@ -35,9 +44,9 @@
   {% endif %}
 
   {% if load.state == "checked" or load.state == "checking" or load.takes_long %}
-  <form method="post" class="flex flex-wrap gap-2" data-testid="load-actions">{% csrf_token %}
-    {% if load.state == "checked" %}<button name="do" value="load" class="btn-primary hit-area">Load</button>{% endif %}
-    <button name="do" value="discard" class="btn-secondary hit-area">Discard</button>
+  <form method="post" id="load-form" class="flex flex-wrap gap-2" data-testid="load-actions">{% csrf_token %}
+    {% if load.state == "checked" and not questions %}<button name="do" value="load" class="btn-primary hit-area">Load</button>{% endif %}
+    <button name="do" value="discard" formnovalidate class="btn-secondary hit-area">Discard</button>
   </form>
   {% elif load.state == "failed" or load.state == "discarded" %}
   <a href="{% url 'samples_data' %}#load" class="btn-secondary hit-area">Choose a file</a>
@@ -45,6 +54,38 @@
   <div class="flex flex-wrap gap-2">
     <a href="{% url 'samples' %}" class="btn-secondary hit-area">Browse samples</a>
     {% if areas.samples_names and load.report.made.names_to_decide %}<a href="{% url 'samples_names' %}" class="btn-secondary hit-area" data-testid="to-names">Names to decide</a>{% endif %}
+  </div>
+  {% endif %}
+
+  {% if questions %}
+  <div class="space-y-4" data-testid="load-questions">
+    <div>
+      <h2 class="section-heading mb-1">Updated here and at the lab</h2>
+      <p class="max-w-2xl text-sm text-gray-700">Choose what it should say from now on.{% if question_count > questions|length %} These are the first {{ questions|length }} of {{ question_count|digit_groups_text }}.{% endif %}</p>
+    </div>
+    {% if questions|length > 1 %}
+    <div class="flex flex-wrap gap-2" data-testid="answer-all">
+      <button type="button" class="btn-secondary hit-area" data-answer-all="here">Keep all from here</button>
+      <button type="button" class="btn-secondary hit-area" data-answer-all="lab">Take all from the lab</button>
+    </div>
+    {% endif %}
+    {% for question in questions %}
+    <fieldset data-testid="question">
+      <legend class="text-sm text-gray-700"><strong class="text-gray-900">{{ question.field }}</strong>{% if question.count > 1 %}, {{ question.count|digit_groups_text }} times{% endif %}: {% include "lab/includes/where.html" with where=question.where count=question.count %}</legend>
+      <div class="mt-1 grid gap-2 sm:grid-cols-2">
+        <label class="flex items-start gap-3 rounded-lg border border-gray-200 bg-white px-4 py-3 cursor-pointer hover:bg-gray-50">
+          <input type="radio" name="answer-{{ question.key }}" value="here" form="load-form" required{% if question.answer == "here" %} checked{% endif %} class="mt-0.5 h-4 w-4 shrink-0 accent-gray-600">
+          <span class="min-w-0 text-sm"><span class="block text-xs text-gray-500">Here{% if question.by_here %}: {{ question.by_here }}{% endif %}</span><span class="block whitespace-pre-line break-words font-medium text-gray-900">{{ question.here|default:"empty" }}</span></span>
+        </label>
+        <label class="flex items-start gap-3 rounded-lg border border-gray-200 bg-white px-4 py-3 cursor-pointer hover:bg-gray-50">
+          <input type="radio" name="answer-{{ question.key }}" value="lab" form="load-form" required{% if question.answer == "lab" %} checked{% endif %} class="mt-0.5 h-4 w-4 shrink-0 accent-gray-600">
+          <span class="min-w-0 text-sm"><span class="block text-xs text-gray-500">At the lab{% if question.by_lab %}: {{ question.by_lab }}{% endif %}</span><span class="block whitespace-pre-line break-words font-medium text-gray-900">{{ question.lab|default:"empty" }}</span></span>
+        </label>
+      </div>
+      <p class="mt-1 whitespace-pre-line break-words text-xs text-gray-500">Before: {{ question.was|default:"empty" }}</p>
+    </fieldset>
+    {% endfor %}
+    <button name="do" value="load" form="load-form" class="btn-primary hit-area">Load</button>
   </div>
   {% endif %}
 
@@ -72,24 +113,46 @@
 
   {% if fields %}
   <div data-testid="load-fields">
-    <h2 class="section-heading">What is updated in the samples</h2>
+    <h2 class="section-heading">Updated in the samples</h2>
     <ul class="flex flex-wrap gap-2 text-sm">
       {% for label, n in fields %}<li class="rounded-full border border-gray-200 bg-white px-3 py-1 text-gray-700">{{ label }} <span class="tabular-nums text-gray-500">{{ n|digit_groups }}</span></li>{% endfor %}
     </ul>
   </div>
   {% endif %}
 
+  {% with edited=load.report.edited %}{% if edited.stays or edited.gone or edited.no_place %}
+  <div class="space-y-3" data-testid="load-edited">
+    <h2 class="section-heading">Edited here</h2>
+    {% if edited.stays %}
+    <div>
+      <p class="max-w-2xl text-sm text-gray-700">This stays the way it was written here.</p>
+      <ul class="mt-2 flex flex-wrap gap-2 text-sm">
+        {% for label, n in edited.stays %}<li class="rounded-full border border-gray-200 bg-white px-3 py-1 text-gray-700">{{ label }} <span class="tabular-nums text-gray-500">{{ n|digit_groups }}</span></li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    {% if edited.no_place %}
+    <div class="max-w-2xl text-sm text-gray-700">
+      <p>At the lab the beetles of these vials are in others now, so this does not count any more:</p>
+      <ul class="mt-1 space-y-1">{% for place, fields, record in edited.no_place %}<li class="break-words">{{ place.0|capfirst }} {{ place.1 }}: {{ fields|join:", "|lower }}. <a href="{% url 'samples_record' record %}" class="underline hit-area">Record {{ record }}</a></li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    {% if edited.gone %}
+    <p class="max-w-2xl break-words text-sm text-gray-700">Edited here, but no longer in the lab's database: {% for kind, number in edited.gone %}{% if not forloop.first %}, {% endif %}<a href="{% if kind == 'vial' %}{% url 'samples_vial' number %}{% else %}{% url 'samples_record' number %}{% endif %}" class="underline hit-area">{{ kind }} {{ number }}</a>{% endfor %}.</p>
+    {% endif %}
+  </div>
+  {% endif %}{% endwith %}
+
   {% with made=load.report.made odd=load.report.odd disagree=load.report.disagree %}
   <div data-testid="load-made">
     <h2 class="section-heading">In the gallery</h2>
     <p class="max-w-2xl text-sm text-gray-700">{{ made.sample|digit_groups_text }} sample{{ made.sample|pluralize }} in {{ made.vial|digit_groups_text }} vial{{ made.vial|pluralize }}, pins and slides, from {{ made.event|digit_groups_text }} collecting event{{ made.event|pluralize }}.</p>
-    <p class="mt-1 max-w-2xl text-sm text-gray-700" data-testid="load-names">{{ made.in_our_list|digit_groups_text }} of them {{ made.in_our_list|pluralize:"has,have" }} an entry in our species list.{% if made.names_to_decide %} For {{ made.names_to_decide|digit_groups_text }} name{{ made.names_to_decide|pluralize }} of the lab, with {{ made.samples_to_decide|digit_groups_text }} sample{{ made.samples_to_decide|pluralize }}, a person decides which entry it is.{% endif %}</p>
+    <p class="mt-1 max-w-2xl text-sm text-gray-700" data-testid="load-names">{{ made.in_our_list|digit_groups_text }} of them {{ made.in_our_list|pluralize:"is,are" }} in our species list.{% if made.names_to_decide %} {{ made.names_to_decide|digit_groups_text }} name{{ made.names_to_decide|pluralize }}, with {{ made.samples_to_decide|digit_groups_text }} sample{{ made.samples_to_decide|pluralize }}, {{ made.names_to_decide|pluralize:"is,are" }} still to decide.{% endif %}</p>
   </div>
 
   {% if odd.count or disagree.count or load.report.no_place %}
   <div class="space-y-2" data-testid="load-look">
     <h2 class="section-heading">Worth a look</h2>
-    <p class="max-w-2xl text-sm text-gray-700">None of this stops the file from being loaded. What the lab wrote is kept in all cases.</p>
     {% if disagree.count %}
     <details class="rounded-lg border border-gray-200 bg-white text-sm" data-testid="load-disagree">
       <summary class="cursor-pointer px-4 py-3 font-semibold text-gray-700 hover:text-gray-900">Vials with records that do not agree <span class="tabular-nums font-normal text-gray-500">{{ disagree.count|digit_groups }}</span></summary>
@@ -130,21 +193,14 @@
   {% endif %}
 </section>
 
-{% if load.is_busy %}
+{% if questions|length > 1 %}
 <script>
-  (function follow() {
-    const page = document.querySelector('[data-ask]');
-    function ask() {
-      fetch(page.dataset.ask, { headers: { 'X-Silent-Loading': '1' }, cache: 'no-store' })
-        .then(function (answer) { return answer.ok ? answer.json() : null; })
-        .then(function (load) {
-          if (load && (load.state !== page.dataset.state || load.takes_long && !('takesLong' in page.dataset))) window.location.reload();
-          else setTimeout(ask, 2000);
-        })
-        .catch(function () { setTimeout(ask, 5000); });
-    }
-    setTimeout(ask, 1000);
-  })();
+  document.querySelectorAll('[data-answer-all]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      document.querySelectorAll('input[form="load-form"][value="' + button.dataset.answerAll + '"]').forEach(function (choice) { choice.checked = true; });
+    });
+  });
 </script>
 {% endif %}
+{% if load.is_busy %}{% include "lab/includes/follow.html" %}{% endif %}
 {% endblock %}

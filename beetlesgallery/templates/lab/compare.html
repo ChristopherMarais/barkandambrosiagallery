@@ -1,12 +1,18 @@
 {% extends "base.html" %}
-{% load beetle_tags lab_links %}
+{% load beetle_tags lab_info lab_links %}
 
 {% block title %}Compare | Samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
 
 {% block content %}
 <section data-testid="compare-page">
-  <h1 class="page-title">Compare</h1>
-  <p class="page-intro max-w-2xl" data-testid="compare-about">{{ about }}</p>
+  <div class="page-title-row mb-2">
+    <h1 class="page-title">Compare</h1>
+    {% info "How Compare works" %}
+    {% for label, what in about %}<div><dt>{{ label }}</dt><dd>{{ what }}</dd></div>{% endfor %}
+    <div><dt>To correct a name</dt><dd>Nothing is updated on this page. Open the sample, or one of its images, and correct it there.</dd></div>
+    {% endinfo %}
+  </div>
+  <p class="page-intro max-w-2xl">Beetles that have another name in the gallery than at the lab.</p>
 
   <div class="page-tabs-scroll mt-5 max-w-full overflow-x-auto py-1" style="scrollbar-width: none">
     <div class="tab-segmented-group min-w-full sm:min-w-0" role="tablist" id="compare">

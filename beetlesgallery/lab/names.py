@@ -12,6 +12,7 @@ from collections import defaultdict
 from difflib import get_close_matches
 from html import unescape
 from typing import NamedTuple
+from unicodedata import category, normalize
 
 from django.db import transaction
 from django.db.models import Count, Q
@@ -23,6 +24,7 @@ from beetlesgallery.beetles_app.models import Synonym, Taxon
 from .at_the_lab import NAMES, NOTHING, letters, one_line
 from .locking import for_a_load, updating
 from .models import Identification, Load, Name
+from .remembering import asked_once
 from .rows import all_rows
 
 Found = Name.Found
@@ -30,6 +32,8 @@ Found = Name.Found
 RANKS = ("genus", "subtribe", "tribe", "subfamily")   # the groups in our list, the smallest first
 EPITHET = re.compile(r"(?:\d+-)?[a-z]+(?:-[a-z]+)*")   # "sp_12", "X27" and "cf." are not
 NO_EPITHET = {"sp", "spp", "cf", "aff", "nr", "indet", "undetermined", "unidentified", "unknown"}
+NEARLY_NONE = {"undet", "unid", "spec", "species", "subsp", "ssp", "nov", "ined"}   # with a full stop, or a number
+A_WHOLE_WORD = re.compile(r"[^\W\d_]{4,}\.")   # with a full stop behind it. A shorter one is short for something
 # An epithet follows its genus (niger, nigra, nigrum), and people write -i and -ii for the same name
 ENDING = re.compile(r"(?:i?(?:us|a|um|or|is|e|i|ae)|er|e?ra|e?rum)$")
 YEAR = re.compile(r"\b(?:1[789]|20)\d\d\b")
@@ -61,8 +65,14 @@ def filled(row, column):
 
 
 def words(name):
-    """The words of a name, without markup and without what is in brackets: an author, or a subgenus."""
-    return re.sub(r"<[^<>]*>|\([^()]*\)", " ", unescape(name or "")).split()
+    """
+    The words of a name, without markup, without what is in brackets (an author, or a subgenus), without the signs between them, and without
+    letters that nobody sees: those come along from a web page or a PDF.
+    """
+    name = unescape(name or "")
+    seen = name if name.isascii() else "".join(letter for letter in name if category(letter) != "Cf")
+    said = [word for part in re.sub(r"<[^<>]*>|\([^()]*\)", " ", seen).split() if (word := part.strip(",;:"))]
+    return [word[:-1] if A_WHOLE_WORD.fullmatch(word) and word[:-1].lower() not in NEARLY_NONE else word for word in said]
 
 
 def as_species(name):
@@ -333,6 +343,7 @@ def full_name(entry):
     return name if not author or author == name else f"{name} {author}"
 
 
+@asked_once
 def typed_here(written):
     """
     The Name for what somebody says that a beetle is. When nobody used it before, it is looked up like a name of the lab, and not
@@ -340,13 +351,44 @@ def typed_here(written):
     """
     if known := _known(written):
         return known
-    ours = OurNames()
+    ours = _our_names()
     return settle(Name(name=written), ours.find({"scientificName": written}), ours.ids)
 
 
+@asked_once
+def more_than_its_genus(written):
+    """
+    When only the genus of what somebody wrote was found, and they wrote a species: [what it can be], as somebody would write it. "Fictus minor*",
+    or "FICTUS MINORR". None when it is about the genus: "Fictus sp. 1", or "Fictus Doe, 1900". The lab also has names of its own for kinds that
+    nobody knows yet: "Fictus sp_round", "Fictus spRound", or "Fictus minor_group".
+    """
+    genus, word, *_ = [*words(written), "", ""]
+    epithet = "".join(letter for letter in normalize("NFKD", word.lower()) if letter.isalpha())
+    start = re.split(r"[\W\d_]|(?<=[a-z])(?=[A-Z])", word)[0].lower()
+    is_an_author = word[:1].isupper() and not word.isupper() and year_in(written)
+    if len(epithet) < 3 or start in NO_EPITHET | NEARLY_NONE or "_" in word.strip("_") or is_an_author:
+        return None
+    instead = [full_name(entry) for entry, _ in written_almost_like(f"{genus} {epithet}") if species_here(entry.scientific_name)]
+    return instead if instead or word[0].islower() else None
+
+
+@asked_once
+def _our_names():
+    return OurNames()
+
+
+@asked_once
+def is_used(pk):
+    """Whether a sample has the Name with this number now. After a correction, or an undone table, nobody has to decide about it any more."""
+    return Identification.objects.filter(name=pk, is_current=True, sample__gone_since=None).exists()
+
+
+@asked_once
 def are_several(written):
     """Whether these look like the names of two kinds of beetle: "Fictus minor, Novus major", or "Fictus minor / major"."""
     parts = [part.split() for part in re.split(r"[,;/&+]|\band\b|\bor\b", re.sub(r"\([^()]*\)", " ", written)) if part.strip()]
+    if len(parts) > 1 and len(parts[0]) == 1 and not parts[1][0].istitle():   # "Fictus, minor" is one
+        parts[:2] = [parts[0] + parts[1]]
     for word, *epithet in parts[1:]:
         in_genus = Taxon.objects.filter(genus__iexact=parts[0][0])
         if re.fullmatch(r"[A-Z]\.", word) and epithet:   # "Fictus minor, F. major"
@@ -462,6 +504,7 @@ def written_almost_like(said, most=3):
     return [(entry, "") for *_, entry in found[:most]]
 
 
+@asked_once
 def meant_by(written, most=3):
     """
     What a name can be that is not in our list, as somebody would write it: a short one ("X. affinis"), or one with a typing error. For a

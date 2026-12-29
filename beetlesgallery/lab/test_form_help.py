@@ -395,7 +395,6 @@ class TitlesTests(EditPageCase):
         nameless = make_sample(vial=None, identificationRemarks="no idea")   # somebody wrote something about it, but no name
         self.open(IDENTIFY, nameless)
         self.assertContains(self.page, "Identify</h1>")
-        self.assertContains(self.page, "What it is, and who says so.")
         unknown = make_sample(vial=None)
         self.open(IDENTIFY, unknown)
         self.assertContains(self.page, "Identify</h1>")

@@ -12,6 +12,9 @@ from urllib.parse import urlencode
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html, format_html_join
+from django.utils.text import get_text_list
+
+from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 
 from .at_the_lab import FIELDS, letters
 from .models import Event, Identification, Sample, Vial, days_in
@@ -172,6 +175,13 @@ def called(sample):
     return f"vial {sample.vial.number}" if sample.vial.number else f"record {sample.pk}"
 
 
+def how_many(sample):
+    """"3 beetles, 2 f, 1 m", as far as somebody counted them: rows of one vial can look the same without it."""
+    number = sample.individualCount
+    beetles = number and f"{digit_groups_text(number)} beetle{'' if number == 1 else 's'}"
+    return ", ".join(filter(None, (beetles, sample.sex)))
+
+
 def where_when_who(event):
     """The line under the title of a vial."""
     return ", ".join(filter(None, (place(event), day(event.eventDate), event.recordedBy)))
@@ -300,11 +310,53 @@ def of_row(values):
     return said + [(name, value) for name, value in values.items() if name not in FIELDS]
 
 
-def updates(found):
-    """What happened to a vial and its beetles, at the lab and here."""
-    return [{"when": update.made_at, "at_the_lab": update.load_id is not None, "by": update.by, "kind": update.get_kind_display(),
-             "record": update.number if update.table != update.VIAL else None, "values": _what_changed(update), "why": update.why}
+def updates(found, pages=None):
+    """What happened to a vial and its beetles, at the lab and here. `pages` has the addresses of the tables that somebody may open, {its id: the page}."""
+    return [{"when": update.made_at, "at_the_lab": not update.is_here, "by": update.by,
+             "kind": "Identified again" if "again" in update.values else update.get_kind_display(),
+             "record": update.number if update.table != update.VIAL else None, "values": _what_changed(update), "why": update.why,
+             "page": pages.get(update.load_id) if pages else None}
             for update in found]
+
+
+def in_ranges(numbers):
+    """These numbers as [[from, to]], the lowest first: 41, 42 and 50 are [[41, 42], [50, 50]]."""
+    ranges = []
+    for number in sorted(numbers):
+        if ranges and number == ranges[-1][1] + 1:
+            ranges[-1][1] = number
+        else:
+            ranges.append([number, number])
+    return ranges
+
+
+def of_ranges(ranges):
+    """All the numbers in them."""
+    return {number for low, high in ranges for number in range(low, high + 1)}
+
+
+def ranges_in_words(ranges, most=10):
+    """[[41, 42], [50, 60]]: "41, 42 and 50 to 60"."""
+    some = [text for low, high in ranges for text in ([f"{low} to {high}"] if high > low + 1 else map(str, range(low, high + 1)))]
+    return f"{', '.join(some[:most])} and others" if len(some) > most else get_text_list(some, "and")
+
+
+def in_words(field, value):
+    """A value of one of our fields, the way an update keeps it, as text; "" for what was not filled in."""
+    if field == "public_from":
+        return f"from {day(value)}" if value and value != "always" else "yes" if value else "no"
+    if field in ("eventDate", "dateIdentified"):
+        return day(value)
+    if field == "taxon":   # without its species ID, which editing.readable writes behind the name
+        return re.sub(r" \[[^\[\]]+\]$", "", value or "")
+    return "" if value is None else str(value)
+
+
+def is_only_the_species(values):
+    """Whether an update has the name as given and the species, and the one is just the other, with or without its author."""
+    return {"scientificName", "taxon"} <= values.keys() and all(
+        re.fullmatch(re.escape(given or "") + r"(?: \(?[^\W\d_a-z].*)?", in_words("taxon", species))
+        for given, species in zip(values["scientificName"], values["taxon"]))
 
 
 def _what_changed(update):
@@ -312,13 +364,9 @@ def _what_changed(update):
     [(what people call the field, what it was, what it became)], as text; "" for what was not filled in. Of what happened at the
     lab, that is as the lab wrote it.
     """
-    said, is_here = [], update.load_id is None
-    labels = OURS if is_here else FIELDS
-    for name in sorted(update.values, key=[*labels, *update.values].index):   # the database does not keep them in order
-        values = update.values[name]
-        if is_here and name == "public_from":
-            values = [f"from {day(value)}" if value and value != "always" else "yes" if value else "no" for value in values]
-        elif is_here and name in ("eventDate", "dateIdentified"):
-            values = [day(value) for value in values]
-        said.append((labels.get(name, name), *("" if value is None else str(value) for value in values)))
+    labels, said, not_told = OURS if update.is_here else FIELDS, [], {"again", "name"}
+    if update.is_here and is_only_the_species(update.values):
+        not_told |= {"scientificName"}
+    for name in sorted(update.values.keys() - not_told, key=[*labels, *update.values].index):   # the database does not keep them in order
+        said.append((labels.get(name, name), *(in_words(name if update.is_here else "", value) for value in update.values[name])))
     return said

@@ -9,14 +9,13 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.html import conditional_escape, escape
+from django.utils.html import conditional_escape
 
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_EDIT, SAMPLES_LOAD, SAMPLES_PRIVATE
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 
 from . import editing, forms, shown
-from .edit_views import CLOSED
-from .locking import BUSY, Busy
+from .locking import BUSY, SAVE_KEY, Busy
 from .models import LONG_AGO, Event, Identification, Name, Project, Sample, SwitchDay, Update, Vial
 from .name_views import in_list
 from .testing import Form, make_sample, make_species, person
@@ -99,7 +98,7 @@ class EditPageCase(PageBehaviourCase):
             self.send(**typed)
         self.assertEqual(self.page.status_code, 302, self.page.context and self.page.context["form"].errors)
         asked = [query["sql"] for query in queries]
-        they_wait = next(n for n, sql in enumerate(asked) if 'FROM "lab_switchday"' in sql and "FOR UPDATE" in sql)
+        they_wait = next(n for n, sql in enumerate(asked) if f"pg_advisory_xact_lock({SAVE_KEY})" in sql)
         step = next(sql for sql in reversed(asked[:they_wait]) if sql.startswith("SAVEPOINT")).split()[-1]
         about_the_lab = [n for n, sql in enumerate(asked) if '"lab_' in sql and '"lab_switchday"' not in sql]
         saved = [n for n in about_the_lab if asked[n].startswith(("INSERT", "UPDATE"))]
@@ -136,16 +135,22 @@ class AccessTests(EditPageCase):
             for button in ("edit-event", "edit-vial", "edit-beetle"):
                 self.assertEqual(f'data-testid="{button}"' in page.content.decode(), there, (user, button))
 
-    def test_not_before_the_switch_day(self):
+    def test_before_the_switch_day(self):
+        """What is written about a sample can be corrected. But the lab gives the numbers, so there is nothing to type one in."""
         editing.go_back()
-        sample = make_sample(vial=1, sex="1 m")
-        self.assertNotContains(self.client.get(reverse("samples_vial", args=[1])), 'data-testid="edit-')
+        sample = make_sample(vial=1, sex="1 m", species="Alius unus")
+        make_species("Fictus minor")
+        page = self.client.get(reverse("samples_vial", args=[1]))
         for name in (VIAL, BEETLE, IDENTIFY):
-            for ask in (self.client.get, self.client.post):
-                answer = ask(reverse(name, args=[sample.pk]), {"sex": "1 f"})
-                self.assertRedirects(answer, reverse("samples_vial", args=[1]), fetch_redirect_response=False)
-                self.assertContains(self.client.get(answer["Location"]), escape(CLOSED))
-        self.assertEqual(Sample.objects.get().sex, "1 m")
+            self.assertContains(page, reverse(name, args=[sample.pk]))
+        self.assertNotContains(page, 'data-testid="add"')
+        for name, typed in ((VIAL, {"country": "Norway"}), (BEETLE, {"sex": "1 f"}), (IDENTIFY, {"scientificName": "Fictus minor", "identifiedBy": "Roe, Rick"})):
+            self.open(name, sample)
+            self.assertFalse({"numbered", "number"} & self.page.context["form"].fields.keys())
+            self.send(**typed)
+            self.assertSaved()
+        now = Sample.objects.select_related("vial__event").get()
+        self.assertEqual((now.vial.number, now.vial.event.country, now.sex, now.current.scientificName), (1, "Norway", "1 f", "Fictus minor"))
 
     def test_a_record_that_is_not_there(self):
         for number in (5, 2 ** 40):
@@ -773,26 +778,28 @@ class SwitchDayTests(EditPageCase):
         for user in (everything, self.staff):
             self.client.force_login(user)
             self.assertNotEqual(self.client.post(reverse("samples_switch_day")).status_code, 200)
-            self.assertFalse(editing.is_open())
+            self.assertFalse(editing.entered_here())
         self.client.force_login(everything)
         self.assertNotContains(self.client.get(reverse("samples_data")), 'data-testid="open-switch-day"')
         self.assertNotContains(self.client.get(reverse("samples_data")), 'id="modal-switch-day"')
         self.client.force_login(self.superuser)
         self.assertContains(self.client.get(reverse("samples_data")), 'id="modal-switch-day"')
         self.assertEqual(self.client.get(reverse("samples_switch_day")).status_code, 405)
-        self.assertFalse(editing.is_open())
+        self.assertFalse(editing.entered_here())
 
-    def test_it_begins_and_can_be_undone_while_nobody_has_saved_anything(self):
+    def test_it_begins_and_can_be_undone_while_nobody_has_added_anything(self):
         self.assertEqual(self.switch(), ["Samples are entered here from now on."])
         self.assertEqual(SwitchDay.objects.get().by, self.superuser)
         self.assertContains(self.client.get(reverse("samples_data")), "so this can still be undone")
         self.assertEqual(self.switch(undo=1), ["Samples are entered at the lab's own site again."])
-        self.assertFalse(editing.is_open())
+        self.assertFalse(editing.entered_here())
         self.switch()
         editing.save_beetle(make_sample(vial=1).pk, {"sex": ("", "1 f")}, self.ann)
+        self.assertContains(self.client.get(reverse("samples_data")), "so this can still be undone")
+        editing.add(editing.new_vial(), {}, self.ann)
         self.assertContains(self.client.get(reverse("samples_data")), "so this cannot be undone any more")
-        self.assertEqual(self.switch(undo=1), ["Somebody has saved something here, so this cannot be undone any more."])
-        self.assertTrue(editing.is_open())
+        self.assertEqual(self.switch(undo=1), ["Somebody has added or moved a sample here, so this cannot be undone any more."])
+        self.assertTrue(editing.entered_here())
 
     def test_not_while_a_copy_is_loaded(self):
         with mock.patch.object(editing, "start", side_effect=Busy):

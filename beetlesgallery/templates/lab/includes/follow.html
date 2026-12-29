@@ -1,0 +1,16 @@
+{# While a load is busy: open its page again as soon as that is over. Needs a section with data-ask, data-state and data-takes-long. #}
+<script>
+  (function follow() {
+    const page = document.querySelector('[data-ask]');
+    function ask() {
+      fetch(page.dataset.ask, { headers: { 'X-Silent-Loading': '1' }, cache: 'no-store' })
+        .then(function (answer) { return answer.ok ? answer.json() : null; })
+        .then(function (load) {
+          if (load && (load.state !== page.dataset.state || load.takes_long && !('takesLong' in page.dataset))) window.location.reload();
+          else setTimeout(ask, 2000);
+        })
+        .catch(function () { setTimeout(ask, 5000); });
+    }
+    setTimeout(ask, 1000);
+  })();
+</script>

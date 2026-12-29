@@ -76,8 +76,6 @@ class ReadingTests(LoadingCase):
         good = {"resources": [{"uffeID": 1}]}
         whole = lab_file({"resources": [{"uffeID": n, "locality": "x" * 500} for n in range(1, 400)]})
         cases = {
-            "not a database": (b"uffeID,locality\n1,Here\n", "This is not an SQLite database."),
-            "nothing in it": (b"", "This is not an SQLite database."),
             "cut off": (whole[:len(whole) // 2], "The file is damaged. Please make the copy again."),
             "a table is missing": (lab_file(good, "DROP TABLE taxa"), "The table taxa is not in the file."),
             "a view is not a table": (lab_file(good, "DROP TABLE taxa; CREATE VIEW taxa AS SELECT 1 AS taxonID"), "The table taxa is not in the file."),
@@ -90,11 +88,10 @@ class ReadingTests(LoadingCase):
                                               "There is a value in the file that is too long."),
         }
         for label, (data, problem) in cases.items():
-            with self.subTest(label):
-                load = self.receive(data=data)
-                self.assertEqual((load.state, bytes(load.content)), (State.FAILED, b""))
-                self.assertIn(problem, load.problem)
-                self.queued.assert_not_called()
+            with self.subTest(label), self.assertRaisesMessage(loading.Unusable, problem):
+                self.receive(data=data)
+            self.queued.assert_not_called()
+        self.assertFalse(Load.objects.exists())   # who uploaded it has read why, and there is nothing to keep
 
     def test_a_file_that_would_keep_new_values_next_to_it(self):
         """SQLite can do that (WAL). Then the file says so, and SQLite does not open such a one in memory."""
@@ -107,17 +104,18 @@ class ReadingTests(LoadingCase):
         data = lab_file({"resources": [{"uffeID": 1, "locality": "Here"}]}, rows)
         self.assertEqual(self.receive(data=data).state, State.CHECKING)
         for limit, value, problem in (("SECONDS", 0, "It takes too long to read the file."), ("MOST", 100, "There is more in the file than can be loaded.")):
-            with self.subTest(limit), mock.patch.object(loading, limit, value):
-                self.assertEqual(self.receive(data=data).problem, problem)
+            with self.subTest(limit), mock.patch.object(loading, limit, value), self.assertRaisesMessage(loading.Unusable, problem):
+                self.receive(data=data)
 
     def test_nothing_in_the_file_gets_to_run(self):
         """SQLite looks whether each row keeps to the rules of its table, and a rule can be made to take forever."""
         rule = "CREATE TABLE other (x CHECK (length(replace(hex(zeroblob(900000)), '0', '11')) = x)); PRAGMA ignore_check_constraints = ON; INSERT INTO other VALUES (1)"
-        self.assertEqual(self.receive({"resources": [{"uffeID": 1}]}, rule).problem, "")
+        self.assertEqual(self.receive({"resources": [{"uffeID": 1}]}, rule).state, State.CHECKING)
 
     def test_only_one_load_waits(self):
         first = self.check({"resources": [{"uffeID": 1}]})
-        self.receive(data=b"no database")          # a wrong file does not push it aside
+        with self.assertRaises(loading.Unusable):   # a wrong file does not push it aside
+            self.receive(data=b"no database")
         first.refresh_from_db()
         self.assertEqual(first.state, State.CHECKED)
         self.receive({"resources": [{"uffeID": 2}]})   # a good one does
@@ -144,7 +142,7 @@ class CheckTests(LoadingCase):
         self.assertEqual(self.counts(load), {"added": 1, "updated": 1, "gone": 1})
         self.assertEqual(self.counts(load, "taxa"), {"added": 1})
         self.assertEqual(sorted(load.report["fields"]), [["county", 1], ["locality", 1], ["scientificName", 1]])
-        self.assertEqual((load.report["made"]["sample"], load.report["made"]["not in vials"]), (4, 4))
+        self.assertEqual([load.report["made"][what] for what in ("sample", "vial", "event")], [3, 3, 3])   # without the one that is not there any more
         self.assertEqual(self.everything(), before)
 
     def test_the_check_says_the_same_as_the_load(self):
@@ -161,7 +159,7 @@ class CheckTests(LoadingCase):
         self.assertEqual(self.counts(self.check({"resources": rows})), {})
         same = [rows[0] | {"uffeVialID": "12", "decimalLatitude": "29.65"}]   # made by another program
         self.assertEqual(self.counts(self.check({"resources": same})), {})
-        self.assertEqual(self.counts(self.check({"resources": [rows[0] | {"locality": None}]})), {"updated": 1})   # "" is not None
+        self.assertEqual(self.counts(self.check({"resources": [rows[0] | {"locality": None, "county": ""}]})), {})   # "" says as much as nothing
 
     def warnings(self, *samples, change=None):
         return self.check({"resources": samples}, change).report["warnings"]
@@ -275,7 +273,7 @@ class BringInTests(LoadingCase):
         self.assertEqual((two.gone_since, two.vial.event.locality), (None, "Found"))
 
         # That they were added is not written down: the first time that would be every row of the lab
-        self.assertEqual(self.history(1), [("updated", {"locality": ["Here", "There"], "sex": [None, ""]}),
+        self.assertEqual(self.history(1), [("updated", {"locality": ["Here", "There"]}),
                                            ("updated", {"county": [None, "Alachua"]})])
         self.assertEqual(self.history(2), [("gone", {}), ("back", {"locality": [None, "Found"]})])
 
