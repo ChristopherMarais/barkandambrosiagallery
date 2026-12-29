@@ -508,11 +508,14 @@ class WorthALookTests(AddCase):
 
     def test_a_name_that_is_not_in_our_list_is_told_once(self):
         """After that it waits for a decision (name_views.py), unless no sample has it any more."""
-        why = "This name is not in our species list."
-        load = self.save(self.table(",Novus ignotus,1,,,,,"))
-        self.assertNotIn(why, self.look(",Novus ignotus,2,,,,,")[1])
-        undoing.undo(load.pk, self.by)
-        self.assertEqual(self.look(",Novus ignotus,2,,,,,")[1][why], [2])
+        why, row = "This name is not in our species list.", ",Novus ignotus,2,,,,,"
+        for count, no_more in enumerate((lambda load, pk: undoing.undo(load.pk, self.by), lambda load, pk: editing.remove(pk, "Lost", self.by),
+                                         lambda load, pk: editing.identify_again(pk, {"scientificName": MINOR}, self.by, name=Name(name=MINOR))), 3):
+            self.assertEqual(self.look(row)[1][why], [2])
+            load = self.save(self.table(f",Novus ignotus,{count},,,,,"))
+            self.assertNotIn(why, self.look(row)[1])
+            no_more(load, self.new(load)[0].pk)
+        self.assertEqual(self.look(row)[1][why], [2])
 
     def test_rows_that_say_the_same(self):
         _, said = self.look(f",{ROW}", f",{MAJOR},1,,,,,", f",{ROW}", f",{ROW}")
