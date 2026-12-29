@@ -35,10 +35,12 @@ jobs:
           script: |
             # 1. Determine if this is a Fast or Full backup
             BACKUP_TYPE="${{ inputs.backup_type }}"
+            SCHEDULE="${{ github.event.schedule }}"
             
-            # If BACKUP_TYPE is empty, this was triggered automatically by the schedule
+            # If BACKUP_TYPE is empty, this was triggered automatically by the schedule: by which of the two, not by the
+            # date, because GitHub can start hours late, and on a Sunday the 1st both run
             if [ -z "$BACKUP_TYPE" ]; then
-              if [ "$(date +%d)" == "01" ]; then
+              if [ "$SCHEDULE" == "0 1 1 * *" ]; then
                 BACKUP_TYPE="full"
               else
                 BACKUP_TYPE="fast"
@@ -47,6 +49,8 @@ jobs:
 
             BACKUP_DATE=$(date +%Y%m%d_%H%M)
             DROPBOX_PATH="dropbox:Bark_Beetle_Images/barkandambrosiagallery_backups/$BACKUP_DATE"
+            # How the last full backup ended. It runs for days after this job, so the next weekly one looks here
+            FULL_RESULT=/opt/barkandambrosiagallery/full_backup_result.txt
 
             echo "================================================="
             echo "Starting $BACKUP_TYPE backup for date: $BACKUP_DATE"
@@ -56,16 +60,22 @@ jobs:
             cd /opt/barkandambrosiagallery || exit 1
             COMPOSE="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
             # A notice at the top of every page while the backup runs (never blocks the backup)
+            trap '$COMPOSE exec -T web pixi run backup-notice off || true' EXIT
             $COMPOSE exec -T web pixi run backup-notice on || true
             echo "Dumping PostgreSQL database..."
             # Outside the media folder, which the site serves to anyone; still inside the data folder copied to Dropbox
             mkdir -p /opt/barkandambrosia_data/db_backup
             chmod 700 /opt/barkandambrosia_data/db_backup
-            docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T db pg_dump -U beetles_user beetles_db > /opt/barkandambrosia_data/db_backup/db_full_backup.sql
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T db pg_dump -U beetles_user beetles_db > /opt/barkandambrosia_data/db_backup/db_full_backup.sql || { echo "❌ The database could not be dumped"; exit 1; }
+            # A whole dump says so at its end
+            tail -n 20 /opt/barkandambrosia_data/db_backup/db_full_backup.sql | grep -q "PostgreSQL database dump complete" || { echo "❌ The database dump is not whole"; exit 1; }
+            # The database goes first and by itself, so nothing that is wrong with the other files can keep it back
+            rclone copy /opt/barkandambrosia_data/db_backup "$DROPBOX_PATH/db_backup/" --verbose || { echo "❌ The database did not reach Dropbox"; exit 1; }
             # An older dump the site could serve: remove it
             rm -f /opt/barkandambrosia_data/media/db_full_backup.sql
 
-            # 3. Execute Backup Logic
+            # 3. Execute Backup Logic. Crops and previews are left out: the site makes them again from the images. The
+            # 19 000 small previews took longer than the time limit (27 December 2026)
             if [ "$BACKUP_TYPE" == "full" ]; then
               echo "Triggering FULL backup in the background..."
               echo "Because this takes days, GitHub Actions will disconnect now."
@@ -73,7 +83,10 @@ jobs:
               # 'nohup' and '&' force the task to run invisibly in the server's background
               # The output is saved to a log file so SSH doesn't hang waiting for it
               # The notice goes off when the copy ends, whether it worked or not
-              nohup sh -c "rclone copy /opt/barkandambrosia_data '$DROPBOX_PATH/' --exclude 'postgres/**' --exclude 'media/crops/**' --verbose; \
+              trap - EXIT
+              echo "running $BACKUP_DATE" > "$FULL_RESULT"
+              nohup sh -c "if rclone copy /opt/barkandambrosia_data '$DROPBOX_PATH/' --exclude 'postgres/**' --exclude 'media/crops/**' --exclude 'media/previews/**' --verbose; \
+                then echo 'finished $BACKUP_DATE' > $FULL_RESULT; else echo 'failed $BACKUP_DATE' > $FULL_RESULT; fi; \
                 $COMPOSE exec -T web pixi run backup-notice off" \
                 > /opt/barkandambrosiagallery/full_backup_progress.log 2>&1 < /dev/null &
               
@@ -83,17 +96,25 @@ jobs:
             
             else
               echo "Running FAST backup synchronously..."
-              trap '$COMPOSE exec -T web pixi run backup-notice off || true' EXIT
               rclone copy /opt/barkandambrosia_data "$DROPBOX_PATH/" \
                 --exclude "postgres/**" \
                 --exclude "media/originals/**" \
                 --exclude "media/display/**" \
                 --exclude "media/thumbnails/**" \
                 --exclude "media/crops/**" \
+                --exclude "media/previews/**" \
                 --exclude "media/uploads/**" \
                 --exclude "media/tmp_uploads/**" \
                 --exclude "*.zip" \
-                --verbose
+                --verbose || { echo "❌ Not everything reached Dropbox (the database did)"; exit 1; }
                 
               echo "✅ Fast Backup successfully completed to $DROPBOX_PATH"
+
+              # Did the last full backup, with the images, get to its end? If not this job goes red, so GitHub tells you
+              LAST_FULL=$(cat "$FULL_RESULT" 2>/dev/null || true)
+              echo "Last full backup: ${LAST_FULL:-not known yet}"
+              case "$LAST_FULL" in
+                failed*) echo "❌ The last full backup failed: see full_backup_progress.log on the server"; exit 1 ;;
+                running*) if [ -n "$(find "$FULL_RESULT" -mtime +6)" ]; then echo "❌ The last full backup never finished"; exit 1; fi ;;
+              esac
             fi

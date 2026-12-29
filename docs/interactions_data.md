@@ -31,7 +31,7 @@ review page becomes a row too. The page shows every change straight away.
 ## Backups
 
 The whole database is dumped by the **Dropbox Backup** workflow (`.github/workflows/backup.yaml`): `pg_dump` of the entire
-`beetles_db` into `/opt/barkandambrosia_data/media/db_full_backup.sql`, which is then copied to Dropbox with the rest of
+`beetles_db` into `/opt/barkandambrosia_data/db_backup/db_full_backup.sql`, which is then copied to Dropbox with the rest of
 the data folder. The interactions are an ordinary table in that database, so they are in every dump, with no extra setup
 (a test checks that the dump is never narrowed to certain tables and that the `.sql` file is not excluded).
 
