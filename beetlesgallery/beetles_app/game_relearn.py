@@ -168,13 +168,14 @@ def due(player, now=None):
     """
     now = now or timezone.now()
     most = game_setting("GAME_RETRY_MAX", 3)
-    shown = game.reveals(player)
+    mistakes = {b: m for b, m in open_mistakes(player).items() if m["tries"] < most}
+    shown = game.showings(player, mistakes)
 
     def waited(beetle, mistake):
-        entry = shown.get(beetle) or {"at": mistake["last"], "seen": 1}
+        entry = shown[beetle] or {"at": mistake["last"], "seen": 1}
         return max(entry["at"], mistake["last"]) + game.seen_again_after(entry.get("seen", 1)) <= now
 
-    ready = {b: m for b, m in open_mistakes(player).items() if m["tries"] < most and waited(b, m)}
+    ready = {b: m for b, m in mistakes.items() if waited(b, m)}
     if not ready:
         return {}
     usable = list(game.check_rois().filter(id__in=list(ready)).values_list("id", flat=True))
