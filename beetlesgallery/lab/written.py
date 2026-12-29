@@ -69,6 +69,7 @@ def typing_mistakes(name, before):
     return found
 
 
+@asked_once
 def _apart(text):
     """
     What tells two of a kind apart that are written almost the same: "Plot 1" and "Plot 2", "North Carolina" and "South Carolina". As
@@ -77,6 +78,7 @@ def _apart(text):
     return tuple(re.findall(r"\d+", text)), tuple(re.findall(r"\b(north|south|east|west)", text.casefold()))
 
 
+@asked_once
 def plain(name, text):
     """
     The letters of what is written in this field, without what some people leave out: spaces, dots and accents, the "County" of a
@@ -95,13 +97,15 @@ def meaning(name, text):
 
 def as_most_write(name, text):
     """What people write most for what this means: "Papua New Guinea" for "PNG"."""
-    return next((one for one in written_before(name) if meaning(name, one) == meaning(name, text)), text)
+    what = meaning(name, text)
+    return next((one for one in written_before(name) if meaning(name, one) == what), text)
 
 
 def _without_accents(text):
     return "".join(letter for letter in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(letter))
 
 
+@asked_once
 def _bare(text):
     """The letters of it, without the dots that some people leave out: "Ft Lauderdale", "Doe, J". But 1.5 is not 15."""
     return re.sub(r"(?<!\d)\.|\.(?!\d)", "", letters(text))

@@ -191,6 +191,11 @@ class AnotherPlaceTests(AddPageCase):
         self.one_like_it(locality="Ford", coordinates="11, 21", minimumElevationInMeters="", maximumElevationInMeters="7", verbatimCoordinates="N 11, E 21", verbatimElevation="")
         self.assertEqual(self.page.status_code, 302)
 
+    def test_the_other_vial_says_where_things_are_too(self):
+        """Even when it is the only one from there. The new one is from another event as soon as somebody changes the coordinates."""
+        self.one_like_it(coordinates="10, -20")
+        self.assertEqual((self.problems(), self.offers("coordinates")), ({"coordinates": "That does not look like a place in Freedonia."}, ["10.0, 20.0"]))
+
     def test_the_same_place_said_another_way(self):
         for place in ("Old Mill, 3 km N", "Old Mil", "Mill"):
             self.one_like_it(locality=place)
@@ -248,6 +253,12 @@ class DistanceTests(AddPageCase):
         self.there((28.7237, -82.2227), locality="old mill")   # somebody else was there, and wrote it in small letters
         self.add(coordinates="28.7237, -82.2227")
         self.assertEqual(self.page.status_code, 302)
+
+    def test_the_mistake_that_people_make_most(self):
+        """There are as many places to the west as in the south: then it is the sign for the west that somebody forgot."""
+        self.there((29.7, -82.2), (-29.7, 82.2), locality="New Mill")
+        self.add(coordinates="29.7, 82.2")
+        self.assertEqual(self.offers("coordinates"), ["29.7, -82.2"])
 
     def test_no_question(self):
         self.there((29.7237, -82.2227), locality="Old Mill")

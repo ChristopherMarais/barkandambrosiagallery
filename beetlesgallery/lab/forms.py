@@ -571,14 +571,14 @@ class VialForm(SampleForm):
             self.look_at_event(said, changed & editing.OF_AN_EVENT)
 
     @property
-    def other_events(self):
-        """What was collected before, to compare with."""
-        return Event.objects.exclude(pk=self.event.pk)
+    def itself(self):
+        """The id of the event that this is about. It is compared with all the others."""
+        return self.event.pk
 
     def look_at_place(self, said, changed):
         """The place in what is around it, the county in its state, that in its country, and the coordinates. One question for each at a time."""
         for name, around in places.INSIDE:
-            where = places.look_around(name, around, said, self.other_events) if {name, around} & changed else []
+            where = places.look_around(name, around, said, self.itself) if {name, around} & changed else []
             if where and {*where}.isdisjoint(self.alike.get(around, ())):   # else they know already that others wrote it that way
                 # The one that they did not change is most likely the wrong one: it was right for another place
                 at, instead = (around, where) if name in changed else (name, [])
@@ -586,11 +586,11 @@ class VialForm(SampleForm):
         before, still, spot = self.initial["locality"], set(), said.get("coordinates")
         if places.is_another(said.get("locality", ""), before):
             still = {name for name in places.OF_ONE_SPOT if said.get(name) not in (None, "")} - changed
-        far = places.look_at_distance(said, self.other_events) if spot and {"coordinates", "locality", "stateProvince", "country"} & changed else []
+        far = places.look_at_distance(said, self.itself) if spot and {"coordinates", "locality", "stateProvince", "country"} & changed else []
         for name in still:
             self.ask(name, f"This is still the same as for {before}.", *(far[1:] if name == "coordinates" else []))
         if spot and said.get("country") and {"coordinates", "country"} & changed and "coordinates" not in self.errors:
-            if (instead := places.look_at_country(said["country"], spot, self.other_events)) is not None:
+            if (instead := places.look_at_country(said["country"], spot, self.itself)) is not None:
                 self.ask("coordinates", f"That does not look like a place in {said['country']}.", *map(shown.coordinates, instead))
         if far and "coordinates" not in {*still, *self.errors}:
             self.ask("coordinates", *far)
@@ -850,6 +850,7 @@ class NewVialForm(NewForm, VialForm):
     sections = (*VialForm.sections, *BeetleForm.sections)
     gaps = ("country", "eventDate", "recordedBy", *NewForm.gaps)
     vials = ()   # there is nothing to choose: with another place or day it is another event
+    itself = None   # so it is compared with the event of the other vial too
     ways_on = (("like", "Save, then one like it"), ("beetle", "Save, then another beetle in it"))
 
     @property
@@ -860,11 +861,6 @@ class NewVialForm(NewForm, VialForm):
     @property
     def entries(self):
         return [self.its_name and self.its_name.taxon]
-
-    @property
-    def other_events(self):
-        """Also the one that it is from as long as nothing about that is changed."""
-        return Event.objects.all()
 
     def parts(self):
         """In one like another most of it is filled in already, so what is different comes first."""

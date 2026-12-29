@@ -1,6 +1,7 @@
 """
 A form asks once what people wrote in a field before, or which species a name is, and a table asks that again for each of its rows (tables.py).
-Nobody updates anything while a table is looked at, so the first answer is right for all of them.
+Nobody updates anything while a table is looked at, so the first answer is right for all of them. What is left of a text without its capitals and
+accents is worked out once too: each new place is compared with all that there are.
 """
 from contextlib import contextmanager
 from contextvars import ContextVar
