@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% load beetle_tags %}
+
+{% block title %}Coverage | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+
+{% block content %}
+<section class="max-w-4xl space-y-8" data-testid="coverage-page">
+  <div>
+    <div class="page-title-row mb-2">
+      <h1 class="page-title">Coverage</h1>
+      {% include "beetles/includes/info_button.html" with dialog_id="coverage-info-dialog" testid="coverage-info-btn" label="How the order works" %}
+    </div>
+    <p class="page-intro max-w-2xl">Which groups, species and pests have a validated photo, and what to review next.</p>
+    <dialog id="coverage-info-dialog" class="page-info-dialog" data-testid="coverage-info-dialog" aria-labelledby="coverage-info-title">
+      <div class="page-info-head">
+        <h2 id="coverage-info-title" class="page-info-title">How the order works</h2>
+        <button type="button" class="page-info-close hit-area" data-info-dialog-close aria-label="Close"><i class="fi fi-rr-cross text-xs" aria-hidden="true"></i></button>
+      </div>
+      <div class="page-info-body">
+        <dl class="page-info-list">
+          <div>
+            <dt>First the gaps</dt>
+            <dd>One image for each genus without a validated photo. Genera of a tribe that has none come first.</dd>
+          </div>
+          <div>
+            <dt>Then the pests</dt>
+            <dd>Pests with fewer than {{ rule.pest_first }} validated specimens, the one with the fewest first. A pest is a species on a pest list in our facts, or one that was added here. A species that was only intercepted at a border counts half.</dd>
+          </div>
+          <div>
+            <dt>Then all species in turns</dt>
+            <dd>The one with the fewest validated specimens first, and pests {{ rule.pest_times }} times as often as the others. From {{ rule.enough }} specimens on, one more photo adds little.</dd>
+          </div>
+          <div>
+            <dt>Which name counts</dt>
+            <dd>The name people gave. Photos of the same specimen count once, and photos of labels do not count. In the order, a beetle without a name counts for the species IBBI-AI gives, when it is at least {{ rule.ai_sure }}% sure, and flagged beetles are left out.</dd>
+          </div>
+          <div>
+            <dt>When it changes</dt>
+            <dd>The order is worked out every night. The counts on this page are at most 10 minutes old. The order never names or validates a beetle.</dd>
+          </div>
+        </dl>
+      </div>
+      <div class="page-info-foot">
+        <button type="button" class="btn-secondary" data-info-dialog-close>Close</button>
+      </div>
+    </dialog>
+  </div>
+
+  <div class="rounded-xl border border-gray-200 bg-white overflow-hidden">
+    <table class="w-full text-sm" data-testid="coverage-lines">
+      <thead class="bg-gray-50 text-left text-xs text-gray-500">
+        <tr>
+          <th class="px-3 sm:px-4 py-2 font-semibold"><span class="sr-only">Group</span></th>
+          <th class="px-3 sm:px-4 py-2 font-semibold">With a validated photo</th>
+          <th class="px-3 sm:px-4 py-2 font-semibold text-right">New in {{ new_days }} days</th>
+          <th class="px-3 sm:px-4 py-2 font-semibold text-right">IBBI-AI can name</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-gray-100">
+        {% for line in lines %}
+        <tr>
+          <th scope="row" class="px-3 sm:px-4 py-3 text-left font-semibold text-gray-900">{{ line.label }}</th>
+          <td class="px-3 sm:px-4 py-3 text-gray-700">
+            <span class="block mb-1.5"><span class="font-semibold text-gray-900">{{ line.validated|digit_groups }}</span> of {{ line.of|digit_groups }} with images</span>
+            <span class="progress-bar block" role="img" aria-label="{{ line.percent }}%"><span class="progress-bar-fill block" style="width: {{ line.percent }}%"></span></span>
+          </td>
+          <td class="px-3 sm:px-4 py-3 text-right text-gray-700 tabular-nums">{{ line.new|digit_groups }}</td>
+          <td class="px-3 sm:px-4 py-3 text-right text-gray-700 tabular-nums">{{ line.ai|digit_groups }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div data-testid="coverage-next">
+    <h2 class="section-heading">Review next</h2>
+    {% if order.at %}
+    {% if multi_url or annotate_url %}
+    <div class="flex flex-wrap items-center gap-3 mb-3">
+      {% if multi_url %}<a href="{{ multi_url }}" class="btn-primary hit-area" data-testid="coverage-multi">Open Multi-validate</a>{% endif %}
+      {% if annotate_url %}<a href="{{ annotate_url }}" class="{% if multi_url %}btn-secondary{% else %}btn-primary{% endif %} hit-area" data-testid="coverage-annotate">Open Annotate</a>{% endif %}
+    </div>
+    {% endif %}
+    <p class="text-sm text-gray-600">{% if multi_url or annotate_url %}The most useful images come first. {% endif %}{{ order.to_validate|digit_groups }} {{ order.to_validate|pluralize:"is,are" }} ready for Multi-validate, {{ order.to_finish|digit_groups }} still {{ order.to_finish|pluralize:"needs,need" }} a box, a name or an aspect in Annotate.</p>
+    <p class="mt-1 text-xs text-gray-500">Order of {{ order.at|date:"j M Y H:i" }}. It is worked out again every night.</p>
+    {% else %}
+    <p class="text-sm text-gray-600">The order is not there yet. It is worked out every night.</p>
+    {% endif %}
+    {% if user.is_superuser %}
+    <form method="post" class="mt-3">
+      {% csrf_token %}
+      <button type="submit" name="do" value="refresh" class="btn-secondary hit-area" data-testid="coverage-refresh">Work it out now</button>
+    </form>
+    {% endif %}
+  </div>
+
+  <div class="space-y-3">
+    <details class="group border border-gray-200 rounded-xl bg-white overflow-hidden" data-testid="coverage-genera">
+      <summary class="flex items-center justify-between gap-2 px-3 sm:px-4 py-3 cursor-pointer list-none hover:bg-gray-50 [&::-webkit-details-marker]:hidden">
+        <span class="min-w-0"><span class="text-base font-semibold text-gray-900">Genera without a validated photo</span> <span class="text-sm text-gray-500">{{ genera|length|digit_groups }}</span></span>
+        <i class="fi fi-rr-angle-small-down text-gray-400 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true"></i>
+      </summary>
+      {% if genera %}
+      <table class="w-full text-sm border-t border-gray-100">
+        <thead class="bg-gray-50 text-left text-xs text-gray-500">
+          <tr><th class="px-3 sm:px-4 py-2 font-semibold">Genus</th><th class="px-3 sm:px-4 py-2 font-semibold text-right">Images waiting</th><th class="px-3 sm:px-4 py-2"><span class="sr-only">Review</span></th></tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100">
+          {% for row in genera %}
+          <tr>
+            <td class="px-3 sm:px-4 py-2.5">
+              {% if row.url %}<a href="{{ row.url }}" class="font-medium text-gray-900 underline hover:text-black italic hit-area">{{ row.name }}</a>{% else %}<span class="font-medium text-gray-900 italic">{{ row.name }}</span>{% endif %}
+              <span class="block text-xs text-gray-500">{{ row.tribe|default:"No tribe given" }}{% if row.new_tribe %}, a tribe without one too{% endif %}</span>
+            </td>
+            <td class="px-3 sm:px-4 py-2.5 text-right text-gray-700 tabular-nums">{{ row.waiting|digit_groups }}</td>
+            <td class="px-3 sm:px-4 py-2.5 text-right">{% if row.review %}<a href="{{ row.review }}" class="font-medium text-gray-700 underline hover:text-gray-900 hit-area" aria-label="Review {{ row.name }}">Review</a>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="px-3 sm:px-4 py-3 border-t border-gray-100 text-sm text-gray-600">Every genus with images has a validated photo.</p>
+      {% endif %}
+    </details>
+
+    <details class="group border border-gray-200 rounded-xl bg-white overflow-hidden" data-testid="coverage-pests">
+      <summary class="flex items-center justify-between gap-2 px-3 sm:px-4 py-3 cursor-pointer list-none hover:bg-gray-50 [&::-webkit-details-marker]:hidden">
+        <span class="min-w-0"><span class="text-base font-semibold text-gray-900">Pests</span> <span class="text-sm text-gray-500">{{ pests|length|digit_groups }}</span></span>
+        <i class="fi fi-rr-angle-small-down text-gray-400 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true"></i>
+      </summary>
+      {% if user.is_superuser %}
+      <form method="post" class="px-3 sm:px-4 py-4 border-t border-gray-100 space-y-3" data-testid="coverage-add">
+        {% csrf_token %}
+        <label for="coverage-names" class="block text-sm font-semibold text-gray-800">Add pests</label>
+        <textarea id="coverage-names" name="names" rows="2" required placeholder="One name per line" class="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-gray-900"></textarea>
+        <button type="submit" name="do" value="add" class="btn-primary hit-area">Add</button>
+      </form>
+      {% endif %}
+      {% include "beetles/includes/coverage_pests.html" with rows=pests empty="No species is on a pest list yet." %}
+    </details>
+
+    <details class="group border border-gray-200 rounded-xl bg-white overflow-hidden" data-testid="coverage-stopped">
+      <summary class="flex items-center justify-between gap-2 px-3 sm:px-4 py-3 cursor-pointer list-none hover:bg-gray-50 [&::-webkit-details-marker]:hidden">
+        <span class="min-w-0"><span class="text-base font-semibold text-gray-900">Only intercepted at a border</span> <span class="text-sm text-gray-500">{{ stopped|length|digit_groups }}</span></span>
+        <i class="fi fi-rr-angle-small-down text-gray-400 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true"></i>
+      </summary>
+      {% include "beetles/includes/coverage_pests.html" with rows=stopped empty="None." %}
+    </details>
+  </div>
+</section>
+{% endblock %}

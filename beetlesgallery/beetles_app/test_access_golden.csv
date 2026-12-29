@@ -288,6 +288,8 @@ imageasset-validate,GET,no access,no access,wrong method,wrong method,no access,
 imageasset-validate,PATCH,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
 imageasset-validate,POST,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
 imageasset-validate,PUT,no access,no access,wrong method,wrong method,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+images_coverage,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+images_coverage,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to images_coverage
 images_data,GET,sign in,no access,no access,no access,no access,no access,page,page,no access,no access,no access,no access,no access,no access,no access,no access,page
 images_data,POST,sign in,no access,no access,no access,no access,no access,page,page,no access,no access,no access,no access,no access,no access,no access,no access,page
 interaction_review,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page,no access,no access,no access,no access,page

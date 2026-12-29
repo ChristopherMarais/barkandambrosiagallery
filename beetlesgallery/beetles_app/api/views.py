@@ -4,7 +4,7 @@ from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from ..areas import AI_RECOMMEND, ANNOTATE, BOXES, VALIDATE, has_area
-from .. import scoped_access
+from .. import review_order, scoped_access
 import uuid
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import FileResponse
@@ -740,6 +740,10 @@ class BeetlesViewSet(viewsets.ModelViewSet):
             base_image_qs = base_image_qs.filter(id__in=GameReport.objects.filter(
                 status=GameReport.Status.OPEN, reporter__username=LABEL_CHECK_USER).values('roi__image_asset_id'))
 
+        # "Most useful first" (review_order): why an image is worth reviewing, and the order further down
+        why = request.GET.get('why', '')
+        base_image_qs = review_order.because(base_image_qs, why)
+
         # PERFORMANCE: Only compute aggregate stats on initial page load (page 1), directly on base_image_qs
         # (without wrapping the heavy GROUP BY + Exists annotated queryset).
         stats_data = None
@@ -791,6 +795,7 @@ class BeetlesViewSet(viewsets.ModelViewSet):
             'resolution': (F('image_width').desc(nulls_last=True),),
             'name': (F('full_path_at_import').asc(),),
             'unvalidated_first': (F('is_validated').asc(), F('created_at').desc(nulls_last=True)),
+            review_order.SORT: review_order.most_useful_first(),
         }
         image_qs = image_qs.order_by(*sorts.get(ordering, sorts['newest']), 'id')
 
@@ -815,6 +820,9 @@ class BeetlesViewSet(viewsets.ModelViewSet):
             queue = cache.get(game_queue.CACHE_KEY)
         if queue is None:
             queue = self._page_game_proposals(page_images)
+
+        reasons = (review_order.explain([img.id for img in page_images])
+                   if ordering == review_order.SORT or why in review_order.WHY_KEYS else {})
 
         is_global_boxer = has_area(request.user, BOXES)
         images = []
@@ -849,6 +857,7 @@ class BeetlesViewSet(viewsets.ModelViewSet):
                 'created_at': img.created_at.isoformat() if img.created_at else None,
                 'lock': lock_info,
                 'game': game_queue.public(queue[str(img.id)]) if str(img.id) in queue else None,
+                'why': reasons.get(img.id, ''),
             })
 
         base_url = request.build_absolute_uri(request.path)

@@ -8,7 +8,7 @@ from django.urls import resolve, reverse
 
 from beetlesgallery.beetles_app import areas, site_sections
 from beetlesgallery.beetles_app.areas import (
-    ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, FACTS, FACTS_HOSTS,
+    ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, COVERAGE, FACTS, FACTS_HOSTS,
     GAME_ADMIN, GAME_EXPERTISE, GAME_HISTORY, GAME_PLAY, GAME_STATISTICS, GAME_UNLOCKS, LOAD_DATA, MY_DATA,
     NOTICE, PREDICTIONS, SAMPLES_BROWSE, SAMPLES_BULK, SAMPLES_LOAD, SAMPLES_NAMES, SPECIES, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, UPDATE,
     UPLOAD,
@@ -48,7 +48,7 @@ class ListTests(SimpleTestCase):
 
     def test_every_access_rule_is_data(self):
         known = {site_sections.EVERYONE, site_sections.ACCOUNT, site_sections.SUPERUSER,
-                 BROWSE_IMAGES, BOXES, BULK_VALIDATE, TAXONOMY_BROWSE, FACTS, TAXONOMY_EDIT_AREAS, AI_IDENTIFY,
+                 BROWSE_IMAGES, BOXES, BULK_VALIDATE, COVERAGE, TAXONOMY_BROWSE, FACTS, TAXONOMY_EDIT_AREAS, AI_IDENTIFY,
                  PREDICTIONS, GAME_ADMIN, GAME_PLAY, GAME_STATISTICS, GAME_UNLOCKS, GAME_EXPERTISE, GAME_HISTORY,
                  SAMPLES_BROWSE, SAMPLES_NAMES, (SAMPLES_BROWSE, SAMPLES_NAMES), (SAMPLES_BULK, SAMPLES_LOAD), MY_DATA, ACCESS_REQUESTS, NOTICE, (UPLOAD, UPDATE), (BULK_FACTS, SPECIES, LOAD_DATA)}
         for section in SECTIONS:
@@ -94,6 +94,7 @@ class ListTests(SimpleTestCase):
             "/beetles/0b0b0b0b-0000-0000-0000-000000000000/": ("images", "browse"),
             "/tools/annotate/": ("images", "annotate"),
             "/tools/bulk-validate/": ("images", "bulk_validate"),
+            "/beetles/coverage/": ("images", "coverage"),
             "/taxonomy/species/X/": ("taxonomy", "browse"),
             "/taxonomy/edit/": ("taxonomy", "edit"),
             "/taxonomy/edits/": ("taxonomy", "edit"),
@@ -186,7 +187,7 @@ class WhoSeesWhichTabTests(PageBehaviourCase):
 
     def test_superuser_sees_everything(self):
         su = self.superuser
-        self.assertEqual(keys(section_tabs("/beetles/", su)), ["browse", "annotate", "bulk_validate", "data"])
+        self.assertEqual(keys(section_tabs("/beetles/", su)), ["browse", "annotate", "bulk_validate", "coverage", "data"])
         self.assertEqual(keys(section_tabs("/taxonomy/", su)), ["browse", "edit", "data"])
         self.assertEqual(keys(section_tabs("/tools/classify/", su)), ["identify", "key", "predictions"])
         self.assertEqual(keys(section_tabs("/accounts/me/", su)),
