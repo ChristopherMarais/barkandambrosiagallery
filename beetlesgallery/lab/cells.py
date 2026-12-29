@@ -108,9 +108,14 @@ def table_of(column):
 
 
 def a_number(text, kind):
-    """12 for "12" and "UFFE 12", or for "Vial 12". None when it is no such number."""
+    """
+    12 for "12" and "UFFE 12", or for "Vial 12". None when it is no such number. Some programs write 12.0 for each number of a column that has
+    empty cells.
+    """
+    if alone := re.fullmatch(r"([0-9]{1,9})(?:\.0?)?", text):
+        return int(alone[1])
     said = links.read(text)
-    return int(text) if re.fullmatch("[0-9]{1,9}", text) else said[1] if said and said[0] == (links.RECORD if kind == RECORD else links.VIAL) else None
+    return said[1] if said and said[0] == (links.RECORD if kind == RECORD else links.VIAL) else None
 
 
 def now_in(sample):

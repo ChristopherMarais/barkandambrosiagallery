@@ -152,7 +152,7 @@ class WhatIsAnEditTests(TableCase):
                              labNotes="123456789012", occurrenceRemarks="a\nb", associatedTaxa="Pinus", public_from=LONG_AGO)
         for column, texts in {"eventDate": ("6/14/2017", "14 Jun 2017", "2017-06-14 00:00:00"), "fieldNumber": ("7", "007"), "decimalLatitude": ("29,65", "29.650"),
                               "labNotes": ("1.23457E+11",), "occurrenceRemarks": ("a\r\nb",), "public": ("yes", "Yes", "TRUE"),
-                              "scientificName": (MINOR, f"{MINOR} Doe, 1900", "FICTUS MINOR"), "vialNumber": ("12", "Vial 12", "012"), "removedOn": ("CLEAR",)}.items():
+                              "scientificName": (MINOR, f"{MINOR} Doe, 1900", "FICTUS MINOR"), "vialNumber": ("12", "Vial 12", "012", "12.0"), "removedOn": ("CLEAR",)}.items():
             for text in texts:
                 with self.subTest(column, text=text):
                     load = self.check(f'catalogNumber,{column}\n{sample.pk},"{text}"')
@@ -177,6 +177,9 @@ class WhatIsAnEditTests(TableCase):
         self.save("Vial number,Sex\nVial 13,m")
         self.assertEqual([*Sample.objects.order_by("pk").values_list("sex", flat=True)], ["f", "f", "m"])
         self.assertEqual(second.vial.number, 12)
+        self.save(f"catalogNumber,sex\n{second.pk}.0,m\n{first.pk}.0,")   # pandas and others write numbers like this in a column with empty cells
+        self.save("vialNumber,sex\n13.0,f")
+        self.assertEqual([*Sample.objects.order_by("pk").values_list("sex", flat=True)], ["f", "m", "f"])
 
 
 class WhatIsWrongTests(TableCase):

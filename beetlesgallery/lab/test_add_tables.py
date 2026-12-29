@@ -187,7 +187,7 @@ class WhichVialTests(AddCase):
 
     def test_a_number(self):
         make_sample(40)
-        load = self.save(self.table("50,1", "Vial 51,2", "50,3", "40,4", ",5", "vial_60,6", headings="vialNumber,individualCount"))
+        load = self.save(self.table("50,1", "Vial 51,2", "50.0,3", "40,4", ",5", "vial_60,6", headings="vialNumber,individualCount"))
         self.assertEqual([one.vial.number for one in self.new(load)], [50, 51, 50, 40, 61, 60])
         self.assertEqual([load.report[name] for name in ("samples", "vials", "into")], [6, 4, 1])
         self.assertEqual([one["is_here"] for one in load.report["new"]], [False, False, False, True, False, False])
@@ -200,10 +200,10 @@ class WhichVialTests(AddCase):
         self.assertEqual(self.numbers("", "", "")[0], [42, 44, 45])
 
     def test_what_is_no_number(self):
-        wrong = self.wrong("A,1", "12-13,1", "UFFE 12,1", "0,1", "99999999,1", "Jun-17,1", headings="vialNumber,individualCount")
+        wrong = self.wrong("A,1", "12-13,1", "UFFE 12,1", "0,1", "99999999,1", "Jun-17,1", "12.5,1", headings="vialNumber,individualCount")
         self.assertEqual({(column, why) for column, _, why, _ in wrong}, {("Vial number", adding.NOT_A_NUMBER)})
         self.assertEqual([(text, instead) for _, text, _, instead in wrong],
-                         [("A", ["new A"]), ("12-13", []), ("UFFE 12", ["new UFFE 12"]), ("0", []), ("99999999", []), ("Jun-17", ["new Jun-17"])])
+                         [("A", ["new A"]), ("12-13", []), ("UFFE 12", ["new UFFE 12"]), ("0", []), ("99999999", []), ("Jun-17", ["new Jun-17"]), ("12.5", [])])
 
     def test_what_is_said_about_a_vial_is_said_once(self):
         load = self.save(self.table(f"new 1,{MINOR},1,,Freedonia,Old Mill,2017-06-14,", f"new 1,{MAJOR},2,,,,,", "new 1,Fictus,3,,,,14 Jun 2017,\"Doe, Jane\""))
