@@ -166,13 +166,13 @@ def check(pk):
         with transaction.atomic():
             report = work(load)
             transaction.set_rollback(True)
+        content = {"content": load.content} if load.kind in Load.TABLES else {}   # of a table that is only what is needed of it now
+        Load.move(pk, [Load.State.CHECKING], Load.State.CHECKED, report=report, **content)
     except Unusable as problem:
         _failed(load, problem)
     except Exception:
         logger.exception("Checking load %s stopped", pk)
         Load.move(pk, [Load.State.CHECKING], Load.State.FAILED, problem="The check stopped with an error.")
-    else:   # of a table the content is only what is needed of it now
-        Load.move(pk, [Load.State.CHECKING], Load.State.CHECKED, report=report, **{"content": load.content} if load.kind in Load.TABLES else {})
 
 
 def _failed(load, problem):

@@ -128,7 +128,7 @@ class WhoMayTests(TablePageCase):
         self.client.force_login(person("loader", SAMPLES_LOAD))
         page = self.client.get(reverse("samples_data"))
         self.assertNotContains(page, "edits.xlsx")
-        self.assertContains(page, "lab.sqlite", count=2)   # it waits, so it is at the top too
+        self.assertContains(page, "lab.sqlite", count=1)   # it waits, so it is at the top
 
     def test_only_ones_own_table_is_at_the_top(self):
         for name, by in (("mine.xlsx", self.by), ("theirs.xlsx", self.superuser)):

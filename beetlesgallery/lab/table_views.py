@@ -15,7 +15,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 from beetlesgallery.beetles_app.areas import SAMPLES_BULK, area_required
 from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 
-from . import browse, loading, tables, undoing
+from . import browse, loading, shown, tables, undoing
 from .forms import EXAMPLES, ONE_LINE, BeetleForm, VialForm
 from .load_views import state_of
 from .locking import BUSY, Busy
@@ -43,14 +43,18 @@ def samples_edits(request, pk):
             messages.error(request, " ".join(["Nothing is saved yet.", *(STILL_OPEN[one["key"]] for one in load.report["questions"] if one["answer"] is None)]))
         elif what == "discard":
             Load.move(pk, Load.OPEN, Load.State.DISCARDED)
-        elif what == "undo":
+        elif what in ("undo", "rest"):
             try:
-                undoing.undo(pk, request.user)
+                undoing.undo(pk, request.user, rest=what == "rest")
             except Busy:
                 messages.error(request, BUSY)
         return redirect("samples_edits", pk)
     if load.kind == Load.Kind.NEW:
-        return render(request, "lab/adds.html", {"load": load, "something": load.report.get("samples"), "where_to": _where_to(load.report)})
+        goes, stays = undoing.what_can_go(load).count if load.state == Load.State.LOADED else (0, 0)
+        numbers = load.report["undone"]["given"] if "undone" in load.report else load.report.get("numbers", [])
+        return render(request, "lab/adds.html", {
+            "load": load, "something": load.report.get("samples"), "where_to": _where_to(load.report), "goes": goes, "stays": stays,
+            "numbers": shown.ranges_in_words(numbers), "numbers_count": len(shown.of_ranges(numbers))})
     return render(request, "lab/edits.html", {
         "load": load, "something": load.report.get("changes", {}).get("different"), "again": _again(load.report.get("for_all"))})
 

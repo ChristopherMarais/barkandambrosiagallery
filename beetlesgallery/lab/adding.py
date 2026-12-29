@@ -5,7 +5,7 @@ Each row is one kind of beetle. It gets a new vial with the next free number, un
 
   - 4711: the vial with this number. When that is not here yet, it is a new one.
   - "new 1": the same new vial for all rows that say so.
-  - "pin": no vial, and no number.
+  - "pin": no vial, and no number. Each such row is a pin of its own.
 
 What is said about a vial, or its collecting event, goes for all beetles in it, so one row is enough to say it. The forms look at it as if somebody
 had typed it there (judging.py), and editing.py saves it like anything else that is new.
@@ -30,8 +30,8 @@ from django.utils import timezone
 from . import editing, files, links, locking, sheets, shown
 from .at_the_lab import letters
 from .cells import (
-    AN_ERROR, AT_ONCE, CLEAR, DAYS, EPITHET, FEW, GENUS, GIVEN, HALVES, LABELS, LISTED, NO_EDIT, NOT_A_VALUE, ONLY_TO_READ, RECORD, SPECIES, VIAL,
-    Cell, Table, a_number, agree, column_called, columns_of, day_alone, is_of_the_lab, leads_to, meaning, now_in, table_of, texts_of)
+    AT_ONCE, CLEAR, DAYS, EPITHET, FEW, GENUS, GIVEN, HALVES, LABELS, LISTED, NO_EDIT, ONLY_TO_READ, RECORD, SPECIES, THE_SAME, VIAL,
+    Cell, Table, a_number, agree, column_called, columns_of, day_alone, is_of_the_lab, leads_to, meaning, no_value, now_in, table_of, texts_of)
 from .darwin_core import with_a_sex
 from .editing import NEXT, OWNER
 from .forms import EXAMPLES, FAR, MOST, BeetleForm, NewVialForm, VialForm, fingerprint
@@ -58,19 +58,27 @@ ABOUT = {column: (LABELS[column], HOW.get(column, "")) for column in TO_FILL}
 ITS_KEY = UUID("5f0c8f8e-8f0b-4f4e-9d53-6d1c7b1f3b6a")   # any one that stays the same: it tells these keys from all others that are made of a text
 
 # What can be in "vialNumber", without capitals
-A_NEW_ONE = re.compile(r"(?:(?:the )?(?:new|next)(?: free)?(?: vial)?(?: number| one)?)?")
-NO_VIAL = re.compile(r"no|none|no vial|pinned|(?:on a )?(?:pin|slide)s?")
-SHARED = re.compile(r"(?:(new)(?: vial)?|pin|slide)(?:[ :#_.-]+(.+)|(\d+))")
+A_NEW_ONE = re.compile(r"(?:(?:an? |the )?(?:new|next)(?: free)?(?: (?:vial|tube)s?)?(?: number| one)?)?")
+NO_VIAL = re.compile(r"no|none|no (?:vial|tube)|pinned|(?:on )?(?:an? )?(?:new )?(?:pin|slide)s?")
+SHARED = re.compile(r"new(?: (?:vial|tube))?(?:[ :#_.-]+([^ :#_.-].*)|(\d+))")
+A_LABEL = re.compile(r"[^\d]*\d.*|[a-z]{1,2}")   # each other word can be a remark: "new jar", "new (see notes)"
+A_NUMBERED_PIN = re.compile(r"(?:new )?(?:pin|slide)s?(?:[ :#_.-]*\d.*|[ :#_.-]+[a-z])")
+LONGEST = 100   # letters: anything longer is a note
 
 CLOSED = "New samples are entered at the lab's own site until the switch day."
 NO_HEADINGS = "There is no row with headings that we know at the top. Start from the empty table on Data."
 THE_LABS_OWN = "This is a table of the lab's own site. Those samples come here with its whole database, and not as new ones."
 WITH_A_RECORD = "New samples get their record number here, so leave this empty. For samples that are here already there is “Edit many samples”."
 NOT_A_NUMBER = "This is not the number of a vial. Leave it empty for a new vial, or write “pin” for a beetle without one."
+WHICH_NEW_ONE = "Leave it empty for a new vial. For a new one that more rows are about, write “new 1” in each of them."
+WHICH_PIN = "Pins and slides have no number here. Write “pin” in every row for one."
 IS_HERE = "This vial is here already, and says something else. Leave the cell empty, or correct the vial with “Edit many samples”."
-SOON = timedelta(days=2)   # after a table is saved, somebody corrects a mistake in it
-NEARLY = 2                 # fields, at most, that a correction like that is about
-AMONG = 50                 # samples that a row is compared with for that
+LATELY = timedelta(days=30)   # after a table is saved, somebody corrects a mistake in it
+NEARLY = 2                    # fields, at most, that a correction like that is about
+AMONG = 50                    # samples that a row is compared with for that
+A_FEW = 5                     # samples that are alike in the tables of one person: next week's catches from the same traps
+NEARLY_ALL = .8               # of both tables, for a file with another name
+A_COPY = re.compile(r"(?<=[^\W_]|\))(?:[ _.-]*\(\d+\)|[ _.-]+(?:copy|corrected|correction|fixed|final|new|v\d+))$")   # "catches (1)", "catches - Copy", "catches_v2"
 
 
 def receive(name, data, by):
@@ -99,9 +107,9 @@ def _are_headings(line):
 
 def _rows_of(load):
     """([its line, {a column: the text}] of the rows that say something about a sample, what the report says about all else in the file)"""
-    rows, about = [], {"rows": 0, "not_known": Counter(), "read_only": Counter()}
+    rows, notes, about = [], {}, {"rows": 0, "hidden": 0, "not_known": Counter(), "read_only": Counter()}
     try:
-        headings, lines = sheets.read(*files.opened(bytes(load.content)), _are_headings)
+        headings, lines = sheets.read(*files.opened(bytes(load.content)), _are_headings, notes)
         if headings is None:
             raise Unusable(NO_HEADINGS)
         if is_of_the_lab(headings):
@@ -109,9 +117,10 @@ def _rows_of(load):
         columns = columns_of(headings)
         for line, texts in lines:
             cells = texts_of(line, texts, headings, columns, about["not_known"])
-            cells = _with_a_name({column: text for column, text in cells.items() if text and (text.upper() != CLEAR or column in OWNER)})
+            cells = _with_a_name({column: text for column, text in cells.items() if text and (text != CLEAR or column in OWNER)})
             not_used = [column for column in cells if column in ONLY_TO_READ | NO_EDIT - {RECORD}]
             about["rows"] += 1
+            about["hidden"] += line in notes["hidden"]
             about["read_only"].update(not_used)
             rows.append([line, {column: text for column, text in cells.items() if column not in not_used}])
     except (files.Unknown, sheets.Unreadable) as problem:
@@ -120,7 +129,7 @@ def _rows_of(load):
         raise Unusable("There are no rows under the headings.")
     return rows, about | {
         "headings": {column: heading.strip() for column, heading in zip(columns, headings) if column}, "not_known": [*about["not_known"]],
-        "read_only": [[LABELS[column], count] for column, count in about["read_only"].most_common()]}
+        "read_only": [[LABELS[column], count] for column, count in about["read_only"].most_common()], "sheets": notes["sheets"], "letters": notes["letters"]}
 
 
 def _with_a_name(cells):
@@ -170,13 +179,14 @@ class _New(Table):
         self.left_out = {}   # {the line of a row that is here already: its record}
         self.keys = {}       # {the line of a row that is not: the key of what it makes}
         self.same_as = {}    # {the line of a row: the one before it that says exactly the same}
+        self.shared = {}     # {what a new vial for more than one row is called: the first cell that says so}
 
     def take(self, rows):
         """Which rows are about the same vial, what they say about it, and which of them are here already."""
         vials = {}
         for line, cells in rows:
-            for column in [column for column, text in cells.items() if AN_ERROR.fullmatch(text)]:
-                self.errors.add(Cell(line, column, cells.pop(column)), NOT_A_VALUE)
+            for column, why in [(column, why) for column, text in cells.items() if (why := no_value(text))]:
+                self.errors.add(Cell(line, column, cells.pop(column)), WHICH_NEW_ONE if column == VIAL and why == THE_SAME else why)
             if RECORD in cells:   # there is no use in looking any further
                 self.errors.add(Cell(line, RECORD, cells[RECORD]), WITH_A_RECORD, text="")
             elif cells.keys() - {VIAL}:
@@ -198,16 +208,23 @@ class _New(Table):
         """(The number of its vial, NEXT, or None for a pin or a slide; something that is the same for all rows about that one)"""
         text = " ".join(cell.text.casefold().split())
         alone = "row", cell.line
-        if A_NEW_ONE.fullmatch(text):
+        if len(text) > LONGEST:
+            self.errors.add(cell, NOT_A_NUMBER)
+        elif A_NEW_ONE.fullmatch(text):
             return NEXT, alone
-        if NO_VIAL.fullmatch(text):
+        elif NO_VIAL.fullmatch(text):
             return None, alone
-        if shared := SHARED.fullmatch(text):
-            return NEXT if shared[1] else None, (shared[1], shared[2] or shared[3])
-        number = a_number(cell.text, VIAL)
-        if number and number <= MOST:
+        elif A_NUMBERED_PIN.fullmatch(text):   # which one that is, nobody can see here
+            self.errors.add(cell, WHICH_PIN, ["pin"])
+        elif called := shared_by(text):
+            self.shared.setdefault(called, cell)
+            return NEXT, ("new", called)
+        elif (number := a_number(cell.text, VIAL)) and number <= MOST:
             return number, ("number", number)
-        self.errors.add(cell, NOT_A_NUMBER, [f"new {cell.text}"] if cell.text[0].isalpha() else [])
+        elif text.startswith("new "):
+            self.errors.add(cell, WHICH_NEW_ONE)
+        else:
+            self.errors.add(cell, NOT_A_NUMBER, [f"new {cell.text}"] if text[0].isalpha() and shared_by(f"new {text}") else [])
         return NEXT, alone
 
     def _find_what_is_here(self):
@@ -280,7 +297,7 @@ class _New(Table):
         """Some rows of a vial that has no number in the table are saved already, and the others are not. Those need the number that it got."""
         there = Sample.objects.values_list("vial__number", flat=True).get(pk=record)
         for row in vial.new:
-            cell = Cell(row.line, VIAL, "new" if vial.number else "pin")
+            cell = Cell(row.line, VIAL, "new")
             if there:
                 self.errors.add(cell, f"Other rows of this vial are saved already, as vial {there}. Write that number here.", [there])
             else:
@@ -371,10 +388,14 @@ class _New(Table):
     def _look_at_numbers(self):
         """The numbers that people gave to new vials, as in the form (VialForm.look_at_number)."""
         given = {vial.is_new_with: vial for vial in self.vials if vial.is_new_with}
+        before = editing.highest() if given or self.shared else 0
+        for called, cell in self.shared.items():
+            if called.isdecimal() and max(before, self.load.report["rows"]) < int(called) <= MOST:   # too high to count the vials with
+                self.questions.add(cell, f"It gets the next free number. For a new vial with number {called} itself, write only {called}.")
         order, images = sorted(given), {}
         for start in range(0, len(order), AT_ONCE):
             images |= links.species_of_vials(order[start:start + AT_ONCE], self.load.by)
-        before, given_up = editing.highest() if given else 0, editing.given_up() if given else ()
+        given_up = editing.given_up() if given else ()
         for number in order:
             ask, others = partial(self.questions.add, Cell(given[number].line, VIAL, str(number))), [image.taxon for image in images.get(number, ())]
             species = [name and name.taxon for name in map(self._name, given[number].new)]
@@ -410,12 +431,14 @@ class _New(Table):
             return None
         records, tables = {*self.left_out.values()}, Load.objects.defer("content", "report").filter(kind=Load.Kind.NEW, state=Load.State.LOADED)
         came_with = {*Update.objects.filter(table=Update.BEETLE, kind=Update.Kind.ADDED, number__in=records).values_list("load", flat=True)}
-        of_this_name = tables.filter(file_name=self.load.file_name, state_since__gt=timezone.now() - SOON).order_by("-pk")[:FEW]
-        for table in (*tables.filter(pk__in=came_with - {None}), *of_this_name):
+        lately = [*tables.filter(state_since__gt=timezone.now() - LATELY).order_by("-pk")]
+        of_this_name = [table for table in lately if bare_name(table.file_name) == bare_name(self.load.file_name)][:FEW]
+        of_this_person = [table for table in lately if table.by_id == self.load.by_id and table not in of_this_name][:FEW]
+        for table in (*tables.filter(pk__in=came_with - {None}), *of_this_name, *of_this_person):
             others = visible_samples(self.load.by).exclude(pk__in=records).filter(
                 pk__in=table.updates.filter(table=Update.BEETLE, kind=Update.Kind.ADDED).values("number")).order_by("pk")
             if table.pk not in came_with:
-                others = _like(made.values(), read(with_everything(others)))
+                others = _like([*made.values()], [*read(with_everything(others))], nearly_all=table in of_this_person)
             if others:
                 return table, [sample.pk for sample in others]
         return None
@@ -451,8 +474,26 @@ def _blank():
     return editing.new_in(Vial(event=Event()))
 
 
-def _like(new, others):
-    """The ones of the others that are the same as one of these new samples but for a field or two, when that goes for at least half of the new ones."""
+def shared_by(text):
+    """What a new vial that more than one row is about is called, without capitals: "1" for "new 1", "trap 3" for "new tube: trap 3". Or None."""
+    found = SHARED.fullmatch(text)
+    called = found and (found[1] or found[2])
+    return called if called and A_LABEL.fullmatch(called) else None
+
+
+def bare_name(file_name):
+    """The name of a file without what says which copy of it that is: "catches" for "Catches (1).csv" and "catches_corrected.xlsx"."""
+    name, there = re.sub(r"\.[a-z]{2,4}$", "", file_name.casefold()), None
+    while name != there:
+        name, there = A_COPY.sub("", name), name
+    return name
+
+
+def _like(new, others, nearly_all=False):
+    """
+    The ones of the others that are the same as one of these new samples but for a field or two, when that goes for at least half of the new ones,
+    or for `nearly_all` of both.
+    """
     def about(sample):
         """What is said about it, that is the same for many others."""
         said = {field: editing.readable(getattr(sample.vial.event if field in editing.OF_AN_EVENT else sample.vial, field))
@@ -460,18 +501,18 @@ def _like(new, others):
         its = sample.current or Identification()
         return (its.name_id, sample.individualCount, sample.sex), said | {field: getattr(its, field) for field in editing.WHO_AND_WHEN}
 
-    there, found, count = defaultdict(list), [], 0
+    there, found = defaultdict(list), []
     for sample in others:
         beetle, said = about(sample)
         there[beetle].append((sample, said))
     for sample in new:
-        count += 1
         beetle, said = about(sample)
         same = next((one for one in there[beetle][:AMONG] if sum(said[field] != one[1][field] for field in said) <= NEARLY), None)
         if same:
             there[beetle].remove(same)
             found.append(same[0])
-    return found if len(found) * 2 >= count else []
+    enough = len(found) > A_FEW and len(found) >= NEARLY_ALL * max(len(new), len(others)) if nearly_all else len(found) * 2 >= len(new)
+    return found if enough else []
 
 
 # 3. Do it
@@ -539,6 +580,7 @@ def _what_is_new(table, made, is_undone):
             "species": said.taxon.scientific_name if said.taxon else said.scientificName, "is_known": bool(said.taxon), "beetles": shown.how_many(sample),
             "place": shown.place(event), "when": shown.day(event.eventDate), "who": event.recordedBy})
     new = [vial for vial in vials if not vial.here]
-    return {"samples": len(made), "vials": sum(vial.number is not None for vial in new), "pins": sum(vial.number is None for vial in new),
+    given = [made[vial.new[0].line].vial.number for vial in new if vial.number == NEXT and not is_undone]
+    return {"samples": len(made), "vials": sum(vial.number is not None for vial in new), "pins": sum(vial.number is None for vial in new), "numbers": shown.in_ranges(given),
             "into": len(vials) - len(new), "events": len({made[vial.new[0].line].vial.event_id for vial in new}),
             "public": sum(sample.vial.is_public for sample in made.values()), "new": lines}

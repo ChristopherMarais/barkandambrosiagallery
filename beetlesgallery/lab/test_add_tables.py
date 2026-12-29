@@ -180,10 +180,8 @@ class WhichVialTests(AddCase):
 
     def test_the_same_new_one(self):
         make_sample(40)
-        numbers, vials = self.numbers("new 1", "new 2", "New 1", "new1", "new vial 1", "new: trap 3", "new trap 3", "", "pin 1", "pin 2", "pin 1", "new #1")
-        self.assertEqual(numbers, [41, 42, 41, 41, 41, 43, 43, 44, None, None, None, 41])
-        self.assertEqual(vials[8], vials[10])
-        self.assertNotEqual(vials[8], vials[9])
+        self.assertEqual(self.numbers("new 1", "new 2", "New 1", "new1", "new vial 1", "new: trap 3", "new trap 3", "", "new #1")[0],
+                         [41, 42, 41, 41, 41, 43, 43, 44, 41])
 
     def test_a_number(self):
         make_sample(40)
@@ -333,10 +331,11 @@ class TheSameFileAgainTests(AddCase):
         self.assertIn(("Vial number", "new", f"Other rows of this vial are saved already, as vial {first.vial.number}. Write that number here.", [first.vial.number]),
                       self.wrong(f"new 1,{MINOR},1,,,,2017-06-07,", f"new 1,{MAJOR},1,,,,6/7/2017,"))
 
-    def test_a_beetle_more_on_a_pin(self):
-        [sample] = self.new(self.save(self.table(f"pin 1,{MINOR},1,,,,,")))
-        self.assertEqual(self.wrong(f"pin 1,{MINOR},1,,,,,", f"pin 1,{MAJOR},1,,,,,"),
-                         [("Vial number", "pin", f"Other rows of this one are saved already, as record {sample.pk}. Open that, and use “Add a beetle”.", [])])
+    def test_a_beetle_more_in_a_vial_that_became_a_pin(self):
+        [sample] = self.new(self.save(self.table(f"new 1,{MINOR},1,,,,,")))
+        editing.move(sample.pk, None, self.by)
+        self.assertEqual(self.wrong(f"new 1,{MINOR},1,,,,,", f"new 1,{MAJOR},1,,,,,"),
+                         [("Vial number", "new", f"Other rows of this one are saved already, as record {sample.pk}. Open that, and use “Add a beetle”.", [])])
 
     def test_two_people_at_the_same_time(self):
         first, self.by = self.check(self.table(*self.ROWS)), self.other
@@ -371,11 +370,11 @@ class CorrectedInTheFileTests(AddCase):
         before = self.save(self.table(*rows))
         corrected = [row.replace("2017-06-14", "2018-06-14") for row in rows]
         self.assertEqual(self.ask(self.check(self.table(*corrected))), [("new", 6, [["record", one.pk] for one in self.new(before)[:5]])])
-        self.assertEqual(self.ask(self.check(self.table(*corrected), name="other.csv")), [])
+        self.assertEqual(len(self.ask(self.check(self.table(*corrected), name="other.csv"))), 1)
         for place, asked in (("New Mill,2018-06-14,", 1), ("New Mill,2018-06-14,Somebody", 0)):   # a third field is different: that is something else
             self.assertEqual(len(self.ask(self.check(self.table(*(row.replace("Old Mill,2017-06-14,", place) for row in rows))))), asked)
         self.assertEqual(self.ask(self.check(self.table(*(f",{MAJOR},{count},,X,Y,2019-06-14," for count in range(1, 7))))), [])   # other beetles
-        Load.objects.filter(pk=before.pk).update(state_since=timezone.now() - timedelta(days=3))
+        Load.objects.filter(pk=before.pk).update(state_since=timezone.now() - timedelta(days=31))
         self.assertEqual(self.ask(self.check(self.table(*corrected))), [])
 
     def test_a_few_that_are_alike_are_no_correction(self):
@@ -450,7 +449,8 @@ class WhatIsWrongTests(AddCase):
         self.assertEqual(self.failed(HEADINGS), "There are no rows under the headings.")
         self.assertEqual(self.failed("uffeID,scientificName,country,editedByUser,dateLastModified\n1,a,b,c,d"), adding.THE_LABS_OWN)
         self.assertEqual(self.failed("country,Country,sex\na,b,c"), "The columns “country” and “Country” are about the same. Keep one of them.")
-        self.assertIn("in a column without a heading", self.failed("country,sex\na,b,c"))
+        self.assertIn("in a column without a heading", self.failed("country,sex,\na,b,c"))
+        self.assertIn("Row 2 has more cells than there are headings.", self.failed("country,sex\na,b,c"))
 
     def test_samples_that_are_here_already(self):
         """A table to edit samples with, uploaded in the wrong place: that is said once."""
@@ -592,12 +592,12 @@ class UndoTests(AddCase):
         self.assertFalse(editing.can_go_back())
         said = undoing.undo(load.pk, self.other)
         self.assertEqual(self.counts(), before)
-        self.assertEqual((said["vials"], said["beetles"], said["stays"]), (3, 5, {"count": 0, "first": []}))
+        self.assertEqual((said["vials"], said["beetles"], said["stays"]["samples"], said["removed"]["samples"]), (3, 5, 0, 0))
         load.refresh_from_db()
         self.assertEqual((load.state, load.report["undone"]), (Load.State.UNDONE, said))
         self.assertTrue(editing.can_go_back())
         self.assertIsNone(undoing.undo(load.pk, self.by))
-        self.assertEqual([one.vial.number for one in self.new(self.save(table))], [41, 42, 42, 40, None])   # the same file makes the same again
+        self.assertEqual([one.vial.number for one in self.new(self.save(table))], [43, 44, 44, 40, None])   # the same file makes the same again
 
     def test_what_somebody_has_updated_since_stays(self):
         first, second, third, pin = make_sample(40), *([None] * 3)
@@ -635,7 +635,6 @@ class UndoTests(AddCase):
         editing.move(first.pk, second.vial.number, self.other)
         said = undoing.undo(load.pk, self.by)
         self.assertEqual((said["vials"], said["beetles"], said["stays"]["first"]), (0, 0, [["vial", second.vial.number]]))
-
 
     def test_a_beetle_in_the_vial_that_no_update_is_about(self):
         [first] = self.new(self.save(self.table(f",{MINOR},1,,,,,")))

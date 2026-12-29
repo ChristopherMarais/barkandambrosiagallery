@@ -5,6 +5,7 @@ loading.py. A table goes on in table_views.py.
 from django.conf import settings
 from django.contrib import messages
 from django.core.files.uploadhandler import MemoryFileUploadHandler
+from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
@@ -32,10 +33,11 @@ NOT_THEIRS = {True: "This is a copy of the lab's database. To load it, ask an ad
 @area_required((SAMPLES_BULK, SAMPLES_LOAD))
 @require_GET
 def samples_data(request):
-    before = Load.objects.defer("content", "report", "answers").select_related("by")
-    loads, edits, adds = ([*before.filter(kind=kind)[:EARLIER]] if has_area(request.user, area) else [] for kind, area in FOR.items())
-    waiting = [*loads, *(load for load in (*edits, *adds) if load.by_id == request.user.pk)]   # each person has tables of their own
-    about = {"loads": loads, "edits": edits, "adds": adds, "open_loads": [load for load in waiting if load.state in Load.OPEN],
+    there = Load.objects.defer("content", "report", "answers").select_related("by")
+    loads, edits, adds = (earlier(there.filter(kind=kind), request.user) if has_area(request.user, area) else [] for kind, area in FOR.items())
+    waiting = [Q(kind=kind) if kind == Load.Kind.COPY else Q(kind=kind, by=request.user)   # each person has tables of their own
+               for kind, area in FOR.items() if has_area(request.user, area)]
+    about = {"loads": loads, "edits": edits, "adds": adds, "open_loads": there.filter(Q(*waiting, _connector=Q.OR), state__in=Load.OPEN),
              "max_bytes": settings.MAX_UPLOAD_SIZE_SAMPLES, "max_mb": settings.MAX_UPLOAD_SIZE_SAMPLES // MB, "chunk_bytes": chunked_upload.CHUNK_BYTES,
              "columns_to_edit": tables.TO_EDIT, "columns_to_read": tables.TO_READ, "columns_to_add": adding.columns_in_words(),
              "switch_day": SwitchDay.objects.select_related("by").first()}
@@ -48,6 +50,16 @@ def samples_data(request):
         "touched": old_site.touched(visible_samples(request.user, removed=True)).count(),
         "staging": settings.STAGING,
     })
+
+
+def earlier(files, user):
+    """
+    The last of these files that were loaded or saved: somebody can want to undo one. When the last file of this person could not be used, that
+    one too, because its page says why.
+    """
+    last = files.filter(by=user).first()
+    wrong = [last] if last and last.state == Load.State.FAILED else []
+    return sorted([*wrong, *files.filter(state__in=(Load.State.LOADED, Load.State.UNDONE))[:EARLIER]], key=lambda load: -load.pk)
 
 
 class InMemory(MemoryFileUploadHandler):

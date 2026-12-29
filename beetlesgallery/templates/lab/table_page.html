@@ -35,19 +35,24 @@
   {% elif what == "loaded" or what == "undone" %}
   <form method="post" class="flex flex-wrap gap-2">{% csrf_token %}
     {% block then %}{% endblock %}
-    {% if what == "loaded" and something %}<button name="do" value="undo" class="btn-secondary hit-area" onclick="return confirm('{% block sure %}{% endblock %} What somebody has updated since then stays.')" data-testid="undo"><i class="fi fi-rr-undo" aria-hidden="true"></i> Undo</button>{% endif %}
+    {% if what == "loaded" and something %}{% block undo %}<button name="do" value="undo" class="btn-secondary hit-area" onclick="return confirm('Undo all of it? What somebody has updated since then stays.')" data-testid="undo"><i class="fi fi-rr-undo" aria-hidden="true"></i> Undo</button>{% endblock %}{% endif %}
   </form>
   {% elif what == "checking" or load.takes_long or what == "checked" and not something %}
   <form method="post">{% csrf_token %}<button name="do" value="discard" class="btn-secondary hit-area">Discard</button></form>
   {% endif %}
 
-  {% if report.undone %}<div class="space-y-2" data-testid="undone">{% block undone %}{% endblock %}</div>{% endif %}
+  {% if report.undone %}<div class="space-y-2">{% block undone %}{% endblock %}</div>{% endif %}
 
   {% if report.errors.count %}{% include "lab/includes/remarks.html" with found=report.errors title="To correct" testid="errors" %}{% endif %}
 
   {% if something %}{% block summary %}{% endblock %}{% endif %}
 
-  {% if what != "undone" %}
+  {% if what == "checked" and something %}
+  {% if report.letters %}<p class="max-w-2xl rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 break-words" data-testid="letters">Are these words right: {% for word in report.letters %}{% if not forloop.first %}, {% endif %}“{{ word|truncatechars:50 }}”{% endfor %}? The file does not say how its letters are written. If they are wrong, save it as .xlsx and upload that.</p>{% endif %}
+  {% if report.hidden %}<p class="max-w-2xl rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="hidden-rows">{{ report.hidden|digit_groups_text }} row{{ report.hidden|pluralize:" is,s are" }} hidden in Excel. {{ report.hidden|pluralize:"It is,They are" }} read like all others.</p>{% endif %}
+  {% endif %}
+
+  {% if not report.undone %}
   {% for question in report.questions %}{% block question %}{% endblock %}{% endfor %}
 
   {% if report.look_at.count %}{% include "lab/includes/remarks.html" with found=report.look_at title="Worth a look" testid="look-at" %}{% endif %}

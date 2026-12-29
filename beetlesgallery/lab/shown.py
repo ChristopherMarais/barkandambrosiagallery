@@ -12,6 +12,7 @@ from urllib.parse import urlencode
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html, format_html_join
+from django.utils.text import get_text_list
 
 from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 
@@ -309,12 +310,35 @@ def of_row(values):
     return said + [(name, value) for name, value in values.items() if name not in FIELDS]
 
 
-def updates(found):
-    """What happened to a vial and its beetles, at the lab and here."""
+def updates(found, pages=None):
+    """What happened to a vial and its beetles, at the lab and here. `pages` has the addresses of the tables that somebody may open, {its id: the page}."""
     return [{"when": update.made_at, "at_the_lab": not update.is_here, "by": update.by,
              "kind": "Identified again" if "again" in update.values else update.get_kind_display(),
-             "record": update.number if update.table != update.VIAL else None, "values": _what_changed(update), "why": update.why}
+             "record": update.number if update.table != update.VIAL else None, "values": _what_changed(update), "why": update.why,
+             "page": pages.get(update.load_id) if pages else None}
             for update in found]
+
+
+def in_ranges(numbers):
+    """These numbers as [[from, to]], the lowest first: 41, 42 and 50 are [[41, 42], [50, 50]]."""
+    ranges = []
+    for number in sorted(numbers):
+        if ranges and number == ranges[-1][1] + 1:
+            ranges[-1][1] = number
+        else:
+            ranges.append([number, number])
+    return ranges
+
+
+def of_ranges(ranges):
+    """All the numbers in them."""
+    return {number for low, high in ranges for number in range(low, high + 1)}
+
+
+def ranges_in_words(ranges, most=10):
+    """[[41, 42], [50, 60]]: "41, 42 and 50 to 60"."""
+    some = [text for low, high in ranges for text in ([f"{low} to {high}"] if high > low + 1 else map(str, range(low, high + 1)))]
+    return f"{', '.join(some[:most])} and others" if len(some) > most else get_text_list(some, "and")
 
 
 def in_words(field, value):

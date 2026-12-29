@@ -725,6 +725,8 @@ class IdentifyingForm(SampleForm):
                 instead = [names.full_name(known[one]) for one in its.candidates if one in known] or names.meant_by(said["scientificName"])
                 if instead or its._state.adding or not names.is_used(its.pk):   # else it waits for a decision already
                     self.ask("scientificName", "This name is not in our species list.", *instead)
+            elif its.found == names.Found.GROUP and not its.decided_at and (instead := names.more_than_its_genus(said["scientificName"])) is not None:
+                self.ask("scientificName", "Only the genus of this name is in our species list.", *instead)
         when = said.get("eventDate", self.event.eventDate)
         collected, identified = days_in(when), days_in(said.get("dateIdentified", ""))
         if {"dateIdentified", "eventDate"} & changed and collected and identified and identified[1] < collected[0]:

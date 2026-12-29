@@ -3,7 +3,7 @@ The pages to edit samples with, and to add them (docs/samples.md, "Editing sampl
 editing.py saves it.
 """
 from django.contrib import messages
-from django.http import HttpResponseBadRequest, JsonResponse
+from django.http import Http404, HttpResponseBadRequest, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import redirect, render
 from django.template.defaultfilters import pluralize
@@ -29,7 +29,7 @@ def edit(request, number, form_class, title, about):
     """
     The page with this form, for the sample with this record number. A new vial can do without one: None. `title` and `about` are
     texts, or what makes one of the form. When the sample is removed while somebody types, or moved while they type something about
-    its vial, nothing is saved, but all that they typed is still there.
+    its vial, nothing is saved, but all that they typed is still there. Also when it is gone for good (gone).
     """
     def words(said, form, its):
         return said(form) if callable(said) else said.format(**its)
@@ -78,6 +78,10 @@ def edit(request, number, form_class, title, about):
                     return redirect(to)
         else:
             page = make_page()
+    except Http404:
+        if request.method == "POST":
+            return gone(request, number, form_class)
+        raise
     except editing.Closed:
         messages.error(request, CLOSED)
         return redirect(make_page()["back"])
@@ -88,6 +92,18 @@ def edit(request, number, form_class, title, about):
         messages.error(request, page["form"].stopped)
         return redirect(page["back"])
     return render(request, "lab/edit.html", page)
+
+
+def gone(request, number, form_class):
+    """
+    The answer to a form about a sample that is not in the database any more: somebody undid the table that it came with (undoing.py). It is the
+    same for one that was never there, or that this person may not see.
+    """
+    is_new = issubclass(form_class, forms.NewForm)
+    form = forms.NewVialForm(None, request.POST) if is_new else form_class(editing.new_vial(), request.POST)
+    typed = [(form[name].label, dict(getattr(form.fields[name], "choices", ())).get(text, text))
+             for name in (form.fields if is_new else form.changed_data) if (text := form[name].value())]
+    return render(request, "lab/gone.html", {"number": number, "typed": typed, "is_new": is_new}, status=410)
 
 
 def with_a_link(said, sample):

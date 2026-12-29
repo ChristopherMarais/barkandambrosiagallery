@@ -11,7 +11,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from beetlesgallery.beetles_app.areas import (
-    SAMPLES_BROWSE, SAMPLES_EDIT, SAMPLES_PRIVATE, TAXONOMY_BROWSE, area_required, has_area)
+    SAMPLES_BROWSE, SAMPLES_BULK, SAMPLES_EDIT, SAMPLES_PRIVATE, TAXONOMY_BROWSE, area_required, has_area)
 
 from . import browse, editing, elsewhere, links, shown
 from .at_the_lab import RECORDS
@@ -243,7 +243,11 @@ def vial_page(request, vial, rows, title):
     if private:
         found = list(Update.objects.filter(Q(table__in=(RECORDS, Update.BEETLE), number__in=numbers) | Q(table=Update.VIAL, number=vial.pk))
                      .select_related("by").order_by("-made_at", "-id"))
-        context["updates"], moves = shown.updates(found), came_from(found)
+        pages = {}   # of the tables that something came with
+        if has_area(request.user, SAMPLES_BULK):
+            tables = Load.objects.only("kind").filter(kind__in=Load.TABLES, pk__in={update.load_id for update in found} - {None})
+            pages = {load.pk: load.page for load in tables}
+        context["updates"], moves = shown.updates(found, pages), came_from(found)
         for beetle in beetles:
             beetle["came_from"] = moves.get(beetle["sample"].pk)
         context["at_the_lab"] = [{"record": number, "values": shown.of_row(row.values)}

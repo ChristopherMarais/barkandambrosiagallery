@@ -23,10 +23,8 @@
 {% if something %}<a href="{% url 'samples' %}?table={{ load.pk }}" class="btn-secondary hit-area" data-testid="in-browse">Open in Browse</a>{% endif %}
 {% endblock %}
 
-{% block sure %}Undo all of it?{% endblock %}
-
 {% block undone %}
-<p class="max-w-2xl text-sm text-gray-700">{{ report.undone.vials|digit_groups_text }} vial{{ report.undone.vials|pluralize }} and {{ report.undone.beetles|digit_groups_text }} beetle{{ report.undone.beetles|pluralize }} are as they were before.{% if report.undone.stays.count %} {{ report.undone.stays.count|digit_groups_text }} value{{ report.undone.stays.count|pluralize }} stay{{ report.undone.stays.count|pluralize:"s," }}, because somebody has updated {{ report.undone.stays.count|pluralize:"it,them" }} since:{% endif %}</p>
+<p class="max-w-2xl text-sm text-gray-700" data-testid="undone">{{ report.undone.vials|digit_groups_text }} vial{{ report.undone.vials|pluralize }} and {{ report.undone.beetles|digit_groups_text }} beetle{{ report.undone.beetles|pluralize }} are as they were before.{% if report.undone.stays.count %} {{ report.undone.stays.count|digit_groups_text }} value{{ report.undone.stays.count|pluralize }} stay{{ report.undone.stays.count|pluralize:"s," }}, because somebody has updated {{ report.undone.stays.count|pluralize:"it,them" }} since:{% endif %}</p>
 {% if report.undone.stays.first %}
 <ul class="max-h-80 divide-y divide-gray-200 overflow-y-auto rounded-lg border border-gray-200 bg-white text-sm text-gray-700" tabindex="0" aria-label="What stays">
   {% for field, now, place in report.undone.stays.first %}<li class="px-4 py-3 break-words"><strong class="text-gray-900">{{ field }}</strong> “{{ now|default:"empty"|truncatechars:200 }}”{% if place %}: <a href="{% if place.0 == 'vial' %}{% url 'samples_vial' place.1 %}{% else %}{% url 'samples_record' place.1 %}{% endif %}" target="_blank" rel="noopener" class="underline hit-area">{{ place.0 }} {{ place.1 }}</a>{% endif %}</li>{% endfor %}
@@ -68,10 +66,11 @@
 {% block not_used %}
 {% if report.stays.count and what != "failed" %}{% include "lab/includes/remarks.html" with found=report.stays title="Not saved" testid="stays" is_theirs=True %}{% endif %}
 
-{% if report.older.count and what != "failed" or report.not_known or report.read_only or report.empty %}
+{% if report.older.count and what != "failed" or report.sheets or report.not_known or report.read_only or report.empty %}
 <div data-testid="left-out">
   <h2 class="section-heading">Not used</h2>
   <ul class="max-w-2xl list-disc space-y-1 pl-5 text-sm text-gray-700 break-words">
+    {% if report.sheets %}<li data-testid="other-sheets">Only one sheet is read. Not {{ report.sheets|pluralize:"this one,these" }}: {% for name in report.sheets %}{% if not forloop.first %}, {% endif %}“{{ name }}”{% endfor %}</li>{% endif %}
     {% if report.not_known %}<li data-testid="not-known">No such column here: {% for heading in report.not_known %}{% if not forloop.first %}, {% endif %}“{{ heading }}”{% endfor %}</li>{% endif %}
     {% if report.empty %}<li data-testid="empty">{{ report.empty|digit_groups_text }} empty cell{{ report.empty|pluralize }}. To empty a field, write CLEAR.</li>{% endif %}
     {% if report.read_only %}<li data-testid="read-only">Only to read: {% for column, count in report.read_only %}{% if not forloop.first %}, {% endif %}{{ column }} ({{ count|digit_groups_text }}){% endfor %}</li>{% endif %}

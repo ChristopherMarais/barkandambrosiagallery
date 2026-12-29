@@ -80,7 +80,7 @@ class WhoMayTests(AddPageCase):
         Load.objects.create(kind=Load.Kind.NEW, file_name="theirs.xlsx", state=State.CHECKED, by=self.superuser)
         page = self.client.get(reverse("samples_data")).content.decode()
         adds, edits = (re.search(rf'data-testid="{what}-before".*?</ul>', page, re.S)[0] for what in ("add-many", "edit-many"))
-        self.assertEqual([name in adds for name in ("catches.xlsx", "mine.xlsx", "theirs.xlsx", "edits.xlsx")], [True, True, True, False])
+        self.assertEqual([name in adds for name in ("catches.xlsx", "mine.xlsx", "theirs.xlsx", "edits.xlsx")], [True, False, False, False])
         self.assertEqual([name in edits for name in ("catches.xlsx", "edits.xlsx")], [False, True])
         self.assertEqual(re.findall(r"<strong>(.*?)</strong>: (.*?)</p>", page), [("mine.xlsx", "waiting for you.")])   # at the top: only ones own
 
@@ -194,7 +194,7 @@ class FromTableToVialsTests(AddPageCase):
         self.assertEqual(Sample.objects.count(), 1)
 
         page = self.press("save")
-        for text in ("Saved</h1>", "<strong>catches.csv</strong>, saved by bulk on ", 'data-testid="undo"', "Write the new numbers on the vials."):
+        for text in ("Saved</h1>", "<strong>catches.csv</strong>, saved by bulk on ", 'data-testid="undo"', "Write the new numbers on the vials: 71 and 72."):
             self.assertContains(page, text)
         self.assertNotContains(page, 'data-testid="save"')
         records = [*Sample.objects.order_by("pk").values_list("pk", flat=True)][1:]
@@ -301,7 +301,7 @@ class FromTableToVialsTests(AddPageCase):
         first = Vial.objects.order_by("number").first()
         editing.save_vial(first.pk, {"labNotes": ("", "x")}, self.superuser)
         page = self.press("undo")
-        self.assertEqual(self.part(page, "undone"), "1 sample is gone again. What somebody has updated since then stays: vial 1")
+        self.assertEqual(self.part(page, "undone"), "1 sample is gone again. 1 stays, because somebody has updated it since: vial 1")
         self.assertEqual([*Vial.objects.values_list("number", flat=True)], [1])
 
 

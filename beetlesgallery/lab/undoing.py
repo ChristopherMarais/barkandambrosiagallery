@@ -3,11 +3,13 @@ Take back what a table did (tables.py, adding.py; docs/samples.md, "Many samples
 
 Each update that it made is in the history of its vial or beetle, so nothing else is kept for this. A field goes back to what it said before,
 as long as it still says what the table made of it, and samples that it added are taken out of the database. What somebody has updated since
-stays as it is, and the page says so.
+stays as it is, and the page says so. New samples that stay can then be removed (editing.remove): nobody loses what they did, because each of them can
+be put back.
 """
 import re
 from collections import defaultdict
 from datetime import date
+from typing import NamedTuple
 
 from django.db import transaction
 from django.db.models import Q
@@ -22,45 +24,84 @@ from .models import LONG_AGO, Event, Identification, Load, Name, Project, Sample
 from .tables import places_of
 
 
-def undo(pk, by):
-    """Undo the table with this number, and say what happened. None when it is not there to be undone: somebody was first."""
+def undo(pk, by, rest=False):
+    """
+    Undo the table with this number, and say what happened. None when it is not there to be undone: somebody was first. As long as some of its
+    new samples stay it is still saved: somebody can undo another table first, or remove the `rest`.
+    """
     with transaction.atomic():
         locking.for_a_load(wait=False)
         load = Load.objects.defer("content").filter(pk=pk, kind__in=Load.TABLES, state=Load.State.LOADED).first()
         if load is None:
             return None
         with editing.saving():
-            vials, beetles, stays = _take_out(load) if load.kind == Load.Kind.NEW else _turn_back(load, by)
-        about = {"by": shown_name(by.username), "vials": len(vials), "beetles": len(beetles), "stays": {"count": len(stays), "first": stays[:LISTED]}}
-        Load.move(pk, [Load.State.LOADED], Load.State.UNDONE, report=load.report | {"undone": about})
+            about = {"by": shown_name(by.username)} | (_take_out(load, by, rest) if load.kind == Load.Kind.NEW else _turn_back(load, by))
+        report = load.report | {"undone": about}
+        if about["stays"].get("samples"):
+            Load.objects.filter(pk=pk).update(report=report)
+        else:
+            Load.move(pk, [Load.State.LOADED], Load.State.UNDONE, report=report)
         return about
+
+
+def _some(places, **more):
+    return more | {"count": len(places), "first": places[:LISTED]}
 
 
 # New samples
 
-def _take_out(load):
+class WhatCanGo(NamedTuple):
+    vials: set     # their ids
+    records: set
+    stay: dict     # {a sample that somebody has updated since, or that is in a vial with one: the id of its vial}
+
+    @property
+    def count(self):
+        """How many samples can go, and how many stay."""
+        return len(self.records), len(self.stay)
+
+
+def what_can_go(load):
     """
-    The samples that a table added go, with all that is said about them. The next new vials get their numbers. But what somebody has updated since
-    stays, with all that is in the same new vial. Returns (the ids of the vials that went, the records that went, where the others are).
+    Of the samples that a table added, those that nobody has updated since. All that is in the same new vial goes, or stays. One that somebody
+    removed is out already, but it can be put back.
     """
     vials, records = ({*load.updates.filter(table=about, kind=Update.Kind.ADDED).values_list("number", flat=True)} for about in Update.HERE)
-    in_them = defaultdict(set)
-    for record, vial in Sample.objects.filter(Q(vial__in=vials) | Q(pk__in=records)).values_list("pk", "vial"):
+    in_them, removed = defaultdict(set), set()
+    for record, vial, gone_since in Sample.objects.filter(Q(vial__in=vials) | Q(pk__in=records)).values_list("pk", "vial", "gone_since"):
         in_them[vial].add(record)
+        removed |= {record} if gone_since else set()
     since = Update.objects.exclude(load=load).exclude(load__state=Load.State.UNDONE)   # what is undone is not there any more
     touched = {about: {*since.filter(table=about, number__in=there).values_list("number", flat=True)}
                for about, there in ((Update.VIAL, vials), (Update.BEETLE, {record for some in in_them.values() for record in some}))}
     kept = {vial for vial in vials if vial in touched[Update.VIAL] or in_them[vial] & touched[Update.BEETLE] or in_them[vial] - records}
-    stays = {record for vial, its in in_them.items() for record in its & records if vial in kept or vial not in vials and record in touched[Update.BEETLE]}
-    vials, records = vials - kept, records - stays
+    stay = {record: vial for vial, its in in_them.items() for record in its & records if vial in kept or vial not in vials and record in touched[Update.BEETLE]}
+    return WhatCanGo(vials - kept, records - stay.keys(), {record: vial for record, vial in stay.items() if record not in removed})
 
-    events = [*Vial.objects.filter(pk__in=vials).values_list("event", flat=True)]
+
+def _take_out(load, by, rest):
+    """
+    What can go is taken out of the database, with all that is said about it. No other vial gets the numbers that went: people may have written them
+    on the vials (editing.py). With `rest`, what stays is removed. Says what happened, also when somebody undid a part of this table before.
+    """
+    vials, records, stay = what_can_go(load)
+    places, before = [*places_of(stay.values()).values()], load.report.get("undone", {"vials": 0, "beetles": 0, "numbers": []})
+    there = Vial.objects.filter(pk__in=vials)
+    events, numbers = [*there.values_list("event", flat=True)], {*there.exclude(number=None).values_list("number", flat=True)}
+    numbers |= shown.of_ranges(before["numbers"])
     Sample.objects.filter(pk__in=records).delete()
     Vial.objects.filter(pk__in=vials).delete()
     Event.objects.filter(pk__in=events, vials=None).delete()
     Project.objects.filter(pk__in=load.report["projects"], vials=None).delete()
-    Update.objects.filter(Q(table=Update.VIAL, number__in=vials) | Q(table=Update.BEETLE, number__in=records)).delete()   # with the keys of the rows
-    return vials, records, [*places_of([vial for vial, its in in_them.items() if its & stays]).values()]
+    Update.objects.filter(Q(table=Update.VIAL, number__in=vials) | Q(table=Update.BEETLE, number__in=records)).delete()
+    if rest:
+        editing.remove_many(stay, f"Undone: {load.file_name}", by, load)
+    if rest or not stay:   # without the keys of the rows the same ones make new samples again (adding.py)
+        load.updates.exclude(once=None).update(once=None)
+    return {
+        "vials": before["vials"] + len(vials), "beetles": before["beetles"] + len(records), "numbers": shown.in_ranges(numbers),
+        "given": shown.in_ranges(numbers & shown.of_ranges(load.report["numbers"])),   # by us, so they are not in the file
+        "stays": _some([], samples=0) if rest else _some(places, samples=len(stay)), "removed": _some(places if rest else [], samples=len(stay) if rest else 0)}
 
 
 # What was updated
@@ -69,7 +110,7 @@ def _turn_back(load, by):
     updates, why = {table: [*load.updates.filter(table=table).order_by("pk")] for table in Update.HERE}, f"Undone: {load.file_name}"
     vials, stays = _vials_back(updates[Update.VIAL], by, load, why)
     beetles, stay_too = _beetles_back(updates[Update.BEETLE], by, load, why)
-    return vials, beetles, stays + stay_too
+    return {"vials": len(vials), "beetles": len(beetles), "stays": _some(stays + stay_too)}
 
 
 def raw(field, value):

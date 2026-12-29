@@ -23,6 +23,7 @@ from collections import defaultdict
 from contextlib import contextmanager
 from copy import copy
 from datetime import date
+from itertools import chain, count as counting, islice
 
 from django.core.management.color import no_style
 from django.db import connection, transaction
@@ -273,9 +274,14 @@ def highest(but=None):
 
 
 def _free_after(number, count=1):
-    """The next free numbers after this one. One that is on an image already is on a vial somewhere that is not here yet."""
+    """
+    The next free numbers after this one. One that is on an image already is on a vial somewhere that is not here yet. And people may have written
+    those of a table on the vials before somebody undid it.
+    """
+    undone = Load.objects.filter(kind=Load.Kind.NEW, report__undone__has_key="numbers").values_list("report__undone__numbers", flat=True)
+    undone = shown.of_ranges(chain(*undone))
     while count:
-        some = range(number + 1, number + 1 + min(count, AT_ONCE))
+        some = [*islice((one for one in counting(number + 1) if one not in undone), min(count, AT_ONCE))]
         on_images = links.on_images(some)
         free = [one for one in some if one not in on_images]
         yield from free
@@ -546,9 +552,15 @@ def remove(pk, why, by):
     Take a sample out, because it was entered twice, or it is lost. It is in no list and no count any more, but it keeps its
     numbers, so that nothing else ever gets them, and it can be put back.
     """
+    remove_many([pk], why, by)
+
+
+def remove_many(records, why, by, load=None):
+    """The same for many."""
     with saving():
-        if Sample.objects.filter(pk=pk, gone_since=None).update(gone_since=timezone.now()):
-            Update.objects.create(table=Update.BEETLE, number=pk, kind=Update.Kind.GONE, why=why, by=by)
+        there = [*Sample.objects.filter(pk__in=records, gone_since=None).values_list("pk", flat=True)]
+        Sample.objects.filter(pk__in=there).update(gone_since=timezone.now())
+        Update.objects.bulk_create((Update(table=Update.BEETLE, number=pk, kind=Update.Kind.GONE, why=why, by=by, load=load) for pk in there), AT_ONCE)
 
 
 def put_back(pk, by):

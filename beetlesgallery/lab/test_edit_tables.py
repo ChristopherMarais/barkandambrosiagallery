@@ -121,7 +121,7 @@ class WhatIsAnEditTests(TableCase):
 
     def test_an_empty_cell_changes_nothing_and_clear_empties_it(self):
         first, second = make_sample(12, country="Norway", sex="f", labNotes="x"), make_sample(13, country="Norway", sex="f")
-        load = self.save(f"catalogNumber,country,sex,labNotes\n{first.pk},,CLEAR,clear\n{second.pk},Clear,,CLEAR")
+        load = self.save(f"catalogNumber,country,sex,labNotes\n{first.pk},,CLEAR,CLEAR\n{second.pk},CLEAR,,CLEAR")
         self.assertEqual([(one.vial.event.country, one.sex, one.vial.labNotes) for one in map(self.said, (first, second))], [("Norway", "", ""), ("", "f", "")])
         self.assertEqual(load.report["empty"], 2)
 
@@ -198,7 +198,8 @@ class WhatIsWrongTests(TableCase):
                 (f"catalogNumber,Country,country\n{number},a,b", "The columns “Country” and “country” are about the same."),
                 (f"catalogNumber,Coordinates,Latitude\n{number},a,b", "The columns “Coordinates” and “Latitude” are about the same."),
                 (f"catalogNumber,decimalLongitude,Coordinates\n{number},a,b", "The columns “decimalLongitude” and “Coordinates” are about the same."),
-                (f"catalogNumber,country\n{number},Old Mill, Norway", "Row 2: “Norway” is in a column without a heading.")):
+                (f"catalogNumber,country,\n{number},Old Mill, Norway", "Row 2: “Norway” is in a column without a heading."),
+                (f"catalogNumber,country\n{number},Old Mill, Norway", "Row 2 has more cells than there are headings.")):
             with self.subTest(data):
                 self.assertIn(problem, self.wrong(data))
 

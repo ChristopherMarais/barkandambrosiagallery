@@ -34,8 +34,8 @@ from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_tex
 from . import editing, files, locking, sheets, shown
 from .at_the_lab import RECORDS, WORDS, letters, tidy
 from .cells import (
-    AN_ERROR, AT_ONCE, AT_THE_LAB, CLEAR, FEW, FIELD, GIVEN, HALVES, LABELS, LISTED, NO_EDIT, NOT_A_VALUE, ONLY_TO_READ, RECORD, SPECIES, VIAL, WHEN,
-    Cell, Remarks, Table, a_number, column_called, columns_of, is_of_the_lab, leads_to, now_in, says_the_same, table_of, texts_of)
+    AT_ONCE, AT_THE_LAB, CLEAR, FEW, FIELD, GIVEN, HALVES, LABELS, LISTED, NO_EDIT, ONLY_TO_READ, RECORD, SPECIES, VIAL, WHEN,
+    Cell, Remarks, Table, a_number, column_called, columns_of, is_of_the_lab, leads_to, no_value, now_in, says_the_same, table_of, texts_of)
 from .loading import Unusable
 from .models import Load, Name, Sample, Update, Vial
 from .noticing import notice
@@ -103,12 +103,14 @@ def _what_is_different(load):
     (The rows with something in them that is not here, what the report says about all others): [its line, when the table was downloaded, {a
     column: the text}]. This can take a while, and people go on updating samples. So do() looks at these rows again.
     """
-    start, kept, about = timezone.now(), [], {"not_known": Counter(), "read_only": Counter(), "rows": 0, "empty": 0, "as_of": None}
+    start, kept, notes = timezone.now(), [], {}
+    about = {"not_known": Counter(), "read_only": Counter(), "rows": 0, "hidden": 0, "empty": 0, "as_of": None}
     try:
-        headings, rows = sheets.read(*files.opened(bytes(load.content)), _are_headings)
+        headings, rows = sheets.read(*files.opened(bytes(load.content)), _are_headings, notes)
         columns = _columns_of(headings)
         while some := [_as_row(line, texts, headings, columns, about) for line, texts in islice(rows, AT_ONCE)]:
             about["rows"] += len(some)
+            about["hidden"] += sum(line in notes["hidden"] for line, *_ in some)
             for (line, when, cells), (samples, _) in zip(some, _about_these(some, load.by)):
                 about["as_of"] = min(filter(None, (about["as_of"], when)), default=None)
                 if samples:
@@ -125,7 +127,8 @@ def _what_is_different(load):
         raise Unusable(str(problem)) from problem
     return kept, about | {
         "headings": {column: heading.strip() for column, heading in zip(columns, headings) if column}, "as_of": about["as_of"] and about["as_of"].isoformat(),
-        "not_known": [*about["not_known"]], "read_only": [[LABELS[column], count] for column, count in about["read_only"].most_common()]}
+        "not_known": [*about["not_known"]], "read_only": [[LABELS[column], count] for column, count in about["read_only"].most_common()],
+        "sheets": notes["sheets"], "letters": notes["letters"]}
 
 
 def _columns_of(headings):
@@ -296,14 +299,16 @@ class _Table(Table):
             self.stays.add(cell, f"updated by {theirs.who}", now=str(now_in(sample)[cell.column] or ""))
         elif sample.gone_since:
             self.stays.add(cell, "This record was removed. Put it back first.")
-        elif AN_ERROR.fullmatch(cell.text):
-            self.errors.add(cell, NOT_A_VALUE)
+        elif why := no_value(cell.text):
+            self.errors.add(cell, why)
         elif cell.column == VIAL:
             now = f"in vial {sample.vial.number}" if sample.vial.number else "not in a vial"
             self.errors.add(cell, f"This record is {now}. To move it, open it and use “Move”.")
         elif table == Update.BEETLE and len(samples) > 1:
             self.errors.add(cell, f"There are {len(samples)} kinds of beetle in vial {sample.vial.number}. A column “{RECORD}” says which one is meant.")
         else:
+            if cell.text.upper() == CLEAR != cell.text:
+                self.questions.add(cell, f"This is saved as a word. To empty the field, write {CLEAR}.")
             self.take_cell(sample.vial_id if table == Update.VIAL else sample.pk, cell)
 
     def look(self):

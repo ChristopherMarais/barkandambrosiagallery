@@ -14,7 +14,7 @@ from .loading import Unusable
 from .models import Event, Update, Vial
 from .table import COLUMNS, row_of
 
-CLEAR = "CLEAR"
+CLEAR = "CLEAR"   # only like this: the weather can be clear
 AT_ONCE = 500
 LISTED = 300   # different things that a report names. It always says how many there are
 FEW = 5        # rows or vials, of what is the same for many
@@ -30,7 +30,9 @@ DAYS = {"eventDate", "dateIdentified", "enteredOn", "removedOn"}
 FIELD = {**dict.fromkeys(HALVES, "coordinates"), GIVEN: "scientificName", "public": "public_from", VIAL: "number"}
 LABELS = COLUMNS | {SPECIES: "Species", "coordinates": "Coordinates", "public": "Public"}
 AN_ERROR = re.compile(r"#(?:N/A|REF!|VALUE!|NAME\?|DIV/0!|NUM!|NULL!|SPILL!|CALC!)")
+DITTO = re.compile(r"""["”“„〃]|''|’’|,,|(?:ditto|dito|idem|same|(?:the )?same as above|as above|see above)\.?""", re.IGNORECASE)
 NOT_A_VALUE = "This is an error of Excel. Write the value, or leave the cell empty."
+THE_SAME = "Write it out in every row."
 A_NUMBER = re.compile(r"-?\d+(?:[.,]\d+)?")
 PUBLIC = {**dict.fromkeys(("no", "n", "false", "0", ""), "no"), **dict.fromkeys(("yes", "y", "true", "1"), "yes")}
 
@@ -65,7 +67,7 @@ class Cell(NamedTuple):
     @property
     def wanted(self):
         """What the field should say then."""
-        return "" if self.text.upper() == CLEAR else self.text
+        return "" if self.text == CLEAR else self.text
 
 
 # What is in the file
@@ -107,6 +109,11 @@ def table_of(column):
     return Update.VIAL if editing.TABLE_OF.get(FIELD.get(column, column)) in (Event, Vial) else Update.BEETLE
 
 
+def no_value(text):
+    """Why this cannot be what a cell says, or None."""
+    return NOT_A_VALUE if AN_ERROR.fullmatch(text) else THE_SAME if DITTO.fullmatch(text) else None
+
+
 def a_number(text, kind):
     """
     12 for "12" and "UFFE 12", or for "Vial 12". None when it is no such number. Some programs write 12.0 for each number of a column that has
@@ -128,7 +135,7 @@ def says_the_same(column, text, now):
     Whether a cell says what is here now, for a table that went through Excel: 007 became 7 there, 2017-06-14 became 6/14/2017 and a
     number of twelve digits 1.23457E+11. Of a very long text it keeps the start.
     """
-    said, there = _plain("" if text.upper() == CLEAR else text), format(now, ".15g") if isinstance(now, float) else _plain(now)
+    said, there = _plain("" if text == CLEAR else text), format(now, ".15g") if isinstance(now, float) else _plain(now)
     if said == there or len(said) > 32_000 and there.startswith(said):
         return True
     if column == VIAL:
@@ -151,7 +158,7 @@ def meaning(column, text):
     What a cell says, as something that is the same for all ways to write it: "6/14/2017" and "14 Jun 2017", "USA" and "United States". It only
     depends on the text, and not on what is here by now.
     """
-    said = _plain("" if text.upper() == CLEAR else text)
+    said = _plain("" if text == CLEAR else text)
     if column == "public":
         when, day = public_in(said)
         return when, *(shown.days_meant(day) or [day])
