@@ -31,50 +31,21 @@ from django.utils.dateparse import parse_datetime
 from beetlesgallery.beetles_app.player_names import shown_name
 from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 
-from . import editing, files, links, locking, names, sheets, shown
-from .at_the_lab import FIELDS, RECORDS, SAME, WORDS, letters, tidy
-from .judging import Judge
+from . import editing, files, locking, sheets, shown
+from .at_the_lab import RECORDS, WORDS, letters, tidy
+from .cells import (
+    AN_ERROR, AT_ONCE, AT_THE_LAB, CLEAR, FEW, FIELD, GIVEN, HALVES, LABELS, LISTED, NO_EDIT, NOT_A_VALUE, ONLY_TO_READ, RECORD, SPECIES, VIAL, WHEN,
+    Cell, Remarks, Table, a_number, column_called, columns_of, is_of_the_lab, leads_to, now_in, says_the_same, table_of, texts_of)
 from .loading import Unusable
-from .models import Event, Load, Name, Sample, Update, Vial
+from .models import Load, Name, Sample, Update, Vial
 from .remembering import remembering
-from .table import COLUMNS, row_of
+from .table import COLUMNS
 from .visible import read, visible_samples, with_everything
 from .written import AGAIN, written_before
 
-CLEAR = "CLEAR"
-AT_ONCE = 500
-LISTED = 300   # different things that a report names. It always says how many there are
-FEW = 5        # rows or vials, of what is the same for many
-
-RECORD, VIAL, WHEN = "catalogNumber", "vialNumber", "downloadedOn"
-ONLY_TO_READ = {"taxonID", "subfamily", "tribe", "genus", "specificEpithet", "enteredBy", "enteredOn", "removedOn"}
-NO_EDIT = {RECORD, WHEN, "link"}   # they say which sample it is
-HALVES = ("decimalLatitude", "decimalLongitude")   # a place on Earth is one thing everywhere else
-SPECIES, GIVEN = "scientificName", "nameAsGiven"   # what the gallery calls it, and what somebody said that it is
-DAYS = {"eventDate", "dateIdentified", "enteredOn", "removedOn"}
-# The field that a column is about, when that has another name (editing.TABLE_OF)
-FIELD = {**dict.fromkeys(HALVES, "coordinates"), GIVEN: "scientificName", "public": "public_from", VIAL: "number"}
-LABELS = COLUMNS | {SPECIES: "Species", "coordinates": "Coordinates", "public": "Public"}
 TO_EDIT, TO_READ = ({column: what for column, what in COLUMNS.items() if (column in ONLY_TO_READ | NO_EDIT | {VIAL}) == is_it} for is_it in (False, True))
-AN_ERROR = re.compile(r"#(?:N/A|REF!|VALUE!|NAME\?|DIV/0!|NUM!|NULL!|SPILL!|CALC!)")
-A_NUMBER = re.compile(r"-?\d+(?:[.,]\d+)?")
 NOT_A_FIELD = {editing.AGAIN, "name"}   # in an update: which identification, and which Name
-PUBLIC = {**dict.fromkeys(("no", "n", "false", "0", ""), "no"), **dict.fromkeys(("yes", "y", "true", "1"), "yes")}
 
-# What the lab's own site calls them, and what people do
-AT_THE_LAB = {labs: ours for ours, labs in SAME.items() if ours in COLUMNS} | {
-    "uffeID": RECORD, "uffeVialID": VIAL, "uffeProject": "project", "uffeIsPublic": "public", "recordEnteredBy": "enteredBy", "dateEntered": "enteredOn"}
-ALSO = {"uffe": RECORD, "record": RECORD, "vial": VIAL, "species": SPECIES, "coordinates": "coordinates"}
-
-
-def _bare(heading):
-    """"Vial number", "vialNumber" and "vial_number" are the same column."""
-    return re.sub(r"[\W_]", "", heading).casefold()
-
-
-CALLED = {_bare(name): column for name, column in (
-    *ALSO.items(), *((FIELDS[labs], ours) for labs, ours in AT_THE_LAB.items()), *AT_THE_LAB.items(),
-    *((label, column) for column, label in COLUMNS.items()), *((column, column) for column in COLUMNS))}   # the last one counts
 LABS = defaultdict(list)   # {our column: the lab's columns that it is made from}
 for _labs, _ours in AT_THE_LAB.items():
     LABS[_ours].append(_labs)
@@ -88,24 +59,11 @@ NO_NUMBERS = ("There is no column with record numbers. Start from a table that y
 THE_LABS_OWN = "This is a table of the lab's own site. To bring the samples here up to date with that, upload its whole database (.sql or .sqlite)."
 
 
-class Cell(NamedTuple):
-    """What a row says about one field. Its line is None when the table was never a file (for_all)."""
-    line: int
-    column: str
-    text: str
-    record: int   # of a sample that it is about, or None
-
-    @property
-    def wanted(self):
-        """What the field should say then."""
-        return "" if self.text.upper() == CLEAR else self.text
-
-
 # 1. What is in the file
 
 def receive(name, data, by):
     """Keep a file with a table, and put the check in the queue."""
-    return _wait(name, data, {}, by)
+    return wait(Load.Kind.TABLE, name, data, {}, by)
 
 
 def for_all(samples, column, text, by, asked=""):
@@ -113,27 +71,28 @@ def for_all(samples, column, text, by, asked=""):
     now = timezone.now().isoformat()
     rows = [[None, now, {RECORD: str(pk), column: text}] for pk in samples.order_by("pk").values_list("pk", flat=True)]
     about = {"rows": len(rows), "for_all": {"column": column, "text": text, "asked": asked}}
-    return _wait(f"{LABELS[column]}: {'empty' if text == CLEAR else text}", _packed(rows), about, by)
+    return wait(Load.Kind.TABLE, f"{LABELS[column]}: {'empty' if text == CLEAR else text}", packed(rows), about, by)
 
 
-def _wait(name, content, about, by):
+def wait(kind, name, content, about, by):
+    """A table of this kind that is checked next."""
     with transaction.atomic():
         waiting = (Load.State.CHECKING, Load.State.CHECKED)
-        for pk in Load.objects.filter(kind=Load.Kind.TABLE, by=by, state__in=waiting).values_list("pk", flat=True):
-            Load.move(pk, waiting, Load.State.DISCARDED)   # one of each person waits at a time
+        for pk in Load.objects.filter(kind=kind, by=by, state__in=waiting).values_list("pk", flat=True):
+            Load.move(pk, waiting, Load.State.DISCARDED)   # one of each kind waits for each person
         about = about | {"whose": by.pk, "zone": timezone.get_current_timezone_name()}
-        load = Load.objects.create(kind=Load.Kind.TABLE, file_name=name[:255], by=by, content=content, report=about)
+        load = Load.objects.create(kind=kind, file_name=name[:255], by=by, content=content, report=about)
     from .tasks import check_load_task
     transaction.on_commit(lambda: check_load_task.delay(load.pk))
     return load
 
 
-def _packed(rows):
+def packed(rows):
     return gzip.compress(json.dumps(rows).encode(), 6)
 
 
 def _are_headings(line):
-    return not {RECORD, VIAL}.isdisjoint(CALLED.get(_bare(text)) for text in line)
+    return not {RECORD, VIAL}.isdisjoint(map(column_called, line))
 
 
 def _what_is_different(load):
@@ -150,7 +109,7 @@ def _what_is_different(load):
             for (line, when, cells), (samples, _) in zip(some, _about_these(some, load.by)):
                 about["as_of"] = min(filter(None, (about["as_of"], when)), default=None)
                 if samples:
-                    now, which = _now(samples[0]), RECORD if RECORD in cells else VIAL
+                    now, which = now_in(samples[0]), RECORD if RECORD in cells else VIAL
                     about["empty"] += sum(not text and now.get(column) not in (None, "") for column, text in cells.items() if column not in ONLY_TO_READ)
                     different = _different(cells, samples)
                     about["read_only"].update(column for column in different if column in ONLY_TO_READ)
@@ -167,31 +126,16 @@ def _what_is_different(load):
 
 
 def _columns_of(headings):
-    """Our column for each heading; None for one that we do not know."""
     if headings is None:
         raise Unusable(NO_NUMBERS)
-    if {"editedbyuser", "datelastmodified"} <= {*map(_bare, headings)}:
+    if is_of_the_lab(headings):
         raise Unusable(THE_LABS_OWN)
-    columns, there = [CALLED.get(_bare(heading)) for heading in headings], {}
-    for column, heading in zip(columns, headings):
-        its = "coordinates" if column in HALVES and "coordinates" in columns else column
-        if column and its in there:
-            raise Unusable(f"The columns “{there[its]}” and “{heading.strip()}” are about the same. Keep one of them.")
-        there[its] = heading.strip()
-    return columns
+    return columns_of(headings)
 
 
 def _as_row(line, texts, headings, columns, about):
     """(Its line, when the table was downloaded, {a column: the text})"""
-    cells = {}
-    for number, text in enumerate(map(str.strip, texts)):
-        heading, column = (headings[number].strip(), columns[number]) if number < len(headings) else ("", None)
-        if column:
-            cells[column] = text
-        elif text and not heading:
-            raise Unusable(f"Row {line}: “{text[:50]}” is in a column without a heading. In a .csv file, a text with a comma in it has to be between quotation marks.")
-        elif text:
-            about["not_known"][heading] += 1
+    cells = texts_of(line, texts, headings, columns, about["not_known"])
     if (said := cells.pop(WHEN, "")) and not (when := _moment(said, timezone.get_current_timezone())):
         raise Unusable(f"Row {line}: “{said[:50]}” in the column “{WHEN}” is not a day with a time. Write it like 2026-12-28 14:05.")
     return line, when if said else None, cells
@@ -216,7 +160,7 @@ def _moment(text, zone):
 
 def _about_these(rows, by):
     """For each of these rows: (the samples that it is about, what is wrong). That is the one with its record number, or else all in its vial."""
-    asked = [(kind, _a_number(cells.get(kind, ""), kind)) for _, _, cells in rows for kind in [RECORD if RECORD in cells else VIAL]]
+    asked = [(kind, a_number(cells.get(kind, ""), kind)) for _, _, cells in rows for kind in [RECORD if RECORD in cells else VIAL]]
     here, there = visible_samples(by, removed=True), defaultdict(list)
     for sample in read(with_everything(here.filter(pk__in=[number for kind, number in asked if kind == RECORD and number]))):
         there[RECORD, sample.pk].append(sample)
@@ -229,72 +173,15 @@ def _about_these(rows, by):
             f"There is no {what} with this number." if number else f"This is not the number of a {what}." if text else f"This row has no {what} number.")
 
 
-def _a_number(text, kind):
-    """12 for "12" and "UFFE 12", or for "Vial 12". None when it is no such number."""
-    said = links.read(text)
-    return int(text) if re.fullmatch("[0-9]{1,9}", text) else said[1] if said and said[0] == (links.RECORD if kind == RECORD else links.VIAL) else None
-
-
-def _now(sample):
-    """What the download says about it now, {a column: the value}."""
-    return row_of(sample) | {"coordinates": shown.coordinates(sample.vial.event.coordinates)}
-
-
 def _different(cells, samples):
     """The cells that say something else about one of these samples than what is here: {a column: the text}."""
-    now, different = [_now(sample) for sample in samples], {}
+    now, different = [now_in(sample) for sample in samples], {}
     for column, text in cells.items():
         if text and column not in NO_EDIT:
-            is_about = now if _table_of(column) == Update.BEETLE else now[:1]
-            if not all(text == str(one[column]) or _says_the_same(column, text, one[column]) for one in is_about):
+            is_about = now if table_of(column) == Update.BEETLE else now[:1]
+            if not all(text == str(one[column]) or says_the_same(column, text, one[column]) for one in is_about):
                 different[column] = text
     return different
-
-
-def _says_the_same(column, text, now):
-    """
-    Whether a cell says what is here now, for a table that went through Excel: 007 became 7 there, 2017-06-14 became 6/14/2017 and a
-    number of twelve digits 1.23457E+11. Of a very long text it keeps the start.
-    """
-    said, there = _plain("" if text.upper() == CLEAR else text), format(now, ".15g") if isinstance(now, float) else _plain(now)
-    if said == there or len(said) > 32_000 and there.startswith(said):
-        return True
-    if column == VIAL:
-        return there.isdigit() and _a_number(said, VIAL) == int(there)
-    if column in DAYS:
-        return bool(there) and there in shown.days_meant(_day_alone(said))
-    if column == "public":
-        (when, day), (is_now, its) = _public(said), _public(there)
-        return when == is_now and (day == its or its in shown.days_meant(day))
-    if column == "coordinates":
-        return bool(there) and shown.read_coordinates(said) == shown.read_coordinates(there)
-    if re.fullmatch(r"\d\.\d+E\+\d\d", said) and there.isdigit():
-        return format(float(there), f".{len(said) - 6}E") == said
-    return bool(A_NUMBER.fullmatch(said) and A_NUMBER.fullmatch(there)) and _as_float(said) == _as_float(there)
-
-
-def _plain(value):
-    return tidy(value, False)
-
-
-def _as_float(text):
-    return float(text.replace(",", "."))
-
-
-def _day_alone(text):
-    """Without the time that Excel writes behind a day."""
-    return re.sub(r"[ T]0?0:00(:00)?$", "", text)
-
-
-def _public(text):
-    """What a cell says about that: "yes", "no", or "later" with the day that is in it."""
-    said = text.casefold()
-    return (PUBLIC[said], "") if said in PUBLIC else ("later", said.removeprefix("public ").removeprefix("from "))
-
-
-def _table_of(column):
-    """Whether it is said about a beetle, or about the vial that it is in."""
-    return Update.VIAL if editing.TABLE_OF.get(FIELD.get(column, column)) in (Event, Vial) else Update.BEETLE
 
 
 # What was updated since the table was downloaded
@@ -330,26 +217,26 @@ class _Since:
                 yield Before(any(_was(cell, field, update.values[field][0]) for field in its), update.by_id, _who(update.by, update.made_at))
         for update in (one for record in self.records[sample.vial_id] for one in self.updates[RECORDS, record]):
             its = [labs for labs in LABS[cell.column] if labs in update.values]
-            if its and update.made_at >= when and (_table_of(cell.column) == Update.VIAL or update.number == sample.pk):
+            if its and update.made_at >= when and (table_of(cell.column) == Update.VIAL or update.number == sample.pk):
                 yield Before(any(_was_at_the_lab(cell, labs, update.values[labs][0]) for labs in its), None, f"the lab, {_day(update.made_at)}")
         name = self.names.get(sample.current.name_id) if sample.current and cell.column == SPECIES else None
         if name and name.decided_at >= when:
             entries = {name.sure, *name.history.values_list("taxon", flat=True)} - {None}
-            yield Before(_leads_to(cell.wanted) in entries or letters(cell.text) == letters(sample.current.scientificName), name.decided_by_id,
+            yield Before(leads_to(cell.wanted) in entries or letters(cell.text) == letters(sample.current.scientificName), name.decided_by_id,
                          _who(name.decided_by, name.decided_at))
 
 
 def _was(cell, field, value):
     """Whether the cell says this, that an update has kept (editing.readable)."""
     if field == "taxon":
-        return bool(value) and value.endswith(f" [{_leads_to(cell.wanted)}]")
+        return bool(value) and value.endswith(f" [{leads_to(cell.wanted)}]")
     if cell.column == "public":
         value = "no" if value is None else "yes" if value == "always" or value <= timezone.now().date().isoformat() else f"from {value}"   # like Vial.is_public
     elif cell.column in HALVES:
         value = value and value.split(", ")[HALVES.index(cell.column)]
     elif field == "vial":
         value = value.removeprefix("Vial ")
-    return _says_the_same(cell.column, cell.text, value) or cell.column == SPECIES and letters(cell.text) == letters(value)
+    return says_the_same(cell.column, cell.text, value) or cell.column == SPECIES and letters(cell.text) == letters(value)
 
 
 def _was_at_the_lab(cell, labs, value):
@@ -357,12 +244,7 @@ def _was_at_the_lab(cell, labs, value):
     if labs == "uffeIsPublic":
         value = "yes" if value == 1 else "no"
     value = tidy(value, labs in WORDS)
-    return _says_the_same(cell.column, cell.text, value) or letters(cell.wanted) == letters(value)
-
-
-def _leads_to(written):
-    """The species ID that this name is, or None."""
-    return names.typed_here(written).taxon_id if written else None
+    return says_the_same(cell.column, cell.text, value) or letters(cell.wanted) == letters(value)
 
 
 def _who(user, when):
@@ -375,44 +257,17 @@ def _day(when):
 
 # 2. What to say about it
 
-class Remarks:
-    """What there is to say about cells: the same is said once, with how many times and for which rows."""
-
-    def __init__(self, headings):
-        self.headings, self.found, self.about = headings, {}, defaultdict(set)
-
-    def add(self, cell, why, instead=(), text=None, now="", about=None):
-        """`now` is what it says here, when that matters. `about` is which event, vial or beetle that is, to count them."""
-        text = cell.text if text is None else text
-        key = cell.column, text, why, now, *instead
-        one = self.found.setdefault(key, {
-            "column": self.called(cell.column), "text": text, "why": why, "now": now, "instead": [*instead], "count": 0, "where": []})
-        one["count"] += 1
-        self.about[key].add(about)
-        if len(one["where"]) < FEW:
-            one["where"].append(["row", cell.line] if cell.line else ["record", cell.record])
-
-    def called(self, column):
-        """What people call it, and its heading in their file when that is something else."""
-        heading, label = self.headings.get(column, ""), LABELS[column]
-        return label if _bare(heading) in ("", _bare(label)) else f"{label} ({heading})"
-
-    def as_report(self):
-        return {"count": sum(one["count"] for one in self.found.values()), "different": len(self.found), "first": [*self.found.values()][:LISTED]}
-
-
-class _Table:
-    """What the rows of a table do, before anything is saved."""
+class _Table(Table):
+    """What the rows change, of what is here."""
 
     def __init__(self, load):
-        self.load, self.judge, headings = load, Judge(), load.report.get("headings", {})
+        super().__init__(load)
+        headings = load.report.get("headings", {})
         self.whose = load.report["whose"]   # who made the table. Somebody else can save it
-        self.columns = {*headings}
         self.cells = {table: defaultdict(dict) for table in Update.HERE}   # {the id of a vial, or a record: {a column: its Cell}}
-        self.changes = {table: {} for table in Update.HERE}   # {the same: {a field: (what it is now, what it should be)}}
-        self.again, self.named = {}, {}   # {a record: what somebody else says that it is}, {a name that somebody gives: its Name}
+        self.again = {}   # {a record: what somebody else says that it is}
         self.corrected = 0   # names, of beetles that nobody has looked at again
-        self.errors, self.questions, self.stays, self.older = (Remarks(headings) for _ in range(4))
+        self.stays, self.older = Remarks(headings), Remarks(headings)
 
     def take(self, rows):
         """Go through the rows: what is different, and is still about what the person saw."""
@@ -428,18 +283,18 @@ class _Table:
                     self._take(Cell(line, column, text, samples[0].pk), samples, since, when)
 
     def _take(self, cell, samples, since, when):
-        sample, table = samples[0], _table_of(cell.column)
-        if cell.column == SPECIES and all(one.current and one.current.taxon_id and one.current.taxon_id == _leads_to(cell.wanted) for one in samples):
+        sample, table = samples[0], table_of(cell.column)
+        if cell.column == SPECIES and all(one.current and one.current.taxon_id and one.current.taxon_id == leads_to(cell.wanted) for one in samples):
             return   # another way to write the same species
         updates = [*since.of(sample, cell, when)]
         if older := next((one for one in updates if one.is_older), None):
             self.older.add(cell, older.who, text="")
         elif theirs := next((one for one in reversed(updates) if one.by != self.whose), None):
-            self.stays.add(cell, f"updated by {theirs.who}", now=str(_now(sample)[cell.column] or ""))
+            self.stays.add(cell, f"updated by {theirs.who}", now=str(now_in(sample)[cell.column] or ""))
         elif sample.gone_since:
             self.stays.add(cell, "This record was removed. Put it back first.")
         elif AN_ERROR.fullmatch(cell.text):
-            self.errors.add(cell, "This is an error of Excel. Write the value, or leave the cell empty.")
+            self.errors.add(cell, NOT_A_VALUE)
         elif cell.column == VIAL:
             now = f"in vial {sample.vial.number}" if sample.vial.number else "not in a vial"
             self.errors.add(cell, f"This record is {now}. To move it, open it and use “Move”.")
@@ -448,12 +303,12 @@ class _Table:
         else:
             which = sample.vial_id if table == Update.VIAL else sample.pk
             before = self.cells[table][which].setdefault(cell.column, cell)
-            if not (_says_the_same(cell.column, cell.text, before.wanted) or _says_the_same(cell.column, before.text, cell.wanted)):
+            if not (says_the_same(cell.column, cell.text, before.wanted) or says_the_same(cell.column, before.text, cell.wanted)):
                 self.errors.add(cell, f"Row {before.line} says something else about the same {'vial' if table == Update.VIAL else 'record'}: “{before.text[:100]}”.")
 
     def look(self):
         """Let the forms look at it. First the vials: when it was collected counts for who identified the beetles."""
-        for table, look in ((Update.VIAL, self._look_at_vial), (Update.BEETLE, self._look_at_beetle)):
+        for table, look in ((Update.VIAL, self.look_at_vial), (Update.BEETLE, self._look_at_beetle)):
             which = [*self.cells[table].items()]
             for start in range(0, len(which), AT_ONCE):
                 some = {pk: (next(iter(cells.values())).record, cells) for pk, cells in which[start:start + AT_ONCE]}
@@ -462,39 +317,14 @@ class _Table:
                 for pk, (record, cells) in some.items():
                     look(pk, samples[record], cells)
 
-    def _look_at_vial(self, pk, sample, cells):
-        boxes = {column: _day_alone(cell.wanted) if column in DAYS else cell.wanted for column, cell in cells.items() if column not in (*HALVES, "public")}
-        of = {box: cells[box] for box in boxes}   # {a box of the form: the cell that it comes from}
-        if "public" in cells:
-            of["public"] = of["public_day"] = cells["public"]
-            boxes["public"], boxes["public_day"] = when, day = _public(cells["public"].wanted)
-            if when == "later" and not shown.days_meant(day):
-                self.errors.add(cells["public"], "Write yes, no, or from which day on: “from 14 Jun 2030”.")
-                return
-        if halves := [cells[half] for half in HALVES if half in cells]:
-            now = _now(sample)
-            north, east = (_with_a_point(cells[half].wanted if half in cells else str(now[half] or "")) for half in HALVES)
-            if bool(north) != bool(east):
-                self.errors.add(halves[0], f"The {'latitude' if east else 'longitude'} is missing. The two belong together.")
-                return
-            of["coordinates"], boxes["coordinates"] = halves[0], ", ".join(filter(None, (north, east)))
-        self._keep(Update.VIAL, pk, self.judge.look(Update.VIAL, sample, boxes), of, sample)
-
     def _look_at_beetle(self, pk, sample, cells):
-        boxes = {column: _day_alone(cell.wanted) if column in DAYS else cell.wanted for column, cell in cells.items() if column not in (SPECIES, GIVEN)}
-        of = {box: cells[box] for box in boxes}
-        if its := self._name_in(cells):
-            of["scientificName"], boxes["scientificName"] = its, its.wanted
         if when := self.changes[Update.VIAL].get(sample.vial_id, {}).get("eventDate"):
             sample.vial.event.eventDate = when[1]   # it is not saved from here
-        said, before = self.judge.look(Update.BEETLE, sample, boxes), sample.current
-        self._keep(Update.BEETLE, pk, said, of, sample)
+        before = sample.current
+        self.look_at_beetle(pk, sample, cells)
         changes = self.changes[Update.BEETLE].get(pk, {})
-        if "scientificName" not in changes:
-            return
-        if said.name:
-            self.named[changes["scientificName"][1]] = said.name
-        if not (said.name and before and before.scientificName) or _is_the_same(before, said.name):
+        name = self.named.get(changes["scientificName"][1]) if "scientificName" in changes else None
+        if not (name and before and before.scientificName) or _is_the_same(before, name):
             return
         if changes.keys().isdisjoint(editing.WHO_AND_WHEN):
             self.corrected += 1
@@ -503,40 +333,13 @@ class _Table:
         now = {field: changes.get(field, (None, getattr(before, field)))[1] for field in editing.OF_AN_IDENTIFICATION if field != "taxon"}
         for field in now.keys() - {"scientificName", "verbatimIdentification", "typeStatus"} - self.columns - changes.keys():
             now[field] = ""
+        its = cells.get(GIVEN) or cells[SPECIES]
         if not now["identifiedBy"]:
             self.errors.add(its, "Write who says so, in “identifiedBy”.")
         elif "dateIdentified" not in changes and now["dateIdentified"]:
             self.questions.add(its._replace(column="dateIdentified"), "This is still the day of the identification before.", text=shown.day(now["dateIdentified"]))
         self.again[pk] = now
         self.changes[Update.BEETLE][pk] = {field: change for field, change in changes.items() if field not in now}
-
-    def _name_in(self, cells):
-        """
-        The cell with what the beetle is, or None. A table has both what the gallery calls it and what somebody said that it is, and the
-        first follows from the second.
-        """
-        species, given = cells.get(SPECIES), cells.get(GIVEN)
-        if not (species and given):
-            return species or given
-        if letters(given.wanted).startswith(letters(species.wanted)) and species.wanted or _leads_to(given.wanted) == _leads_to(species.wanted) is not None:
-            return given
-        self.errors.add(species, f"The name as given is another one: “{given.text}”. Change one of the two, and the other one follows.")
-        return None
-
-    def _keep(self, table, pk, said, of, sample):
-        """What the forms said, each at its cell. It can also be about what is there already, next to what is new."""
-        first = next(iter(of.values()), None)
-        for box, (why, instead, was) in said.errors.items():
-            self.errors.add(of.get(box) or first._replace(column=box, text=was), why, instead)
-        for box, (why, instead, was) in said.questions.items():
-            about = sample.vial.event_id if box in editing.OF_AN_EVENT else pk
-            self.questions.add(of.get(box) or first._replace(column=box, text=was), why, instead, now=was, about=about)
-        if said.changes:
-            self.changes[table][pk] = said.changes
-
-
-def _with_a_point(text):
-    return text.replace(",", ".") if A_NUMBER.fullmatch(text) else text
 
 
 def _is_the_same(said, name):
@@ -556,7 +359,7 @@ def do(load):
     """
     if "rows" not in load.report:   # nobody has read the file yet
         rows, about = _what_is_different(load)
-        load.content, load.report = _packed(rows), load.report | about
+        load.content, load.report = packed(rows), load.report | about
     locking.for_a_load()
     with remembering():
         table = _Table(load)
