@@ -117,7 +117,7 @@ class IndexTests(TestCase):
                            r"AND tablename <> 'lab_historicalname' AND indexdef NOT LIKE 'CREATE UNIQUE%' ORDER BY 1, 2")
             self.assertEqual(cursor.fetchall(), [
                 ("lab_identification", "(name_id)"),
-                ("lab_identification", "(sample_id) WHERE (NOT is_current)"),   # the current one is there only once
+                ("lab_identification", "(sample_id)"),
                 ("lab_identification", "(taxon_id)"),
                 ("lab_name", "(upper(name))"),   # what somebody types, whatever its capitals
                 ("lab_sample", "(vial_id)"),
@@ -127,15 +127,26 @@ class IndexTests(TestCase):
             ])
 
     def test_the_identifications_of_a_sample(self):
-        """The current one and the earlier ones have an index each. It is used only when the query says which of the two it wants."""
+        """The one that counts is there only once, and that takes an index of its own. The database takes the one that it likes best."""
         one, *_ = [make_sample(scientificName="Madeupus primus") for _ in range(100)]   # in an empty table each index is as good as another
         now = with_everything(visible_samples(person("reader", SAMPLES_BROWSE, SAMPLES_PRIVATE))).filter(pk=one.pk)
         before = Identification.objects.filter(sample__in=[one.pk], is_current=False)
         with connection.cursor() as cursor:
             cursor.execute("ANALYZE lab_identification")
             cursor.execute("SET LOCAL enable_seqscan = off")   # so few are still quicker to read without any index
-        self.assertIn("lab_identification_that_counts", now.explain())
-        self.assertIn("lab_identification_before", before.explain())
+        for asked in (now, before):
+            self.assertRegex(asked.explain(), "Index Scan using lab_identification_(sample|that_counts)")
+
+    def test_the_links_to_what_undo_takes_out(self):
+        """
+        When a row goes, the database looks in each table that has a link to it whether something still points there. Without an index with all
+        rows it reads the whole table, for each row that goes: for all samples of a large table that takes minutes (undoing.py).
+        """
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT conrelid::regclass::text, attname::text, EXISTS (SELECT FROM pg_index WHERE indrelid = conrelid AND indkey[0] = conkey[1] AND indpred IS NULL) "
+                           "FROM pg_constraint JOIN pg_attribute ON attrelid = conrelid AND attnum = conkey[1] "
+                           "WHERE contype = 'f' AND confrelid = ANY(%s::regclass[]) ORDER BY 1", [[model._meta.db_table for model in (Sample, Vial, Event)]])
+            self.assertEqual(cursor.fetchall(), [("lab_identification", "sample_id", True), ("lab_sample", "vial_id", True), ("lab_vial", "event_id", True)])
 
 
 class SpeciesListTests(TestCase):

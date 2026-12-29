@@ -328,10 +328,10 @@ class TheSameFileAgainTests(AddCase):
         self.assertEqual([one.vial.number for one in self.new(load)], [number])
 
     def test_a_row_below_it_that_writes_it_another_way(self):
-        """The first row about a vial counts, so what people add below it makes no other vial of it."""
-        [first] = self.new(self.save(self.table(f"new 1,{MINOR},1,,United States,,,")))
-        self.assertEqual(self.wrong(f"new 1,{MINOR},1,,United States,,,", f"new 1,{MAJOR},1,,USA,,,"),
-                         [("Vial number", "new", f"Other rows of this vial are saved already, as vial {first.vial.number}. Write that number here.", [first.vial.number])])
+        """The first row about a vial counts, so what people add below it makes no other vial of it. 6/7/2017 can be 7 June, but 6 July too."""
+        [first] = self.new(self.save(self.table(f"new 1,{MINOR},1,,,,2017-06-07,")))
+        self.assertIn(("Vial number", "new", f"Other rows of this vial are saved already, as vial {first.vial.number}. Write that number here.", [first.vial.number]),
+                      self.wrong(f"new 1,{MINOR},1,,,,2017-06-07,", f"new 1,{MAJOR},1,,,,6/7/2017,"))
 
     def test_a_beetle_more_on_a_pin(self):
         [sample] = self.new(self.save(self.table(f"pin 1,{MINOR},1,,,,,")))

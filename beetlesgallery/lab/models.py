@@ -268,7 +268,7 @@ class Identification(models.Model):
     What somebody says that a sample is. One of them counts (is_current) and the earlier ones stay. `taxon` is empty as long as
     the name given is not in our list, and it follows `name` for as long as there is one.
     """
-    sample = models.ForeignKey(Sample, models.CASCADE, related_name="identifications", db_index=False)   # there are two below
+    sample = models.ForeignKey(Sample, models.CASCADE, related_name="identifications", db_index=False)   # it has one below, with a name
     taxon = our_species()
     name = models.ForeignKey(Name, models.PROTECT, null=True, blank=True, related_name="identifications", editable=False)
     scientificName = text("Name as given")   # with its author, the way it was said at the time
@@ -282,7 +282,8 @@ class Identification(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["sample"], condition=Q(is_current=True), name="lab_identification_that_counts")]
-        indexes = [models.Index(fields=["sample"], condition=Q(is_current=False), name="lab_identification_before"),
+        # With all of them in it, not only the earlier ones: for each sample that Undo takes out the database looks here for what still points to it
+        indexes = [models.Index(fields=["sample"], name="lab_identification_sample"),
                    models.Index(fields=["taxon"], name="lab_identification_species")]   # Django itself makes two for a text
 
     def __str__(self):

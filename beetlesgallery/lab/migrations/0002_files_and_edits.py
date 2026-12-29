@@ -37,5 +37,13 @@ class Migration(migrations.Migration):
             model_name='name',
             index=models.Index(django.db.models.functions.text.Upper('name'), name='lab_name_written'),
         ),
+        migrations.RemoveIndex(
+            model_name='identification',
+            name='lab_identification_before',
+        ),
+        migrations.AddIndex(
+            model_name='identification',
+            index=models.Index(fields=['sample'], name='lab_identification_sample'),
+        ),
         migrations.RunSQL(FROM_A_MILLION, migrations.RunSQL.noop),
     ]
