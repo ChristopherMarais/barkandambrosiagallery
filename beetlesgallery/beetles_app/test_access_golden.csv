@@ -370,6 +370,60 @@ request_access,GET,page,page,page,page,page,page,page,page,page,page,page,page,p
 request_access,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 request_access_sent,GET,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
 request_access_sent,POST,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page,page
+samples,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+samples,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_add_beetle,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found
+samples_add_beetle,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found
+samples_add_vial,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to samples
+samples_add_vial,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to samples
+samples_compare,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+samples_compare,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_darwin_core,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+samples_darwin_core,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_data,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+samples_data,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_edit_beetle,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found
+samples_edit_beetle,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found
+samples_edit_vial,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found
+samples_edit_vial,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found
+samples_identify,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found
+samples_identify,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found
+samples_load,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found
+samples_load,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to samples_load
+samples_load_file,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_load_file,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request
+samples_load_state,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found
+samples_load_state,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_move,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found
+samples_move,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found
+samples_name,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_name,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request
+samples_names,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+samples_names,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_of,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+samples_of,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_old_site,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to samples_data
+samples_old_site,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_places,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+samples_places,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_put_back,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_put_back,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found
+samples_ready,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+samples_ready,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_record,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found
+samples_record,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_remove,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found
+samples_remove,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found
+samples_species,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+samples_species,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_switch_day,GET,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,wrong method
+samples_switch_day,POST,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,to samples_data
+samples_table,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+samples_table,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_vial,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,not found
+samples_vial,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_written,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,bad request
+samples_written,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
 scoped_assign_images,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
 scoped_assign_images,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to access_switches
 scoped_assign_taxon,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method

@@ -1,0 +1,24 @@
+{% load beetle_tags lab_names %}{# One name of the lab: what it is in our list, or the buttons to say so (lab/names.html, name_views.py). #}
+<li class="px-4 py-3" data-name="{{ name.pk }}"{% if counts %} data-counts="{{ counts }}"{% endif %} tabindex="-1">
+  <div class="flex items-baseline justify-between gap-4">
+    <h2 class="min-w-0 break-words text-base font-semibold text-gray-900">{{ name.name|scientific:name.rank }}</h2>
+    {% if name.seen and name.seen == name.samples %}<a href="{% url 'samples' %}?name={{ name.pk }}" class="shrink-0 text-sm text-gray-500 underline decoration-gray-300 hover:text-gray-800 hit-area" data-testid="its-samples">{{ name.samples|digit_groups_text }} sample{{ name.samples|pluralize }}</a>
+    {% else %}<span class="shrink-0 text-sm text-gray-500" data-testid="its-samples">{{ name.samples|digit_groups_text }} sample{{ name.samples|pluralize }}{% if name.seen %}, <a href="{% url 'samples' %}?name={{ name.pk }}" class="underline decoration-gray-300 hover:text-gray-800 hit-area">{{ name.seen|digit_groups_text }} public</a>{% endif %}</span>{% endif %}
+  </div>
+  {% if name.also %}<p class="text-sm text-gray-500 break-words">The lab also has it as {{ name.also|scientific:name.rank }}</p>{% endif %}
+  <p class="text-sm text-amber-800" role="alert" data-problem>{{ problem }}</p>
+  {% if name.entry or name.decided_at %}
+  <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+    <span class="min-w-0 break-words text-gray-900" data-testid="name-is">{% if name.entry %}{{ name.entry|entry }}{% else %}Not in our species list{% endif %}</span>
+    <span class="text-gray-500">{% if name.decided_at %}{% if name.decided_by %}{{ name.decided_by.username|player_name }}, {% endif %}{{ name.decided_at|date:"j M Y" }}{% elif name.sure == name.taxon_id %}{{ name.get_found_display }}{% else %}Found earlier{% endif %}</span>
+    {% if name.decided_at %}<form method="post" action="{% url 'samples_name' name.pk %}">{% csrf_token %}<input type="hidden" name="stamp" value="{{ name.stamp }}"><button name="undo" value="1" class="btn-secondary min-h-11">Undo</button></form>{% endif %}
+  </div>
+  <details class="group">
+    <summary class="inline-flex min-h-11 sm:min-h-0 cursor-pointer list-none items-center gap-1 text-sm text-gray-500 hit-area">Change <i class="fi fi-rr-angle-small-down transition-transform group-open:rotate-180" aria-hidden="true"></i></summary>
+    {% include "lab/includes/name_choices.html" %}
+  </details>
+  {% else %}
+  <p class="mt-1 text-sm text-gray-500">{% if not name.offers %}Not found.{% elif name.found == "not found" %}Not found. The group it is in:{% elif name.found == "otherwise" %}Not found, but it looks like:{% elif name.found == "older" %}An older name of:{% elif name.found == "year" %}The same name, but from another year:{% else %}It can be:{% endif %}</p>
+  {% include "lab/includes/name_choices.html" %}
+  {% endif %}
+</li>

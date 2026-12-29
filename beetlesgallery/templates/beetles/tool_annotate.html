@@ -2633,7 +2633,8 @@ function renderRoiAccordions() {
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label class="block text-xs text-gray-600 mb-1">Specimen ID</label>
-                    <input type="text" name="depicts_specimen" value="${b.depicts_specimen || ''}" class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm" ${disabledAttr}>
+                    <input type="text" name="depicts_specimen" value="${b.depicts_specimen || ''}" class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm" ${disabledAttr}>{% if areas.samples_browse %}
+                    <lab-sample class="mt-1 block text-xs text-gray-600 break-words" role="status" data-url="{% url 'samples_of' %}"></lab-sample>{% endif %}
                   </div>
                   <div>
                     <label class="block text-xs text-gray-600 mb-1" title="Your own ID for this record, e.g. a catalogue number or file name from your database. Optional; we keep it unchanged and include it in every download so you can link our records back to yours.">Alias ID</label>
@@ -4261,5 +4262,5 @@ document.addEventListener('keydown', (e) => {
 });
 
 </script>
-
+{% if areas.samples_browse %}<script src="{% static 'js/lab_sample.js' %}" defer></script>{% endif %}
 {% endblock %}

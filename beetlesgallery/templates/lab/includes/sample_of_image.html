@@ -1,0 +1,21 @@
+{% load lab_links lab_names %}{% comment %}The lab's sample an image is of (sample_of_image in lab/templatetags/lab_links.py). Who may not see one gets nothing here.{% endcomment %}
+{% if sample %}
+          <div class="group-section mt-4" data-testid="lab-sample">
+              <h3 class="section-heading">Sample</h3>
+              {% if is_different %}<p class="mb-2 text-sm text-gray-800 break-words" data-testid="lab-has">The lab has {% for entry in at_lab %}{% if not forloop.first %}{% if forloop.last %} and {% else %}, {% endif %}{% endif %}{{ entry.scientific_name|scientific:"species" }}{% endfor %}, not {{ here.scientific_name|scientific:"species" }}.</p>{% endif %}
+              <dl class="grid grid-cols-1 sm:grid-cols-3 gap-x-3 gap-y-1 sm:gap-y-2 text-sm items-baseline sm:items-center">
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words">{% if is_vial %}Vial{% else %}Record{% endif %}</dt>
+                <dd class="sm:col-span-2 min-w-0 break-words mb-1.5 sm:mb-0"><a href="{% if is_vial %}{% url 'samples_vial' sample.vial.number %}{% else %}{% url 'samples_record' sample.pk %}{% endif %}" class="font-semibold underline hover:text-black hit-area">{% if is_vial %}{{ sample.vial.number }}{% else %}{{ sample.pk }}{% if sample.vial.number %}, in vial {{ sample.vial.number }}{% endif %}{% endif %}</a>{% with not_public=sample.vial|not_public %}{% if not_public %} {% include "lab/includes/lock.html" %}{% endif %}{% endwith %}</dd>
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words">Species</dt>
+                <dd class="sm:col-span-2 min-w-0 break-words mb-1.5 sm:mb-0">{% include "lab/includes/species.html" with said=sample.current %}</dd>
+                {% for label, value in said %}
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words">{{ label }}</dt>
+                <dd class="sm:col-span-2 min-w-0 break-words mb-1.5 sm:mb-0">{{ value }}</dd>
+                {% endfor %}
+                {% if others %}
+                <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words">Also in this vial</dt>
+                <dd class="sm:col-span-2 min-w-0 break-words mb-1.5 sm:mb-0">{% for other in others %}{% include "lab/includes/species.html" with said=other %}{% if not forloop.last %}; {% endif %}{% endfor %}</dd>
+                {% endif %}
+              </dl>
+          </div>
+{% endif %}

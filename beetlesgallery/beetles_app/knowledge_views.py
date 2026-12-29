@@ -28,7 +28,8 @@ from django.utils.text import slugify
 from django.views.decorators.http import require_GET, require_POST
 
 from . import knowledge, knowledge_edits as edits, knowledge_people as people, morph_game, morph_glossary, scoped_access, taxonomy_cache
-from .areas import FACTS, FACTS_COMMENT, FACTS_VOTE, TAXONOMY_BROWSE, TAXONOMY_DOWNLOAD, TAXONOMY_EDIT_AREAS, area_required
+from .areas import (FACTS, FACTS_COMMENT, FACTS_VOTE, TAXONOMY_BROWSE, TAXONOMY_DOWNLOAD, TAXONOMY_EDIT_AREAS, area_required,
+                    no_cache_with_samples)
 from .knowledge_models import (KnowledgeComment, KnowledgeConflict, KnowledgeEvidence, KnowledgeFact, KnowledgeOpenGroup,
                                KnowledgeTaxon, KnowledgeVote, TaxonEditLock)
 from .knowledge_sheet import cell
@@ -296,7 +297,7 @@ def group_page(request, rank, name):
     if is_panel:
         return _no_store_fragment(response)
     patch_vary_headers(response, ("X-Requested-With",))
-    return response
+    return no_cache_with_samples(request, response)
 
 
 @area_required(TAXONOMY_BROWSE)

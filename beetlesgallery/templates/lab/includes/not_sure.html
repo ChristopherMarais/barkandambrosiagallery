@@ -1,0 +1,5 @@
+{% comment %}In a form with a species: what there is about the one in the box, and what helps who is not sure. Needs about and tools (lab/elsewhere.py).{% endcomment %}
+<div class="min-w-0 sm:col-span-2" data-testid="not-sure">
+  <div data-about>{% include "lab/includes/more_about.html" with beside=True %}</div>
+  {% if tools %}<p class="flex flex-wrap items-center gap-x-4 text-sm text-gray-500" data-testid="tools">Not sure? {% for label, address in tools %}<a href="{{ address }}" target="_blank" rel="noopener" class="inline-flex min-h-11 sm:min-h-0 items-center underline decoration-gray-300 hover:text-gray-900">{{ label }}</a>{% endfor %}</p>{% endif %}
+</div>

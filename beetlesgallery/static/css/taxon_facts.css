@@ -132,7 +132,7 @@ div:has(> main .kg-page) { overflow-x: clip; }
 .kg-row-wrap { display: flex; align-items: center; gap: 0.25rem; }
 .kg-row-wrap > .kg-row { flex: 1 1 auto; min-width: 0; }
 .kg-row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(10rem, auto); gap: 0 0.75rem; align-items: baseline; width: 100%; padding: 0.4rem 0.5rem; text-align: left; border-radius: 0.375rem; }
-button.kg-row:hover { background: #f3f4f6; }
+button.kg-row:hover, a.kg-row:hover { background: #f3f4f6; }
 .kg-what { font-size: 0.9rem; color: #111827; overflow-wrap: anywhere; }
 .kg-what small { font-size: 0.75rem; color: #6b7280; }
 .kg-how { font-size: 0.8125rem; color: #6b7280; }

@@ -1,0 +1,15 @@
+{% load beetle_tags %}{% comment %}The samples of a species or a group, on its page in the Taxonomy Browser (samples_of_taxon in lab/templatetags/lab_links.py).{% endcomment %}
+{% if samples %}
+<div class="kg" data-testid="taxon-samples">
+  <details class="kg-collapsible kg-section" id="kg-samples">
+    <summary><span class="kg-collapsible-title">Samples <span class="kg-collapsible-count">{{ samples|digit_groups }} sample{{ samples|pluralize }}</span></span><i class="fi fi-rr-angle-small-down kg-collapsible-chevron" aria-hidden="true"></i></summary>
+    <div class="kg-collapsible-body">
+      <p class="kg-note"><a href="{% url 'samples' %}?{{ asked }}" class="hit-area" data-testid="see-samples">See {% if samples > 1 %}all {{ samples|digit_groups_text }} samples{% else %}the sample{% endif %}</a>{% if years %}, collected {{ years }}{% endif %}</p>
+      <ul class="kg-list">
+        {% for country, number, its in countries %}<li{% if forloop.counter > most %} hidden{% endif %}>{% if country %}<a class="kg-row kg-row-compact" href="{% url 'samples' %}?{{ its }}"><span class="kg-what">{{ country }}</span><span class="kg-works">{{ number|digit_groups }} sample{{ number|pluralize }}</span></a>{% else %}<span class="kg-row kg-row-compact"><span class="kg-what">No country given</span><span class="kg-works">{{ number|digit_groups }} sample{{ number|pluralize }}</span></span>{% endif %}</li>{% endfor %}
+      </ul>
+      {% if countries|length > most %}<button type="button" class="kg-all" data-kg-all>Show all {{ countries|length|digit_groups }} countries</button>{% endif %}
+    </div>
+  </details>
+</div>
+{% endif %}

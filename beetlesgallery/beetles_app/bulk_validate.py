@@ -33,7 +33,7 @@ from . import (
     predictions,
     taxon_links,
 )
-from .areas import BOXES, BULK_VALIDATE, area_required, has_area
+from .areas import BOXES, BULK_VALIDATE, area_required, has_area, no_cache_with_samples
 from .models import (
     IMAGE_VALIDATED,
     Beetles,
@@ -1559,4 +1559,4 @@ def bulk_validate(request):
 
     response = render(request, "beetles/bulk_validate.html", context)
     patch_vary_headers(response, ("X-Requested-With",))
-    return response
+    return no_cache_with_samples(request, response)

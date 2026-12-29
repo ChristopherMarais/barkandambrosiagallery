@@ -38,7 +38,8 @@ from beetlesgallery.cache_policy import MEDIA_IMAGE_CACHE
 from . import chunked_upload, image_previews, knowledge_edits, scoped_access, taxonomy_cache
 from .areas import (CURATOR_AREAS, page_groups, AI_IDENTIFY, AI_KEEP_PHOTO, AI_RECOMMEND, ANNOTATE, BOXES,
                     BROWSE_IMAGES, BULK_FACTS, FACTS, FLAG_IMAGES, LOAD_DATA, MY_DATA, PATHOGENS_VIEW, PREDICTIONS, TAXONOMY_BROWSE,
-                    TAXONOMY_EDIT_AREAS, UPDATE, VALIDATE, DETAILS, DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area)
+                    TAXONOMY_EDIT_AREAS, UPDATE, VALIDATE, DETAILS, DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area,
+                    no_cache_with_samples)
 from .csv_columns import modern_columns
 from .models import (
     Beetles, UploadBatch, DownloadJob, UpdateBatch, ImageAsset, ImageLock,
@@ -1237,7 +1238,7 @@ def gallery(request):
 
     response = render(request, "beetles/image_browser.html", context)
     patch_vary_headers(response, ("X-Requested-With",))
-    return response
+    return no_cache_with_samples(request, response)
 
 
 @area_required(DETAILS)
@@ -1327,7 +1328,7 @@ def beetle_detail(request, beetle_id):
     can_download_original = image_previews.can_access_originals(request.user)
     photo_url = beetle.display_url if can_download_original else beetle.preview_url
 
-    return render(
+    response = render(
         request,
         "beetles/detail.html",
         {
@@ -1353,6 +1354,7 @@ def beetle_detail(request, beetle_id):
             TAB_CURRENT_KEY: "__none__",
         },
     )
+    return no_cache_with_samples(request, response)
 
 
 def _serve_asset_preview(request, asset_id, max_side):

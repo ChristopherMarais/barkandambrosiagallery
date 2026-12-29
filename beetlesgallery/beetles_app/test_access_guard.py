@@ -67,6 +67,7 @@ SUPERUSER_ONLY = {
     "ai_key_rule_delete",
     "ai_key_rules_restore_defaults",
     "ai_key_rules_audit",
+    "samples_switch_day",
 }
 
 # Django staff-only views kept on @staff_member_required
