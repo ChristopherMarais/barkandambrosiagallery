@@ -17,8 +17,8 @@ works on the server.** Contributors never need server access: merged work is vis
    3. It builds CSS and static files, runs migrations, and loads the published interactions dataset. The last step
       only adds missing rows.
    4. It switches the web container and the workers to the new version.
-   5. It runs a health check: the public home page must answer 200 within two minutes. If it doesn't, the previous
-      version is put back and the job fails.
+   5. It runs a health check: the public home page must answer 200 within two minutes. If it doesn't, the web
+      container and the workers go back to the previous version and the job fails.
 
 Any failing step stops the deploy before the live site changes.
 
