@@ -26,11 +26,11 @@ class TablePageCase(PageBehaviourCase):
         self.by = person("bulk", SAMPLES_BULK)
         self.client.force_login(self.by)
 
-    def upload(self, text, name="samples.csv"):
+    def upload(self, text, name="samples.csv", **more):
         """Upload a file, and let the worker check it. The answer is what the page gets."""
         data = text.encode() if isinstance(text, str) else text
         with mock.patch.object(check_load_task, "delay", check_load_task), self.captureOnCommitCallbacks(execute=True):
-            return self.client.post(reverse("samples_load_file"), {"file": SimpleUploadedFile(name, data)})
+            return self.client.post(reverse("samples_load_file"), {"file": SimpleUploadedFile(name, data), **more})
 
     def page_of(self, answer):
         self.assertEqual(answer.status_code, 200, answer.content)
@@ -106,13 +106,17 @@ class WhoMayTests(TablePageCase):
     def test_the_data_page_shows_what_somebody_may_do(self):
         def shown():
             page = self.client.get(reverse("samples_data"))
-            return [word for word in ("open-edit-many", "open-load-samples", "open-darwin-core", "open-old-site", "open-switch-day",
-                                      "edit-many-modal", "load-samples-modal", "old-site-modal") if f'data-testid="{word}"' in page.content.decode()]
+            return [word for word in ("open-add-many", "open-edit-many", "open-load-samples", "open-darwin-core", "open-old-site", "open-switch-day",
+                                      "add-many-modal", "edit-many-modal", "load-samples-modal", "old-site-modal") if f'data-testid="{word}"' in page.content.decode()]
         self.assertEqual(shown(), ["open-edit-many", "edit-many-modal"])
         self.client.force_login(person("loader", SAMPLES_LOAD))
         self.assertEqual(shown(), ["open-load-samples", "open-darwin-core", "open-old-site", "load-samples-modal", "old-site-modal"])
         self.client.force_login(self.superuser)
         self.assertEqual(len(shown()), 8)
+        editing.start(self.superuser)   # from then on new samples are entered here
+        self.assertEqual(len(shown()), 10)
+        self.client.force_login(self.by)
+        self.assertEqual(shown(), ["open-add-many", "open-edit-many", "add-many-modal", "edit-many-modal"])
 
     def test_each_kind_of_file_is_only_in_the_list_of_who_may_open_it(self):
         Load.objects.create(kind=Load.Kind.TABLE, file_name="edits.xlsx", state=State.LOADED, by=self.superuser)
@@ -184,7 +188,7 @@ class FromTableToSamplesTests(TablePageCase):
         self.assertContains(page, "1 more vial is from the same collecting event</strong>: ")
         self.assertContains(page, 'name="others" value="all" form="edits-form" required')
         page = self.press("save")
-        self.assertContains(page, "Nothing is saved yet: say first which vials this is for.")
+        self.assertContains(page, "Nothing is saved yet. Say first which vials this is for.")
         self.assertEqual(Load.objects.get().state, State.CHECKED)
         page = self.press("save", others="these")
         self.assertContains(page, "1 more vial from the same collecting event, not updated: ")

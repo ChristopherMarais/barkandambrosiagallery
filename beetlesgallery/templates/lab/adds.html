@@ -1,0 +1,90 @@
+{% extends "lab/table_page.html" %}
+{% load beetle_tags lab_info lab_names %}
+
+{% block title %}Add many samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+
+{% block tips %}
+{% info "How adding many samples works" %}
+<div><dt>First look, then save</dt><dd>You see the new samples before anything is saved. Afterwards you can undo all of it with one button.</dd></div>
+<div><dt>Vial numbers</dt><dd>New vials get the next free numbers when you save. Then write them on the vials. <strong>Open in Browse</strong> has all of them, also to download.</dd></div>
+<div><dt>The same file again</dt><dd>Rows that are here already are left out. So you can go on with the same file, and upload it again when it has more rows. To add such a row all the same, write a remark in it.</dd></div>
+<div><dt>Owner</dt><dd>Who new vials belong to is filled in the way most vials here have it, unless the table says it.</dd></div>
+<div><dt>Worth a look</dt><dd>What looks like a mistake, but is saved the way you wrote it.</dd></div>
+{% endinfo %}
+{% endblock %}
+
+{% block once_more %}<a href="{% url 'samples_data' %}#add" class="btn-secondary hit-area" data-testid="once-more">Choose a file</a>{% endblock %}
+
+{% block then %}
+<a href="{% url 'samples_data' %}#add" class="btn-secondary hit-area">Add more</a>
+{% if what == "loaded" and something %}<a href="{% url 'samples' %}?table={{ load.pk }}&amp;sort=oldest" class="btn-secondary hit-area" data-testid="in-browse">Open in Browse</a>{% endif %}
+{% endblock %}
+
+{% block sure %}Take these samples out again? The next new vials get their numbers.{% endblock %}
+
+{% block undone %}
+<p class="max-w-2xl text-sm text-gray-700">{{ report.undone.beetles|digit_groups_text }} sample{{ report.undone.beetles|pluralize:" is,s are" }} gone again.{% if report.undone.stays.count %} What somebody has updated since then stays: {% include "lab/includes/where.html" with where=report.undone.stays.first count=report.undone.stays.count %}{% endif %}</p>
+{% endblock %}
+
+{% block summary %}
+{% if what != "undone" %}
+<div class="space-y-3" data-testid="adds-summary">
+  <p class="max-w-2xl text-sm text-gray-700"><strong class="text-gray-900">{{ something|digit_groups_text }} new sample{{ something|pluralize }}</strong> {{ where_to }}.{% if what == "loaded" and report.vials %} <strong class="text-gray-900" data-testid="write-them">Write the new numbers on the vials.</strong>{% endif %}</p>
+  {% if report.owner.says %}<p class="max-w-2xl text-sm text-gray-500 break-words" data-testid="owner">Owner: {{ report.owner.says }}</p>{% endif %}
+  {% include "lab/includes/becomes_public.html" %}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block question %}
+{% if what == "checked" and question.key == "new" %}
+<div class="max-w-2xl rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="are-new">
+  <p class="break-words"><strong>Did you correct <a href="{% url 'samples_edits' question.table.pk %}" class="underline hit-area">{{ question.table.name }}</a>?</strong> Then undo that table first, or use “Edit many samples”. {{ question.count|digit_groups_text }} of its samples {{ question.count|pluralize:"is,are" }} not in this table: {% include "lab/includes/where.html" with where=question.where count=question.count %}</p>
+  <label class="flex min-h-11 items-center gap-2 font-semibold"><input type="checkbox" name="new" value="new" form="edits-form" required class="h-4 w-4 shrink-0"> No, these are new samples</label>
+</div>
+{% elif what == "checked" %}
+<p class="max-w-2xl rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="seen">Something was updated since you looked at this. Please look at it once more.<input type="hidden" name="seen" value="yes" form="edits-form"></p>
+{% endif %}
+{% endblock %}
+
+{% block not_used %}
+{% if report.left_out.count or report.no_beetle or report.not_known or report.read_only %}
+<div data-testid="left-out">
+  <h2 class="section-heading">Not used</h2>
+  <ul class="max-w-2xl list-disc space-y-1 pl-5 text-sm text-gray-700 break-words">
+    {% if report.left_out.count %}<li data-testid="here-already">{{ report.left_out.count|digit_groups_text }} row{{ report.left_out.count|pluralize:" is,s are" }} here already: {% for line, record in report.left_out.first|slice:":5" %}{% if not forloop.first %}, {% endif %}row {{ line }} (<a href="{% url 'samples_record' record %}" target="_blank" rel="noopener" class="underline hit-area">record {{ record }}</a>){% endfor %}{% if report.left_out.count > 5 %} and others{% endif %}</li>{% endif %}
+    {% if report.no_beetle %}<li data-testid="no-beetle">{{ report.no_beetle|digit_groups_text }} row{{ report.no_beetle|pluralize:" says,s say" }} nothing about a beetle</li>{% endif %}
+    {% if report.not_known %}<li data-testid="not-known">No such column here: {% for heading in report.not_known %}{% if not forloop.first %}, {% endif %}“{{ heading }}”{% endfor %}</li>{% endif %}
+    {% if report.read_only %}<li data-testid="read-only">Filled in here by itself: {% for column, count in report.read_only %}{% if not forloop.first %}, {% endif %}{{ column }} ({{ count|digit_groups_text }}){% endfor %}</li>{% endif %}
+  </ul>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block all %}
+{% if what != "undone" %}
+<div data-testid="adds-all">
+  <h2 class="section-heading">New samples</h2>
+  <div class="rounded-lg border border-gray-200 bg-white overflow-hidden">
+    <table class="table-cards w-full text-sm text-left">
+      <thead class="bg-gray-50 text-xs text-gray-500 border-b border-gray-200">
+        <tr><th class="px-4 py-2 font-semibold">Row</th><th class="px-4 py-2 font-semibold">Vial</th><th class="px-4 py-2 font-semibold">Species</th><th class="px-4 py-2 font-semibold">Place</th><th class="px-4 py-2 font-semibold">Collected</th><th class="px-4 py-2 font-semibold">Collector</th></tr>
+      </thead>
+      <tbody class="divide-y divide-gray-200">
+        {% for one in report.new %}
+        <tr>
+          <td class="px-4 py-2 text-gray-500" data-label=""><span class="sm:hidden">Row </span>{{ one.row }}</td>
+          <td class="px-4 py-2 text-gray-900 sm:whitespace-nowrap" data-label=""><span class="sm:hidden text-gray-500">Vial:</span> {% if one.is_here or one.record and one.number %}<a href="{% url 'samples_vial' one.number %}" target="_blank" rel="noopener" class="font-bold underline hit-area">{{ one.number }}</a>{% elif one.record %}<a href="{% url 'samples_record' one.record %}" target="_blank" rel="noopener" class="underline hit-area">Record {{ one.record }}</a>{% elif one.with %}With row {{ one.with }}{% elif one.is_pin %}None{% elif one.number %}{{ one.number }}{% else %}New{% endif %}</td>
+          <td class="px-4 py-2 break-words text-gray-900" data-label="">{% if one.is_known %}{{ one.species|scientific:"species" }}{% elif one.species %}{{ one.species|scientific }} <span class="text-xs text-gray-500">not in our list</span>{% else %}<span class="text-gray-500">Not identified</span>{% endif %}{% if one.beetles %} <span class="block text-xs text-gray-500">{{ one.beetles }}</span>{% endif %}</td>
+          <td class="px-4 py-2 break-words text-gray-700" data-label="">{{ one.place }}</td>
+          <td class="px-4 py-2 text-gray-700 sm:whitespace-nowrap" data-label="">{{ one.when }}</td>
+          <td class="px-4 py-2 break-words text-gray-700" data-label="">{% if one.who %}<span class="sm:hidden text-gray-500">Collector:</span> {{ one.who }}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if something > report.new|length %}<p class="mt-2 text-sm text-gray-500">These are the first {{ report.new|length }} of {{ something|digit_groups_text }}.</p>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

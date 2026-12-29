@@ -19,6 +19,7 @@ import re
 from collections import Counter, defaultdict
 from datetime import timedelta
 from functools import partial
+from itertools import chain
 from typing import NamedTuple
 from uuid import UUID, uuid5
 
@@ -29,11 +30,11 @@ from django.utils import timezone
 from . import editing, files, links, locking, sheets, shown
 from .at_the_lab import letters
 from .cells import (
-    AN_ERROR, AT_ONCE, CLEAR, DAYS, EPITHET, FEW, GENUS, GIVEN, LABELS, LISTED, NO_EDIT, NOT_A_VALUE, ONLY_TO_READ, RECORD, SPECIES, VIAL,
+    AN_ERROR, AT_ONCE, CLEAR, DAYS, EPITHET, FEW, GENUS, GIVEN, HALVES, LABELS, LISTED, NO_EDIT, NOT_A_VALUE, ONLY_TO_READ, RECORD, SPECIES, VIAL,
     Cell, Table, a_number, agree, column_called, columns_of, day_alone, is_of_the_lab, leads_to, meaning, now_in, table_of, texts_of)
 from .darwin_core import with_a_sex
 from .editing import NEXT, OWNER
-from .forms import FAR, MOST, NewVialForm, fingerprint
+from .forms import EXAMPLES, FAR, MOST, BeetleForm, NewVialForm, VialForm, fingerprint
 from .loading import Unusable
 from .merging import unanswered
 from .models import Event, Identification, Load, Project, Sample, Update, Vial
@@ -44,6 +45,16 @@ from .tables import packed, wait
 from .visible import read, visible_samples, with_everything
 
 TO_FILL = [column for column in COLUMNS if column not in ONLY_TO_READ | NO_EDIT]
+IN_COLUMNS = {"numbered": (), "number": (VIAL,), "coordinates": HALVES, "public_day": ()}   # what a form asks in another way than a table
+SECTIONS = {title: [[column for field in fields.split() for column in IN_COLUMNS.get(field, (field,))] for fields in some]
+            for title, *some in (*BeetleForm.sections, *VialForm.sections)}   # {a title of the forms: [its columns, those that are rarely filled in]}
+HOW = EXAMPLES | {   # what to write in them
+    VIAL: "Empty: a new vial with the next free number. “new 1” in two rows: the same new vial. “pin”: no vial.",
+    SPECIES: "For example: Xyleborus affinis, or only the genus", "individualCount": "For example: 3", "public": "yes, no, or from 14 Jun 2030",
+    **{column: f"For example: {EXAMPLES[column]}" for column in ("sex", "lifeStage", "eventDate", "dateIdentified")},
+    **{column: f"For example: {half}" for column, half in zip(HALVES, EXAMPLES["coordinates"].split(", "))},
+    **{column: f"{EXAMPLES[column]}. Empty: what most vials say" for column in OWNER}}
+ABOUT = {column: (LABELS[column], HOW.get(column, "")) for column in TO_FILL}
 ITS_KEY = UUID("5f0c8f8e-8f0b-4f4e-9d53-6d1c7b1f3b6a")   # any one that stays the same: it tells these keys from all others that are made of a text
 
 # What can be in "vialNumber", without capitals
@@ -52,7 +63,7 @@ NO_VIAL = re.compile(r"no|none|no vial|pinned|(?:on a )?(?:pin|slide)s?")
 SHARED = re.compile(r"(?:(new)(?: vial)?|pin|slide)(?:[ :#_.-]+(.+)|(\d+))")
 
 CLOSED = "New samples are entered at the lab's own site until the switch day."
-NO_HEADINGS = "There is no row with headings that we know at the top. Start from the table to fill in, on Data."
+NO_HEADINGS = "There is no row with headings that we know at the top. Start from the empty table on Data."
 THE_LABS_OWN = "This is a table of the lab's own site. Those samples come here with its whole database, and not as new ones."
 WITH_A_RECORD = "New samples get their record number here, so leave this empty. For samples that are here already there is “Edit many samples”."
 NOT_A_NUMBER = "This is not the number of a vial. Leave it empty for a new vial, or write “pin” for a beetle without one."
@@ -69,10 +80,21 @@ def receive(name, data, by):
     return wait(Load.Kind.NEW, name, data, {}, by)
 
 
+def columns_to_fill_in():
+    """The columns of the table that people fill in: first what is often filled in, in the order of the forms."""
+    often, rarely = zip(*SECTIONS.values())
+    return [*dict.fromkeys([VIAL, *chain(*often), *chain(*rarely)])]
+
+
+def columns_in_words():
+    """[(a title of the forms, [(a column, what it is, what to write)])], for the window to upload a table."""
+    return [(title, [(column, *ABOUT[column]) for some in its for column in some if column != VIAL]) for title, its in SECTIONS.items()]
+
+
 # 1. What is in the file
 
 def _are_headings(line):
-    return len({*map(column_called, line)} & {*TO_FILL, GENUS, EPITHET}) > 1   # one can be there by chance
+    return len({*map(column_called, line)} - {None}) > 1   # one can be there by chance
 
 
 def _rows_of(load):

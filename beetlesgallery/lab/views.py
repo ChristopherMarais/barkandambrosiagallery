@@ -15,7 +15,7 @@ from beetlesgallery.beetles_app.areas import (
 
 from . import browse, editing, elsewhere, links, shown
 from .at_the_lab import RECORDS
-from .models import Identification, Sample, Update, Vial
+from .models import Identification, Load, Sample, Update, Vial
 from .rows import rows_with
 from .visible import read, visible_samples, with_everything
 
@@ -119,7 +119,7 @@ def samples(request):
             without = request.GET.copy()
             without.pop(name, None)
             without.pop("page", None)
-            said = "" if name in ("removed", *browse.FOR_EDITORS) else asked[name]
+            said = "" if name in ("removed", "mine") else asked[name]
             if name == "private":
                 said = browse.NOT_PUBLIC.get(said, browse.NOT_PUBLIC["1"])
             elif name in ("from", "until"):
@@ -132,6 +132,8 @@ def samples(request):
                 of_it = visible.filter(pk=browse.a_number(said)).select_related("vial__event").first()
                 event = of_it and of_it.vial.event
                 said = event and ", ".join(filter(None, (event.locality or event.country, shown.day(event.eventDate))))
+            elif name == "table":
+                said = Load.objects.filter(pk=browse.a_number(said), kind__in=Load.TABLES).values_list("file_name", flat=True).first() or said
             elif name == "name":   # only when they may see a sample with it
                 said = visible.filter(current__name=browse.a_number(said)).values_list("current__name__name", flat=True).first() or said
             chips.append({"label": browse.LABELS[name], "value": said, "without": without.urlencode()})

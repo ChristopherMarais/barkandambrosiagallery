@@ -1,0 +1,22 @@
+{% comment %}In the window to upload a table with new samples: what is in one (lab/adding.py). Needs columns_to_add: [(a title, [(a column, what it is, what to write)])].{% endcomment %}
+<details class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600" data-testid="columns-to-add">
+  <summary class="cursor-pointer font-semibold text-gray-700 hover:text-gray-900">What do the columns mean?</summary>
+  <div class="mt-3 space-y-3 text-xs text-gray-600 [&_code]:break-all">
+    <p>Fill in what you know. What is about a vial goes for all beetles in it, so one of its rows is enough to say it. Columns that you do not need can go.</p>
+    <div class="space-y-1.5">
+      <p class="font-semibold text-gray-800">Vial number: <code>vialNumber</code></p>
+      <ul class="list-disc pl-5 space-y-1">
+        <li>Empty: a new vial, with the next free number</li>
+        <li><code>new 1</code>: the same new vial for all rows that say so</li>
+        <li><code>4711</code>: the vial with this number, or a new one when it is not here yet</li>
+        <li><code>pin</code>: no vial, and no number</li>
+      </ul>
+    </div>
+    {% for title, columns in columns_to_add %}
+    <div class="space-y-1.5">
+      <p class="font-semibold text-gray-800">{{ title }}</p>
+      <ul class="list-disc pl-5 space-y-1">{% for column, what, how in columns %}<li><code>{{ column }}</code>: {{ what }}{% if how %} <span class="text-gray-500">{{ how }}</span>{% endif %}</li>{% endfor %}</ul>
+    </div>
+    {% endfor %}
+  </div>
+</details>

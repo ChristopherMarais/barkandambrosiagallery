@@ -352,6 +352,12 @@ def _our_names():
 
 
 @asked_once
+def is_used(pk):
+    """Whether a sample has the Name with this number now. After a correction, or an undone table, nobody has to decide about it any more."""
+    return Identification.objects.filter(name=pk, is_current=True, sample__gone_since=None).exists()
+
+
+@asked_once
 def are_several(written):
     """Whether these look like the names of two kinds of beetle: "Fictus minor, Novus major", or "Fictus minor / major"."""
     parts = [part.split() for part in re.split(r"[,;/&+]|\band\b|\bor\b", re.sub(r"\([^()]*\)", " ", written)) if part.strip()]

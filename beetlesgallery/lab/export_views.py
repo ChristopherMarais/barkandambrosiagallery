@@ -10,13 +10,13 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
-from beetlesgallery.beetles_app.areas import SAMPLES_DOWNLOAD, SAMPLES_LOAD, area_required
+from beetlesgallery.beetles_app.areas import SAMPLES_BULK, SAMPLES_DOWNLOAD, SAMPLES_LOAD, area_required
 
-from . import browse, old_site
+from . import adding, browse, old_site
 from .darwin_core import write_archive
 from .links import page_of
 from .locking import one_moment
-from .table import in_order, moment, write_table
+from .table import in_order, moment, write_empty, write_table
 from .views import asked_for
 from .visible import public_samples, visible_samples
 
@@ -72,6 +72,19 @@ def samples_table(request):
         when = moment()
         numbers = list(browse.ordered(rows, sort, asked).values_list("pk", flat=True))
         write_table(out, in_order(visible, numbers), lambda sample: request.build_absolute_uri(page_of(sample)), when)
+    return for_excel(out, f"samples_{timezone.localdate().isoformat()}.xlsx")
+
+
+@never_cache
+@area_required(SAMPLES_BULK)
+@require_GET
+def samples_empty_table(request):
+    """The table that people fill in for new samples, and upload on Data."""
+    out = io.BytesIO()
+    write_empty(out, {column: adding.ABOUT[column] for column in adding.columns_to_fill_in()})
+    return for_excel(out, "new_samples.xlsx")
+
+
+def for_excel(out, name):
     out.seek(0)
-    return FileResponse(out, as_attachment=True, filename=f"samples_{timezone.localdate().isoformat()}.xlsx",
-                        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    return FileResponse(out, as_attachment=True, filename=name, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")

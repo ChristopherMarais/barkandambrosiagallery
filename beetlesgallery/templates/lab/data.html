@@ -9,6 +9,7 @@
     <div class="page-title-row mb-2">
       <h1 class="page-title">Sample data</h1>
       {% info "How sample data works" %}
+      {% if areas.samples_bulk and switch_day %}<div><dt>Add many samples</dt><dd>Fill in a table in Excel, a row for each kind of beetle in a vial, and upload it here. New vials get the next free numbers. You see it all before anything is saved, and can undo it later.</dd></div>{% endif %}
       {% if areas.samples_bulk %}<div><dt>Edit many samples</dt><dd>Download samples in Browse, edit the table in Excel, and upload it here. You see what it updates before anything is saved, and you can undo all of it later.</dd></div>{% endif %}
       {% if areas.samples_load %}
       <div><dt>Load samples</dt><dd>A copy of the lab's database brings the samples here up to date. What was edited here stays, and where both sides updated the same field, you choose. Passwords and email addresses are not copied, and the file is not kept.</dd></div>
@@ -18,7 +19,7 @@
       {% if user.is_superuser %}<div><dt>Switch day</dt><dd>Until that day, samples are entered at the lab's own site, and here people only correct what is written about them. From then on they are entered here, and copies are not loaded any more.</dd></div>{% endif %}
       {% endinfo %}
     </div>
-    <p class="page-intro max-w-2xl">{% if not areas.samples_load %}Edit many samples at once.{% elif switch_day and areas.samples_bulk %}Edit many samples at once, or download them.{% elif switch_day %}Download the samples.{% elif areas.samples_bulk %}Load the samples, edit many of them at once, or download them.{% else %}Load the samples, or download them.{% endif %}</p>
+    <p class="page-intro max-w-2xl">{% if not areas.samples_load %}{% if switch_day %}Add or edit{% else %}Edit{% endif %} many samples at once.{% elif switch_day and areas.samples_bulk %}Add or edit many samples at once, or download them.{% elif switch_day %}Download the samples.{% elif areas.samples_bulk %}Load the samples, edit many of them at once, or download them.{% else %}Load the samples, or download them.{% endif %}</p>
   </div>
 
   {% for load in open_loads %}
@@ -29,6 +30,17 @@
   {% endfor %}
 
   <div class="divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white overflow-hidden">
+    {% if areas.samples_bulk and switch_day %}
+    <button type="button" onclick="openModal('modal-add-many')" data-testid="open-add-many"
+      class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
+      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-plus" aria-hidden="true"></i></span>
+      <span class="flex-1 min-w-0">
+        <span class="block text-sm font-semibold text-gray-900">Add many samples</span>
+        <span class="block text-xs text-gray-500">Upload a table with new samples.</span>
+      </span>
+      <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0" aria-hidden="true"></i>
+    </button>
+    {% endif %}
     {% if areas.samples_bulk %}
     <button type="button" onclick="openModal('modal-edit-many')" data-testid="open-edit-many"
       class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
@@ -84,44 +96,8 @@
 </section>
 
 {% if areas.samples_bulk %}
-<div id="modal-edit-many" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="edit-many-heading" role="dialog" aria-modal="true" data-testid="edit-many-modal">
-  <div class="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity" onclick="closeModal('modal-edit-many')"></div>
-  <div class="flex min-h-screen items-center justify-center p-4">
-    <form id="form-edit-many" method="post" action="{% url 'samples_load_file' %}" enctype="multipart/form-data" data-max-bytes="{{ max_bytes }}"
-      class="relative w-full max-w-2xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90dvh]">
-      {% csrf_token %}
-      <div class="px-4 py-3 sm:px-6 sm:py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
-        <h2 id="edit-many-heading" class="text-lg font-bold text-gray-900 flex items-center gap-2">
-          <i class="fi fi-rr-edit text-gray-500" aria-hidden="true"></i>
-          Edit many samples
-        </h2>
-        <button type="button" onclick="closeModal('modal-edit-many')" aria-label="Close" class="text-gray-400 hover:text-gray-600 transition hit-area">
-          <i class="fi fi-rr-cross text-lg" aria-hidden="true"></i>
-        </button>
-      </div>
-      <div class="p-4 sm:p-6 overflow-y-auto space-y-5">
-        <ol class="list-decimal space-y-1 pl-5 text-sm text-gray-700">
-          <li>Download the samples in <a href="{% url 'samples' %}" class="underline hit-area">Browse</a>.</li>
-          <li>Edit the table in Excel.</li>
-          <li>Upload it here, and see what it updates before you save it.</li>
-        </ol>
-        {% include "beetles/includes/drop_zone.html" with input_id="edits-file" name="file" label="Table" type_label=".xlsx or .csv" max_mb=max_mb accept=".xlsx,.csv,.tsv,.txt,.zip" required=True small=True %}
-        <div id="progress-container-edits" class="hidden">
-          <div class="progress-bar h-1.5">
-            <div id="progress-bar-edits" class="progress-bar-fill transition-all duration-300" style="width: 0%"></div>
-          </div>
-          <p id="progress-text-edits" class="text-sm text-gray-500 mt-2 text-center break-words" role="status">Loading</p>
-        </div>
-        {% include "lab/includes/columns_help.html" %}
-        {% include "lab/includes/earlier.html" with loads=tables title="Earlier edits" testid="earlier-edits" %}
-      </div>
-      <div class="px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50 flex flex-wrap justify-end gap-2 shrink-0">
-        <button type="button" onclick="closeModal('modal-edit-many')" class="btn-secondary hit-area">Close</button>
-        <button type="submit" id="btn-edit-many" class="btn-primary hit-area">Check the table</button>
-      </div>
-    </form>
-  </div>
-</div>
+{% if switch_day %}{% include "lab/includes/table_window.html" with what="add-many" title="Add many samples" icon="fi-rr-plus" loads=adds earlier="Earlier tables" %}{% endif %}
+{% include "lab/includes/table_window.html" with what="edit-many" title="Edit many samples" icon="fi-rr-edit" loads=edits earlier="Earlier edits" %}
 {% endif %}
 
 {% if areas.samples_load %}
@@ -148,11 +124,11 @@
         {% else %}
         {% include "beetles/includes/drop_zone.html" with input_id="samples-file" name="file" label="Copy of the lab's database" type_label=".sql or .sqlite, also zipped" max_mb=max_mb accept=".sql,.sqlite,.sqlite3,.db,.gz,.zip" required=True small=True %}
         <p class="text-xs text-gray-500">You see what it updates before anything is loaded.</p>
-        <div id="progress-container-samples" class="hidden">
+        <div id="progress-container-load-samples" class="hidden">
           <div class="progress-bar h-1.5">
-            <div id="progress-bar-samples" class="progress-bar-fill transition-all duration-300" style="width: 0%"></div>
+            <div id="progress-bar-load-samples" class="progress-bar-fill transition-all duration-300" style="width: 0%"></div>
           </div>
-          <p id="progress-text-samples" class="text-sm text-gray-500 mt-2 text-center break-words" role="status">Loading</p>
+          <p id="progress-text-load-samples" class="text-sm text-gray-500 mt-2 text-center break-words" role="status">Loading</p>
         </div>
         {% endif %}
 
@@ -283,13 +259,13 @@
 {% include "beetles/includes/upload_handler_js.html" %}
 <script>
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') ['modal-edit-many', 'modal-load-samples', 'modal-darwin-core', 'modal-old-site', 'modal-switch-day'].forEach(closeModal);
+    if (e.key === 'Escape') ['modal-add-many', 'modal-edit-many', 'modal-load-samples', 'modal-darwin-core', 'modal-old-site', 'modal-switch-day'].forEach(closeModal);
   });
-  attachUploadHandler('form-load-samples', 'progress-container-samples', 'progress-bar-samples', 'progress-text-samples', 'btn-load-samples',
-    function (answer) { window.location.href = answer.url; });
-  attachUploadHandler('form-edit-many', 'progress-container-edits', 'progress-bar-edits', 'progress-text-edits', 'btn-edit-many',
-    function (answer) { window.location.href = answer.url; });
-  const asked = { '#load': 'modal-load-samples', '#edit': 'modal-edit-many' }[window.location.hash];
+  for (const what of ['add-many', 'edit-many', 'load-samples']) {
+    attachUploadHandler(`form-${what}`, `progress-container-${what}`, `progress-bar-${what}`, `progress-text-${what}`, `btn-${what}`,
+      function (answer) { window.location.href = answer.url; });
+  }
+  const asked = { '#add': 'modal-add-many', '#edit': 'modal-edit-many', '#load': 'modal-load-samples' }[window.location.hash];
   if (asked) openModal(asked);
 </script>
 {% endblock %}

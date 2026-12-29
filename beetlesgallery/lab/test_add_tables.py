@@ -465,6 +465,14 @@ class WorthALookTests(AddCase):
         self.assertEqual(said["We do not know this country."], [2])
         self.assertEqual(said["More than 500 in one vial is rare."], [2])
 
+    def test_a_name_that_is_not_in_our_list_is_told_once(self):
+        """After that it waits for a decision (name_views.py), unless no sample has it any more."""
+        why = "This name is not in our species list."
+        load = self.save(self.table(",Novus ignotus,1,,,,,"))
+        self.assertNotIn(why, self.look(",Novus ignotus,2,,,,,")[1])
+        undoing.undo(load.pk, self.by)
+        self.assertEqual(self.look(",Novus ignotus,2,,,,,")[1][why], [2])
+
     def test_rows_that_say_the_same(self):
         _, said = self.look(f",{ROW}", f",{MAJOR},1,,,,,", f",{ROW}", f",{ROW}")
         self.assertEqual(said["Row 2 says exactly the same."], [4, 5])

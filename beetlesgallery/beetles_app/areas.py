@@ -179,7 +179,7 @@ SWITCHES = (
            "samples", "browse", TICKED, SITE_TOOLS, site_tool=True),
     Switch(SAMPLES_NAMES, "Decide names", "Say once which of our species a name of the lab is, for all samples with it. Shows the names of private samples too, and how many there are, but not those samples.",
            "samples", "names", TICKED, SITE_TOOLS, site_tool=True),
-    Switch(SAMPLES_BULK, "Edit many samples", "Edit many samples at once: with a table, or with one new value for all that a search finds. All of it can be undone (includes editing and downloading samples).",
+    Switch(SAMPLES_BULK, "Edit many samples", "Add or edit many samples at once: with a table, or with one new value for all that a search finds. All of it can be undone (includes editing and downloading samples).",
            "samples", "data", TICKED, SITE_TOOLS, site_tool=True),
     Switch(SAMPLES_LOAD, "Load samples", "Load a copy of the lab's database, after a check of what it updates, and take samples out (includes downloading and seeing private samples).",
            "samples", "data", TICKED, SITE_TOOLS, site_tool=True),

@@ -14,7 +14,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from beetlesgallery.beetles_app import chunked_upload
 from beetlesgallery.beetles_app.areas import SAMPLES_BULK, SAMPLES_LOAD, area_required, has_area
 
-from . import editing, files, loading, old_site, tables
+from . import adding, editing, files, loading, old_site, tables
 from .at_the_lab import FIELDS, TABLES
 from .export_views import to_take_out
 from .models import Load, SwitchDay, Update, days_in
@@ -23,6 +23,7 @@ from .visible import visible_samples
 MB = 1024 * 1024
 ASKED_AT_ONCE = 200   # questions on one page: Django refuses a form with more than a thousand fields
 EARLIER = 20   # files of each kind in the lists
+FOR = {Load.Kind.COPY: SAMPLES_LOAD, Load.Kind.TABLE: SAMPLES_BULK, Load.Kind.NEW: SAMPLES_BULK}   # who may upload one, and see what came of it
 NOT_THEIRS = {True: "This is a copy of the lab's database. To load it, ask an administrator for “Load samples”.",
               False: "This is a table. To edit samples with it, ask an administrator for “Edit many samples”."}
 
@@ -32,20 +33,18 @@ NOT_THEIRS = {True: "This is a copy of the lab's database. To load it, ask an ad
 @require_GET
 def samples_data(request):
     before = Load.objects.defer("content", "report", "answers").select_related("by")
-    loads, tables_before = ([*before.filter(kind=kind)[:EARLIER]] if has_area(request.user, area) else []
-                            for kind, area in ((Load.Kind.COPY, SAMPLES_LOAD), (Load.Kind.TABLE, SAMPLES_BULK)))
-    waiting = [*loads, *(load for load in tables_before if load.by_id == request.user.pk)]   # each person edits a table of their own
-    about = {"loads": loads, "tables": tables_before, "open_loads": [load for load in waiting if load.state in Load.OPEN],
+    loads, edits, adds = ([*before.filter(kind=kind)[:EARLIER]] if has_area(request.user, area) else [] for kind, area in FOR.items())
+    waiting = [*loads, *(load for load in (*edits, *adds) if load.by_id == request.user.pk)]   # each person has tables of their own
+    about = {"loads": loads, "edits": edits, "adds": adds, "open_loads": [load for load in waiting if load.state in Load.OPEN],
              "max_bytes": settings.MAX_UPLOAD_SIZE_SAMPLES, "max_mb": settings.MAX_UPLOAD_SIZE_SAMPLES // MB, "chunk_bytes": chunked_upload.CHUNK_BYTES,
-             "columns_to_edit": tables.TO_EDIT, "columns_to_read": tables.TO_READ}
+             "columns_to_edit": tables.TO_EDIT, "columns_to_read": tables.TO_READ, "columns_to_add": adding.columns_in_words(),
+             "switch_day": SwitchDay.objects.select_related("by").first()}
     if not has_area(request.user, SAMPLES_LOAD):
         return render(request, "lab/data.html", about)
-    switch_day = SwitchDay.objects.select_related("by").first()
     here = loading.samples_here()
     return render(request, "lab/data.html", {
         **about, "samples": here["count"], "as_of": day(here["newest"]),
-        "take_out": {which: samples.count() for which, samples in to_take_out(request.user).items()},
-        "switch_day": switch_day, "can_go_back": editing.can_go_back(),
+        "take_out": {which: samples.count() for which, samples in to_take_out(request.user).items()}, "can_go_back": editing.can_go_back(),
         "touched": old_site.touched(visible_samples(request.user, removed=True)).count(),
         "staging": settings.STAGING,
     })
@@ -64,7 +63,7 @@ class InMemory(MemoryFileUploadHandler):
 @area_required((SAMPLES_BULK, SAMPLES_LOAD))
 @require_POST
 def samples_load_file(request):
-    """A copy of the lab's database arrives, or a table. The answer is the page that says what is in it."""
+    """A copy of the lab's database arrives, or a table with edits or new samples. The answer is the page that says what is in it."""
     request.upload_handlers = [InMemory(request)]
     return take_file(request)
 
@@ -84,7 +83,10 @@ def take_file(request):
             raise files.Unknown(NOT_THEIRS[is_a_copy])
         if is_a_copy and editing.entered_here():
             raise loading.Unusable(loading.ENDED)
-        load = loading.receive(file.name, data, request.user, kind) if is_a_copy else tables.receive(file.name, data, request.user)
+        if is_a_copy:
+            load = loading.receive(file.name, data, request.user, kind)
+        else:
+            load = (adding if request.POST.get("adds") else tables).receive(file.name, data, request.user)
     except files.Unknown as problem:   # loading.Unusable is one too
         return JsonResponse({"success": False, "error": problem.text}, status=400)
     return JsonResponse({"success": True, "url": load.page})
@@ -119,12 +121,12 @@ def samples_load(request, pk):
 @area_required(SAMPLES_LOAD)
 @require_GET
 def samples_load_state(request, pk):
-    return state_of(Load.Kind.COPY, pk)
+    return state_of([Load.Kind.COPY], pk)
 
 
-def state_of(kind, pk):
+def state_of(kinds, pk):
     """Asked every few seconds by the page of a load that is busy."""
-    load = get_object_or_404(Load.objects.only("state", "state_since"), kind=kind, pk=pk)
+    load = get_object_or_404(Load.objects.only("state", "state_since"), kind__in=kinds, pk=pk)
     return JsonResponse({"state": load.state, "takes_long": load.takes_long})
 
 

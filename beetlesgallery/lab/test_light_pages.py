@@ -5,6 +5,7 @@ title (docs/design_theme.md, templatetags/lab_info.py), and only what they can u
 import re
 from html import unescape
 
+from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils.html import strip_tags
 
@@ -50,9 +51,9 @@ class LightPagesCase(PageBehaviourCase):
         pages = [("samples", "", ()), ("samples", "?q=Fictus&country=Norway", ()), ("samples_vial", "", (12,)), ("samples_names", "", ()), ("samples_compare", "", ()),
                  ("samples_data", "", ()), ("samples_edit_all", "?country=Norway", ()), ("samples_add_vial", "", ()), ("samples_add_vial", f"?like={record}", ())]
         pages += [(f"samples_{form}", "", (record,)) for form in ("add_beetle", "edit_vial", "edit_beetle", "identify", "move", "remove")]
-        for kind, name in ((Load.Kind.COPY, "samples_load"), (Load.Kind.TABLE, "samples_edits")):
+        for kind, name in ((Load.Kind.COPY, "samples_load"), (Load.Kind.TABLE, "samples_edits"), (Load.Kind.NEW, "samples_edits")):
             for state in Load.State.values:
-                if kind == Load.Kind.TABLE or state != Load.State.UNDONE:
+                if kind in Load.TABLES or state != Load.State.UNDONE:
                     pages.append((name, "", (Load.objects.create(kind=kind, file_name="a file.csv", by=self.superuser, state=state).pk,)))
         for name, asked, args in pages:
             yield f"{name} {args} {asked}", self.get(name, *args, asked=asked)
@@ -90,7 +91,7 @@ class EveryPageTests(LightPagesCase):
 
     def test_what_stands_behind_the_button_is_for_who_reads_it(self):
         def headings(*switches, page=("samples",)):
-            self.client.force_login(person(" ".join(switches) + str(page), *switches))
+            self.client.force_login(person(f"person {get_user_model().objects.count()}", *switches))
             return {*tips(self.get(*page))}
         always = {"What is here", "Search & filters", "Not in our list", "Private samples"}
         self.assertEqual(headings(SAMPLES_BROWSE), always)
@@ -104,6 +105,10 @@ class EveryPageTests(LightPagesCase):
         data = ("samples_data",)
         self.assertEqual(headings(SAMPLES_BULK, page=data), {"Edit many samples"})
         self.assertEqual(headings(SAMPLES_LOAD, page=data), {"Load samples", "Darwin Core Archive", "The lab's old site"})
+        editing.start(self.superuser)
+        self.assertEqual(headings(SAMPLES_BULK, page=data), {"Add many samples", "Edit many samples"})
+        add = ("samples_add_vial",)
+        self.assertEqual(headings(SAMPLES_BULK, page=add) - headings(SAMPLES_EDIT, page=add), {"Many at once"})
 
     def test_whom_to_ask(self):
         """The list has no text about what somebody may not do. The panel says whom to ask."""

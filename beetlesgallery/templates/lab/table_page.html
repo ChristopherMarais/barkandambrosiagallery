@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% load beetle_tags lab_info %}
+{# The page of a table that somebody uploaded: edits.html, or adds.html for new samples. Each block has `report`, and `what`, the state of the load. #}
+
+{% block content %}
+{% with report=load.report what=load.state %}
+<section class="max-w-4xl space-y-6" data-testid="edits-page" data-state="{{ what }}"{% if load.is_busy %} data-ask="{% url 'samples_edits_state' load.pk %}"{% endif %}{% if load.takes_long %} data-takes-long{% endif %}>
+  <div>
+    <div class="page-title-row mb-2">
+      <h1 class="page-title">{% if what == "checked" %}Check before saving{% elif what == "failed" or what == "discarded" %}Nothing is saved{% else %}{{ load.says }}{% endif %}</h1>
+      {% block tips %}{% endblock %}
+    </div>
+    <p class="page-intro max-w-2xl break-words" data-testid="edits-say">
+      <strong>{{ load.file_name }}</strong>{% if what == "checking" %} is compared with the samples here. You can leave this page.
+      {% elif what == "checked" %}{% if something %} is not saved yet.{% else %} says nothing new.{% endif %}
+      {% elif what == "loading" %} is being saved. You can leave this page.
+      {% elif what == "loaded" %}, saved{% if load.by %} by {{ load.by.username|player_name }}{% endif %} on {{ load.state_since|date:"j M Y" }}.
+      {% elif what == "undone" %} was undone by {{ report.undone.by }} on {{ load.state_since|date:"j M Y" }}.
+      {% elif what == "discarded" %} was discarded on {{ load.state_since|date:"j M Y" }}.
+      {% else %} could not be used.{% endif %}
+    </p>
+  </div>
+
+  {% if load.problem %}
+  <p class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 break-words" role="alert" data-testid="edits-problem">{{ load.problem }}</p>
+  {% endif %}
+
+  {% if load.is_busy %}
+  <p class="flex items-center gap-3 text-sm text-gray-700" role="status"><span class="loading-spinner loading-spinner-sm" aria-hidden="true"></span>Loading</p>
+  {% if load.takes_long %}<p class="text-sm text-gray-600" data-testid="takes-long">This takes longer than usual. Nothing is saved yet: you can wait, or discard it and try it again.</p>{% endif %}
+  {% endif %}
+
+  {% if what == "failed" or what == "discarded" %}
+  {% block once_more %}{% endblock %}
+  {% elif what == "loaded" or what == "undone" %}
+  <form method="post" class="flex flex-wrap gap-2">{% csrf_token %}
+    {% block then %}{% endblock %}
+    {% if what == "loaded" and something %}<button name="do" value="undo" class="btn-secondary hit-area" onclick="return confirm('{% block sure %}{% endblock %} What somebody has updated since then stays.')" data-testid="undo"><i class="fi fi-rr-undo" aria-hidden="true"></i> Undo</button>{% endif %}
+  </form>
+  {% elif what == "checking" or load.takes_long or what == "checked" and not something %}
+  <form method="post">{% csrf_token %}<button name="do" value="discard" class="btn-secondary hit-area">Discard</button></form>
+  {% endif %}
+
+  {% if report.undone %}<div class="space-y-2" data-testid="undone">{% block undone %}{% endblock %}</div>{% endif %}
+
+  {% if report.errors.count %}{% include "lab/includes/remarks.html" with found=report.errors title="To correct" testid="errors" %}{% endif %}
+
+  {% if something %}{% block summary %}{% endblock %}{% endif %}
+
+  {% if what != "undone" %}
+  {% for question in report.questions %}{% block question %}{% endblock %}{% endfor %}
+
+  {% if report.look_at.count %}{% include "lab/includes/remarks.html" with found=report.look_at title="Worth a look" testid="look-at" %}{% endif %}
+
+  {% block not_used %}{% endblock %}
+  {% endif %}
+
+  {% if something %}{% block all %}{% endblock %}{% endif %}
+
+  {% if what == "checked" and something %}
+  <form method="post" id="edits-form" class="sticky bottom-4 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white/95 backdrop-blur-xs px-4 py-3 shadow-lg" data-testid="buttons">{% csrf_token %}
+    <button name="do" value="save" class="btn-primary h-11" data-testid="save">Save</button>
+    <button name="do" value="discard" formnovalidate class="btn-secondary h-11">Discard</button>
+    <span class="text-sm text-gray-500">You can undo it later.</span>
+  </form>
+  {% endif %}
+</section>
+{% endwith %}
+{% if load.is_busy %}{% include "lab/includes/follow.html" %}{% endif %}
+{% endblock %}

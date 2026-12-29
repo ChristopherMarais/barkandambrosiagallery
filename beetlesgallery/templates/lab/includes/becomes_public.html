@@ -1,0 +1,2 @@
+{% comment %}How many samples everybody can see because of a table. Needs its report, and what, the state of the load.{% endcomment %}
+{% load beetle_tags %}{% if report.public and what != "undone" %}<p class="max-w-2xl rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="edits-public">{{ report.public|digit_groups_text }} sample{{ report.public|pluralize }} {% if what == "loaded" %}became{% else %}become{{ report.public|pluralize:"s," }}{% endif %} public, for everybody with “Browse samples”.</p>{% endif %}

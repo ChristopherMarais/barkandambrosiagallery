@@ -723,7 +723,7 @@ class IdentifyingForm(SampleForm):
             elif not its.taxon_id and not its.decided_at:
                 known = Taxon.objects.in_bulk(its.candidates, field_name="valid_species_id")
                 instead = [names.full_name(known[one]) for one in its.candidates if one in known] or names.meant_by(said["scientificName"])
-                if instead or its._state.adding:   # else it waits for a decision already
+                if instead or its._state.adding or not names.is_used(its.pk):   # else it waits for a decision already
                     self.ask("scientificName", "This name is not in our species list.", *instead)
         when = said.get("eventDate", self.event.eventDate)
         collected, identified = days_in(when), days_in(said.get("dateIdentified", ""))

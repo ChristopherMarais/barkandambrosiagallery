@@ -1,16 +1,19 @@
 """
 Many samples at once (docs/samples.md): the page of a table that somebody uploaded on Samples, Data, and one new value for all samples that a
-search finds. The work is done in tables.py.
+search finds. The work is done in tables.py, and in adding.py for new samples.
 """
 from django import forms
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.defaultfilters import pluralize
 from django.urls import reverse
 from django.utils.http import urlencode
+from django.utils.text import get_text_list
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
 from beetlesgallery.beetles_app.areas import SAMPLES_BULK, area_required
+from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 
 from . import browse, loading, tables, undoing
 from .forms import EXAMPLES, ONE_LINE, BeetleForm, VialForm
@@ -23,18 +26,21 @@ from .written import AGAIN
 NOT_FOR_MANY = {"numbered", "number", "public_day"}   # each vial has its own number, and "public" says the day too
 EXAMPLES_HERE = EXAMPLES | {"public": "yes, no, or from 14 Jun 2030"}
 OF_THE_FORM = ("field", "value", "empty")   # in the address, when somebody comes back to write it again
+STILL_OPEN = {"others": "Say first which vials this is for.", "new": "Say first that these are new samples.",
+              "seen": "Something was updated since you looked at it."}   # {the key of a question: why it waits for the answer}
 
 
 @never_cache
 @area_required(SAMPLES_BULK)
 @require_http_methods(["GET", "POST"])
 def samples_edits(request, pk):
-    """One table: what it would update or did, and the buttons to save it, to discard it, or to undo it."""
-    load = get_object_or_404(Load.objects.defer("content").filter(kind=Load.Kind.TABLE).select_related("by"), pk=pk)
+    """One table: what it would update or add, or did, and the buttons to save it, to discard it, or to undo it."""
+    load = get_object_or_404(Load.objects.defer("content").filter(kind__in=Load.TABLES).select_related("by"), pk=pk)
     if request.method == "POST":
         what = request.POST.get("do")
-        if what == "save" and loading.say_yes(pk, {"others": request.POST.get("others")}, request.user):
-            messages.error(request, "Nothing is saved yet: say first which vials this is for.")
+        if what == "save" and loading.say_yes(pk, {key: request.POST.get(key) for key in STILL_OPEN}, request.user):
+            load.refresh_from_db(fields=["report"])
+            messages.error(request, " ".join(["Nothing is saved yet.", *(STILL_OPEN[one["key"]] for one in load.report["questions"] if one["answer"] is None)]))
         elif what == "discard":
             Load.move(pk, Load.OPEN, Load.State.DISCARDED)
         elif what == "undo":
@@ -43,7 +49,19 @@ def samples_edits(request, pk):
             except Busy:
                 messages.error(request, BUSY)
         return redirect("samples_edits", pk)
-    return render(request, "lab/edits.html", {"load": load, "again": _again(load.report.get("for_all"))})
+    if load.kind == Load.Kind.NEW:
+        return render(request, "lab/adds.html", {"load": load, "something": load.report.get("samples"), "where_to": _where_to(load.report)})
+    return render(request, "lab/edits.html", {
+        "load": load, "something": load.report.get("changes", {}).get("different"), "again": _again(load.report.get("for_all"))})
+
+
+def _where_to(report):
+    """Where new samples go: "in 9 new vials, on 1 pin or slide and in 2 vials that are here already, from 3 collecting events"."""
+    def some(what, how, more):
+        count = report.get(what, 0)
+        return [f"{how.format(digit_groups_text(count))}{pluralize(count, more)}"] if count else []
+    into = [*some("vials", "in {} new vial", "s"), *some("pins", "on {} pin", " or slide,s or slides"), *some("into", "in {} vial", " that is here already,s that are here already")]
+    return ", ".join(filter(None, (get_text_list(into, "and"), *some("events", "from {} collecting event", "s"))))
 
 
 def _again(for_all):
@@ -58,7 +76,7 @@ def _again(for_all):
 @area_required(SAMPLES_BULK)
 @require_GET
 def samples_edits_state(request, pk):
-    return state_of(Load.Kind.TABLE, pk)
+    return state_of(Load.TABLES, pk)
 
 
 class ForAllForm(forms.Form):

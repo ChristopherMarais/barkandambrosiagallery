@@ -18,6 +18,7 @@
     {% if like %}<div><dt>The same event</dt><dd>The new vial has the collecting event of {{ like }}. When you write something else about it, the new vial gets an event of its own.</dd></div>{% endif %}
     {% if form.fields.locality %}<div><dt>Places</dt><dd>When there are samples from a place already, its county, state and country are filled in as soon as you go to the next field. When there are more places with that name, you choose one.</dd></div>{% endif %}
     {% if form.fields.scientificName %}<div><dt>Species</dt><dd>Start to type, and choose the name from our species list. A name that is not in it can be saved too.</dd></div>{% endif %}
+    {% if form.fields.numbered and form.once and areas.samples_bulk %}<div><dt>Many at once</dt><dd>On <strong>Data</strong> you can upload a table with new samples.</dd></div>{% endif %}
     {% if form.fields|length > 1 %}<div data-testid="keys"><dt>Keys</dt><dd>Enter goes to the next field. Ctrl and Enter: {{ form.button|lower }}.</dd></div>{% endif %}
     {% endinfo %}
   </div>
