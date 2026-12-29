@@ -78,7 +78,7 @@ class EveryPageTests(LightPagesCase):
     def test_no_page_is_heavy_with_text(self):
         for name, page in self.all_pages():
             with self.subTest(page=name):
-                html = re.sub(r"<dialog.*?</dialog>|<details.*?</details>|<script.*?</script>", "", page.content.decode().split("<main", 1)[1], flags=re.S)
+                html = re.sub(r"<(dialog|details|script)\b.*?</\1\b[^>]*>", "", page.content.decode().split("<main", 1)[1], flags=re.S | re.I)
                 self.assertEqual(html.count("<h1"), 1)
                 intros = [words(text) for text in re.findall(r'<p class="page-intro[^"]*"[^>]*>(.*?)</p>', html, re.S)]
                 self.assertLess(len(intros), 2)

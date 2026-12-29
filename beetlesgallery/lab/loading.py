@@ -45,8 +45,8 @@ MOST = 300_000_000                    # letters in all that is taken
 SECONDS = 60                          # to read it
 
 
-class Unusable(Exception):
-    """The file cannot be loaded. The text is for the person who uploaded it, and a `report` says more."""
+class Unusable(files.Unknown):
+    """The file cannot be loaded. A `report` says more."""
 
     def __init__(self, text, report=None):
         super().__init__(text.replace("\0", " ")[:300])   # it can have a value of the file in it
@@ -77,12 +77,12 @@ def take(data, kind=files.SQLITE):
     """What we keep of a copy of the lab's database, packed, and what to know about the rest of it."""
     stop_at, there = time.monotonic() + SECONDS, None
     try:
-        there = dump.read(data, SECONDS) if kind == files.DUMP else _of_sqlite(data)
+        there, more = dump.read(data, SECONDS) if kind == files.DUMP else (_of_sqlite(data), {})
         there.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, LONGEST)
         there.set_progress_handler(lambda: time.monotonic() > stop_at, 100_000)   # yes: stop
         if kind == files.SQLITE and there.execute("PRAGMA quick_check(1)").fetchone()[0] != "ok":
             raise Unusable("The file is damaged. Please make the copy again.")
-        return pack(there), about(there)
+        return pack(there), about(there) | more
     except dump.Unreadable as problem:
         raise Unusable(str(problem)) from problem
     except sqlite3.DataError as error:

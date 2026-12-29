@@ -85,8 +85,8 @@ def take_file(request):
         if is_a_copy and editing.entered_here():
             raise loading.Unusable(loading.ENDED)
         load = loading.receive(file.name, data, request.user, kind) if is_a_copy else tables.receive(file.name, data, request.user)
-    except (files.Unknown, loading.Unusable) as problem:
-        return JsonResponse({"success": False, "error": str(problem)}, status=400)
+    except files.Unknown as problem:   # loading.Unusable is one too
+        return JsonResponse({"success": False, "error": problem.text}, status=400)
     return JsonResponse({"success": True, "url": load.page})
 
 

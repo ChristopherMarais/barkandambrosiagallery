@@ -1,4 +1,5 @@
 """The cells of a table that somebody uploads, as texts (sheets.py)."""
+import csv
 import io
 import zipfile
 from datetime import datetime, time
@@ -62,9 +63,30 @@ class TextTests(SimpleTestCase):
             self.assertEqual(read(TEXT, data), (None, []))
 
     def test_a_quotation_mark_that_is_never_closed(self):
-        data = 'number,place\n1,Pond\n2,"Old Mill\n' + "3,a very long rest of the file\n" * 5000
-        with self.assertRaisesMessage(sheets.Unreadable, "Line 3 cannot be read. Is there a quotation mark too many, or one too few?"):
-            read(TEXT, data.encode())
+        """Whatever the longest cell is that Python reads: other pages of the site change that for all of us."""
+        self.addCleanup(csv.field_size_limit, csv.field_size_limit())
+        for longest in (131_072, 2 ** 27):
+            csv.field_size_limit(longest)
+            for between in ",;\t":
+                for rest in ("", "3,Creek\n", "3,a very long rest of the file\n" * 5000, '3,"Creek"\n4,Hill\n'):
+                    data = f'number,place\n1,Pond\n2,"Old Mill\n{rest}'.replace(",", between)
+                    with self.subTest(longest=longest, between=between, rest=rest[:20]), self.assertRaisesMessage(
+                            sheets.Unreadable, "Line 3 cannot be read. Is there a quotation mark too many, or one too few?"):
+                        read(TEXT, data.encode())
+
+    def test_quotation_marks_in_a_text(self):
+        for written, said in (('"Old ""Mill"""', 'Old "Mill"'), ('Old "Mill"', 'Old "Mill"'), ('5" of rain', '5" of rain'), ('""', "")):
+            self.assertEqual(read(TEXT, f"number,place\n1,{written}\n".encode())[1], [(2, ["1", said])], written)
+        with self.assertRaisesMessage(sheets.Unreadable, "Line 2 cannot be read."):   # is the comma in the text, or not?
+            read(TEXT, b'number,place\n1,"Old" Mill, or so\n')
+
+    def test_a_line_that_is_only_right_with_the_next_sign(self):
+        """With a comma between the cells, the first of these is not a line at all."""
+        quoted = '"number";"place, or so"\n"1";"Old, Mill"\n'
+        self.assertEqual(read(TEXT, quoted.encode()), (["number", "place, or so"], [(2, ["1", "Old, Mill"])]))
+        self.assertEqual(read(TEXT, quoted.replace("number", "nothing").encode()), (None, []))   # headings that we do not know
+        with self.assertRaisesMessage(sheets.Unreadable, "Line 1 cannot be read."):
+            read(TEXT, b'"Our samples\nnumber,place\n1,Pond\n')
 
     def test_too_many_rows(self):
         with mock.patch.object(sheets, "MOST", 2):

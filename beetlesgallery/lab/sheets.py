@@ -26,16 +26,27 @@ class Unreadable(Exception):
     """The text is for the person who uploaded the table."""
 
 
+class NoCells(Unreadable):
+    """A line that cannot be split into cells, at least not at this sign."""
+
+
 def read(kind, data, are_headings):
     """
     (the headings, the rows) of the table in this file (files.opened): [a text], and one by one (its line, [a text]) of those that are not
     empty. `are_headings` says whether these texts are the headings of a table that we can use. In Excel that can be on any sheet.
     """
+    problem, could_be_read = None, False
     for lines in (_of_excel if kind == EXCEL else _of_text)(data):
         lines = enumerate(lines, 1)
-        for _, line in islice(lines, HEADINGS_IN):
-            if are_headings(line):
-                return line, _filled(lines)
+        try:
+            for _, line in islice(lines, HEADINGS_IN):
+                if are_headings(line):
+                    return line, _filled(lines)
+            could_be_read = True
+        except NoCells as error:
+            problem = problem or error
+    if problem and not could_be_read:
+        raise problem
     return None, ()
 
 
@@ -62,7 +73,8 @@ def _of_text(data):
     except UnicodeDecodeError:   # Excel on Windows, when it does not say "UTF-8"
         text = data.decode("cp1252", "replace")
     for between in ",;\t":
-        yield _lines(csv.reader(io.StringIO(text, newline=""), delimiter=between))
+        # strict: a quotation mark that is never closed is an error. Else all the rest of the file can end up in one cell, without a word
+        yield _lines(csv.reader(io.StringIO(text, newline=""), delimiter=between, strict=True))
 
 
 def _lines(reader):
@@ -71,7 +83,7 @@ def _lines(reader):
         for number, line in enumerate(reader, 1):
             yield line
     except csv.Error as error:
-        raise Unreadable(f"Line {number + 1} cannot be read. Is there a quotation mark too many, or one too few?") from error
+        raise NoCells(f"Line {number + 1} cannot be read. Is there a quotation mark too many, or one too few?") from error
 
 
 # Excel

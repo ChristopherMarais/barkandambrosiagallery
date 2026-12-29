@@ -19,7 +19,11 @@ OTHER_TABLES = "This kind of table cannot be read here. Save it as .xlsx first."
 
 
 class Unknown(Exception):
-    """The text is for the person who uploaded the file."""
+    """The file cannot be used. The `text` is for the person who uploaded it."""
+
+    def __init__(self, text):
+        super().__init__(text)
+        self.text = text
 
 
 def opened(data):

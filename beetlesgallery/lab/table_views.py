@@ -84,7 +84,7 @@ def samples_edit_all(request):
     asked, _, rows, _, _ = asked_for(request)
     count = asked and not browse.unread_days(asked) and rows.count()   # nobody means all samples that there are
     if not count:   # the list says what is wrong
-        return redirect(f"{reverse('samples')}?{request.GET.urlencode()}")
+        return redirect(reverse("samples") + "?" + request.GET.urlencode())
     form = ForAllForm(request.POST or None, initial={name: request.GET.get(name) for name in OF_THE_FORM})
     if form.is_valid():
         said, here = form.cleaned_data, request.GET.copy()

@@ -4,7 +4,8 @@ A dump of the lab's database, the way mysqldump, phpMyAdmin and the export page 
 
 It is read here, and never run. Of all that is in it only two things are looked at: CREATE TABLE says which columns a table has, and
 INSERT has its rows. Whatever else it says is skipped. What comes out is the same as a copy in SQLite: a small database in memory
-with our tables, so that all the rest of the way is the same too. Passwords and email addresses do not even get into that one.
+with our tables, so that all the rest of the way is the same too. Passwords and email addresses do not even get into that one, and of
+what is not ours there are only the names and numbers.
 """
 import re
 import sqlite3
@@ -45,7 +46,8 @@ class Unreadable(Exception):
 class Into(NamedTuple):
     """Where the rows of an INSERT go."""
     start: bytes    # what it says before its rows. Some programs write all of that again for each row
-    table: str
+    name: str       # of the table in the file
+    table: str      # and here: None when it is not one of ours
     count: int      # how many values a row has
     take: list      # which of them go into the copy, as (their place, what kind the column is)
     line: str       # and how
@@ -62,22 +64,22 @@ def looks_like_one(data):
 
 
 def read(data, seconds):
-    """The dump as a database in memory (sqlite3). In at most so many seconds."""
+    """Our tables in the dump, as a database in memory (sqlite3), and what else is in it (loading.about). In at most so many seconds."""
     stop_at = time.monotonic() + seconds
     copy = sqlite3.connect(":memory:")
     try:
-        _Dump(data, copy, stop_at).read()
+        return copy, _Dump(data, copy, stop_at).read()
     except BaseException:
         copy.close()
         raise
-    return copy
 
 
 class _Dump:
     def __init__(self, data, copy, stop_at):
         self.data, self.copy, self.stop_at = data, copy, stop_at
         self.columns = {}   # {a table in the file: its columns, as [(name, what kind it is)]}
-        self.there = set()  # the tables that are in the copy already
+        self.new_columns = {}   # {a table of ours that is in the copy: its columns in the file that we do not know}
+        self.other_tables = {}  # {a table that is not ours: how many rows it has}
         self.into, self.rows = None, []   # the last INSERT, and what is not in the copy yet
         self.letters(plain=b"NO_BACKSLASH_ESCAPES" in data[:100_000])
 
@@ -94,6 +96,7 @@ class _Dump:
         return SPACES.match(self.data, at).end()
 
     def read(self):
+        """All of it goes into the copy. Gives back what does not."""
         at, end = self.after_space(0), len(self.data)
         if BY_ITS_PROGRAM.search(self.data[:1000]) and b"-- Dump completed" not in self.data[-1000:]:
             raise Unreadable(HALFWAY)
@@ -118,6 +121,8 @@ class _Dump:
                 at += 1
             at = self.after_space(at)
         self.keep()
+        return {"new_columns": [f"{table}.{column}" for table, columns in sorted(self.new_columns.items()) for column in columns],
+                "other_tables": [[name, rows] for name, rows in sorted(self.other_tables.items()) if rows]}
 
     # CREATE TABLE
 
@@ -148,27 +153,33 @@ class _Dump:
                 at = more.end()
             else:
                 raise Unreadable(HALFWAY)
-        table = ours(name)
-        if ITS_OWN.match(table):
+        if ITS_OWN.match(name):
             return self.rest.match(self.data, at).end()
-        if table in self.there:
-            raise Unreadable(f"The table {table} is in the file twice. Please make a dump of only the lab's database.")
+        if self.is_there(name):
+            raise Unreadable(f"The table {ours(name) or name} is in the file twice. Please make a dump of only the lab's database.")
         self.keep()
         self.columns[name], self.into = columns, None
-        self.table_in_copy(name, [column for column, _ in columns])
+        self.into_copy(name, [column for column, _ in columns])
         return self.rest.match(self.data, at).end()
 
-    def table_in_copy(self, name, columns):
-        """The same table in the copy. What is not one of ours is there too, but only to count its rows: about() says what else is in the file."""
+    def is_there(self, name):
+        return name in self.other_tables or ours(name) in self.new_columns
+
+    def into_copy(self, name, columns):
+        """The same table in the copy, when it is one of ours. No name from the file is ever a part of what SQLite is told to do."""
         table = ours(name)
-        self.there.add(table)
-        self.copy.execute(f"CREATE TABLE {quoted(table)} ({', '.join(quoted(column) for column in its_columns(table, columns)) or quoted('nothing')})")
+        if not table:
+            self.other_tables[name] = 0
+            return
+        self.new_columns[table] = [column for column in columns if column not in OUR_COLUMNS[table] and column not in TABLES[table].left_out]
+        its_columns = [OUR_COLUMNS[table][column] for column in columns if column in OUR_COLUMNS[table]]
+        self.copy.execute(f"""CREATE TABLE "{table}" ({', '.join(f'"{column}"' for column in its_columns or ["nothing"])})""")
 
     # INSERT
 
     def find_into(self, name, start, at):
         """What an INSERT says before its rows. A column says what a value is, because some programs write every number as a text."""
-        table, at, kinds = ours(name), self.after_space(at), dict(self.columns.get(name, ()))
+        table, at, kinds = ours(name), self.after_space(at), dict(self.columns.get(name, ()))   # None for a table that is not ours
         columns = list(kinds)
         if self.data[at:at + 1] == b"(":   # it names them itself
             columns, at = [], at + 1
@@ -179,23 +190,24 @@ class _Dump:
                 at = its_name.end() if its_name else at + 1   # a comma
             at = self.after_space(at + 1)
         values = VALUES.match(self.data, at)
-        if ITS_OWN.match(table):
+        if ITS_OWN.match(name):
             return self.rest.match(self.data, at).end()
-        if table in TABLES and not values:
+        if table and not values:
             raise Unreadable(f"The rows of the table {table} are written in a way that cannot be read here.")
-        if table in TABLES and not columns:
+        if table and not columns:
             raise Unreadable(f"The file does not say which columns the table {table} has. Please make the dump with the structure of the tables.")
-        if table not in self.there:
-            self.table_in_copy(name, columns)
+        if not self.is_there(name):
+            self.into_copy(name, columns)
         if not values:
             return self.rest.match(self.data, at).end()
         self.keep()
-        names = its_columns(table, columns)
+        known = OUR_COLUMNS.get(table, {})
+        names = [known[column] for column in columns if column in known]
         self.into = Into(
-            self.data[start:values.end()], table, len(columns),
-            [(place, kinds.get(column, b"words")) for place, column in enumerate(columns) if column in names],
-            f"INSERT INTO {quoted(table)} ({', '.join(map(quoted, names))}) VALUES ({', '.join('?' * len(names))})" if names
-            else f"INSERT INTO {quoted(table)} VALUES (NULL)")
+            self.data[start:values.end()], name, table, len(columns),
+            [(place, kinds.get(column, b"words")) for place, column in enumerate(columns) if column in known],
+            f"""INSERT INTO "{table}" ({', '.join(f'"{column}"' for column in names)}) VALUES ({', '.join('?' * len(names))})""" if names
+            else f'INSERT INTO "{table}" VALUES (NULL)')
         return self.fill(values.end())
 
     def fill(self, at):
@@ -206,14 +218,17 @@ class _Dump:
             if row is None:
                 if self.ends_in(at):
                     raise Unreadable(HALFWAY)
-                if into.table in TABLES:
+                if into.table:
                     raise Unreadable(f"A row of the table {into.table} is written in a way that cannot be read here.")
                 return self.rest.match(self.data, at).end()
-            if into.table in TABLES and len(row) != into.count:
+            if not into.table:
+                self.other_tables[into.name] += 1
+            elif len(row) != into.count:
                 raise Unreadable(f"A row of the table {into.table} has {len(row)} values for {into.count} columns.")
-            self.rows.append([self.meant(row[place], kind) for place, kind in into.take])
-            if len(self.rows) >= AT_ONCE:
-                self.keep()
+            else:
+                self.rows.append([self.meant(row[place], kind) for place, kind in into.take])
+                if len(self.rows) >= AT_ONCE:
+                    self.keep()
             at = self.after_space(at)
             if self.data[at:at + 1] != b",":
                 at = self.rest.match(self.data, at).end()   # ON DUPLICATE KEY UPDATE ...
@@ -319,18 +334,10 @@ def called(name):
     return unquoted(re.findall(NAME, name)[-1])
 
 
-def quoted(name):
-    return '"' + name.replace('"', '""') + '"'
-
-
 BY_LETTERS = {name.lower(): name for name in TABLES}
+OUR_COLUMNS = {name: {column: column for column in (table.number, *table.columns)} for name, table in TABLES.items()}
 
 
 def ours(name):
-    """What a table is called here: on some computers a database writes all of these in small letters."""
-    return BY_LETTERS.get(name.lower(), name)
-
-
-def its_columns(table, columns):
-    """The ones to take over into the copy. Of passwords and email addresses only the column, and of what is not ours nothing."""
-    return [column for column in columns if column not in TABLES[table].left_out] if table in TABLES else []
+    """What a table of ours is called here: on some computers a database writes all of these in small letters. None for all others."""
+    return BY_LETTERS.get(name.lower())

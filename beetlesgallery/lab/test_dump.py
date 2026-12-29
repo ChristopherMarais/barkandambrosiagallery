@@ -22,7 +22,7 @@ DROP TABLE IF EXISTS `projects`;
 CREATE TABLE `projects` (
   `projectID` int(11) NOT NULL AUTO_INCREMENT,
   `projectName` varchar(64) DEFAULT NULL COMMENT 'its name; (short), please',
-  `projectPeople` text DEFAULT NULL,
+  `projectContributors` text DEFAULT NULL,
   `projectNotes` text DEFAULT NULL,
   PRIMARY KEY (`projectID`),
   UNIQUE KEY `projectName` (`projectName`)
@@ -51,8 +51,8 @@ def said(copy, table):
 
 
 class ReadingTests(SimpleTestCase):
-    def read(self, text, **options):
-        copy = dump.read(text if isinstance(text, bytes) else text.encode(), 60)
+    def read(self, text):
+        copy, self.more = dump.read(text if isinstance(text, bytes) else text.encode(), 60)
         self.addCleanup(copy.close)
         return copy
 
@@ -65,9 +65,9 @@ class ReadingTests(SimpleTestCase):
 
     def test_the_one_of_mysqldump(self):
         self.assertEqual(said(self.read(BY_MYSQLDUMP), "projects"), [
-            {"projectID": 1, "projectName": "Old survey", "projectPeople": None, "projectNotes": ""},
-            {"projectID": 3, "projectName": "Doe's; INSERT INTO `resources` VALUES (9)", "projectPeople": "two\r\nlines", "projectNotes": "a 'b' \\ \\% c"},
-            {"projectID": 4, "projectName": "After the trigger", "projectPeople": None, "projectNotes": None}])
+            {"projectID": 1, "projectName": "Old survey", "projectContributors": None, "projectNotes": ""},
+            {"projectID": 3, "projectName": "Doe's; INSERT INTO `resources` VALUES (9)", "projectContributors": "two\r\nlines", "projectNotes": "a 'b' \\ \\% c"},
+            {"projectID": 4, "projectName": "After the trigger", "projectContributors": None, "projectNotes": None}])
 
     def test_the_one_of_phpmyadmin(self):
         """It names the columns with each INSERT, writes the keys at the end, and a # is a remark too."""
@@ -75,38 +75,38 @@ class ReadingTests(SimpleTestCase):
             -- phpMyAdmin SQL Dump
             SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
             START TRANSACTION;
-            CREATE TABLE IF NOT EXISTS `made_up`.`projects` (`projectID` int(11) NOT NULL, `projectName` varchar(64), `projectPeople` text, `projectNotes` text) ENGINE=MyISAM;
+            CREATE TABLE IF NOT EXISTS `made_up`.`projects` (`projectID` int(11) NOT NULL, `projectName` varchar(64), `projectContributors` text, `projectNotes` text) ENGINE=MyISAM;
             # the rows
             INSERT INTO `made_up`.`projects` (`projectName`, `projectID`) VALUES
             ('One', 1), -- the first
             ('Two', 2);
             ALTER TABLE `projects` ADD PRIMARY KEY (`projectID`);
-            COMMIT;"""), "projects"), [{"projectID": number, "projectName": name, "projectPeople": None, "projectNotes": None} for number, name in ((1, "One"), (2, "Two"))])
+            COMMIT;"""), "projects"), [{"projectID": number, "projectName": name, "projectContributors": None, "projectNotes": None} for number, name in ((1, "One"), (2, "Two"))])
 
     def test_the_one_of_a_page_of_the_site(self):
         """Such a page writes all values as text, and "" for what is not filled in. The columns say what they are."""
         self.assertEqual(said(self.read("""
             CREATE TABLE things (number int(10) unsigned, size decimal(9,6), day date, words text);
-            CREATE TABLE projects (projectID int, projectName text, projectPeople date, projectNotes float);
+            CREATE TABLE projects (projectID int, projectName text, projectContributors date, projectNotes float);
             INSERT INTO projects VALUES ("1","Say \\"yes\\"","2020-01-02","29.650000");
             INSERT INTO projects VALUES ("","","","");
             INSERT INTO projects VALUES ("2 or 3","7","0000-00-00","-3");"""), "projects"), [
-                {"projectID": 1, "projectName": 'Say "yes"', "projectPeople": "2020-01-02", "projectNotes": 29.65},
-                {"projectID": None, "projectName": "", "projectPeople": None, "projectNotes": None},
-                {"projectID": "2 or 3", "projectName": "7", "projectPeople": "0000-00-00", "projectNotes": -3}])
+                {"projectID": 1, "projectName": 'Say "yes"', "projectContributors": "2020-01-02", "projectNotes": 29.65},
+                {"projectID": None, "projectName": "", "projectContributors": None, "projectNotes": None},
+                {"projectID": "2 or 3", "projectName": "7", "projectContributors": "0000-00-00", "projectNotes": -3}])
 
     def test_the_one_of_sqlite(self):
         r"""There a \ is a letter like all others."""
         self.assertEqual(said(self.read(r"""PRAGMA foreign_keys=OFF;
             BEGIN TRANSACTION;
-            CREATE TABLE projects (projectID INTEGER PRIMARY KEY, "projectName" TEXT, [projectPeople] TEXT, projectNotes);
+            CREATE TABLE projects (projectID INTEGER PRIMARY KEY, "projectName" TEXT, [projectContributors] TEXT, projectNotes);
             INSERT INTO projects VALUES(1,'C:\','it''s',NULL);
             INSERT INTO "projects" VALUES(2,'b',X'c3a9',1.5e-05);
             CREATE TABLE sqlite_sequence(name,seq);
             INSERT INTO sqlite_sequence VALUES('projects',2);
             COMMIT;"""), "projects"), [
-                {"projectID": 1, "projectName": "C:\\", "projectPeople": "it's", "projectNotes": None},
-                {"projectID": 2, "projectName": "b", "projectPeople": "\u00e9", "projectNotes": 1.5e-05}])
+                {"projectID": 1, "projectName": "C:\\", "projectContributors": "it's", "projectNotes": None},
+                {"projectID": 2, "projectName": "b", "projectContributors": "\u00e9", "projectNotes": 1.5e-05}])
 
     def test_the_ways_to_write_a_value(self):
         for written, value in (
@@ -130,10 +130,28 @@ class ReadingTests(SimpleTestCase):
         users = "CREATE TABLE users (id int, userID text, password text, email text, userFullName text); INSERT INTO users VALUES (1,'ab','secret-hash','made.up@example.org','Made Up');"
         copy = self.read(users + "CREATE TABLE logins (word text); INSERT INTO logins VALUES ('secret-word'), ('another');")
         self.assertEqual(said(copy, "users"), [{"id": 1, "userID": "ab", "userFullName": "Made Up"}])
-        self.assertEqual(said(copy, "logins"), [{"nothing": None}] * 2)   # only how many there are
+        self.assertEqual(self.more, {"new_columns": [], "other_tables": [["logins", 2]]})   # only how many there are
         everything = "\n".join(copy.iterdump())
         for secret in ("secret-hash", "made.up@example.org", "secret-word"):
             self.assertNotIn(secret, everything)
+
+    def test_what_we_do_not_know(self):
+        """It is told, so that nothing new at the lab goes unnoticed. Nothing of it is in the copy."""
+        copy = self.read("""CREATE TABLE zoo (a int); INSERT INTO zoo VALUES (1), (2); INSERT INTO other (a, b) VALUES (1, 2); CREATE TABLE empty_one (a int);
+            CREATE TABLE users (id int, `shoe size` int, userID text, password text); INSERT INTO users VALUES (1, 44, 'ab', 'x'), (2, 45, 'cd', 'y');
+            INSERT INTO projects (projectID, `new``one`, projectName) VALUES (3, 'secret', 'Survey');""")
+        self.assertEqual(self.more, {"new_columns": ["projects.new`one", "users.shoe size"], "other_tables": [["other", 1], ["zoo", 2]]})
+        self.assertEqual(said(copy, "users"), [{"id": 1, "userID": "ab"}, {"id": 2, "userID": "cd"}])
+        self.assertEqual(said(copy, "projects"), [{"projectID": 3, "projectName": "Survey"}])
+        self.assertEqual(loading.tables_in(copy), ["projects", "users"])
+
+    def test_a_name_that_wants_to_be_more(self):
+        """No name from the file is ever a part of what SQLite is told to do."""
+        names = ['x" (a); DROP TABLE projects; --', "x'); DROP TABLE projects; --", "projects; DROP TABLE projects"]
+        made = "".join(f"CREATE TABLE `{name}` (`{name}` int); INSERT INTO `{name}` (`{name}`) VALUES (1);" for name in names)
+        copy = self.read(f"CREATE TABLE projects (projectID int, {', '.join(f'`{name}` int' for name in names)}); INSERT INTO projects VALUES (1,2,3,4); {made}")
+        self.assertEqual((said(copy, "projects"), loading.tables_in(copy)), ([{"projectID": 1}], ["projects"]))
+        self.assertEqual(self.more, {"new_columns": [f"projects.{name}" for name in names], "other_tables": sorted([name, 1] for name in names)})
 
     def test_nothing_in_it_is_run(self):
         copy = self.read("""CREATE TABLE projects (projectName text); INSERT INTO projects VALUES ('here');
@@ -165,6 +183,8 @@ class ReadingTests(SimpleTestCase):
                 (f"{made} INSERT INTO projects VALUES (1);", "A row of the table projects has 1 values for 2 columns."),
                 (f"{made} INSERT INTO projects SELECT 1, 'one';", "The rows of the table projects are written in a way that cannot be read here."),
                 (f"{made} {made}", "The table projects is in the file twice. Please make a dump of only the lab's database."),
+                (f"{made} {made.replace('projects', 'PROJECTS')}", "The table projects is in the file twice."),
+                ("CREATE TABLE zoo (a int);" * 2, "The table zoo is in the file twice."),
                 ("INSERT INTO projects VALUES (1, 'one');", "The file does not say which columns the table projects has.")):
             with self.subTest(text):
                 self.assertUnreadable(text, problem)
