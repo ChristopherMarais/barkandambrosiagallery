@@ -345,11 +345,10 @@ class _New(Table):
     # What can be said about more than one row
 
     def look_together(self):
-        new = {row.line for vial in self.vials for row in vial.new}
         for vial in self.vials:
             number = "" if vial.number == NEXT else "pin" if vial.number is None else vial.number
             for row in vial.new:
-                if self.same_as.get(row.line) in new:
+                if row.line in self.same_as:
                     self.questions.add(Cell(row.line, VIAL, str(number)), f"Row {self.same_as[row.line]} says exactly the same.")
             self._look_at_species(vial)
         self._look_at_numbers()
@@ -399,7 +398,7 @@ class _New(Table):
                 there[tuple(its)] = f"vial {number}" if number else f"record {record}"
         for vial in self.vials:
             for row in vial.new if not vial.here else ():
-                if where := there.get(about.get(row.line)):
+                if (where := there.get(about.get(row.line))) and row.line not in self.same_as:
                     self.questions.add(row.of_beetle.get(GIVEN) or row.of_beetle[SPECIES], f"The same is in {where} already.")
 
     def look_for_corrections(self, made):

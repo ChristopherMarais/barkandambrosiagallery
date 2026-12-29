@@ -128,11 +128,11 @@ class WhatARowMakesTests(AddCase):
 
     def test_the_genus_in_a_column_of_its_own(self):
         for headings, row in (("genus,specificEpithet,country", "Fictus,minor,X"), ("Genus,Species,Country", "Fictus,minor,X"),
-                              ("genus,specificEpithet,scientificName,country", f"Fictus,minor,{MINOR},X")):
+                              ("genus,specificEpithet,scientificName,country", f"Fictus,minor,{MINOR},X"), ("genus,nameAsGiven,country", f"Fictus,{MINOR},X")):
             with self.subTest(headings):
                 load = self.save(self.table(row, headings=headings))
                 self.assertEqual(self.new(load)[0].current.taxon.scientific_name, MINOR)
-                self.assertEqual(bool(load.report["read_only"]), "scientificName" in headings)   # then nothing is made of them
+                self.assertEqual(bool(load.report["read_only"]), "Name" in headings or "nameAs" in headings)   # then nothing is made of them
                 undoing.undo(load.pk, self.by)
         load = self.save(self.table("Fictus,,X", headings="genus,specificEpithet,country"))
         self.assertEqual(self.new(load)[0].current.scientificName, "Fictus")
@@ -268,6 +268,11 @@ class IntoAVialTests(AddCase):
         self.assertEqual(load.report["left_out"], {"count": 2, "first": [[3, there.pk], [4, other.pk]]})
         self.assertEqual([(one.current.scientificName, one.individualCount) for one in self.new(load)], [("fictus MINOR", None), (MINOR, 4)])
 
+    def test_what_was_removed_is_not_in_it(self):
+        editing.remove(make_sample(12, species=MINOR, individualCount=3).pk, "Lost", self.by)
+        load = self.save(self.table(f"12,{MINOR},3,,,,,"))
+        self.assertEqual((len(self.new(load)), load.report["left_out"]["count"], load.report["look_at"]["count"]), (1, 0, 0))
+
 
 class TheSameFileAgainTests(AddCase):
     ROWS = (f",{ROW}", f",{ROW}", f"new 1,{MAJOR},2,,Freedonia,Old Mill,2018,", f"new 1,{MINOR},,,,,,", f"pin,{MINOR},,,,,,", f"70,{MINOR},5,,,,,")
@@ -285,7 +290,20 @@ class TheSameFileAgainTests(AddCase):
         self.save(self.table(*self.ROWS))
         load = self.save(self.table(*self.ROWS, f",{ROW}", f",{MAJOR},9,,,,,"))
         self.assertEqual((load.report["left_out"]["count"], load.report["samples"], load.report["questions"]), (6, 2, []))
-        self.assertEqual(self.where(load, "look_at").get("Row 2 says exactly the same."), None)   # that one is not new
+        self.assertEqual(self.where(load, "look_at"), {"Row 2 says exactly the same.": [8], "This is still empty.": [9]})
+
+    def test_the_same_once_more_in_a_vial(self):
+        make_sample(12, species=MAJOR)
+        self.save(self.table(f"12,{MINOR},3,,,,,"))
+        load = self.save(self.table(f"12,{MINOR},3,,,,,", f"12,{MINOR},3,,,,,"))
+        self.assertEqual((load.report["left_out"]["count"], load.report["samples"], self.where(load, "look_at")), (1, 1, {"Row 2 says exactly the same.": [3]}))
+
+    def test_what_was_saved_in_another_vial_can_be_new_in_this_one(self):
+        make_sample(12, species=MAJOR)
+        [first] = self.new(self.save(self.table(f",{MINOR},3,,,,,")))
+        self.assertNotEqual(first.vial.number, 12)
+        load = self.save(self.table(f"12,{MINOR},3,,,,,"), new="new")
+        self.assertEqual((load.report["left_out"]["count"], [one.vial.number for one in self.new(load)]), (0, [12]))
 
     def test_in_another_order_and_written_another_way(self):
         self.save(self.table(*self.ROWS))
@@ -308,6 +326,12 @@ class TheSameFileAgainTests(AddCase):
                          [("Vial number", "new", f"Other rows of this vial are saved already, as vial {number}. Write that number here.", [number])])
         load = self.save(self.table(*self.ROWS, f"{number},{MINOR},9,,,,,"))
         self.assertEqual([one.vial.number for one in self.new(load)], [number])
+
+    def test_a_row_below_it_that_writes_it_another_way(self):
+        """The first row about a vial counts, so what people add below it makes no other vial of it."""
+        [first] = self.new(self.save(self.table(f"new 1,{MINOR},1,,United States,,,")))
+        self.assertEqual(self.wrong(f"new 1,{MINOR},1,,United States,,,", f"new 1,{MAJOR},1,,USA,,,"),
+                         [("Vial number", "new", f"Other rows of this vial are saved already, as vial {first.vial.number}. Write that number here.", [first.vial.number])])
 
     def test_a_beetle_more_on_a_pin(self):
         [sample] = self.new(self.save(self.table(f"pin 1,{MINOR},1,,,,,")))
@@ -348,9 +372,17 @@ class CorrectedInTheFileTests(AddCase):
         corrected = [row.replace("2017-06-14", "2018-06-14") for row in rows]
         self.assertEqual(self.ask(self.check(self.table(*corrected))), [("new", 6, [["record", one.pk] for one in self.new(before)[:5]])])
         self.assertEqual(self.ask(self.check(self.table(*corrected), name="other.csv")), [])
+        for place, asked in (("New Mill,2018-06-14,", 1), ("New Mill,2018-06-14,Somebody", 0)):   # a third field is different: that is something else
+            self.assertEqual(len(self.ask(self.check(self.table(*(row.replace("Old Mill,2017-06-14,", place) for row in rows))))), asked)
         self.assertEqual(self.ask(self.check(self.table(*(f",{MAJOR},{count},,X,Y,2019-06-14," for count in range(1, 7))))), [])   # other beetles
         Load.objects.filter(pk=before.pk).update(state_since=timezone.now() - timedelta(days=3))
         self.assertEqual(self.ask(self.check(self.table(*corrected))), [])
+
+    def test_a_few_that_are_alike_are_no_correction(self):
+        """The next catches from the same place can have a beetle that is like one of last time."""
+        self.save(self.table(f",{MINOR},1,,Freedonia,Old Mill,2017-06-14,"))
+        for rows, asked in ((1, 1), (2, 1), (3, 0)):
+            self.assertEqual(len(self.ask(self.check(self.table(*(f",{MINOR},1,,Freedonia,Old Mill,2018-06-{day},Somebody" for day in range(11, 11 + rows)))))), asked)
 
     def test_not_when_the_first_table_is_undone(self):
         before = self.save(self.table(f",{ROW}", f",{MAJOR},2,,,,,"))
@@ -457,6 +489,8 @@ class WorthALookTests(AddCase):
         said = {one["column"].split(" (")[0]: (one["where"], one["instead"]) for one in load.report["look_at"]["first"] if one["why"] == "This is still empty."}
         self.assertEqual(said, {name: ([["row", 2]], instead) for name, instead in (
             ("Country", []), ("Collected on", []), ("Collected by", []), ("Species", []), ("Number of beetles", [2]))})
+        load, _ = self.look(f"{MINOR},1", headings="nameAsGiven,individualCount")
+        self.assertEqual([one["column"].split(" (")[0] for one in load.report["look_at"]["first"]], ["Country", "Collected on", "Collected by"])   # the species is said
 
     def test_what_a_form_asks(self):
         make_sample(1, country="Norway")
@@ -464,6 +498,13 @@ class WorthALookTests(AddCase):
         self.assertEqual(said["This name is not in our species list."], [2])
         self.assertEqual(said["We do not know this country."], [2])
         self.assertEqual(said["More than 500 in one vial is rare."], [2])
+
+    def test_identified_before_it_was_collected(self):
+        make_sample(12, species=MAJOR, eventDate="2018")
+        _, said = self.look(f",{MINOR},2017-06-14,2016", f"12,{MINOR},,2017", f",{MINOR},2017-06-14,2017-07", f"12,{MINOR},,2018",
+                            headings="vialNumber,scientificName,eventDate,dateIdentified")
+        self.assertEqual({why: rows for why, rows in said.items() if "before" in why},
+                         {"That is before it was collected: 14 Jun 2017.": [2], "That is before it was collected: 2018.": [3]})
 
     def test_a_name_that_is_not_in_our_list_is_told_once(self):
         """After that it waits for a decision (name_views.py), unless no sample has it any more."""
@@ -483,15 +524,19 @@ class WorthALookTests(AddCase):
         self.assertEqual((said["This species is in the vial twice."], said["This species is in the vial already."]), ([3], [4]))
 
     def test_the_same_beetle_from_the_same_event(self):
-        make_sample(12, species=MINOR, individualCount=1, sex="1 f", country="Freedonia", locality="Old Mill", eventDate="2017-06-14", recordedBy="Doe, Jane")
+        there = make_sample(12, species=MINOR, individualCount=1, sex="1 f", country="Freedonia", locality="Old Mill", eventDate="2017-06-14", recordedBy="Doe, Jane")
         Identification.objects.update(name=Name.objects.create(name=MINOR))
         _, said = self.look(f",{ROW}", f",{ROW.replace(',1,', ',2,')}")
         self.assertEqual(said["The same is in vial 12 already."], [2])
+        _, said = self.look(f",{ROW.replace(',1,', ',2,')},a", f",{ROW.replace(',1,', ',2,')},b", headings=f"{HEADINGS},occurrenceRemarks")
+        self.assertEqual([why for why in said if "already" in why], [])   # two vials from one event often say the same, and these are both new
+        editing.remove(there.pk, "Lost", self.by)
+        self.assertNotIn("The same is in vial 12 already.", self.look(f",{ROW}")[1])
 
     def test_numbers(self):
         make_sample(40)
-        _, said = self.look("41,1", "45,2", "445,3", "446,4", headings="vialNumber,individualCount")
-        self.assertEqual([(why, where) for why, where in said.items() if "number before" in why], [("The number before it is 45.", [4])])
+        _, said = self.look("41,1", "45,2", "145,3", "246,4", "247,5", headings="vialNumber,individualCount")
+        self.assertEqual([(why, where) for why, where in said.items() if "number before" in why], [("The number before it is 145.", [5])])
 
     def test_a_number_that_was_on_another_vial(self):
         there = make_sample(40)
@@ -513,11 +558,20 @@ class WorthALookTests(AddCase):
         dragged = {one["column"].split(" (")[0]: (one["text"], one["count"], [line for _, line in one["where"]]) for one in load.report["look_at"]["first"] if "goes up by one" in one["why"]}
         self.assertEqual(dragged, {"Sex": ("1 f … 3 f", 3, [2, 3, 4]), "Place": ("Plot 1 … Plot 3", 3, [2, 3, 4])})
 
+    def test_what_only_looks_like_that(self):
+        """People do count their catches, and the rows of a cell that is dragged down are directly under each other."""
+        _, said = self.look("1,F 1,Plot 1", "1,F 2,", "1,F 3,Plot 2", "1,F 4,Plot 3", headings="individualCount,fieldNumber,locality")
+        self.assertEqual([why for why in said if "goes up by one" in why], [])
+
     def test_a_word_that_is_written_another_way_than_in_the_other_rows(self):
         rows = [f",{count},Old Mill,Freedonia" for count in range(1, 5)]
         load, _ = self.look(*rows, ",9,Old Mil,Freedonia", headings="vialNumber,individualCount,locality,country")
         self.assertIn(("Place", "Old Mil", "Other rows say it another way."), self.remarks(load, "look_at"))
         self.assertIn(["Old Mill"], [one["instead"] for one in load.report["look_at"]["first"]])
+        for number in range(3):   # when it is here already, the form asks about it
+            make_sample(number + 1, country="Freedonia", locality="Old Mill")
+        load, _ = self.look(*rows, ",9,Old Mil,Freedonia", headings="vialNumber,individualCount,locality,country")
+        self.assertEqual([why for column, _, why in self.remarks(load, "look_at") if column == "Place"], ["Others wrote it another way."])
 
 
 class UndoTests(AddCase):
@@ -578,6 +632,13 @@ class UndoTests(AddCase):
         editing.move(first.pk, second.vial.number, self.other)
         said = undoing.undo(load.pk, self.by)
         self.assertEqual((said["vials"], said["beetles"], said["stays"]["first"]), (0, 0, [["vial", second.vial.number]]))
+
+
+    def test_a_beetle_in_the_vial_that_no_update_is_about(self):
+        [first] = self.new(self.save(self.table(f",{MINOR},1,,,,,")))
+        Sample.objects.create(vial=first.vial)
+        self.assertEqual(undoing.undo(Load.objects.get().pk, self.by)["stays"]["first"], [["vial", first.vial.number]])
+        self.assertEqual(Sample.objects.count(), 2)
 
 
 class ManyTests(AddCase):
