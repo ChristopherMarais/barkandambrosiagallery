@@ -74,6 +74,7 @@ jobs:
           host: ${{ secrets.SERVER_IP }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
+          command_timeout: 60m   # (10 minutes when this is left out: too short for a slow build, or for a rollback)
           script: |
             # The live site keeps running on the old version until the new one has been built, checked and migrated.
             # Any failing step stops the deploy (set -e) before the live site is touched; a failed health check
@@ -120,12 +121,13 @@ jobs:
 
             # 6. Health check: the public home page (which reads the database) must answer 200 within two minutes.
             #    The public address, not localhost, so ALLOWED_HOSTS and the proxy in front are checked too.
+            #    (A try gets 10 seconds: a page that hangs could otherwise hold up the rollback for over half an hour.)
             SITE=$(grep -E '^SITE_URL=' .env.prod | cut -d= -f2- | tr -d '"' || true)
             SITE=${SITE:-https://barkandambrosiagallery.org}
             healthy=0
             code=none
             for i in $(seq 1 24); do
-              code=$(curl -s -o /dev/null -w "%{http_code}" "$SITE/" || true)
+              code=$(curl -s -o /dev/null -w "%{http_code}" "$SITE/" --max-time 10 || true)
               if [ "$code" = "200" ]; then healthy=1; break; fi
               sleep 5
             done
