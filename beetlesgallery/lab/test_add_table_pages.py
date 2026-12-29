@@ -223,11 +223,13 @@ class FromTableToVialsTests(AddPageCase):
         self.assertContains(page, f'<input type="hidden" name="table" value="{load.pk}">')
         out = io.BytesIO(b"".join(self.client.get(reverse("samples_table") + f"?table={load.pk}").streaming_content))
         self.assertEqual({row[1] for row in openpyxl.load_workbook(out)["Samples"].iter_rows(min_row=2, values_only=True)}, {*new})
+        editing.add(editing.new_beetle(new[0]), {"individualCount": (None, 9)}, self.user)   # somebody puts another one in the new vial
+        self.assertEqual({int(one) for one in re.findall(r'data-record="(\d+)"', self.client.get(address).content.decode())}, {*new})
         # Who adds nothing is not told what others upload: for them the filter is not there
         self.client.force_login(person("reader", SAMPLES_BROWSE, SAMPLES_PRIVATE))
         page = self.client.get(address)
         self.assertNotContains(page, "catches.csv")
-        self.assertEqual({int(one) for one in re.findall(r'data-record="(\d+)"', page.content.decode())}, {first.pk, *new})
+        self.assertEqual({int(one) for one in re.findall(r'data-record="(\d+)"', page.content.decode())}, {first.pk, *new, Sample.objects.last().pk})
 
     def test_the_samples_that_a_table_edited_in_browse(self):
         first, second, _ = (make_sample(number, country="Norwya") for number in (12, 13, 14))
@@ -238,6 +240,7 @@ class FromTableToVialsTests(AddPageCase):
         page = self.client.get(reverse("samples") + f"?table={Load.objects.get().pk}")
         self.assertEqual(self.part(page, "samples-found"), "3 samples in 2 vials")
         copy = Load.objects.create(kind=Load.Kind.COPY, file_name="lab.sql", state=State.LOADED)
+        Update.objects.create(load=copy, table=Update.BEETLE, number=first.pk, kind=Update.Kind.UPDATED)
         page = self.client.get(reverse("samples") + f"?table={copy.pk}")   # a copy of the lab's database is no table
         self.assertNotContains(page, "lab.sql")
         self.assertContains(page, 'data-testid="samples-none"')
