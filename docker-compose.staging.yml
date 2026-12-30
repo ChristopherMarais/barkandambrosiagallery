@@ -24,6 +24,8 @@ services:
 
   db:
     image: postgres:15
+    # As in docker-compose.prod.yml: with Docker's 64 MB, a few big pages at once fail right after a deploy
+    shm_size: 1g
     restart: always
     volumes:
       - /opt/barkandambrosia_staging/postgres:/var/lib/postgresql/data
