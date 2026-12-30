@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from beetlesgallery.beetles_app import game
-from beetlesgallery.beetles_app.models import GameAnswer, GameRound
+from beetlesgallery.beetles_app.models import Beetles, GameAnswer, GameRound
 from beetlesgallery.beetles_app.test_game import AFFINIS
 from beetlesgallery.beetles_app.test_game_answer_review import ReviewCase
 
@@ -62,9 +62,9 @@ class RuleOfThreeTests(SeenAgainCase):
         type(dorsal).objects.filter(pk__in=[dorsal.pk, lateral.pk]).update(depicts_specimen="SPEC-1")
         self.shown(dorsal, minutes_ago=600)
         self.shown(lateral, minutes_ago=60)   # the second time this specimen is shown: 3 hours
-        shown = game.reveals(self.user)
+        shown = game.showings(self.user, [dorsal.id, lateral.id])
         self.assertEqual((shown[dorsal.id]["seen"], shown[lateral.id]["seen"]), (2, 2))
-        self.assertTrue({dorsal.id, lateral.id} <= game.held_back_ids(self.user))
+        self.assertEqual(set(Beetles.objects.filter(game.among(game.held_back_ids(self.user)))), {dorsal, lateral})
 
     def test_comes_back_in_another_game_first(self):
         here, elsewhere = self.roi(self.t_affinis), self.roi(self.t_affinis)

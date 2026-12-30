@@ -528,8 +528,14 @@ None of this changes what a player sees or how the game plays; it changes when a
   per batch.
 - **Batches for the other games are built on the heavy worker** (`warm_game_batches_task`), the game played now
   first. They are only a head start; on the quick worker they held up the batches a player was waiting on.
-- **A batch of grids reads its beetles once** (`game._Pool`, the open pool's ids in `_Grids.open_ids`) and answers the
-  grids' questions in memory, by the same tests and the same random walk as the queries they replace.
+- **A batch reads the beetles its grids choose from once** (`game._Pools`, for both grid games and both goes at growing
+  a batch: `game.shared_pools`) and answers the grids' questions in memory (`game._Pool`), by the same tests and the same
+  random walk as the queries they replace.
+- **What a player was shown is kept per specimen, not per photo** (`game.Specimen`, which `game.among` turns into a
+  condition), and asked in one query that goes from the player's answers to the beetles in them (`game.SHOWN`: `reveals`,
+  `was_shown`, `seen_recently_ids`). A specimen can have hundreds of photos, and lists of them took most of an answer's time.
+- **The links of the names on a review** come from the rows that can hold them (`taxon_links.resolve_rank_urls`), not from
+  a read of the whole species list.
 - **Back draws from the crops.** The review names the crops the feed showed (`small`, `large`, `sharp_on_zoom`), so
   Back draws them like the feed instead of downloading the whole photos.
 - **Timing lines reach the server log** (`LOGGING` in settings: one line per feed request; `LOG_GAME_TIMINGS=0`

@@ -12,6 +12,7 @@ import math
 import random
 import uuid
 from collections import Counter, defaultdict
+from functools import cache as remembered
 from types import SimpleNamespace
 
 from django.core.cache import cache
@@ -20,16 +21,16 @@ from django.db.models import (
     BigIntegerField,
     Case,
     Count,
-    Exists,
     ExpressionWrapper,
     F,
     FloatField,
     IntegerField,
-    OuterRef,
     Q,
+    TextField,
     Value,
     When,
 )
+from django.db.models.functions import Cast
 from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 from django.urls import reverse
@@ -58,6 +59,7 @@ AVAILABLE_LOCATE_CACHE_KEY = "morph_game:available_locate:v2"
 AVAILABLE_TTL = 300
 ELIGIBLE_POOL_CACHE_KEY = "morph_game:eligible:v3"
 ELIGIBLE_POOL_TTL = 300
+FIRST_PHOTOS = 1000          # Photos that available() looks at before it asks for the whole pool
 NOT_VISIBLE_CACHE_KEY = "morph_game:not_visible:v1"
 NOT_VISIBLE_TTL = 60
 TARGET_SPECIES_BATCH = 36    # Target species hydrated per sampling round (~80-110 ROIs)
@@ -117,14 +119,13 @@ _PLAYER_CHECK_RIGHT_Q = game.ANSWERED_RIGHT | Q(points__points__gt=0)
 _ACC_SCALE = 10000
 
 
-def _player_check_subquery(*, min_checks, min_accuracy=None, max_accuracy_lt=None):
+def _checked_by_players(*, min_checks, min_accuracy=None, max_accuracy_lt=None):
     """
-    Correlated subquery on non-skipped, non-held Beetle Detective check GameAnswers for ``OuterRef("pk")``
-    requiring at least ``min_checks`` answers and matching the requested accuracy bound.
+    The ids of ROIs with at least ``min_checks`` non-skipped, non-held Beetle Detective check GameAnswers that match
+    the requested accuracy bound, for ``pk__in``.
     """
     qs = (
         GameAnswer.objects.filter(
-            roi_id=OuterRef("pk"),
             is_check=True,
             skipped=False,
             score_hold=False,
@@ -149,7 +150,7 @@ def _player_check_subquery(*, min_checks, min_accuracy=None, max_accuracy_lt=Non
         qs = qs.annotate(
             n_bad_scaled=ExpressionWrapper(F("n_checks") * Value(thresh), output_field=BigIntegerField()),
         ).filter(n_right_scaled__lt=F("n_bad_scaled"))
-    return qs
+    return qs.values("roi_id")
 
 
 def _repeatedly_not_visible_ids():
@@ -207,6 +208,8 @@ def _eligible_beetles_qs(*, annotate_quality=False, exclude_not_visible=True):
       (A) curator-validated bbox or accepted LabelReview,
       (B) ModelPrediction confidence >= MORPH_MIN_AI_CONFIDENCE (default 0.75), or
       (C) Beetle Detective player accuracy >= MORPH_MIN_PLAYER_ACCURACY across >= MORPH_MIN_PLAYER_CHECKS checks.
+    Each of these is a list of ids (``pk__in``) that the database reads once. With an Exists() it looks again for every
+    photo, and somebody who opens the game waits for that.
     """
     min_crop_px = int(game.game_setting("MORPH_MIN_CROP_PX", 160))
     min_ai_conf = float(game.game_setting("MORPH_MIN_AI_CONFIDENCE", 0.75))
@@ -215,18 +218,11 @@ def _eligible_beetles_qs(*, annotate_quality=False, exclude_not_visible=True):
     bad_player_checks = int(game.game_setting("MORPH_BAD_PLAYER_MIN_CHECKS", 4))
     bad_player_acc = float(game.game_setting("MORPH_BAD_PLAYER_MAX_ACCURACY", 0.30))
 
-    has_accepted_review = Exists(
-        LabelReview.objects.filter(roi_id=OuterRef("pk"), decision=LabelReview.Decision.ACCEPTED)
-    )
-    proof_ai = Exists(
-        ModelPrediction.objects.filter(roi_id=OuterRef("pk"), confidence__gte=min_ai_conf)
-    )
-    proof_players = Exists(
-        _player_check_subquery(min_checks=min_player_checks, min_accuracy=min_player_acc)
-    )
-    bad_players = Exists(
-        _player_check_subquery(min_checks=bad_player_checks, max_accuracy_lt=bad_player_acc)
-    )
+    has_accepted_review = Q(pk__in=LabelReview.objects.filter(decision=LabelReview.Decision.ACCEPTED).values("roi_id"))
+    proof_ai = Q(pk__in=ModelPrediction.objects.filter(confidence__gte=min_ai_conf).values("roi_id"))
+    proof_players = Q(pk__in=_checked_by_players(min_checks=min_player_checks, min_accuracy=min_player_acc))
+    bad_players = Q(pk__in=_checked_by_players(min_checks=bad_player_checks, max_accuracy_lt=bad_player_acc))
+    reported = Q(pk__in=Beetles.objects.filter(game.reported()).values("pk"))
 
     qs = (
         Beetles.objects.filter(
@@ -242,7 +238,7 @@ def _eligible_beetles_qs(*, annotate_quality=False, exclude_not_visible=True):
         .filter(~Q(aspect__icontains="label"))
         .exclude(depicts_valid_name_id__isnull=True)
         .exclude(depicts_valid_name_id="")
-        .filter(~game.reported())
+        .filter(~reported)
         .filter(~bad_players)
         .filter(Q(bbox_is_validated=True) | has_accepted_review | proof_ai | proof_players)
     )
@@ -345,15 +341,15 @@ def _eligible_pool():
         by_sp = defaultdict(list)
         rows = (
             _eligible_beetles_qs(annotate_quality=True, exclude_not_visible=False)
-            .values_list("id", "depicts_valid_name_id", "morph_proof_count", "aspect", "specimen_sex")
+            .annotate(id_text=Cast("id", TextField()))
+            .values_list("id_text", "depicts_valid_name_id", "morph_proof_count", "aspect", "specimen_sex")
         )
+        orientation, sex = remembered(rules.canonical_orientation), remembered(rules.canonical_sex)   # many photos, few texts
         for bid, sp_id, proofs, aspect, specimen_sex in rows:
-            by_sp[sp_id].append(
-                (str(bid), int(proofs or 0), rules.canonical_orientation(aspect), rules.canonical_sex(specimen_sex))
-            )
+            by_sp[sp_id].append((bid, int(proofs or 0), orientation(aspect), sex(specimen_sex)))
         for entries in by_sp.values():
             entries.sort(key=lambda entry: (-entry[1], entry[0]))
-        raw_pool = dict(by_sp)
+        raw_pool = dict(sorted(by_sp.items()))   # the database gives them in another order each time
         cache.set(ELIGIBLE_POOL_CACHE_KEY, raw_pool, ELIGIBLE_POOL_TTL)
 
     bad_nv = {str(u) for u in _repeatedly_not_visible_ids()}
@@ -435,19 +431,32 @@ def available(submode=""):
     non-negated morphology character-state fact and a high-quality eligible specimen photo whose
     known orientation does not hide that body part.
     When ``submode="locate"`` (Morphology Map), additionally requires ``rules.is_pinnable_part()``.
+
+    The page of the game asks this before it opens. So it looks at some photos first, and nearly always one of those
+    will do: only when none does, it asks for the whole pool, which takes longer.
     """
     sub = rules.canonical_submode(submode)
     cache_key = AVAILABLE_LOCATE_CACHE_KEY if sub == "locate" else AVAILABLE_CACHE_KEY
     cached = cache.get(cache_key)
     if cached is not None:
         return bool(cached)
-    pool = _eligible_pool()
-    species_ids = list(pool.keys())
-    if not species_ids:
-        cache.set(cache_key, False, AVAILABLE_TTL)
-        return False
-    subjects = [f"species:{sid}" for sid in species_ids]
-    found = False
+    found = _has_a_question(_first_photos(), sub) or _has_a_question(_eligible_pool(), sub)
+    cache.set(cache_key, found, AVAILABLE_TTL)
+    return found
+
+
+def _first_photos():
+    """The first photos that the database comes across, in the form of ``_eligible_pool()``."""
+    by_sp = defaultdict(list)
+    rows = _eligible_beetles_qs().values_list("depicts_valid_name_id", "aspect", "specimen_sex")[:FIRST_PHOTOS]
+    for sp_id, aspect, specimen_sex in rows:
+        by_sp[sp_id].append(("", 0, rules.canonical_orientation(aspect), rules.canonical_sex(specimen_sex)))
+    return by_sp
+
+
+def _has_a_question(pool, sub):
+    """Whether there is something to ask about one of these photos (see ``available()``)."""
+    subjects = [f"species:{sid}" for sid in pool]
     for start in range(0, len(subjects), 500):
         batch = subjects[start:start + 500]
         rows = (
@@ -477,12 +486,8 @@ def available(submode=""):
                 and not rules.sex_conflicts(entry[3] if len(entry) > 3 else "", sx)
                 for entry in pool.get(sp_id, ())
             ):
-                found = True
-                break
-        if found:
-            break
-    cache.set(cache_key, found, AVAILABLE_TTL)
-    return found
+                return True
+    return False
 
 
 def _group_species_ids(group):
