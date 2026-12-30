@@ -19,6 +19,7 @@ services:
   db:
     image: postgres:15
     command: postgres -c shared_buffers=512MB -c work_mem=64MB -c effective_cache_size=2GB
+    shm_size: 1g   # why: docker-compose.prod.yml
     volumes:
       - postgres_data:/var/lib/postgresql/data
     environment:
