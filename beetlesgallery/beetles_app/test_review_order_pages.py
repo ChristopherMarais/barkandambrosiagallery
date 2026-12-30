@@ -1,9 +1,12 @@
 """"Most useful first" on Multi-validate and Annotate: the order, the filter "Why review it" and the reason on each image."""
+import re
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 
-from beetlesgallery.beetles_app import areas, bulk_validate, review_order
-from beetlesgallery.beetles_app.models import AreaGrant, ImageAsset
+from beetlesgallery.beetles_app import areas, review_order
+from beetlesgallery.beetles_app.models import AreaGrant, ImageAsset, ReviewOrder
 from beetlesgallery.beetles_app.test_review_order import SiteCase, fact
 
 FEED = "/api/v1/beetles/images-with-annotations/"
@@ -33,9 +36,36 @@ class MultiValidateTests(ReviewCase):
     def test_the_order(self):
         self.assertEqual(self.listed(sort="most_useful"), [self.gap.pk, self.pest.pk, self.common.pk])
 
-    def test_newest_stays_the_first_choice(self):
-        self.assertEqual(bulk_validate.DEFAULT_SORT, "newest")
+    def test_the_page_opens_with_it(self):
+        ImageAsset.objects.filter(pk=self.pest.pk).update(created_at=self.gap.created_at - timedelta(days=1))
+        useful = [self.gap.pk, self.pest.pk, self.common.pk]
+        self.assertEqual(self.listed(), useful)
+        self.assertEqual(self.listed(sort="nonsense"), useful)
+        self.assertEqual(self.listed(sort="newest"), [self.common.pk, self.gap.pk, self.pest.pk])
+        self.assertEqual(self.listed(sort="oldest"), [self.pest.pk, self.gap.pk, self.common.pk])
+        page = self.client.get(reverse("bulk_validate"))
+        self.assertContains(page, '<option value="most_useful" selected>Most useful first</option>', html=True)
+        self.assertContains(page, '<option value="newest">Newest added</option>', html=True)
+
+    def test_before_the_first_night_it_opens_with_the_newest(self):
+        ReviewOrder.objects.all().delete()
         self.assertEqual(self.listed(), [self.common.pk, self.pest.pk, self.gap.pk])
+
+    def test_the_address_names_only_another_order(self):
+        """The order the page opens with is left out by its script and by "Clear all"; one that was chosen stays."""
+        page = self.client.get(reverse("bulk_validate")).content.decode()
+        self.assertIn('data-default-sort="most_useful"', page)
+        script = page[page.index("const DEFAULT_SORT = (rootSection && rootSection.getAttribute('data-default-sort'))"):]
+        self.assertIn("if (key === 'sort' && val === DEFAULT_SORT) return;", script)
+        self.assertIn("const targetSort = sp.get('sort') || DEFAULT_SORT;", script)
+        self.assertIn("sortSelect.value = hasSort ? targetSort : DEFAULT_SORT;", script)
+        self.assertNotIn("newest", script)
+
+        def clear_all(**params):
+            return re.search(r'<a href="([^"]*)"[^>]*>&times; Clear all</a>', self.page(why="pest", **params).content.decode())[1]
+        self.assertEqual(clear_all(), reverse("bulk_validate"))
+        self.assertEqual(clear_all(sort="most_useful"), reverse("bulk_validate"))
+        self.assertEqual(clear_all(sort="newest"), reverse("bulk_validate") + "?sort=newest")
 
     def test_an_image_that_came_after_the_last_night_is_at_the_end(self):
         late = self.beetle(self.betus, aspect="dorsal").image_asset
@@ -67,9 +97,6 @@ class MultiValidateTests(ReviewCase):
         for text in ("No validated photo of this genus yet", "Pest: no validated photo yet", "1 validated specimen so far"):
             self.assertEqual(html.count(text), 1)
         self.assertEqual(html.count('data-testid="bulk-why"'), 3)
-
-    def test_the_order_is_one_of_the_choices(self):
-        self.assertContains(self.client.get(reverse("bulk_validate")), '<option value="most_useful">Most useful first</option>', html=True)
 
     def test_an_image_whose_species_only_the_ai_names_comes_last_and_says_nothing(self):
         """Validated here it would stay "Alphus sp. undetermined", so it is for Annotate, where somebody can name it."""

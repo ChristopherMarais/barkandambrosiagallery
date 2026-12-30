@@ -86,7 +86,7 @@ SORT_CHOICES = (
     ("least_boxes", "Least ROIs first"),
     ("filename_asc", "File name A\u2013Z"),
 )
-DEFAULT_SORT = "newest"
+DEFAULT_SORT = review_order.SORT   # the page opens with it, and its address names only another one
 SORT_KEYS = {key for key, _ in SORT_CHOICES}
 
 FACET_FILTERS = (
@@ -1455,6 +1455,7 @@ def bulk_validate(request):
         "why_choices": review_order.WHY_CHOICES,
         "sort": sort,
         "sort_choices": SORT_CHOICES,
+        "default_sort": DEFAULT_SORT,
         "active_filter_count": drawer_filter_count,
         "active_pills": active_pills,
         "has_active_filters": has_active_filters,
