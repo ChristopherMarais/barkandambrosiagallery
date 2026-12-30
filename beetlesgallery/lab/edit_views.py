@@ -50,11 +50,13 @@ def edit(request, number, form_class, title, about):
         page = {"form": form, "title": words(title, form, its), "back": links.page_of(sample) if sample else reverse("samples"), "vial": vial,
                 "this_beetle": this_beetle, "like": is_new and its["vial"], "not_public": sample and not is_new and shown.not_public(sample.vial),
                 "about": "" if form.stopped else words(about, form, its)}
-        if form.help_after:   # beside the species
-            box, said = (form["scientificName"].value() or "").replace("\0", ""), form.said
-            page |= {"tools": elsewhere.tools(request.user, this_beetle, form.vial),
-                     "about_species": elsewhere.of_a_name(box, request.user, said.taxon if box == said.scientificName else None)}
         return page
+
+    def beside_the_species(form, this_beetle):
+        """Only for a page that is shown: to count the images of a large group takes many times longer than to save something."""
+        box, said = (form["scientificName"].value() or "").replace("\0", ""), form.said
+        return {"tools": elsewhere.tools(request.user, this_beetle, form.vial),
+                "about_species": elsewhere.of_a_name(box, request.user, said.taxon if box == said.scientificName else None)}
 
     def next_page(form):
         """What they want to do after this. A pin or a slide has no place for another beetle."""
@@ -91,6 +93,8 @@ def edit(request, number, form_class, title, about):
     if page["form"].stopped and not (request.method == "POST" and form_class.can_wait):
         messages.error(request, page["form"].stopped)
         return redirect(page["back"])
+    if page["form"].help_after:
+        page |= beside_the_species(page["form"], page["this_beetle"])
     return render(request, "lab/edit.html", page)
 
 
