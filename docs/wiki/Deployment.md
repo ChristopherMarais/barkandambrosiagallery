@@ -59,7 +59,9 @@ Services:
 ## Scheduled workflows
 
 They all run against the server:
-- **Dropbox Backup** (`backup.yaml`): dumps the database to `db_backup/`, then copies the data folder to Dropbox.
+- **Dropbox Backup** (`backup.yaml`): dumps the database to `db_backup/` and copies it to Dropbox, then the
+  rest of the data folder: every Sunday without the images, on the 1st of the month with them. It leaves out the crops and previews,
+  which the site makes again. It goes red when something did not arrive, also when the last copy of the images did not finish.
   On the 1st of the month it copies everything; on other days it skips the images.
 - **Access reminders** and **game scores**: run their management commands in the web container.
 
