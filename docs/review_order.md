@@ -5,8 +5,8 @@ Multi-validate and Annotate can list images **most useful first** ("Sort by"), s
 that order, and the game asks players about some of its beetles. The code is `beetles_app/review_order.py` (the rule),
 `beetles_app/review_coverage.py` (the page) and `beetles_app/game_useful.py` (the game).
 
-It only puts images in order. It never names, boxes or validates anything, and "Newest added" stays the first choice on
-both pages.
+It only puts images in order. It never names, boxes or validates anything. Multi-validate opens with it (`DEFAULT_SORT` in
+`bulk_validate.py`). Annotate opens with "Newest added", because people look there for what they just uploaded.
 
 ## The goal
 
@@ -62,6 +62,7 @@ other species, so step 2 has a limit.
 - In the background after a superuser added or removed a pest, or pressed "Work it out now" on Images -> Coverage.
 - After the first deploy the table is empty until the first night, or until a superuser presses that button. Until then
   "Most useful first" lists the newest images first.
+- An image that came after the last night has no place yet and is listed last. "Newest added" shows it at once.
 
 The order is kept in the table `review_order`, one row per image. It holds nothing that cannot be worked out again. During
 the day:

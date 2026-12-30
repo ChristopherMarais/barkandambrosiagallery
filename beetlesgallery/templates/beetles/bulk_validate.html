@@ -138,6 +138,7 @@
 <section id="bulk"
          data-base-url="{% url 'bulk_validate' %}"
          data-filters-url="{% url 'bulk_validate_filters' %}"
+         data-default-sort="{{ default_sort }}"
          data-shell-mode="{% if shell_mode %}1{% else %}0{% endif %}"
          data-cache-ver="{{ bulk_cache_ver }}">
   <div class="page-title-row mb-2">
@@ -165,7 +166,7 @@
         </div>
         <div>
           <dt>Most useful first</dt>
-          <dd>Choose it under <strong>Sort by</strong> to see the images that teach IBBI-AI and fill our gaps the most: first one image for each genus without a validated photo, then pests, then the species with the fewest validated photos. Each card says why. The order is worked out every night.</dd>
+          <dd>The list opens with the images that teach IBBI-AI and fill our gaps the most: first one image for each genus without a validated photo, then pests, then the species with the fewest validated photos. Each card says why. The order is worked out every night, so for photos added today choose <strong>Newest added</strong> under <strong>Sort by</strong>.</dd>
         </div>
         <div>
           <dt>Filters &amp; sorting</dt>
@@ -393,6 +394,7 @@
     const rootSection = document.getElementById('bulk');
     const BASE_URL = (rootSection && rootSection.getAttribute('data-base-url')) || '/tools/bulk-validate/';
     const FILTERS_URL = (rootSection && rootSection.getAttribute('data-filters-url')) || '/tools/bulk-validate/filters/';
+    const DEFAULT_SORT = (rootSection && rootSection.getAttribute('data-default-sort')) || '';
     const SHELL_MODE = !!(rootSection && rootSection.getAttribute('data-shell-mode') === '1');
     const CACHE_VER = (rootSection && rootSection.getAttribute('data-cache-ver')) || '';
 
@@ -504,7 +506,7 @@
         if (key === 'partial' || key === 'ssr' || key === 'page') return;
         const val = String(rawVal).trim();
         if (!val) return;
-        if (key === 'sort' && val === 'newest') return;
+        if (key === 'sort' && val === DEFAULT_SORT) return;
         params.append(key, val);
       });
       const qs = params.toString();
@@ -546,9 +548,9 @@
       if (qInput) qInput.value = sp.get('q') || '';
 
       if (sortSelect) {
-        const targetSort = sp.get('sort') || 'newest';
+        const targetSort = sp.get('sort') || DEFAULT_SORT;
         const hasSort = Array.from(sortSelect.options).some((o) => o.value === targetSort);
-        sortSelect.value = hasSort ? targetSort : 'newest';
+        sortSelect.value = hasSort ? targetSort : DEFAULT_SORT;
       }
 
       const roiFilterSel = filterForm.querySelector('select[name="roi_filter"]');
