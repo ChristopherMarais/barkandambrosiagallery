@@ -1,0 +1,3 @@
+{% comment %}Labelled values in two columns. Needs fields: [(label, value)].{% endcomment %}<dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
+  {% for label, value in fields %}<div class="min-w-0"><dt class="card-label">{{ label }}</dt><dd class="whitespace-pre-line break-words text-gray-900">{{ value }}</dd></div>{% endfor %}
+</dl>

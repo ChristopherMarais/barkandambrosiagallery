@@ -1,0 +1,14 @@
+{% comment %}The info button of a page, and its panel (info in lab/templatetags/lab_info.py). Needs title, and content: the pairs of a list with tips.{% endcomment %}
+{% include "beetles/includes/info_button.html" with dialog_id="samples-info-dialog" testid="samples-info-btn" label=title %}
+<dialog id="samples-info-dialog" class="page-info-dialog" data-testid="samples-info-dialog" aria-labelledby="samples-info-title">
+  <div class="page-info-head">
+    <h2 id="samples-info-title" class="page-info-title">{{ title }}</h2>
+    <button type="button" class="page-info-close hit-area" data-info-dialog-close aria-label="Close"><i class="fi fi-rr-cross text-xs" aria-hidden="true"></i></button>
+  </div>
+  <div class="page-info-body">
+    <dl class="page-info-list">{{ content }}</dl>
+  </div>
+  <div class="page-info-foot">
+    <button type="button" class="btn-secondary hit-area" data-info-dialog-close>Close</button>
+  </div>
+</dialog>

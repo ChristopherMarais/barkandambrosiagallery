@@ -1,0 +1,19 @@
+{% load lab_names %}{# The buttons that say what a name of the lab is in our list (lab/includes/name.html). #}
+<div class="mt-2 flex flex-wrap items-start gap-2">
+  <form method="post" action="{% url 'samples_name' name.pk %}" class="contents">{% csrf_token %}
+    <input type="hidden" name="stamp" value="{{ name.stamp }}">
+    {% if name.offers %}<div class="w-full divide-y divide-gray-100" data-testid="offers">
+      {% for one, older in name.offers %}<div class="flex flex-wrap items-center justify-between gap-2 py-1"><span class="min-w-0 break-words text-sm text-gray-900">{{ one|entry }}{% if older %}<span class="block text-xs text-gray-500">before: {{ older|scientific:"species" }}</span>{% endif %}</span><span class="flex items-center gap-1"><button name="taxon" value="{{ one.valid_species_id }}" class="btn-secondary min-h-11" aria-label="It is this one: {{ one|full_name }}">It is this one</button>{% include "lab/includes/look_first.html" %}</span></div>{% endfor %}
+    </div>{% endif %}
+    {% if name.taxon_id or not name.decided_at %}<button name="taxon" value="" class="btn-secondary min-h-11">Not in our list</button>{% endif %}
+  </form>
+  {% if name.entry %}{% include "lab/includes/look_first.html" with one=name.entry words="Taxonomy browser" %}{% endif %}
+  <details class="min-w-0 max-w-full">
+    <summary class="btn-secondary min-h-11 cursor-pointer list-none" data-search>Search our list <i class="fi fi-rr-search" aria-hidden="true"></i></summary>
+    <input type="search" data-find placeholder="Species or genus" aria-label="Find it in our species list" autocomplete="off" autocorrect="off" spellcheck="false" class="mt-2 h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900">
+    <form method="post" action="{% url 'samples_name' name.pk %}">{% csrf_token %}
+      <input type="hidden" name="stamp" value="{{ name.stamp }}">
+      <div data-found role="status"></div>
+    </form>
+  </details>
+</div>

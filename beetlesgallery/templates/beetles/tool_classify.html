@@ -1671,7 +1671,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const modalBox = document.getElementById('termsDontKeep');
         let stored = null, choice = null;
         try { stored = localStorage.getItem('classifierTerms'); choice = localStorage.getItem('classifierDontKeep'); } catch (e) {}
-        box.checked = choice === '1';
+        box.checked = choice === '1' || new URLSearchParams(location.search).get('keep_image') === '0';   // a link can ask for that
         box.addEventListener('change', () => { try { localStorage.setItem('classifierDontKeep', box.checked ? '1' : '0'); } catch (e) {} });
         const open = () => { modalBox.checked = box.checked; modal.classList.remove('hidden'); };
         document.getElementById('showTerms').addEventListener('click', (e) => { e.preventDefault(); open(); });

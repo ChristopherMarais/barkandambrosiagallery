@@ -1,4 +1,4 @@
-{% load beetle_tags %}  <div id="gallery-results-container" class="transition-opacity duration-150" data-total-matches="{{ total_matches|default:0 }}"{% if request.user.is_superuser %} data-has-filters="{% if has_active_filters %}1{% else %}0{% endif %}"{% endif %}>
+{% load beetle_tags lab_links %}{% samples_of_images beetles as at_lab %}  <div id="gallery-results-container" class="transition-opacity duration-150" data-total-matches="{{ total_matches|default:0 }}"{% if request.user.is_superuser %} data-has-filters="{% if has_active_filters %}1{% else %}0{% endif %}"{% endif %}>
 
     {# --- TOP BAR ROW 1: RESULT COUNT + DOWNLOAD / DESELECT ACTIONS --- #}
     <div class="w-full max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4 mb-4" data-testid="gallery-top-actions">
@@ -98,7 +98,7 @@
              <dl class="grid grid-cols-1 sm:grid-cols-3 gap-x-3 gap-y-1 sm:gap-y-1.5 text-sm items-baseline mt-3">
                 {% if b.depicts_specimen %}
                   <dt class="text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 sm:col-span-1 min-w-0 break-words">Specimen ID</dt>
-                  <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0">{{ b.depicts_specimen }}</dd>
+                  <dd class="sm:col-span-2 text-gray-800 min-w-0 truncate mb-1 sm:mb-0">{{ b.depicts_specimen|to_sample:at_lab }}</dd>
                 {% endif %}
 
                 {% if b.has_multiple_aspect %}

@@ -1,0 +1,22 @@
+{% load lab_names %}{# One field of the form to edit a sample (SampleForm.parts). What is amber is a question: to save again is an answer to it. #}
+<div class="min-w-0{% if field.widget_type == "textarea" or field.name == "scientificName" %} sm:col-span-2{% endif %}" data-field="{{ field.name }}"{% if field.only_when %} data-when="{{ field.only_when.0 }}" data-is="{{ field.only_when.1 }}"{% endif %}{% if field.empty_when %} data-empty-when="{{ field.empty_when }}" data-usual="{{ field.initial }}"{% endif %}>
+  <label class="block text-sm font-semibold text-gray-700">{{ field.label }}
+    {{ field }}
+  </label>
+  {% if field.who_reads %}<p class="mt-1 text-xs text-gray-500" data-testid="who-reads">{{ field.who_reads }}</p>{% endif %}
+  {% with written=field.field.widget.attrs.list %}{% if written %}<datalist id="{{ written }}"></datalist>{% endif %}{% endwith %}
+  {% if field.name == "locality" %}<div class="flex flex-wrap items-center gap-x-2" data-there role="status"></div>{% endif %}
+  {% if field.name == "scientificName" %}<div data-found role="status"></div>{% endif %}
+  {% if field.errors %}
+  <div id="{{ field.auto_id }}_error" class="mt-1 text-sm {% if field.is_question %}text-amber-800{% else %}text-red-700{% endif %}" data-problem data-testid="problem">
+    {% for error in field.errors %}<p>{{ error }}</p>{% endfor %}
+    {% if field.instead %}
+    {% if field.name != "sex" %}<p class="mt-1">Did you mean:</p>{% endif %}{# "Which ones?" is a question already #}
+    <div class="mt-1 flex flex-wrap gap-2">
+      {% for text in field.instead %}<button name="{{ field.html_name }}" value="{{ text }}" class="btn-secondary min-h-11 text-left" data-offer><span>{% if field.name == "scientificName" %}{{ text|scientific:"species" }}{% else %}{{ text }}{% endif %}</span></button>{% endfor %}
+    </div>
+    {% endif %}
+    {% if field.is_question %}<p class="mt-1">{% if field.value %}{{ form.if_right }}{% else %}Save again to leave it empty.{% endif %}</p>{% endif %}
+  </div>
+  {% endif %}
+</div>
