@@ -75,7 +75,8 @@ def visible_images(user):
 def lab_images(user):
     """
     Those with a specimen ID that starts like a number of the lab. What starts with "vial" is between "vial" and "viam" in the
-    alphabet: asked like this, the index is used too.
+    alphabet: asked like this, the index is used too. A photo of many beetles has a record for each of them, so ask for the
+    distinct() ones: the database leaves out the rest many times faster than Python.
     """
     return visible_images(user).filter(Q(specimen__gte=VIAL, specimen__lt="viam") | Q(specimen__gte=RECORD, specimen__lt="ufff"))
 
@@ -88,7 +89,7 @@ def with_numbers(numbers):
 
 def has_images(user):
     """Which samples have an image that this person may see, to filter samples with."""
-    return with_numbers(set(map(read, lab_images(user).values_list("depicts_specimen", flat=True))) - {None})
+    return with_numbers(set(map(read, lab_images(user).values_list("depicts_specimen", flat=True).distinct())) - {None})
 
 
 def samples_with(numbers, user):
@@ -153,13 +154,13 @@ def species_of_vials(numbers, user):
 def on_images(numbers):
     """Which of these vial numbers somebody gave an image, whoever asks, and also when that was deleted: they are on labels somewhere."""
     images = Beetles.objects.annotate(specimen=SPECIMEN).filter(specimen__in=spellings({(VIAL, number) for number in numbers}))
-    return {read(specimen_id)[1] for specimen_id in images.values_list("depicts_specimen", flat=True)}
+    return {read(specimen_id)[1] for specimen_id in images.values_list("depicts_specimen", flat=True).distinct()}
 
 
 def count_images(samples, user):
     """{record number: how many images there are of this sample}."""
     found = defaultdict(set)   # {number: its images}
-    for specimen_id, image in images_of(samples, user).values_list("depicts_specimen", "image_asset"):
+    for specimen_id, image in images_of(samples, user).values_list("depicts_specimen", "image_asset").distinct():
         found[read(specimen_id)].add(image)
     return {sample.pk: len(set().union(*(found[number] for number in numbers_of(sample)))) for sample in samples}
 

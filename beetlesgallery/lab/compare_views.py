@@ -33,7 +33,7 @@ def compare_all(user):
     see is not compared: a row that is gone because of one would say that it is there.
     """
     here, at_lab = defaultdict(lambda: defaultdict(set)), defaultdict(set)   # {number: {entry of our list: images}}, {number: entries}
-    for specimen_id, entry, image in links.lab_images(user).values_list("depicts_specimen", "taxon", "image_asset"):
+    for specimen_id, entry, image in links.lab_images(user).values_list("depicts_specimen", "taxon", "image_asset").distinct():
         here[links.read(specimen_id)][entry].add(image)
     for vial, record, entry in visible_samples(user).values_list("vial__number", "pk", "current__taxon__id"):
         for number in here.keys() & {(links.VIAL, vial), (links.RECORD, record)}:
