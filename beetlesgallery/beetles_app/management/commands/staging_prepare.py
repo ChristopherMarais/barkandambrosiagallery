@@ -2,7 +2,8 @@
 Get the staging site's database ready after a copy of production is loaded into it, and after every staging deploy
 (docs/staging.md). Refuses to run anywhere but the staging site.
 
-* Every email address becomes staging-<id>@staging.invalid, so nothing can reach a real person from staging.
+* Every email address becomes staging-<id>@staging.invalid, so nothing can reach a real person from staging. Also one
+  inside another text: the name of an account can be an address.
 * Nobody can sign in with their own password, sessions and API tokens are dropped.
 * The tables of the lab's sample database (lab_*) are emptied: the samples are not public, staging's sign-in is.
 * The shared staging account (STAGING_ACCOUNT / STAGING_PASSWORD) exists, is a superuser and is the only way in.
@@ -15,27 +16,34 @@ from django.contrib.auth import get_user_model
 from django.contrib.sessions.models import Session
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, models, transaction
-from django.db.models.functions import Cast, Concat
+from django.db.models.functions import Cast, Concat, Left
 
 SCRUBBED_DOMAIN = "staging.invalid"
+ADDRESS = r"[[:alnum:]._%+-]+@(?!staging\.invalid)[[:alnum:]-]+(\.[[:alnum:]-]+)+"   # in the way of Postgres; not one of ours
 LAB_PREFIX = "lab_"   # every table of the lab's sample database starts with this, and no other table does
 
 
 def scrub_emails():
-    """Replace every non-empty email address in the database. Returns the number of rows changed."""
+    """
+    Replace every email address in the database: an email field as a whole, and the addresses inside any other text.
+    Returns the number of rows changed.
+    """
     changed = 0
     for model in apps.get_models(include_auto_created=True):
         if model._meta.proxy or not model._meta.managed:
             continue
-        pk = model._meta.pk.attname
+        made_up = Concat(models.Value("staging-"), Cast(model._meta.pk.attname, models.CharField()),
+                         models.Value("@" + SCRUBBED_DOMAIN), output_field=models.CharField())
         for field in model._meta.concrete_fields:
-            if not isinstance(field, models.EmailField):
-                continue
-            rows = model._default_manager.exclude(**{f"{field.attname}__isnull": True}).exclude(**{field.attname: ""})
-            rows = rows.exclude(**{f"{field.attname}__endswith": "@" + SCRUBBED_DOMAIN})
-            changed += rows.update(**{field.attname: Concat(
-                models.Value("staging-"), Cast(pk, models.CharField()), models.Value("@" + SCRUBBED_DOMAIN),
-                output_field=models.CharField())})
+            name = field.attname
+            if isinstance(field, models.EmailField):
+                rows = model._default_manager.exclude(**{f"{name}__isnull": True}).exclude(**{name: ""})
+                changed += rows.exclude(**{f"{name}__endswith": "@" + SCRUBBED_DOMAIN}).update(**{name: made_up})
+            elif isinstance(field, (models.CharField, models.TextField)) and not field.primary_key:
+                rows = model._default_manager.filter(**{f"{name}__contains": "@", f"{name}__regex": ADDRESS})
+                text = models.Func(models.F(name), models.Value(ADDRESS), made_up, models.Value("g"),
+                                   function="REGEXP_REPLACE", output_field=models.TextField())
+                changed += rows.update(**{name: Left(text, field.max_length) if field.max_length else text})
     return changed
 
 
