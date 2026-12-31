@@ -122,6 +122,13 @@ def warm_taxonomy_browser_cache_task(include_previews=True):
 
 
 @shared_task(ignore_result=True)
+def count_home_numbers_task():
+    """Count the numbers on the home page again (home_numbers.numbers; heavy queue)."""
+    from beetlesgallery.beetles_app import home_numbers
+    home_numbers.count_again()
+
+
+@shared_task(ignore_result=True)
 def warm_taxonomy_previews_task(max_species_thumbs=12, limit=0):
     """Pre-build missing Taxonomy Browser 320px card and 720px lead previews on disk (heavy queue)."""
     from beetlesgallery.beetles_app import taxonomy_cache
