@@ -21,7 +21,7 @@
       {% endinfo %}
     </div>
   </div>
-  {% if staging %}<p class="mb-5 text-xs text-gray-600" data-testid="made-up">The samples on this staging site are made up.</p>{% endif %}
+  {% if staging_is_public %}<p class="mb-5 text-xs text-gray-600" data-testid="made-up">The samples on this staging site are made up.</p>{% endif %}
 
   {% if nothing_loaded %}
   {% include "beetles/includes/empty_state.html" with icon="fi-rr-test-tube" text="No samples yet. They will appear here once the lab's data is loaded." testid="samples-empty" %}

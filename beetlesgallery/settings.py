@@ -407,10 +407,12 @@ CSRF_COOKIE_DOMAIN = os.environ.get('SESSION_COOKIE_DOMAIN', None)
 # --- Staging site (docs/staging.md) ---
 # A copy of the site running `main` on its own database. Only the shared account below can sign in, nothing is
 # emailed, and its cookies are its own, so a production sign-in never mixes with a staging one.
+# Its password is only on the server, in .env.staging: everybody can read this repository.
 STAGING = os.environ.get("STAGING", "0") == "1"
 STAGING_ACCOUNT = os.environ.get("STAGING_ACCOUNT", "stagedtesting")
-STAGING_PASSWORD = os.environ.get("STAGING_PASSWORD", "gallerystaging")
+STAGING_PASSWORD = os.environ.get("STAGING_PASSWORD", "").strip()
 if STAGING:
+    GA_MEASUREMENT_ID = ""   # its visits do not belong in the numbers of the live site
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
     SESSION_COOKIE_NAME = "staging_sessionid"
     CSRF_COOKIE_NAME = "staging_csrftoken"

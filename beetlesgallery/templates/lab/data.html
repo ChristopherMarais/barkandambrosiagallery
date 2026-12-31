@@ -128,8 +128,8 @@
         </button>
       </div>
       <div class="p-4 sm:p-6 overflow-y-auto space-y-5">
-        {% if staging %}
-        <p class="text-sm text-gray-700" data-testid="not-on-staging">The samples on this staging site are made up. The lab's own are never loaded here.</p>
+        {% if staging_is_public %}
+        <p class="text-sm text-gray-700" data-testid="not-on-staging">The samples on this staging site are made up. The lab's own can be loaded here once the site has a private password.</p>
         {% elif switch_day %}
         <p class="text-sm text-gray-700" data-testid="loading-ended">Samples are entered here since {{ switch_day.since|date:"j M Y" }}, so no more copies are loaded.</p>
         {% else %}
@@ -147,7 +147,7 @@
       </div>
       <div class="px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50 flex flex-wrap justify-end gap-2 shrink-0">
         <button type="button" onclick="closeModal('modal-load-samples')" class="btn-secondary hit-area">Close</button>
-        {% if not staging and not switch_day %}<button type="submit" id="btn-load-samples" class="btn-primary hit-area">Check the file</button>{% endif %}
+        {% if not staging_is_public and not switch_day %}<button type="submit" id="btn-load-samples" class="btn-primary hit-area">Check the file</button>{% endif %}
       </div>
     </form>
   </div>

@@ -8,6 +8,9 @@ cd "$(dirname "$0")/.."
 grep -qx 'STAGING=1' .env.staging 2>/dev/null || { echo "No .env.staging with STAGING=1 here: stopping"; exit 1; }
 STAGING="docker compose -f docker-compose.staging.yml -p barkandambrosia-staging"
 
+bash scripts/staging_password.sh   # the one the owner chose, if the workflow sent it along
+unset STAGING_PASSWORD
+
 # Staging calls its own AI service (Modal app ibbi-api-staging), never the live one (older setups lacked this line)
 STAGING_AI="https://christophermarais--ibbi-api-staging-fastapi-app.modal.run/analyze"
 if ! grep -q '^MODAL_API_URL=.*ibbi-api-staging' .env.staging; then
@@ -26,6 +29,6 @@ $STAGING run --rm --no-deps -T web pixi run python manage.py staging_prepare
 $STAGING up -d --no-deps web worker
 $STAGING exec -T web pixi run python manage.py warm_taxonomy_cache --async || true
 $STAGING exec -T web pixi run python manage.py warm_key_cache --async || true
-$STAGING exec -T web pixi run python manage.py made_up_samples || true   # to try the Samples section with
+$STAGING exec -T web pixi run python manage.py made_up_samples || true   # to try the Samples section with, while anybody may get in here
 docker image prune -f > /dev/null
 echo "Staging is on $(git rev-parse --short HEAD)"

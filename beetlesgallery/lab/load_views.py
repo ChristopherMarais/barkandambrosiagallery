@@ -49,7 +49,6 @@ def samples_data(request):
         **about, "samples": here["count"], "as_of": day(here["newest"]),
         "take_out": {which: samples.count() for which, samples in to_take_out(request.user).items()}, "can_go_back": editing.can_go_back(),
         "touched": old_site.touched(visible_samples(request.user, removed=True)).count(),
-        "staging": settings.STAGING,
     })
 
 
