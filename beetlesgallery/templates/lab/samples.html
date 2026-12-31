@@ -95,6 +95,7 @@
 
   {% for problem in problems %}<p class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800" data-testid="search-problem">{{ problem }}</p>{% endfor %}
   {% include "lab/includes/more_about.html" with space="mt-3" %}
+  {% if areas.samples_download %}{% table_being_made user space="mt-3" %}{% endif %}
 
   {% if not unread %}
   {% if no_vial %}

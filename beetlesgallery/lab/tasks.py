@@ -1,4 +1,4 @@
-"""Work for the background workers (loading.py). They take a while, so they are in the heavy queue (settings.py)."""
+"""Work for the background workers (loading.py, making.py). They take a while, so they are in the heavy queue (settings.py)."""
 import logging
 
 from celery import shared_task
@@ -26,6 +26,12 @@ def bring_in_task(pk):
     bring_in(pk)
     if makes_everything_again(pk):
         tidy_up("VACUUM (FULL, ANALYZE)")
+
+
+@shared_task(ignore_result=True)
+def make_table_task(whose, which):
+    from .making import make
+    make(whose, which)
 
 
 def makes_everything_again(pk):

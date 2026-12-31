@@ -355,6 +355,7 @@ CELERY_TASK_ROUTES = {
     "beetlesgallery.beetles_app.tasks.warm_taxonomy_key_cache_task": {"queue": HEAVY_QUEUE},
     "beetlesgallery.lab.tasks.check_load_task": {"queue": HEAVY_QUEUE},
     "beetlesgallery.lab.tasks.bring_in_task": {"queue": HEAVY_QUEUE},
+    "beetlesgallery.lab.tasks.make_table_task": {"queue": HEAVY_QUEUE},
 }
 
 # --- Logging ---

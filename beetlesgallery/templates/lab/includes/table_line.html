@@ -1,0 +1,10 @@
+{% load beetle_tags %}{% if table.state == "ready" %}
+<p class="flex flex-wrap min-h-10 items-center gap-3 text-sm text-gray-700">Your table is ready. <a href="{% url 'samples_table_made' %}" class="btn-secondary hit-area" data-testid="take-table"><i class="fi fi-rr-download" aria-hidden="true"></i> Download</a></p>
+{% elif table.state == "failed" %}
+<div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3">
+  <p class="text-sm text-red-800">Your table could not be made. Please try again.</p>
+  <a href="{% url 'samples_table' %}{% if table.address %}?{{ table.address }}{% endif %}" class="btn-secondary hit-area" data-testid="table-again">Try again</a>
+</div>
+{% elif table %}
+<p class="flex min-h-10 items-center gap-3 text-sm text-gray-700"><span class="loading-spinner loading-spinner-sm shrink-0" aria-hidden="true"></span><span>{% if table.state == "waiting" %}Your table of {{ table.samples|digit_groups }} samples waits until another job is done.{% else %}Making your table of {{ table.samples|digit_groups }} samples.{% endif %} You can go on working.</span></p>
+{% endif %}

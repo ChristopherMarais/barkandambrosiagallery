@@ -12,6 +12,7 @@ from .at_the_lab import FIELDS, SAME, letters, tidy
 from .judging import Judge
 from .loading import Unusable
 from .models import Event, Update, Vial
+from .sheets import UNSEEN
 from .table import COLUMNS, row_of
 
 CLEAR = "CLEAR"   # only like this: the weather can be clear
@@ -175,7 +176,7 @@ def agree(column, text, now):
 
 
 def _plain(value):
-    return tidy(value, False)
+    return tidy(None if value is None else str(value).translate(UNSEEN), False)
 
 
 def as_float(text):

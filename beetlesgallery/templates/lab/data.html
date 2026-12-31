@@ -23,6 +23,7 @@
     <p class="page-intro max-w-2xl">{% if not areas.samples_load and not areas.samples_bulk %}See who downloaded samples.{% elif not areas.samples_load %}{% if switch_day %}Add or edit{% else %}Edit{% endif %} many samples at once.{% elif switch_day and areas.samples_bulk %}Add or edit many samples at once, or download them.{% elif switch_day %}Download the samples.{% elif areas.samples_bulk %}Load the samples, edit many of them at once, or download them.{% else %}Load the samples, or download them.{% endif %}</p>
   </div>
 
+  {% if areas.samples_download %}{% table_being_made user %}{% endif %}
   {% for load in open_loads %}
   <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3" data-testid="open-load">
     <p class="min-w-0 text-sm text-amber-900 break-words"><strong>{{ load.file_name }}</strong>: {{ load.says|lower }}.</p>
