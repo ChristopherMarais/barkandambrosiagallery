@@ -110,7 +110,14 @@ jobs:
                 
               echo "✅ Fast Backup successfully completed to $DROPBOX_PATH"
 
-              # Did the last full backup, with the images, get to its end? If not this job goes red, so GitHub tells you
+              # Are the nightly copies of the database still made (nightly-backup.yml)? If not this job goes red, so GitHub tells
+              # you. Before the first one there is nothing to look for
+              NIGHTLY="dropbox:Bark_Beetle_Images/barkandambrosiagallery_backups/nightly"
+              if [ -n "$(rclone lsf "$NIGHTLY" 2>/dev/null)" ] && [ -z "$(rclone lsf "$NIGHTLY" --max-age 3d)" ]; then
+                echo "❌ There is no nightly copy of the database from the last 3 days"; exit 1
+              fi
+
+              # Did the last full backup, with the images, get to its end? If not this job goes red too
               LAST_FULL=$(cat "$FULL_RESULT" 2>/dev/null || true)
               echo "Last full backup: ${LAST_FULL:-not known yet}"
               case "$LAST_FULL" in
