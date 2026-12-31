@@ -693,6 +693,7 @@ def recompute_consensus(beetle_id, body_part, *, subject="", body_region="", res
             .filter(beetle_id=bid, body_part=part)
             .first()
         )
+        was_settled = existing is not None and existing.settled
         check_rows = list(
             MorphGameAnswer.objects.filter(
                 format=MorphGameAnswer.Format.CHECK_PHOTO,
@@ -826,10 +827,9 @@ def recompute_consensus(beetle_id, body_part, *, subject="", body_region="", res
             if changed_rows:
                 MorphGameAnswer.objects.bulk_update(changed_rows, SCORED_FIELDS, batch_size=500)
 
-        if consensus_row is not None and consensus_row.settled:
+        if was_settled or (consensus_row is not None and consensus_row.settled):   # only these stand on a species page
             from . import taxonomy_cache
-            taxonomy_cache.bump_facts_version(warm=False)
-            transaction.on_commit(taxonomy_cache.bump_facts_version)
+            taxonomy_cache.people_said_something()
 
     return consensus_row, changed_players
 

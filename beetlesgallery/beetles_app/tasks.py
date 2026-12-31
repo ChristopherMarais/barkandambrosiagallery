@@ -113,12 +113,9 @@ def load_knowledge_release_task(job_id):
 
 @shared_task(ignore_result=True)
 def warm_taxonomy_browser_cache_task(include_previews=True):
-    """Precompute and cache finite Taxonomy Browser payloads in Redis (heavy queue)."""
+    """Precompute and cache finite Taxonomy Browser payloads in Redis, a part at a time (heavy queue)."""
     from beetlesgallery.beetles_app import taxonomy_cache
-    summary = taxonomy_cache.warm_all()
-    if include_previews:
-        taxonomy_cache.schedule_preview_warm()
-    return summary
+    return taxonomy_cache.warm_in_background(include_previews=include_previews)
 
 
 @shared_task(ignore_result=True)
