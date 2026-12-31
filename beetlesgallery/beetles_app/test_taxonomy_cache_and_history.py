@@ -488,11 +488,11 @@ class TaxonomyCacheWarmerAndCommandTests(PageBehaviourCase):
                 mock_async.assert_not_called()
 
         with override_settings(GAME_RECOMPUTE_IN_BACKGROUND=True):
-            cache.delete(taxonomy_cache.WARM_DEBOUNCE_KEY)
+            cache.delete(taxonomy_cache.WARM_WAITING_KEY)
             with mock.patch.object(tasks.warm_taxonomy_browser_cache_task, "apply_async") as mock_async:
                 with self.captureOnCommitCallbacks(execute=True):
                     self.assertTrue(taxonomy_cache.schedule_warm())
-                    # Second call inside the 30s debounce window is skipped
+                    # One waits already
                     self.assertFalse(taxonomy_cache.schedule_warm())
                 self.assertEqual(mock_async.call_count, 1)
 

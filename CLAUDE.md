@@ -63,6 +63,9 @@ End every task with a checklist report: one line per step, done or not needed an
   (`grep -rlE 'rglob\(|\.glob\(' beetlesgallery --include='test_*.py'`): they hold rules that a page's own tests do not know.
 - Tests that open a page use `PageBehaviourCase` (`beetles_app/testing.py`): CI does not run `collectstatic`.
 - Tests share one locmem cache: clear it in a test that reads cached Image Browser counts or filters, or it may see another test's.
+- The stored pages of the Taxonomy section (`taxonomy_cache.py`): an answer or a pin throws them away only when a page shows it
+  (`people_said_something`); the search and the home page's numbers go only when the facts themselves change. One job at a time makes the
+  pages again, in parts, once nothing changed for a minute (`warm_in_background`): never queue such a job at every change.
 - Django writes invalid SQL for `OpClass` on an expression in a `GinIndex`: write such indexes as `RunSQL` (migration 0058).
 - Files are stored with LF in git and checked out with CRLF on Windows (`core.autocrlf`); keep a file's line endings when editing it
   (`sed -i` in Git Bash turns CRLF into LF).

@@ -18,7 +18,7 @@ from django.urls import reverse
 from django.utils.http import urlencode
 
 from . import fact_game_rules, image_previews, scoped_access, taxon_links
-from .fact_game_models import FactGameAnswer
+from .fact_game_models import FactGameAnswer, FactGameReader
 from .knowledge_edits import LIVE, facts_of, put_on, waiting
 from .knowledge_glance import LOOKS, LOOKS_ORDER, OCEAN, TOP, main, split_name
 from .knowledge_load import INTERCEPTED, RANKS, REGULATED, link as safe_link
@@ -2253,6 +2253,19 @@ def contentious_subjects():
     return contentious_facts_and_subjects()[1]
 
 
+SIGNAL_CHOICES = (FactGameAnswer.Choice.YES, FactGameAnswer.Choice.NO, FactGameAnswer.Choice.ABSENT)
+
+
+def counts_on_a_page(answer):
+    """Whether game_signals counts this answer in Fact Check. When somebody becomes a proven reader, or no longer is,
+    fact_game_scores.count_again tells the stored pages."""
+    return bool(
+        answer.fact_id
+        and answer.choice in SIGNAL_CHOICES
+        and FactGameReader.objects.filter(pk=answer.player_id, proven=True).exists()
+    )
+
+
 def game_signals(fact_ids):
     """Aggregate Fact Check answers from proven readers per fact_id (1 query).
     Returns {fact_id: {"yes", "no", "absent", "disagree", "total", "status", "tooltip"}} for facts with total > 0."""
@@ -2263,7 +2276,7 @@ def game_signals(fact_ids):
         FactGameAnswer.objects.filter(
             fact_id__in=ids,
             player__fact_game_reader__proven=True,
-            choice__in=(FactGameAnswer.Choice.YES, FactGameAnswer.Choice.NO, FactGameAnswer.Choice.ABSENT),
+            choice__in=SIGNAL_CHOICES,
         )
         .values("fact_id")
         .annotate(
