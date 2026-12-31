@@ -419,7 +419,7 @@ def answer(player, row_id, choice, seconds=None):
         )
         if row is None:
             raise Gone("Unknown aspect question.")
-        if row.choice:
+        if row.choice and row.choice != rules.SKIP:   # a skip can be saved late, when the player has the question back
             return row, False
 
         outcome = rules.score_answer(row.kind, row.expected, clean_choice, **pts_cfg)

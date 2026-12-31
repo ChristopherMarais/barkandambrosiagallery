@@ -2057,7 +2057,7 @@ def answer(
         row = MorphGameAnswer.objects.select_for_update().filter(pk=row_id, player=player).first()
         if row is None:
             raise Gone()
-        if row.choice:
+        if row.choice in rules.JUDGED:   # not a skip: it can be saved late, when the player has the question back
             return row, False
 
         shown = row.shown or {}

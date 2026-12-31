@@ -19,8 +19,8 @@ class GalleryTestCase(PageBehaviourCase):
     @classmethod
     def setUpTestData(cls):
         super().setUpTestData()
-        ips = make_taxon("T-IPS", scientific_name="Ips typographus", subfamily="Scolytinae", genus="Ips")
-        xyl = make_taxon("T-XYL", scientific_name="Xyleborus affinis", subfamily="Scolytinae", genus="Xyleborus")
+        ips = make_taxon("T-IPS", scientific_name="Ips typographus", subfamily="Scolytinae", genus="Ips", species="typographus")
+        xyl = make_taxon("T-XYL", scientific_name="Xyleborus affinis", subfamily="Scolytinae", genus="Xyleborus", species="affinis")
         img_usa = make_image(image_institution="UF", image_date_taken=date(2020, 5, 17))
         img_brazil = make_image(image_institution="BYU")
         cls.usa = make_beetle(image=img_usa, taxon=ips, bbox="validated", collection_country="USA")

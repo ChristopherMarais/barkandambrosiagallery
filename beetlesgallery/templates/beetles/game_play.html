@@ -3914,7 +3914,11 @@
       sweepStop(true);
       endReview();          // the checking card goes with the answer's lock
       setPhase("answer");   // unlocked again: change the answer, or try again
-      if (e.status === 409) { await startFeed(); return; }   // out of step (another tab, a double tap): pick up where the server is
+      if (e.status === 409) {   // answered before (another tab, a double tap): pick up where the server is, and say why
+        await startFeed();
+        toast({ kind: "notice", title: e.message, text: "" });
+        return;
+      }
       showError(e.message, () => send(extra));
       return;
     } finally {

@@ -38,16 +38,33 @@ def count_again():
 
 
 def count():
-    # Unique species and genera are counted by the database, not in Python
-    named = Beetles.objects.filter(taxon__isnull=False)
+    species, genera = _count_names()
     records, publications = _count_literature()
     return {
         "total_images": ImageAsset.objects.filter(is_deleted=False).count(),
-        "total_species": named.values("taxon_id").distinct().count(),
-        "total_genera": named.values("taxon__genus").distinct().count(),
+        "total_species": species,
+        "total_genera": genera,
         "cited_records_count": records,
         "scientific_publications_count": publications,
     }
+
+
+def _count_names():
+    """
+    The species and the genera with an image, counted as Images -> Coverage does (review_coverage.groups_in_use): a
+    subspecies counts for its species, "Ips sp. undetermined" is no species, and what was deleted does not count.
+    """
+    from django.db.models import Subquery
+
+    from . import review_order
+    from .game import LABEL_PHOTO
+    from .models import Taxon
+
+    beetles = Beetles.objects.filter(taxon=OuterRef("pk"), is_deleted=False, image_asset__is_deleted=False).exclude(LABEL_PHOTO)
+    # One beetle of each is enough. Exists() takes twice as long: the database then reads them all
+    taxa = Taxon.objects.annotate(beetle=Subquery(beetles.values("pk")[:1])).filter(beetle__isnull=False)
+    names = [review_order.name_of(*row) for row in taxa.values_list(*review_order.RANKS)]
+    return len({name.species for name in names if name.species}), len({name.genus for name in names if name.genus})
 
 
 def _count_literature():
