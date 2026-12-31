@@ -2,6 +2,7 @@
 {% load beetle_tags lab_info lab_links lab_names %}
 
 {% block title %}{{ title }} | Samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+{% block messages_class %} max-w-4xl{% endblock %}
 
 {% block extra_css %}{# A link to one of several beetles says which one it is, and one to the first opens the page at its top #}
 <style>
@@ -13,6 +14,19 @@
 {% block content %}
 <section data-testid="vial-page" class="max-w-4xl">
   {% url 'samples' as samples_url %}{% include "beetles/includes/back_link.html" with url=samples_url label="All samples" %}
+  <script>  // Back to the list that somebody came from, with its search, filters, order and page, also after more vials or an edit
+    (function (link) {
+      const from = new URL(document.referrer || 'about:blank');
+      const page = from.origin === location.origin && from.pathname.startsWith(link.pathname) ? from.pathname.slice(link.pathname.length) : null;
+      let asked = '';   // only what comes after the "?", so it is always our own list
+      try {
+        if (page === '') asked = from.search;
+        else if (/^(vial|record)\//.test(page)) asked = sessionStorage.getItem('samples-list') || '';
+        sessionStorage.setItem('samples-list', asked);
+      } catch (_) {}   // no storage: then only the first vial knows the list
+      if (asked) { link.search = asked; link.textContent = '← Back to the list'; }
+    })(document.currentScript.previousElementSibling);
+  </script>
   <div class="page-title-row mb-2">
     <div class="flex min-w-0 flex-wrap items-center gap-3">
       <h1 class="page-title">{{ title }}</h1>

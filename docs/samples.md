@@ -88,6 +88,8 @@ samples are in it, each of them with what it is said to be and was said to be be
 from that event and the vial's own fields. People with "See private samples" also get where a beetle was before ("Was in
 vial 5", "Taken from record 12"), the "Updates", at the lab and here, and "As the lab wrote it", the lab's own row as it last
 came. What came with a copy of the lab's database has the day on which the copy was loaded, not the lab's own time.
+The link at the top leads back to the list that somebody came from, with its search, filters, order and page. A script takes them from the
+address of the page before, and the browser keeps them while somebody goes on to other vials or edits one.
 `/samples/record/<number>/` is the address of one record: it goes to the record on its vial's page, and shows it by itself
 when it is not in a vial with a number.
 

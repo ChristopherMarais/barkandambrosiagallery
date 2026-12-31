@@ -1,6 +1,8 @@
 """What a second look at Samples found, about tables, forms and pages: all mistakes at once, plain words, and the way back to the list."""
 import re
+from pathlib import Path
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.forms import IntegerField
 from django.urls import reverse
@@ -137,3 +139,33 @@ class WrongFileTests(TablePageCase):
             answer = self.upload(b"\x89PNG\r\n\0\0", "catches.xlsx", **dict(re.findall(r'<input type="hidden" name="(\w+)" value="(yes)">', form)))
             self.assertEqual((answer.status_code, answer.json()["error"]), (400, "This kind of file cannot be read here. Choose a table (.xlsx or .csv)."), window)
         self.assertFalse(Load.objects.exists())
+
+
+class PageTests(MovePageCase):
+    def test_back_to_the_list(self):
+        """The link leads to all samples, and a script makes it the list that somebody came from. An address in the address is not looked at."""
+        page = self.client.get(reverse("samples_vial", args=[5]), {"next": "https://example.org/", "back": "//example.org"})
+        self.assertRegex(page.content.decode(), r'<a href="/samples/"[^>]*>&larr; All samples</a>\s*<script>')
+        self.assertContains(page, "link.search = asked")   # only what comes after the "?" is another one then
+        self.assertNotContains(page, "example.org")
+
+    def test_a_browser_does_not_put_old_words_back(self):
+        """After Back they would be in the box, but not in the list."""
+        self.assertRegex(self.seen(self.ann, "samples").content.decode(), r'<form [^>]*id="sample-search"[^>]* autocomplete="off"')
+
+    def test_a_message_is_as_wide_as_its_page(self):
+        self.client.post(reverse("samples_remove", args=[1]), {"why": "Lost"})
+        self.assertContains(self.client.get(reverse("samples_vial", args=[5])), '<div class="mb-6 space-y-2 max-w-4xl">')
+        self.client.post(reverse("samples_put_back", args=[1]))
+        self.assertContains(self.client.get(reverse("samples")), '<div class="mb-6 space-y-2">')   # the list is wide
+        for page in (Path(settings.BASE_DIR) / "beetlesgallery/templates/lab").glob("*.html"):
+            said = page.read_text(encoding="utf-8")
+            self.assertEqual("{% block messages_class %} max-w-4xl{% endblock %}" in said, bool(re.search(r"<section [^>]*max-w-4xl", said)), page.name)
+
+    def test_the_taxonomy_browser_once(self):
+        """What there is about the species in the box comes while somebody types. So it is the page that leaves the second one out."""
+        self.open(BEETLE, self.one)
+        self.assertContains(self.page, '[data-about]:has(a[href^="/taxonomy/"])')
+
+    def test_a_finger_can_clear_the_search(self):
+        self.assertContains(self.seen(self.ann, "samples", q="nothing at all"), 'class="btn-secondary hit-area">Clear the search</a>')

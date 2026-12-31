@@ -26,7 +26,8 @@
   {% if nothing_loaded %}
   {% include "beetles/includes/empty_state.html" with icon="fi-rr-test-tube" text="No samples yet. They will appear here once the lab's data is loaded." testid="samples-empty" %}
   {% else %}
-  <form method="get" action="{% url 'samples' %}" id="sample-search" autocorrect="off" spellcheck="false" data-testid="sample-search">
+  {# autocomplete: after Back the box has the words of this list, and not those of the next one #}
+  <form method="get" action="{% url 'samples' %}" id="sample-search" autocomplete="off" autocorrect="off" spellcheck="false" data-testid="sample-search">
     <div class="flex flex-col gap-4">
       <input type="search" name="q" value="{{ asked.q }}" aria-label="Search samples" placeholder="Vial, species, place, person or year" class="w-full rounded-lg border border-gray-200 bg-white px-6 py-4 text-base text-gray-900 shadow-md transition">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -86,6 +87,9 @@
       const is_open = !document.getElementById('sample-filters').classList.toggle('hidden');
       this.setAttribute('aria-expanded', is_open);
       this.querySelector('i').classList.toggle('rotate-180', is_open);
+    });
+    window.addEventListener('pageshow', function (event) {   // the browser kept the page, with what was typed in it
+      if (event.persisted) document.getElementById('sample-search').reset();
     });
   </script>
 

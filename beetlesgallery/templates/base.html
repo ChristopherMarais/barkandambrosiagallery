@@ -741,7 +741,7 @@
       {% block section_tabs %}{% section_tabs as tabs %}{% if tabs|length > 1 %}<div class="section-tabs-bar hidden lg:block max-w-7xl mx-auto px-6 pt-6 -mb-4" data-testid="section-tabs-bar">{% include "beetles/includes/page_tabs.html" with tabs=tabs %}</div>{% endif %}{% endblock %}
       <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 min-h-[80vh]">
         {% if messages %}
-        <div class="mb-6 space-y-2">
+        <div class="mb-6 space-y-2{% block messages_class %}{% endblock %}">{# a page that is not so wide says so here #}
           {% for message in messages %}
           <div
             class="p-4 rounded-lg border {% if message.tags == 'error' %}bg-red-50 border-red-200 text-red-700{% else %}bg-gray-50 border-gray-200 text-gray-800{% endif %}">
