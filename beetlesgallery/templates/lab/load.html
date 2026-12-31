@@ -20,7 +20,7 @@
       {% if load.state == "checking" %}{{ load.file_name }} is compared with the samples here. You can leave this page.
       {% elif load.state == "checked" %}{{ load.file_name }}{% if as_of %} was last updated at the lab on {{ as_of|date:"j M Y" }}{% else %} is ready{% endif %}. {% if nothing_new %}Nothing in it is new, so there is no need to load it.{% else %}Nothing is loaded yet.{% endif %}
       {% elif load.state == "loading" %}{{ load.file_name }} is being loaded. You can leave this page.
-      {% elif load.state == "loaded" %}{{ load.file_name }}{% if load.by %}, loaded by {{ load.by.username|player_name }}{% endif %} on {{ load.state_since|date:"j M Y" }}.
+      {% elif load.state == "loaded" %}{{ load.file_name }}{% if load.by_name %}, loaded by {{ load.by_name }}{% endif %} on {{ load.state_since|date:"j M Y" }}.
       {% elif load.state == "discarded" %}{{ load.file_name }} was discarded on {{ load.state_since|date:"j M Y" }}. Nothing was updated.
       {% else %}{{ load.file_name }} could not be used. Nothing was updated.{% endif %}
     </p>

@@ -9,6 +9,7 @@ from django.utils import timezone
 from beetlesgallery.beetles_app.areas import LABELS, SAMPLES_DOWNLOAD, SAMPLES_EDIT, SAMPLES_PRIVATE
 
 from . import browse, editing
+from .locking import unlocked
 from .models import SwitchDay, Update, Vial
 from .test_browse import BrowseCase
 from .test_links import words
@@ -259,15 +260,18 @@ class MineTests(BrowseCase):
         self.assertEqual(self.found(self.browser, sort="updated"), [3, 2, 1])
         self.assertContains(self.get(self.insider), "Updated last")
         self.assertNotContains(self.get(self.browser), "Updated last")
-        Update.objects.filter(table=Update.BEETLE).update(made_at=timezone.now() + timedelta(days=1))
+        with unlocked():
+            Update.objects.filter(table=Update.BEETLE).update(made_at=timezone.now() + timedelta(days=1))
         self.assertEqual(self.found(self.insider, sort="updated"), [1, 2, 3])
         # The later one of the beetle and its vial counts
-        Update.objects.filter(table=Update.VIAL).update(made_at=timezone.now() + timedelta(hours=1))
+        with unlocked():
+            Update.objects.filter(table=Update.VIAL).update(made_at=timezone.now() + timedelta(hours=1))
         editing.save_vial(Vial.objects.get(number=1).pk, {"preparations": ("", "pin")}, self.editor)
         self.assertEqual(self.found(self.insider, sort="updated"), [1, 2, 3])
         editing.save_beetle(3, {"sex": ("", "f")}, self.editor)
         editing.save_vial(Vial.objects.get(number=3).pk, {"preparations": ("", "pin")}, self.editor)
-        Update.objects.filter(table=Update.VIAL, number=Vial.objects.get(number=3).pk).update(made_at=timezone.now() + timedelta(days=2))
+        with unlocked():
+            Update.objects.filter(table=Update.VIAL, number=Vial.objects.get(number=3).pk).update(made_at=timezone.now() + timedelta(days=2))
         self.assertEqual(self.found(self.insider, sort="updated"), [3, 1, 2])
         self.assertIn("updated", browse.SORTS)
 

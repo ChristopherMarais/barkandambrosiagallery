@@ -11,6 +11,7 @@ from django.utils import timezone
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_EDIT, SAMPLES_PRIVATE
 
 from . import loading, noticing, table, tables
+from .locking import unlocked
 from .models import LONG_AGO, Load, Sample, SwitchDay, Update
 from .testing import make_sample, make_species, person
 from .visible import read, visible_samples, with_everything
@@ -278,7 +279,8 @@ class WhatIsWrongTests(TableCase):
         for text, since in ((f"from {later}", later), (str(later), later), ("yes", timezone.now().date()), ("no", None), ("1", timezone.now().date()), ("CLEAR", None)):
             self.save(f"catalogNumber,public\n{sample.pk},{text}")
             self.assertEqual(self.said(sample).vial.public_from, since, text)
-            Update.objects.all().delete()
+            with unlocked():
+                Update.objects.all().delete()
             self.assertEqual(self.changes(self.check(f"catalogNumber,public\n{sample.pk},{text}")), [], text)   # it says so already
 
 

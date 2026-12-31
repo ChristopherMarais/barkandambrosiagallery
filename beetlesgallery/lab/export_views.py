@@ -12,10 +12,11 @@ from django.views.decorators.http import require_GET
 
 from beetlesgallery.beetles_app.areas import SAMPLES_BULK, SAMPLES_DOWNLOAD, SAMPLES_LOAD, area_required
 
-from . import adding, browse, old_site
+from . import adding, browse, downloads, old_site
 from .darwin_core import write_archive
 from .links import page_of
 from .locking import one_moment
+from .models import Download
 from .table import in_order, moment, write_empty, write_table
 from .views import asked_for
 from .visible import public_samples, visible_samples
@@ -41,6 +42,7 @@ def samples_darwin_core(request):
     # A temporary file that goes away by itself, never in a folder or bucket that others can read
     out = tempfile.TemporaryFile()
     write_archive(out, samples, day=day, with_private=which == "all", site=request.build_absolute_uri("/"))
+    downloads.write_down(Download.Kind(which), samples, request.user)
     out.seek(0)
     return FileResponse(out, as_attachment=True, filename=f"samples_darwin_core_{which}_{day.isoformat()}.zip",
                         content_type="application/zip")
@@ -51,9 +53,11 @@ def samples_darwin_core(request):
 @require_GET
 def samples_old_site(request):
     out, day = io.TextIOWrapper(tempfile.TemporaryFile(), encoding="utf-8", newline="\n"), timezone.localdate()
-    if not old_site.write(out, visible_samples(request.user, removed=True), day=day):
+    samples = visible_samples(request.user, removed=True)
+    if not old_site.write(out, samples, day=day):
         messages.error(request, "Nothing was edited here that the lab's old site does not have.")
         return redirect("samples_data")
+    downloads.write_down(Download.Kind.OLD_SITE, old_site.touched(samples), request.user)
     out.seek(0)
     return FileResponse(out.detach(), as_attachment=True, filename=f"samples_for_the_old_site_{day.isoformat()}.sql",
                         content_type="application/sql")
@@ -72,6 +76,7 @@ def samples_table(request):
         when = moment()
         numbers = list(browse.ordered(rows, sort, asked).values_list("pk", flat=True))
         write_table(out, in_order(visible, numbers), lambda sample: request.build_absolute_uri(page_of(sample)), when)
+    downloads.write_down(Download.Kind.TABLE, visible.filter(pk__in=numbers), request.user, browse.in_words(asked, visible), request.GET)
     return for_excel(out, f"samples_{timezone.localdate().isoformat()}.xlsx")
 
 
