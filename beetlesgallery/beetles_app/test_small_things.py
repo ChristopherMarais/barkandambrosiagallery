@@ -4,16 +4,18 @@ from unittest import mock
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.test import SimpleTestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
-from beetlesgallery.beetles_app import fact_game, game_scoring, game_views, morph_game, orient_game
+from beetlesgallery.beetles_app import (
+    fact_game, game_scoring, game_views, home_numbers, morph_game, orient_game, review_coverage,
+)
 from beetlesgallery.beetles_app.models import GameAnswer, GameRound, OrientGameAnswer, PlayerScore
 from beetlesgallery.beetles_app.test_fact_game import ReadingCase
 from beetlesgallery.beetles_app.test_game import GameCase
 from beetlesgallery.beetles_app.test_morph_game import MorphGameBase
 from beetlesgallery.beetles_app.test_orient_game import OrientGameBaseCase
-from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_taxon
+from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_taxon
 
 TEMPLATES = Path(settings.BASE_DIR) / "beetlesgallery" / "templates"
 
@@ -186,6 +188,28 @@ class NoSuchSpeciesTests(PageBehaviourCase):
         self.assertLess(told.index("There is no such species."), told.index("return;"))
         self.assertLess(told.index("return;"), told.index("Loading"))
         self.assertLess(told.index("return;"), told.index("loadTaxonFacts("))
+
+
+class HomeAndCoverageTests(TestCase):
+    """The home page counted a few more species with images than Images -> Coverage: every subspecies as one more."""
+
+    def test_both_count_the_same_species_and_genera(self):
+        def beetle(genus, species, subspecies=None, **fields):
+            return make_beetle(taxon=make_taxon(subfamily="Scolytinae", tribe="Ipini", genus=genus, species=species, subspecies=subspecies), **fields)
+
+        beetle("Ips", "typographus")
+        beetle("Ips", "typographus", "japonicus")
+        beetle("Ips", "sp. undetermined")
+        beetle("Pityogenes", "sp. undetermined")
+        beetle("Ipini", "sp. undetermined")   # the tribe stands in the column of the genus
+        beetle("Orthotomicus", "erosus", aspect="label")
+        beetle("Pityokteines", "curvidens").delete()
+        beetle("Acanthotomicus", "suncei").image_asset.delete()
+
+        with self.assertNumQueries(1):
+            self.assertEqual(home_numbers._count_names(), (1, 2))
+        on_coverage = review_coverage.groups_in_use()
+        self.assertEqual((len(on_coverage["species"]), len(on_coverage["genus"])), (1, 2))
 
 
 class PageTests(SimpleTestCase):
