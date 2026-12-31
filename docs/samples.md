@@ -14,6 +14,7 @@ when and by whom it was collected. The samples are not public. Only people a sup
 | Edit many samples | Add or edit many of them at once with a table, or with one new value for all that a search finds, and undo that. Includes editing and downloading samples |
 | Decide names | The page Names: say once which of our species a name of the lab is, for all samples with it. Shows the names of private samples too, and how many there are, but not those samples. Comes with none of the others, and none of them comes with it |
 | Load samples | Load a copy of the lab's database, and take all samples out as a file. Includes downloading and seeing private samples, because those files have all of them |
+| See downloads | Who downloaded samples, when, and what they searched for. Not the samples themselves. Comes with none of the others, and none of them comes with it |
 
 - At first Samples can be for one superuser alone, until somebody opens it to all of them on Account, Permissions
   ([access.md](access.md), "Samples for one superuser at first").
@@ -258,7 +259,10 @@ People with "Edit samples" have these buttons on the page of a vial:
 - **A mistake that is there more than once.** Who corrects a place, or the country, state or county of it, then reads how many vials of
   other events from there still say what this one said before, with a link to them. Nothing else changes by itself.
 - **What nobody touched stays as it is**, also when it is something from the lab that nobody could type here.
-- **Updates.** Every save is written down: who, when, and what each field was before.
+- **Updates.** Every save is written down: who, when, and what each field was before. When an account is deleted, the name stays there
+  (and beside the tables, the decisions about names, the switch day and the downloads). It is the name that the site shows: of a username
+  that is an email address only the part before the @. In the code that is `TheirName` in `models.py`; a test fails when a table has an
+  account without one. Nobody can edit or delete what was written down: see "Locked history".
 
 In the code: `forms.py` looks at what people type, `places.py` knows where places are, `editing.py` saves it, and `shown.py` reads
 dates and coordinates. A new field of a table goes in one of the forms; a test fails when it is in none.
@@ -412,7 +416,8 @@ cell stands what to write in it. Texts stay the way somebody types them there: "
   with the table that other rows of the file are from, and with those of the last 30 days that have the same name ("catches (1)" and
   "catches_v2" are "catches" too) or that the same person uploaded. For the last of these, 8 in 10 rows have to be alike: next week's
   catches from the same traps look much like those of this week.
-- **Undo** takes the samples out again, with all that is said about them. Their numbers are not given to other vials, because they can be
+- **Undo** takes the samples out again, with all that is said about them. Who added them and who took them out stays written down. Their
+  numbers are not given to other vials, because they can be
   written on the vials by now. The page says which ones that are: who writes them into the corrected table gets the same ones again.
 - **What somebody has updated since** stays when the table is undone, with all that is in the same new vial, and the table stays saved. Its
   page has a button to remove those samples as well. That is the usual "Remove", so each of them can be put back.
@@ -552,7 +557,7 @@ got a suggestion, nearly always the right one. That is why a person looks at the
 | A file for the lab's old site | Samples, Data | People with "Load samples": see "The lab's old site" |
 
 Each of them is made while you wait, from what the samples say at that one moment, and it is not kept. For all samples of the lab
-that takes 10 to 15 seconds.
+that takes 10 to 15 seconds. That somebody took it is kept: see "Downloads".
 
 ### A table for Excel
 
@@ -605,6 +610,18 @@ What goes in which column (`darwin_core.py`; a new field is not exported until i
 - Trap, lure, liquid, the others who collected (as the lab wrote them), project and where the vial is kept have no Darwin Core
   term: they are in `dynamicProperties`.
 - Lab notes, who entered a sample and the day from which it is public are never in it.
+
+### Downloads
+
+Samples, Data, "Downloads" lists every time that somebody took samples out as one of these files: when, who, what they searched for, how
+many samples that were, and how many of them were not public on that day. It is for people with "See downloads".
+
+- The line is written before the file goes. Without the line there is no file.
+- It has the search and the numbers, not the samples one by one: the same search can find others by now.
+- What somebody reads or prints from a page is not in it, and neither is the empty table for new samples.
+- Nobody can edit or delete a line on the site, and bringing back the samples from a backup leaves the list as it is.
+
+In the code: `lab/downloads.py`. A new view that sends samples calls `write_down` before it answers; a test fails when one does not.
 
 ## The lab's old site
 
@@ -672,6 +689,7 @@ The section is its own Django app, `beetlesgallery/lab/` (`models.py`):
 | `lab_packedrows` | Up to 50 rows of the lab's own database, exactly as they last came. The tables above are made from these |
 | `lab_load`, `lab_update` | Which copies and tables were uploaded, and everything that was updated, at the lab and here, with what it was before |
 | `lab_switchday` | Since when samples are entered here. One row, or none |
+| `lab_download` | One time that somebody took samples out as a file |
 
 Two numbers matter. The **vial number** is written on the vial (`Vial_12` on an image). The **record number** belongs to one
 kind of beetle (`UFFE 34` on an image): it is the id of the sample, and part of its permanent ID. Neither is ever given to something else,
@@ -693,6 +711,24 @@ Rules for these tables:
 6. **A whole vial is public or private**: `public_from` is the day from which it is public, and empty when it is not.
 7. **An index only where a page is clearly faster with it.** Django gives one to every link to another table by itself, so most of
    those say `db_index=False`. A test knows which ones there are.
+
+### Locked history
+
+The database itself refuses to change or delete what was written down about samples, whoever asks: a page, a mistake in the code, or somebody
+who types SQL (migration 0006).
+
+| Table | What can still happen to a row |
+|---|---|
+| `lab_update` | What it is about can get another number, because a copy of the lab's database can number a vial anew. The link to an account goes with the account, and the name stays |
+| `lab_download`, `lab_historicalname` | The link to the account goes with the account |
+| `lab_load` | Everything until it is saved or discarded. After that it can be undone, and no more |
+
+- A column that is added later is locked by itself.
+- When a table with new samples is undone, its updates stay as `undone vial` and `undone beetle`: another one can get their ids when the switch
+  day is undone too.
+- Two things open the lock, each for one transaction: `staging_prepare`, which empties all tables of Samples on staging, and
+  `scripts/samples_from_copy.sh`, which puts those of a backup in their place. A test does it with `locking.unlocked()`.
+- It keeps out mistakes. Whoever runs the server can still take it off, so the copies of every night are the second safeguard (`docs/backups.md`).
 
 ## Tests
 

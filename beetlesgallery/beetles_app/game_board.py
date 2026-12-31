@@ -8,6 +8,8 @@ The expertise board ranks players inside one part of the tree (a subfamily, trib
 identify what is in it, which is where people specialise and compete.
 """
 import sys
+import threading
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 from django.contrib.auth import get_user_model
@@ -37,6 +39,7 @@ BOARD_CACHE_VERSION_KEY = "game:board:version:v1"
 PODIUM_CACHE_VERSION_KEY = "game:podium:version:v1"
 HOME_AGG_USER_VERSION_PREFIX = "game:home_agg:ver:v1:"
 _HOME_SIGNALS_REGISTERED = False
+_ONCE = threading.local()
 
 
 def _board_cache_ttl():
@@ -99,6 +102,23 @@ def forget_board_cache():
     forget_podium_cache()
 
 
+@contextmanager
+def forget_once():
+    """
+    For work that gives many answers new points (game_scoring.recompute): the boards are forgotten once, at the end, and not again for
+    each answer. That took most of the worker's time after every batch. Put it around the transaction, so the end is after the commit.
+    """
+    from django.db import transaction
+
+    before, _ONCE.on = getattr(_ONCE, "on", False), True
+    try:
+        yield
+    finally:
+        _ONCE.on = before
+        forget_board_cache()
+        transaction.on_commit(forget_board_cache)   # when all of it is part of a longer transaction
+
+
 def _bump_player_home_agg(pid):
     from django.db import transaction
 
@@ -118,6 +138,8 @@ def _on_game_answer_changed(sender, instance, **kwargs):
 def _on_answer_points_changed(sender, instance, **kwargs):
     from django.db import transaction
 
+    if getattr(_ONCE, "on", False):
+        return
     cached_ans = instance._state.fields_cache.get("answer")
     pid = getattr(cached_ans, "player_id", None) if cached_ans is not None else None
     if pid is not None:

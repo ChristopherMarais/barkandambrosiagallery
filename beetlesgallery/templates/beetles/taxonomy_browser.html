@@ -425,7 +425,7 @@
 {% endblock %}
 
 {% block content %}
-<section id="taxonomy-browser-root" class="relative z-0"{% if edit_mode %} data-kg-edit{% endif %}>
+<section id="taxonomy-browser-root" class="relative z-0"{% if edit_mode %} data-kg-edit{% endif %}{% if asked_species_name %} data-asked-species-name="{{ asked_species_name }}"{% endif %}>
   {% if edit_mode %}<div id="taxonomy-csrf-holder" hidden>{% csrf_token %}</div>{% endif %}
   <div class="flex flex-wrap items-center justify-between gap-3 mb-2">
     <h1 class="page-title" style="margin-bottom: 0;">{% if edit_mode %}Edit taxonomy{% else %}Taxonomy browser{% endif %}</h1>
@@ -1404,7 +1404,7 @@
     activeSpeciesId = node.species_id;
     const ref = SPECIES_MAP[node.species_id] || {};
     const hasMeta = Boolean(ref.scientificName || node.scientific_name);
-    const scientificName = ref.scientificName || node.scientific_name || "Loading…";
+    const scientificName = ref.scientificName || node.scientific_name || node.asked_name || "Loading…";
 
     detailPlaceholder.classList.add("hidden");
     detailPanel.classList.remove("hidden");
@@ -2189,7 +2189,7 @@
     var focusSpecies = params.get("species");
     if (focusSpecies) {
       withHistoryMode("replace", function () {
-        showSpeciesDetail({ species_id: focusSpecies, name: "", scientific_name: "" });
+        showSpeciesDetail({ species_id: focusSpecies, name: "", scientific_name: "", asked_name: browserSection.dataset.askedSpeciesName });
       });
       return;
     }

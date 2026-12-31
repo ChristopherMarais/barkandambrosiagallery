@@ -37,8 +37,8 @@ from collections import defaultdict
 from datetime import timedelta
 
 from django.core.cache import cache
-from django.db.models import Count, Q, Sum
-from django.db.models.functions import TruncMonth
+from django.db.models import Count, Q, Sum, Value
+from django.db.models.functions import Coalesce, Concat, Lower, TruncMonth
 from django.utils import timezone
 
 from .game import COMPLETE_TAXON, RANKS, check_rois, game_setting, score_select
@@ -451,20 +451,21 @@ class TrustContext:
                 break
             out[r]["trusted"] = True
             trusted_rank = r
-        return {"ranks": out, "trusted_rank": trusted_rank, "taxon": species_taxon(ranks.get("species"))}
+        return {"ranks": out, "trusted_rank": trusted_rank}
 
 
-def species_taxon(species_vote):
-    """The Taxon for a "Genus species" consensus value, preferring the nominal (no subspecies) row."""
-    if not species_vote:
-        return None
-    genus, _, species = species_vote["value"].partition(" ")
-    if not species:
-        return None
-    return (
-        Taxon.objects.filter(COMPLETE_TAXON, genus__iexact=genus, species__iexact=species)
-        .order_by("subspecies", "valid_species_id").first()
-    )
+def species_taxa(species_votes):
+    """
+    {a "Genus species" consensus value in lower case: its Taxon}, preferring the nominal (no subspecies) row. One question for all of these
+    votes: there can be thousands, and asked one by one they kept the Game settings page waiting.
+    """
+    found, called = {}, Lower(Concat("genus", Value(" "), "species"))
+    values = {vote["value"].lower() for vote in species_votes if vote}
+    if values:
+        for taxon in Taxon.objects.filter(COMPLETE_TAXON).annotate(called=called).filter(called__in=values).order_by(
+                Coalesce("subspecies", Value("")), "valid_species_id"):
+            found.setdefault(taxon.called, taxon)
+    return found
 
 
 # ---------------------------------------------------------------------------

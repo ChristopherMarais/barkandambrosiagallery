@@ -195,6 +195,37 @@ def of_entry(name):
     return Q(current__taxon__scientific_name__iexact=name) | Q(current__taxon__scientific_name__istartswith=f"{name} ")
 
 
+def in_words(asked, visible, projects=None):
+    """
+    The search and the filters, for people: [(its name in the address, its label, what was asked)]. `projects`, {number: name}, saves
+    looking one up.
+    """
+    return [(name, LABELS[name], _said(name, asked[name], visible, projects)) for name in ("q", *FILTERS) if name in asked]
+
+
+def _said(name, value, visible, projects):
+    if name in ("removed", "mine"):   # the label says it all
+        return ""
+    if name == "private":
+        return NOT_PUBLIC.get(value, NOT_PUBLIC["1"])
+    if name in ("from", "until"):
+        return shown.day(shown.read_day(value) or value)
+    if name == "project":
+        name_of = projects or dict(visible.filter(vial__project=a_number(value)).values_list("vial__project_id", "vial__project__name")[:1])
+        return {str(number): one for number, one in name_of.items()}.get(value, value)
+    if name == "identification":
+        return IDENTIFICATION.get(value, value)
+    if name == "event":
+        of_it = visible.filter(pk=a_number(value)).select_related("vial__event").first()
+        event = of_it and of_it.vial.event
+        return event and ", ".join(filter(None, (event.locality or event.country, shown.day(event.eventDate))))
+    if name == "table":
+        return Load.objects.filter(pk=a_number(value), kind__in=Load.TABLES).values_list("file_name", flat=True).first() or value
+    if name == "name":   # only when they may see a sample with it
+        return visible.filter(current__name=a_number(value)).values_list("current__name__name", flat=True).first() or value
+    return value
+
+
 def unread_days(asked):
     """What is wrong with the days of the filters, in the words of the forms: [messages]."""
     problems = []

@@ -7,6 +7,7 @@ The view shows one card per image, so every count below is a count of images.
 import re
 from datetime import date
 
+from django.test import override_settings
 from django.urls import reverse
 
 from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_image, make_taxon
@@ -187,6 +188,7 @@ class GalleryAjaxTests(GalleryTestCase):
         self.assertTrue(response.context["shell_mode"])
 
 
+@override_settings(GAME_RECOMPUTE_IN_BACKGROUND=False)   # count at once (with a worker: test_home_numbers.py)
 class LandingPageTests(GalleryTestCase):
     def test_counts_reflect_the_data(self):
         response = self.client.get(reverse("image_browser"))

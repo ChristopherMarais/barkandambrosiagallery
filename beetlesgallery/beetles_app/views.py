@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from beetlesgallery.tools import ibbi_models
 from datetime import date, timedelta
 
-from django.db.models import Exists, F, OuterRef, Q
+from django.db.models import F, Q
 from django.utils import dateformat, timezone
 from django.utils.cache import patch_vary_headers
 from django.utils.http import url_has_allowed_host_and_scheme, urlencode
@@ -35,7 +35,7 @@ from django.core.files.storage import default_storage
 from django.core.management import CommandError, call_command
 
 from beetlesgallery.cache_policy import MEDIA_IMAGE_CACHE
-from . import chunked_upload, image_previews, knowledge_edits, scoped_access, taxonomy_cache
+from . import chunked_upload, home_numbers, image_previews, knowledge_edits, review_order, scoped_access, taxonomy_cache
 from .areas import (CURATOR_AREAS, page_groups, AI_IDENTIFY, AI_KEEP_PHOTO, AI_RECOMMEND, ANNOTATE, BOXES,
                     BROWSE_IMAGES, BULK_FACTS, FACTS, FLAG_IMAGES, LOAD_DATA, MY_DATA, PATHOGENS_VIEW, PREDICTIONS, TAXONOMY_BROWSE,
                     TAXONOMY_EDIT_AREAS, UPDATE, VALIDATE, DETAILS, DOWNLOAD, SPECIES, UPLOAD, INTERACTIONS, AREAS, area_required, has_area,
@@ -43,7 +43,7 @@ from .areas import (CURATOR_AREAS, page_groups, AI_IDENTIFY, AI_KEEP_PHOTO, AI_R
 from .csv_columns import modern_columns
 from .models import (
     Beetles, UploadBatch, DownloadJob, UpdateBatch, ImageAsset, ImageLock,
-    KnowledgeEdit, KnowledgeEvidence, KnowledgeFact, KnowledgeRelease, SpeciesFeaturedImage,
+    KnowledgeEdit, KnowledgeRelease, SpeciesFeaturedImage,
     live_featured_asset_id_for_species,
 )
 from .schema import REQUIRED_COLS, MAX_ROWS
@@ -432,61 +432,7 @@ class PostOnlyLogoutView(LogoutView):
 
 
 def landing(request):
-    from django.core.cache import cache
-    from . import knowledge
-    from .taxonomy_cache import LANDING_STATS_CACHE_KEY
-
-    stats_cache_key = LANDING_STATS_CACHE_KEY
-    context = cache.get(stats_cache_key)
-    if context is None:
-        total_images = ImageAsset.objects.filter(is_deleted=False).count()
-
-        # Count unique species and genera via native SQL Joins, bypassing Python memory
-        total_species = Beetles.objects.filter(taxon__isnull=False).values('taxon_id').distinct().count()
-        total_genera = Beetles.objects.filter(taxon__isnull=False).values('taxon__genus').distinct().count()
-
-        # Count active literature records and deduplicated backing scientific publications consistently
-        # with the Taxonomy Browser (papers and abstracts, merged by canonical DOI and normalized citation;
-        # in_release=True covers active release and community-added facts, excluding accepted removals).
-        removed_fact_edits = KnowledgeEdit.objects.filter(
-            fact_id=OuterRef("pk"),
-            kind=KnowledgeEdit.Kind.REMOVE,
-            status=KnowledgeEdit.Status.ACCEPTED,
-        )
-        cited_records_count = KnowledgeFact.objects.filter(
-            ~Exists(removed_fact_edits),
-            in_release=True,
-        ).count()
-
-        if cited_records_count:
-            removed_evidence_fact_edits = KnowledgeEdit.objects.filter(
-                fact_id=OuterRef("fact_id"),
-                kind=KnowledgeEdit.Kind.REMOVE,
-                status=KnowledgeEdit.Status.ACCEPTED,
-            )
-            active_source_ids = (
-                KnowledgeEvidence.objects.filter(
-                    ~Exists(removed_evidence_fact_edits),
-                    fact__in_release=True,
-                    source__kind__in=knowledge.PUBLICATION_SOURCE_KINDS,
-                )
-                .values("source_id")
-                .distinct()
-            )
-            scientific_publications_count = knowledge.count_unique_publications(active_source_ids)
-        else:
-            scientific_publications_count = 0
-
-        context = {
-            'total_images': total_images,
-            'total_species': total_species,
-            'total_genera': total_genera,
-            'cited_records_count': cited_records_count,
-            'scientific_publications_count': scientific_publications_count,
-        }
-        cache.set(stats_cache_key, context, 60 * 10)
-
-    return render(request, 'landing.html', context)
+    return render(request, 'landing.html', home_numbers.numbers())
 
 
 def _normalize_valid_id_for_lookup(v):
@@ -2674,7 +2620,11 @@ def _render_taxonomy_browser(request, *, edit_mode=False):
     tree data in parallel from /taxonomy/overview/ and /taxonomy/tree-data/.
     """
     has_taxa, facts_loaded = taxonomy_cache.get_browser_shell_flags()
+    from .models import Taxon
+    asked = request.GET.get("species", "").strip()   # a link to one species
     return render(request, 'beetles/taxonomy_browser.html', {
+        # its name, or the heading says "Loading" until the whole tree is there
+        'asked_species_name': asked and Taxon.objects.filter(valid_species_id=asked).values_list("scientific_name", flat=True).first() or "",
         'has_taxa': has_taxa,
         'facts_loaded': facts_loaded,   # the empty panel says what will appear in it
         'edit_mode': edit_mode,
@@ -2905,7 +2855,8 @@ def tool_annotate(request):
         'can_delete_image': has_area(request.user, ANNOTATE),
         'can_feature_photo': has_area(request.user, ANNOTATE),
         'is_scoped_annotator': is_scoped,
-        'filter_groups': filter_context
+        'filter_groups': filter_context,
+        'why_choices': review_order.WHY_CHOICES,
     })
 
 

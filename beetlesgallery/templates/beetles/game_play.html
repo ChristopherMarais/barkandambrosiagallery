@@ -550,7 +550,9 @@
   :is(.rv-names, .lb-names) .idl.idl--ai { color: #bfdbfe; opacity: 1; }
   :is(.rv-names, .lb-names) .idl.idl--players, :is(.rv-names, .lb-names) .idl.idl--expert { color: #e9d5ff; opacity: 1; }
   :is(.rv-names, .lb-names) .c { flex: none; min-width: calc(3.75rem * var(--col-scale, 1)); text-align: right; font-size: 0.8em; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  :is(.rv-names, .lb-names) .c.players { min-width: min(calc(var(--pl-w, 7.5rem) * var(--col-scale, 1)), 100%); }
+  /* equally wide in every row, and where the photo has no room for that as wide as its text. (A min-width with 100% in it is not counted
+     when the browser measures the two columns together: this one then stuck out of the photo.) */
+  :is(.rv-names, .lb-names) .c.players { flex: 0 1 auto; width: calc(var(--pl-w, 7.5rem) * var(--col-scale, 1)); min-width: max-content; }
   :is(.rv-names, .lb-names) .c .rv-dot { margin-right: 0.125rem; }
   :is(.rv-names, .lb-names) .hdr { font-size: 0.6875em; font-weight: 600; opacity: 0.95; }
   :is(.rv-names, .lb-names) .hdr .spacer { flex: 1 1 auto; }
@@ -4305,14 +4307,17 @@
     const hideZero = earned === 0 && (r.skipped || r.held || (r.points && r.points.basis !== "truth"));
     const headPts = ptsMatch && !hideZero ? ptsMatch[2] : "";
     const head = node("p", "rv-head", dot, node("span", "", headTitle), headPts ? pointsPill(headPts, earned) : null);
-    // Under the headline at most one short line of what matters (#569): the names are on the photos, the points on
-    // the tiles, and the rings and dots need no legend
+    // Under the headline at most one short line of what matters (#569), and why the beetle matters for the few the
+    // gallery needs most: the names are on the photos, the points on the tiles, and the rings and dots need no legend
     const line = r.classify ? classifyLine(r.classify) : r.pair ? pairLine(r.pair) : r.grid ? parts(r.grid.note || []) : [];
     const votes = r.grid ? (r.grid.tiles || []).filter((t) => t && (t.state === "vote" || t.state === "pick")).length : 0;
     // a pick on a beetle nobody has checked earns as stronger players or the AI agree (game_scoring._grid_agreement)
     const voted = votes ? [node("p", "rv-line", votes === 1 ? "1 pick is on a beetle in review."
                                                  : votes + " picks are on beetles in review.")] : [];
     voted.forEach((p) => { p.dataset.testid = "vote-line"; });
+    // one of the beetles the gallery needs most: why it matters (game_useful)
+    const why = r.classify && r.classify.why ? [node("p", "rv-line", r.classify.why)] : [];
+    why.forEach((p) => { p.dataset.testid = "why-line"; });
     const prevSelectPrompt = holder && holder.id === "previous-review" && r && r.mode === "select" && r.grid && r.grid.target
       ? [buildReviewSelectPrompt(r.grid)]
       : [];
@@ -4322,7 +4327,8 @@
       head,
       ...classifyPicks,
       ...(line.length ? [node("p", "rv-line", ...line)] : []),
-      ...voted
+      ...voted,
+      ...why
     );
   }
 

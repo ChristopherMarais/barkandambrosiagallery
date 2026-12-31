@@ -16,9 +16,9 @@ from dataclasses import dataclass
 from django.urls import reverse
 
 from .areas import (
-    ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, GAME_ADMIN,
+    ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, COVERAGE, GAME_ADMIN,
     GAME_HISTORY, GAME_PLAY, GAME_STATISTICS, GAME_UNLOCKS, LOAD_DATA, MY_DATA, NOTICE,
-    PREDICTIONS, SAMPLES_BROWSE, SAMPLES_BULK, SAMPLES_LOAD, SAMPLES_NAMES, SPECIES, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, UPDATE, UPLOAD,
+    PREDICTIONS, SAMPLES_BROWSE, SAMPLES_BULK, SAMPLES_DOWNLOADS, SAMPLES_LOAD, SAMPLES_NAMES, SPECIES, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, UPDATE, UPLOAD,
     has_area,
 )
 
@@ -87,6 +87,7 @@ SECTIONS = (
         Tab("browse", "Image browser", "beetles_image_browser", ("/beetles/",), BROWSE_IMAGES),   # specimen pages too
         Tab("annotate", "Annotate", "tool_annotate", ("/tools/annotate/",), BOXES),
         Tab("bulk_validate", "Multi-validate", "bulk_validate", ("/tools/bulk-validate/",), BULK_VALIDATE),
+        Tab("coverage", "Coverage", "images_coverage", ("/beetles/coverage/",), COVERAGE),
         Tab("data", "Data", "images_data", ("/beetles/data/", "/upload/", "/updates/"), (UPLOAD, UPDATE)),
     )),
     # In the menu for everyone, as before: signed out, the Taxonomy page asks to sign in
@@ -104,8 +105,8 @@ SECTIONS = (
         Tab("browse", "Browse", "samples", ("/samples/",), SAMPLES_BROWSE),
         Tab("names", "Names", "samples_names", ("/samples/names/",), SAMPLES_NAMES),
         Tab("compare", "Compare", "samples_compare", ("/samples/compare/",), SAMPLES_BROWSE),
-        Tab("data", "Data", "samples_data", ("/samples/data/",), (SAMPLES_BULK, SAMPLES_LOAD)),
-    ), access=(SAMPLES_BROWSE, SAMPLES_NAMES)),
+        Tab("data", "Data", "samples_data", ("/samples/data/",), (SAMPLES_BULK, SAMPLES_LOAD, SAMPLES_DOWNLOADS)),
+    ), access=(SAMPLES_BROWSE, SAMPLES_NAMES, SAMPLES_DOWNLOADS)),
     Section("ai", "AI identification", "fi-rr-sparkles", "Identify a beetle from a photo with IBBI-AI.", (
         Tab("identify", "Identify", "tool_classify", ("/tools/classify/",), AI_IDENTIFY),
         Tab("key", "Key", "ai_key", ("/tools/key/",), SUPERUSER),

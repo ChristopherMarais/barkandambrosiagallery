@@ -578,10 +578,11 @@ class WorthALookTests(AddCase):
 
 
 class UndoTests(AddCase):
-    COUNTED = (Sample, Vial, Event, Identification, Update, Project)
+    COUNTED = (Sample, Vial, Event, Identification, Project)
 
     def counts(self):
-        return [table.objects.count() for table in self.COUNTED]
+        """Of what is there. What was written down about the samples that are gone stays, but not under their ids (test_locked_history.py)."""
+        return [*(table.objects.count() for table in self.COUNTED), Update.objects.filter(table__in=Update.HERE).count()]
 
     def test_all_of_it_is_gone(self):
         make_sample(40, species=MINOR, country="Freedonia", locality="Old Mill", eventDate="2017-06-14", recordedBy="Doe, Jane")

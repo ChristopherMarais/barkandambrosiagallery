@@ -47,6 +47,7 @@ logger = logging.getLogger(__name__)
 BROWSE_IMAGES, DETAILS, DOWNLOAD, FLAG_IMAGES = "browse_images", "details", "download", "flag_images"
 BOXES, ANNOTATE, VALIDATE, AI_RECOMMEND = "boxes", "annotate", "validate", "ai_recommend"
 UPLOAD, UPDATE, BULK_VALIDATE, PREDICTIONS, SPECIES = "upload", "update", "bulk_validate", "predictions", "species_tables"
+COVERAGE = "coverage"
 TAXONOMY_BROWSE, TAXONOMY_DOWNLOAD, FACTS_VOTE, FACTS_COMMENT = (
     "taxonomy_browse", "taxonomy_download", "facts_vote", "facts_comment",
 )
@@ -55,8 +56,8 @@ GAME_PLAY, GAME_FLAG, GAME_STATISTICS, GAME_UNLOCKS, GAME_EXPERTISE, GAME_HISTOR
     "game_play", "game_flag", "game_statistics", "game_unlocks", "game_expertise", "game_history", "game_admin",
 )
 MY_DATA, ACCESS_REQUESTS = "my_data", "access_requests"
-SAMPLES_BROWSE, SAMPLES_PRIVATE, SAMPLES_DOWNLOAD, SAMPLES_EDIT, SAMPLES_NAMES, SAMPLES_BULK, SAMPLES_LOAD = (
-    "samples_browse", "samples_private", "samples_download", "samples_edit", "samples_names", "samples_bulk", "samples_load",
+SAMPLES_BROWSE, SAMPLES_PRIVATE, SAMPLES_DOWNLOAD, SAMPLES_EDIT, SAMPLES_NAMES, SAMPLES_BULK, SAMPLES_LOAD, SAMPLES_DOWNLOADS = (
+    "samples_browse", "samples_private", "samples_download", "samples_edit", "samples_names", "samples_bulk", "samples_load", "samples_downloads",
 )
 PATHOGENS_VIEW, PATHOGENS_DOWNLOAD, PATHOGENS_PROPOSALS = (
     "pathogens_view", "pathogens_download", "pathogens_proposals",
@@ -86,6 +87,7 @@ SECTION_LABELS = {"images": "Images", "taxonomy": "Taxonomy", "samples": "Sample
                   "account": "Account", "pathogens": "Pathogens", "site": "Site"}
 TAB_LABELS = {
     ("images", "browse"): "Image browser", ("images", "annotate"): "Annotate", ("images", "bulk_validate"): "Multi-validate",
+    ("images", "coverage"): "Coverage",
     ("images", "data"): "Data", ("taxonomy", "browse"): "Taxonomy browser", ("taxonomy", "edit"): "Edit",
     ("taxonomy", "data"): "Data", ("samples", "browse"): "Browse", ("samples", "names"): "Names",
     ("samples", "data"): "Data",
@@ -135,6 +137,8 @@ SWITCHES = (
            "images", "annotate", TICKED, EDITING),
     Switch(BULK_VALIDATE, "Bulk validate", "Validate many records at once, from an update CSV or the validation list.",
            "images", "bulk_validate", TICKED, EDITING),
+    Switch(COVERAGE, "Coverage", "See which groups, species and pests have a validated photo, and what to review next.",
+           "images", "coverage", TICKED, READING),
     Switch(UPLOAD, "Upload new images", "Upload new images with their details (CSV and ZIP). They arrive unvalidated.",
            "images", "data", TICKED, EDITING),
     Switch(UPDATE, "Update metadata", "Change existing records from a CSV (not their validation).",
@@ -182,6 +186,8 @@ SWITCHES = (
     Switch(SAMPLES_BULK, "Edit many samples", "Add or edit many samples at once: with a table, or with one new value for all that a search finds. All of it can be undone (includes editing and downloading samples).",
            "samples", "data", TICKED, SITE_TOOLS, site_tool=True),
     Switch(SAMPLES_LOAD, "Load samples", "Load a copy of the lab's database, after a check of what it updates, and take samples out (includes downloading and seeing private samples).",
+           "samples", "data", TICKED, SITE_TOOLS, site_tool=True),
+    Switch(SAMPLES_DOWNLOADS, "See downloads", "See who downloaded samples, when, and what they searched for. Not the samples themselves.",
            "samples", "data", TICKED, SITE_TOOLS, site_tool=True),
     Switch(AI_IDENTIFY, "Identify with IBBI-AI", "Upload or choose a photo to identify beetles with IBBI-AI.",
            "ai", "identify", VISITORS, PUBLIC),
@@ -254,7 +260,8 @@ REQUESTABLE = [s.key for s in SWITCHES if s.default == TICKED and not s.site_too
 # Facts from publications includes all seven per-category fact editing switches; seeing private samples includes browsing, and
 # downloading, editing and loading samples each include both. Loading includes downloading: it also takes all samples out. Editing
 # many samples includes editing, and downloading: the table that people edit is a download.
-# Deciding names comes with none of these, and none of these comes with it (owner, 25 Dec 2026).
+# Deciding names comes with none of these, and none of these comes with it (owner, 25 Dec 2026). So does seeing who downloaded samples
+# (owner, 30 Dec 2026).
 INCLUDED = {
     BOXES: {ANNOTATE},
     VALIDATE: {BULK_VALIDATE},

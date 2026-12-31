@@ -19,7 +19,7 @@
       {% if user.is_superuser %}<div><dt>Switch day</dt><dd>Until that day, samples are entered at the lab's own site, and here people only correct what is written about them. From then on they are entered here, and copies are not loaded any more.</dd></div>{% endif %}
       {% endinfo %}
     </div>
-    <p class="page-intro max-w-2xl">{% if not areas.samples_load %}{% if switch_day %}Add or edit{% else %}Edit{% endif %} many samples at once.{% elif switch_day and areas.samples_bulk %}Add or edit many samples at once, or download them.{% elif switch_day %}Download the samples.{% elif areas.samples_bulk %}Load the samples, edit many of them at once, or download them.{% else %}Load the samples, or download them.{% endif %}</p>
+    <p class="page-intro max-w-2xl">{% if not areas.samples_load and not areas.samples_bulk %}See who downloaded samples.{% elif not areas.samples_load %}{% if switch_day %}Add or edit{% else %}Edit{% endif %} many samples at once.{% elif switch_day and areas.samples_bulk %}Add or edit many samples at once, or download them.{% elif switch_day %}Download the samples.{% elif areas.samples_bulk %}Load the samples, edit many of them at once, or download them.{% else %}Load the samples, or download them.{% endif %}</p>
   </div>
 
   {% for load in open_loads %}
@@ -80,6 +80,17 @@
       </span>
       <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0" aria-hidden="true"></i>
     </button>
+    {% endif %}
+    {% if areas.samples_downloads %}
+    <a href="{% url 'samples_downloads' %}" data-testid="open-downloads"
+      class="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-gray-50 transition">
+      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><i class="fi fi-rr-time-past" aria-hidden="true"></i></span>
+      <span class="flex-1 min-w-0">
+        <span class="block text-sm font-semibold text-gray-900">Downloads</span>
+        <span class="block text-xs text-gray-500">Who downloaded samples, and when.</span>
+      </span>
+      <i class="fi fi-rr-angle-small-right text-gray-400 shrink-0" aria-hidden="true"></i>
+    </a>
     {% endif %}
     {% if user.is_superuser %}
     <button type="button" onclick="openModal('modal-switch-day')" data-testid="open-switch-day"
@@ -235,7 +246,7 @@
       </div>
       <div class="p-4 sm:p-6 overflow-y-auto space-y-3 text-sm text-gray-700">
         {% if switch_day %}
-        <p>Samples are entered here since {{ switch_day.since|date:"j M Y" }}{% if switch_day.by %} ({{ switch_day.by.username|player_name }}){% endif %}.</p>
+        <p>Samples are entered here since {{ switch_day.since|date:"j M Y" }}{% if switch_day.by_name %} ({{ switch_day.by_name }}){% endif %}.</p>
         <p data-testid="can-go-back">{% if can_go_back %}Nobody has added or moved a sample yet, so this can still be undone.{% else %}Somebody has added or moved a sample here, so this cannot be undone any more.{% endif %}</p>
         {% else %}
         <p>From this day on samples are entered here, and no more copies are loaded.</p>

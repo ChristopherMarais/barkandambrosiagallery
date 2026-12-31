@@ -45,6 +45,18 @@ def updating(wait=False):
         yield
 
 
+@contextmanager
+def unlocked():
+    """
+    What was written down about samples can be changed or deleted in here: else the database refuses that (migration 0006). No page needs this.
+    It is for who empties all tables of Samples or puts another copy of them in place, like staging_prepare and scripts/samples_from_copy.sh do.
+    """
+    with transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute("SET LOCAL lab.unlocked = 'yes'")
+        yield
+        cursor.execute("SET LOCAL lab.unlocked = 'no'")
+
+
 def one_at_a_time():
     """Inside `updating`: whoever saves something next waits until this transaction is over. It takes much less than a second."""
     _lock(shared=False, wait=True, key=SAVE_KEY)

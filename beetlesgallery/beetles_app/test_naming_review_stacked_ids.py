@@ -150,7 +150,10 @@ class NamingReviewStackedIdsTests(SimpleTestCase):
     def test_stacked_disagreement_and_aligned_columns_css(self):
         self.assertIn("font-variant-numeric: tabular-nums;", self.html)
         self.assertIn("min-width: calc(3.75rem * var(--col-scale, 1));", self.html)
-        self.assertIn("min-width: min(calc(var(--pl-w, 7.5rem) * var(--col-scale, 1)), 100%);", self.html)
+        # The players' column: a min-width with a percentage in it is not counted when the two columns are measured together, and the
+        # votes then stood outside the photo.
+        self.assertIn(":is(.rv-names, .lb-names) .c.players { flex: 0 1 auto; width: calc(var(--pl-w, 7.5rem) * var(--col-scale, 1)); min-width: max-content; }", self.html)
+        self.assertNotRegex(self.html, r"\.c\.players \{[^}]*min-width:[^;}]*%")
         self.assertIn(":is(.rv-names, .lb-names) > span.rv-split-sub { margin-top: -0.125rem; }", self.html)
         self.assertIn(":is(.rv-names, .lb-names) .nm.nm-ai { color: #bfdbfe;", self.html)
         self.assertIn(":is(.rv-names, .lb-names) .nm.nm-players { color: #e9d5ff;", self.html)

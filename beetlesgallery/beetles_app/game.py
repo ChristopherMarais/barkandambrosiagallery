@@ -120,7 +120,7 @@ def open_rois():
 
 
 # Beetles the batch being built must leave out, besides those each builder leaves out itself: the ones already in a
-# batch that grows (game_grow, #575). Read where the builders draw their beetles (_random_ids).
+# batch that grows (game_grow, #575) or in the mix so far (_mix). Read where the builders draw their beetles (_random_ids).
 avoiding = contextvars.ContextVar("game_avoiding", default=frozenset())
 
 # A list of beetles this long or longer goes to Postgres as one array, not as one parameter per beetle. The beetles a
@@ -661,13 +661,18 @@ def pools(player):
     return checks, opens
 
 
+def _others_opinions(player):
+    """The answers of other players that give a beetle a name, or say how close it is to another."""
+    return GameAnswer.objects.filter(skipped=False).exclude(player=player).exclude(mode__in=["odd", "select"])
+
+
 def peer_rois(player, pool):
     """
     Beetles in ``pool`` that a few other players have already named (1 to GAME_PEER_MAX_OTHERS of them) and this
     player has not: showing them to more people is how a name gets agreed on.
     """
     counts = (
-        GameAnswer.objects.filter(skipped=False, roi__in=pool).exclude(player=player).exclude(mode__in=["odd", "select"])
+        _others_opinions(player).filter(roi__in=pool)
         .values("roi_id").annotate(n=Count("player", distinct=True))
         .filter(n__lte=game_setting("GAME_PEER_MAX_OTHERS", 4)).values("roi_id")
     )
@@ -675,7 +680,7 @@ def peer_rois(player, pool):
 
 
 def build_classify_items(player, size, fresh_only=False):
-    from . import game_relearn
+    from . import game_relearn, game_useful
 
     n_checks, n_open = _split_round(player, "classify", size)
     check_pool, open_pool = pools(player)
@@ -696,12 +701,17 @@ def build_classify_items(player, size, fresh_only=False):
         return [{"a": str(i), "b": None, "check": True} for i in ids]
 
     def pick_open(n):
-        # about half of them beetles others have named, so names get a second and third opinion
-        n_peer = round(n * game_setting("GAME_PEER_SHARE", 0.5))
-        ids = _sample(peer_rois(player, open_pool), n_peer, target, allow_seen=False) if n_peer else []
+        # about a quarter of them the beetles the gallery needs most, for a player who can help with them (game_useful)
+        useful = game_useful.pick(player, open_pool, n, target)
+        picked = [item["a"] for item in useful]
+        taken = list(same_specimen(picked))   # nor another photo of these
+        # about half of them beetles others have named, so names get a second and third opinion; some of these are already
+        named = _others_opinions(player).filter(roi__in=picked).aggregate(n=Count("roi", distinct=True))["n"]
+        n_peer = min(round(n * game_setting("GAME_PEER_SHARE", 0.5)) - named, n - len(picked))
+        ids = _sample(peer_rois(player, open_pool), n_peer, target, exclude=taken, allow_seen=False)
         # placed beetles first; hard, unplaced ones wait for the easier games (game_relearn, #490)
-        ids += game_relearn.identification_open(open_pool, n - len(ids), target, seen_open, ids, fresh_only)
-        return [{"a": str(i), "b": None, "check": False} for i in ids]
+        ids += game_relearn.identification_open(open_pool, n - len(picked) - len(ids), target, seen_open, taken + ids, fresh_only)
+        return useful + [{"a": str(i), "b": None, "check": False} for i in ids]
 
     checks, opens = _fill(n_checks, n_open, pick_checks, pick_open)
     return checks + opens   # beetles they got wrong come back in every game's batches (game_relearn)
@@ -1580,7 +1590,12 @@ def _mix(player, level, game_keys, size, fresh_only=False):
     for game_key in sorted(full, key=lambda g: -shares[g]):
         if len(items) >= size:
             break
-        for it in build(game_key, player, size - len(items), fresh_only):
+        token = avoiding.set(avoiding.get() | {str(i) for i in shown})   # else Naming comes with the same ones (game_useful)
+        try:
+            more = build(game_key, player, size - len(items), fresh_only)
+        finally:
+            avoiding.reset(token)
+        for it in more:
             ids = _item_ids(it)
             if shown.isdisjoint(ids):   # never the same beetle twice in one batch
                 it["mode"] = game_key
@@ -2166,7 +2181,7 @@ def consensus(limit=None, roi_ids=None, voters=None):
     outweighing the votes for them), which are never the suggestion; nor is a name below one ruled out.
     ``voters``, when given, limits it to the answers of those players (see game_levels.suggestion_voters).
     """
-    from .game_trust import TrustContext
+    from .game_trust import TrustContext, species_taxa
 
     answers = (
         GameAnswer.objects.filter(
@@ -2273,10 +2288,14 @@ def consensus(limit=None, roi_ids=None, voters=None):
             "players": len(entry["players"]), "ranks": ranks, "votes": entry["votes"],
             "rank_list": [(r, ranks[r]) for r in RANKS],
             "trusted_rank": verdict["trusted_rank"],
-            "taxon": verdict["taxon"],
         })
     results.sort(key=lambda e: (-e["answers"], str(e["roi"].id)))
-    return results[:limit] if limit else results
+    results = results[:limit] if limit else results
+    taxa = species_taxa(entry["ranks"]["species"] for entry in results)
+    for entry in results:
+        species = entry["ranks"]["species"]
+        entry["taxon"] = taxa.get(species["value"].lower()) if species else None
+    return results
 
 
 def specimen_photos_bulk(rois, limit=6):

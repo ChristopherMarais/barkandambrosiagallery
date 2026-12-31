@@ -91,6 +91,13 @@ def refresh_game_ratings_task():
 
 
 @shared_task(ignore_result=True)
+def refresh_review_order_task():
+    """Work out again which images are most useful to review (review_order.refresh; every night, and after a new pest)."""
+    from beetlesgallery.beetles_app.review_order import refresh
+    refresh()
+
+
+@shared_task(ignore_result=True)
 def refresh_fact_groups_task(subjects, looks):
     """After facts of a species changed: the boxes on the pages of its genus, tribe and subfamily (knowledge_edits.refresh)."""
     from beetlesgallery.beetles_app.knowledge_edits import refresh_groups
@@ -112,6 +119,13 @@ def warm_taxonomy_browser_cache_task(include_previews=True):
     if include_previews:
         taxonomy_cache.schedule_preview_warm()
     return summary
+
+
+@shared_task(ignore_result=True)
+def count_home_numbers_task():
+    """Count the numbers on the home page again (home_numbers.numbers; heavy queue)."""
+    from beetlesgallery.beetles_app import home_numbers
+    home_numbers.count_again()
 
 
 @shared_task(ignore_result=True)

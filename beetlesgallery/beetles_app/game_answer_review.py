@@ -12,7 +12,8 @@ beetle, or, for one nobody has validated, the most likely name at each rank from
 sure they are. That gives every grid beetle away, so each one waits a while before it is scored for this player again
 (game.held_back_ids), and then it no longer counts towards their accuracy or expertise (GameAnswer.seen_before).
 The text under the photos stays short (#569): a headline and at most one line of what matters, such as the odd one or
-the beetles missed; the names, rings and each tile's points are on the photos.
+the beetles missed; the names, rings and each tile's points are on the photos. Only one of the beetles the gallery needs
+most has another line, which says why (game_useful).
 
 What it never shows: any name for a skipped answer, or for one held while its name is checked.
 """
@@ -23,7 +24,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.core.cache import cache
 from django.db.models import Q
 
-from . import game, game_agreement, game_crops, game_feedback, game_scoring, image_previews, taxon_links
+from . import game, game_agreement, game_crops, game_feedback, game_scoring, game_useful, image_previews, taxon_links
 from .game import RANKS, game_setting
 from .models import AnswerPoints, Beetles, GameAnswer, ModelPrediction
 from .predictions import best_predictions, rank_tips
@@ -157,7 +158,7 @@ def celebrate_points(points, *, verified=True, complete=True, ai=False, players=
 # ---------------------------------------------------------------------------
 def _classify(answer, item, basis, row, losses, opinions):
     """Rank by rank: the player's names next to the true name and what each rank earned, or next to what the other
-    players (and how many proven experts among them) and IBBI-AI say."""
+    players (and how many proven experts among them) and IBBI-AI say, with why the beetle matters (game_useful)."""
     yours = game_feedback._answer_label(answer)
     if basis == "truth" and losses:
         truth = game_feedback._label(answer.roi.taxon) or {}
@@ -171,7 +172,8 @@ def _classify(answer, item, basis, row, losses, opinions):
     tips = opinions.tips(answer.roi_id)
     ranks = [{"rank": r, "yours": yours[r], "players": _players(votes.get(r), mine[r]), "ai": _bot(tips.get(r), mine[r])}
              for r in RANKS]
-    return ({"classify": {"ranks": ranks, "truth": None, "players": said["players"] if said else 0}},
+    return ({"classify": {"ranks": ranks, "truth": None, "players": said["players"] if said else 0,
+                          "why": game_useful.why(answer.player, item)}},
             {"ai_agrees": _agrees_with_ai(mine, tips)})
 
 

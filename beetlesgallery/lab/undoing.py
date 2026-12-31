@@ -12,7 +12,8 @@ from datetime import date
 from typing import NamedTuple
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, Value
+from django.db.models.functions import Concat
 
 from beetlesgallery.beetles_app.models import Taxon
 from beetlesgallery.beetles_app.player_names import shown_name
@@ -83,6 +84,7 @@ def _take_out(load, by, rest):
     """
     What can go is taken out of the database, with all that is said about it. No other vial gets the numbers that went: people may have written them
     on the vials (editing.py). With `rest`, what stays is removed. Says what happened, also when somebody undid a part of this table before.
+    Who added it, and who took it out, stays written down. But not under its id: after "Undo" of the switch day another one can get that.
     """
     vials, records, stay = what_can_go(load)
     places, before = [*places_of(stay.values()).values()], load.report.get("undone", {"vials": 0, "beetles": 0, "numbers": []})
@@ -93,7 +95,11 @@ def _take_out(load, by, rest):
     Vial.objects.filter(pk__in=vials).delete()
     Event.objects.filter(pk__in=events, vials=None).delete()
     Project.objects.filter(pk__in=load.report["projects"], vials=None).delete()
-    Update.objects.filter(Q(table=Update.VIAL, number__in=vials) | Q(table=Update.BEETLE, number__in=records)).delete()
+    out = {Update.VIAL: vials, Update.BEETLE: records}
+    Update.objects.bulk_create((Update(table=table, number=number, kind=Update.Kind.GONE, why=f"Undone: {load.file_name}", by=by, load=load)
+                                for table, numbers in out.items() for number in numbers), editing.AT_ONCE)
+    Update.objects.filter(Q(*(Q(table=table, number__in=numbers) for table, numbers in out.items()), _connector=Q.OR)).update(
+        table=Concat(Value(Update.TAKEN_OUT), "table"), once=None)
     if rest:
         editing.remove_many(stay, f"Undone: {load.file_name}", by, load)
     if rest or not stay:   # without the keys of the rows the same ones make new samples again (adding.py)

@@ -13,7 +13,7 @@ from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from beetlesgallery.beetles_app import chunked_upload
-from beetlesgallery.beetles_app.areas import SAMPLES_BULK, SAMPLES_LOAD, area_required, has_area
+from beetlesgallery.beetles_app.areas import SAMPLES_BULK, SAMPLES_DOWNLOADS, SAMPLES_LOAD, area_required, has_area
 
 from . import adding, editing, files, loading, old_site, tables
 from .at_the_lab import FIELDS, TABLES
@@ -30,17 +30,18 @@ NOT_THEIRS = {True: "This is a copy of the lab's database. To load it, ask an ad
 
 
 @never_cache
-@area_required((SAMPLES_BULK, SAMPLES_LOAD))
+@area_required((SAMPLES_BULK, SAMPLES_LOAD, SAMPLES_DOWNLOADS))
 @require_GET
 def samples_data(request):
-    there = Load.objects.defer("content", "report", "answers").select_related("by")
+    there = Load.objects.defer("content", "report", "answers")
     loads, edits, adds = (earlier(there.filter(kind=kind), request.user) if has_area(request.user, area) else [] for kind, area in FOR.items())
     waiting = [Q(kind=kind) if kind == Load.Kind.COPY else Q(kind=kind, by=request.user)   # each person has tables of their own
                for kind, area in FOR.items() if has_area(request.user, area)]
-    about = {"loads": loads, "edits": edits, "adds": adds, "open_loads": there.filter(Q(*waiting, _connector=Q.OR), state__in=Load.OPEN),
+    about = {"loads": loads, "edits": edits, "adds": adds,
+             "open_loads": there.filter(Q(*waiting, _connector=Q.OR), state__in=Load.OPEN) if waiting else [],
              "max_bytes": settings.MAX_UPLOAD_SIZE_SAMPLES, "max_mb": settings.MAX_UPLOAD_SIZE_SAMPLES // MB, "chunk_bytes": chunked_upload.CHUNK_BYTES,
              "columns_to_edit": tables.TO_EDIT, "columns_to_read": tables.TO_READ, "columns_to_add": adding.columns_in_words(),
-             "switch_day": SwitchDay.objects.select_related("by").first()}
+             "switch_day": SwitchDay.objects.first()}
     if not has_area(request.user, SAMPLES_LOAD):
         return render(request, "lab/data.html", about)
     here = loading.samples_here()
