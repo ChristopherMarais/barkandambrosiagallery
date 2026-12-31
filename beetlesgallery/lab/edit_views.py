@@ -12,7 +12,7 @@ from django.utils.html import format_html
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from beetlesgallery.beetles_app.areas import SAMPLES_EDIT, area_required
+from beetlesgallery.beetles_app.areas import SAMPLES_EDIT, SAMPLES_LOAD, area_required
 from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 from beetlesgallery.beetles_app.views import superuser_required
 
@@ -238,6 +238,7 @@ def samples_ready(request):
 
 
 @superuser_required
+@area_required(SAMPLES_LOAD)   # Samples can be for one superuser alone
 @require_POST
 def samples_switch_day(request):
     """From now on samples are entered here; or that is undone."""

@@ -5,6 +5,7 @@ these check that (views.my_account, access.decide, access_tab_views). Every chan
 
     set_person(person, {key: state}, by, via)   give, take away or "as everyone", for one account
     set_default(key, level, by)                 the default of one switch for the whole site
+    set_samples_for(who, by)                    the lab's samples: for the superuser who asks alone, or for all of them
     effect_of(key, level)                       how many accounts a new default would give it to or take it from
     who_has_what(person="", key="")             every account with what it has, and why
 """
@@ -22,6 +23,10 @@ STATE_LABELS = {EVERYONE: "As everyone", GIVEN: "Given", TAKEN: "Taken away"}
 ACCOUNT, REQUEST, ACCESS, ADMIN = "account", "request", "access", "admin"
 VIA_LABELS = {ACCOUNT: "Account page", REQUEST: "Access request", ACCESS: "Access tab", ADMIN: "Django admin"}
 
+
+# Which superusers have the lab's samples (areas.SAMPLES_FOR): who can be chosen, and what the log says
+ONLY_ME, ALL_SUPERUSERS = "me", "all"
+SAMPLES_LABELS = {"nobody": "No superuser yet", ONLY_ME: "One superuser", ALL_SUPERUSERS: "All superusers"}
 
 # Why an account has a switch, or not, when nothing was set for that person
 BY_DEFAULT = {areas.VISITORS: "everybody has it", areas.ACCOUNTS: "every account has it", areas.TICKED: "not given"}
@@ -93,6 +98,31 @@ def set_default(key, level, by, via=ACCESS):
     return before, level
 
 
+def samples_for():
+    """Which superusers have the lab's samples: "all" or "nobody", or the account of the one who does."""
+    only = areas.stored_defaults().get(areas.SAMPLES_FOR)
+    if only is None:
+        return ALL_SUPERUSERS
+    return get_user_model().objects.filter(pk=only, is_active=True, is_superuser=True).first() or "nobody"
+
+
+def set_samples_for(who, by):
+    """The lab's samples for the superuser ``by`` alone ("me"), or for all superusers ("all"). Returns whether that is new."""
+    if who not in (ONLY_ME, ALL_SUPERUSERS):
+        raise Refused("Choose who sees Samples.")
+    before = samples_for()
+    if before == (by if who == ONLY_ME else ALL_SUPERUSERS):
+        return False
+    with transaction.atomic():
+        if who == ONLY_ME:
+            AccessDefault.objects.update_or_create(key=areas.SAMPLES_FOR, defaults={"level": str(by.pk), "changed_by": by})
+        else:
+            AccessDefault.objects.filter(key=areas.SAMPLES_FOR).delete()
+        log(by, areas.SAMPLES_FOR, before if isinstance(before, str) else ONLY_ME, who, ACCESS)
+    areas.clear_defaults_cache()   # models.py clears it too, once the change is in the database
+    return True
+
+
 def _accounts():
     """The accounts a default matters to: switched on, and not a superuser (they have everything)."""
     return get_user_model().objects.filter(is_active=True, is_superuser=False)
@@ -153,7 +183,7 @@ def why(user, key, given, taken, levels):
     if not user.is_active:   # counts as a visitor
         return levels[key] == areas.VISITORS, "account switched off"
     if user.is_superuser:
-        return True, "superuser"
+        return (True, "superuser") if areas.superuser_has(user, key) else (False, "not for this superuser yet")
     if key in given:
         return True, "given"
     if key in taken:
@@ -198,9 +228,9 @@ def csv_cell(value):
 def recent_changes(limit=50):
     """The newest lines of the log, each with readable words for the switch, the change and where it was made."""
     rows = list(AccessChange.objects.select_related("by", "person").order_by("-created_at", "-id")[:limit])
-    words = {**STATE_LABELS, **areas.LEVEL_LABELS}
+    words = {**STATE_LABELS, **areas.LEVEL_LABELS, **SAMPLES_LABELS}
     for row in rows:
-        row.switch_label = areas.LABELS.get(row.switch, row.switch)
+        row.switch_label = "Samples, for superusers" if row.switch == areas.SAMPLES_FOR else areas.LABELS.get(row.switch, row.switch)
         row.before_label, row.after_label = words.get(row.before, row.before), words.get(row.after, row.after)
         row.via_label = VIA_LABELS.get(row.via, row.via)
     return rows

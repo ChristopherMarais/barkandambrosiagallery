@@ -15,6 +15,8 @@ when and by whom it was collected. The samples are not public. Only people a sup
 | Decide names | The page Names: say once which of our species a name of the lab is, for all samples with it. Shows the names of private samples too, and how many there are, but not those samples. Comes with none of the others, and none of them comes with it |
 | Load samples | Load a copy of the lab's database, and take all samples out as a file. Includes downloading and seeing private samples, because those files have all of them |
 
+- At first Samples can be for one superuser alone, until somebody opens it to all of them on Account, Permissions
+  ([access.md](access.md), "Samples for one superuser at first").
 - Only a superuser can give these, one person at a time. They cannot be opened to every account, and an access request
   cannot give them.
 - Taking a switch away from somebody takes away what includes it: without browsing there are no private samples either, and without

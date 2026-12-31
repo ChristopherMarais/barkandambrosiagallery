@@ -3,7 +3,8 @@ Account -> Access (superusers only): the whole list of access switches (areas.py
 site, who was given or lost what, who has what, and the log of changes.
 
     /tools/access/                         the page; ?switch=<key>&level=<level> asks "are you sure?" first
-    POST /tools/access/                    set one default (only with confirmed=yes, from that question)
+    POST /tools/access/                    set one default (only with confirmed=yes, from that question), or which superusers
+                                           have the lab's samples (samples_for=me or all)
     /tools/access/who-has-what.csv         every account with every switch (?person=, ?only=<key> as on the page)
 
 Nothing here changes one person's switches: that is the person's window on the Account page (views.my_account).
@@ -94,6 +95,15 @@ def _question(request):
 @superuser_required
 @never_cache
 def access_tab(request):
+    if request.method == "POST" and "samples_for" in request.POST:
+        who = request.POST["samples_for"]
+        try:
+            access_switches.set_samples_for(who, request.user)
+        except access_switches.Refused as exc:
+            messages.error(request, f"Nothing was changed. {exc}")
+        else:
+            messages.success(request, "All superusers see Samples now." if who == access_switches.ALL_SUPERUSERS else "Of the superusers, only you see Samples now.")
+        return redirect("access_switches")
     if request.method == "POST":
         key, level = request.POST.get("switch", ""), request.POST.get("level", "")
         if request.POST.get("confirmed") != "yes":
@@ -120,6 +130,7 @@ def access_tab(request):
     for row in rows:
         row["has"] = [cell for cell in row["cells"] if cell["has"]]
         row["taken"] = [cell for cell in row["cells"] if cell["why"] == "taken away"]
+        row["without_samples"] = row["user"].is_superuser and not areas.superuser_has(row["user"], areas.SAMPLES_BROWSE)
 
     accounts_total = get_user_model().objects.count()
     accounts_with_overrides = (
@@ -167,6 +178,7 @@ def access_tab(request):
         "stats": stats,
         "rows": rows, "person": person, "only": only, "only_switch": areas.BY_KEY.get(only),
         "switches": areas.SWITCHES,
+        "samples_for": access_switches.samples_for(),
         "csv_url": f"{reverse('access_csv')}?{request.GET.urlencode()}" if request.GET else reverse("access_csv"),
         "changes": changes,
         **scoped_ctx,

@@ -1,13 +1,14 @@
 # Who may use what: the access switches
 
 Every page, tab and action that is not open to everybody is behind a **switch**. A superuser decides who has each
-switch. Superusers themselves always have everything, and only superusers manage access.
+switch. Superusers themselves have everything, and only superusers manage access. The one exception is Samples: it can be for
+one superuser alone at first (below).
 
 ## The rule
 
 The code asks one question, `has_area(user, key)` (`beetles_app/areas.py`):
 
-1. A superuser: yes, always.
+1. A superuser: yes, always. Only for the switches of Samples it can be no, while they are for another superuser alone.
 2. The switch was **given** to this person, or **taken away** from them: that decides. For the lab's samples one switch
    needs another: taking "Browse samples" away takes "See private samples" away too, even if that one was given (`NEEDED`).
 3. The person was given a switch that includes this one: yes. (Editing names and records includes boxes; bulk
@@ -26,13 +27,24 @@ includes: only a switch given to a person does (rule 3).
 
 - **Account, the person's window** ("Edit user details"): the switches by section and tab. A switch nobody has by
   default is a tick box (ticked: given). A switch every account has is a choice: as everyone, give, take away.
-- **Account, Access** (`/tools/access/`): the whole list with each default, who was given or lost what, a "who has
+- **Account, Permissions** (`/tools/access/`): the whole list with each default, who was given or lost what, a "who has
   what" list with filters and a CSV, and the log of changes. Changing a default first says how many accounts get or
   lose something.
 - **Access requests**: an approver can give the switches that are at "Only people I tick" right now and are not
   site-level tools.
 
 Every change is written to the log (`AccessChange`), wherever it was made.
+
+## Samples for one superuser at first
+
+Until Samples is ready, not every superuser has to see it. Account, Permissions, section "Samples" says which of them do, with the
+buttons "Only me" and "All superusers". When Samples first comes to a site that has superusers, it is hidden from all of them
+until one presses a button (migration `lab/0004`). A new site starts with all superusers.
+
+- It is one row of `AccessDefault`, `samples_superusers`: the id of the one superuser, or 0 for none. No row means all of them.
+- It is no secret and no lock: every superuser can open this page and press "Only me". The log says who did.
+- People who were given a switch of Samples have it in any case.
+- On staging `made_up_samples` opens it after every update.
 
 ## The list
 
