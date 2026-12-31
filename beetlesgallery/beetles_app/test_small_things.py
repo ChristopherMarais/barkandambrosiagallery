@@ -243,6 +243,11 @@ class PageTests(SimpleTestCase):
     def test_annotate_writes_player_or_players(self):
         self.assertNotRegex(read("beetles/tool_annotate.html"), r"\} [A-Za-z ]+\(s\)")
 
+    def test_a_thumb_can_clear_all_filters(self):
+        for name in ("beetles/includes/_bulk_validate_active_pills.html", "beetles/image_browser.html"):
+            with self.subTest(name):   # the words are 16 px high, .hit-area makes it 44
+                self.assertRegex(read(name), r'<a [^>]*class="[^"]*\bhit-area\b[^"]*">&times; Clear all</a>')
+
     def test_a_link_into_the_taxonomy_browser_moves_the_tree_and_not_the_window(self):
         page = read("beetles/taxonomy_browser.html")
         self.assertIn("rootEl.scrollTop += row.getBoundingClientRect().top", page)
