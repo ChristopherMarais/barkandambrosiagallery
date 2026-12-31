@@ -86,13 +86,13 @@ class AfterTheDataTests(TestCase):
             return cursor.fetchall() if after else None
 
     def test_what_somebody_did_stays_when_the_account_is_gone(self):
-        here, gone = User.objects.create_user("here"), 2_000_000_000   # an id that no account has
-        for by in (here.pk, gone, None):
-            Update.objects.create(table="vial", number=1, kind="updated", why=f"by {by}", by_id=by)
-        Name.objects.create(name="Xyleborus", decided_by_id=gone)
-        SwitchDay.objects.create(by_id=gone)
-        self.run_it()
-        self.assertEqual(dict(Update.objects.values_list("why", "by")), {f"by {here.pk}": here.pk, f"by {gone}": None, "by None": None})
+        here, gone = User.objects.create_user("here"), User.objects.create_user("gone")
+        for by in (here, gone, None):
+            Update.objects.create(table="vial", number=1, kind="updated", why=f"by {by}", by=by)
+        Name.objects.create(name="Xyleborus", decided_by=gone)
+        SwitchDay.objects.create(by=gone)
+        self.run_it(before=f"delete from auth_user where id = {gone.pk}")   # so the rows still point to it, as after loading the copy
+        self.assertEqual(dict(Update.objects.values_list("why", "by")), {"by here": here.pk, "by gone": None, "by None": None})
         self.assertEqual((Name.objects.get().decided_by_id, SwitchDay.objects.get().by_id), (None, None))
         connection.check_constraints()
 
