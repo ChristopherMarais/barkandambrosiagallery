@@ -23,6 +23,8 @@ signed in to the sign-in page. Its sign-in cookie has a different name from prod
 Staging's data is only replaced when you ask for it ("Refresh data" below). A refresh copies production's database
 with the same read-only `pg_dump` the nightly backup runs. Then `manage.py staging_prepare` scrubs it:
 - it replaces every email address with `staging-<id>@staging.invalid`, also one inside another text, such as a username;
+- it makes up the names of people: `Person 12` for an account or for somebody who asked for one, and it replaces what they
+  wrote in their request. Usernames without an address in them stay;
 - it locks every account except stagedtesting, which is a superuser, and drops all sessions and API tokens;
 - it empties every table whose name starts with `lab_`. These hold the lab's sample database, which is not public.
   The copy already leaves their rows out, so this is a second check. A new table for that database must start with

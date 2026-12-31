@@ -1,11 +1,11 @@
-"""No address of a real person is left on staging: not in an email field, and not inside any other text (docs/staging.md)."""
+"""No address of a real person is left on staging, not in an email field and not inside any other text, and no name (docs/staging.md)."""
 from io import StringIO
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 
-from beetlesgallery.beetles_app.management.commands.staging_prepare import scrub_emails
+from beetlesgallery.beetles_app.management.commands.staging_prepare import make_up_names, scrub_emails
 from beetlesgallery.beetles_app.models import AccessRequest
 from beetlesgallery.beetles_app.testing import make_image
 
@@ -45,3 +45,28 @@ class AddressesInOtherTextsTests(TestCase):
         account.refresh_from_db()
         self.assertEqual(len(account.first_name), name.max_length)
         self.assertNotIn("b.org", account.first_name)
+
+
+class NamesTests(TestCase):
+    @override_settings(STAGING=True, STAGING_ACCOUNT="stagedtesting", STAGING_PASSWORD="made-up")
+    def test_the_names_of_accounts(self):
+        jane = get_user_model().objects.create_user("jd", first_name="Jane", last_name="Doe")
+        whole = get_user_model().objects.create_user("whole", first_name="Jane Doe")   # as an approved request makes it (access.py)
+        get_user_model().objects.create_user("al")
+        out = StringIO()
+        call_command("staging_prepare", stdout=out)
+        self.assertIn(" 3 names and texts of people made up", out.getvalue())
+        names = {account.username: (account.first_name, account.last_name) for account in get_user_model().objects.all()}
+        self.assertEqual(names, {"jd": (f"Person {jane.pk}", "Example"), "whole": (f"Person {whole.pk}", ""), "al": ("", ""), "stagedtesting": ("", "")})
+
+    def test_the_names_in_requests_for_access_and_what_they_wrote(self):
+        """In the reason somebody can say who they are, and in the note the approver can."""
+        asked = AccessRequest.objects.create(name="Jane Doe", email="jane@example.org", affiliation="A museum", reason="I am Jane",
+                                             decision_note="Jane is one of us")
+        short = AccessRequest.objects.create(name="Al", email="al@example.org")
+        self.assertEqual(make_up_names(), 4)
+        asked.refresh_from_db()
+        short.refresh_from_db()
+        self.assertEqual((asked.name, asked.reason, asked.decision_note), (f"Person {str(asked.pk)[:8]}", "A made-up reason", "A made-up note"))
+        self.assertEqual((asked.affiliation, short.name, short.reason, short.decision_note), ("A museum", f"Person {str(short.pk)[:8]}", "", ""))
+        self.assertEqual(make_up_names(), 0)   # as after every update of staging
