@@ -51,9 +51,8 @@ class TableCase(TestCase):
 
     def downloaded(self, change=lambda cells: None, when=None):
         """What somebody gets from “Download”, after they changed it in Excel: change({(the record, the column): its cell}). As bytes."""
-        out = io.BytesIO()
-        samples = read(with_everything(visible_samples(self.by)).order_by("pk"))
-        table.write_table(out, samples, lambda sample: f"https://example.org/{sample.pk}", when or timezone.now())
+        out, samples = io.BytesIO(), visible_samples(self.by).order_by("pk")
+        table.write_table(out, samples, samples.count(), "https://example.org/", when or timezone.now())
         book = openpyxl.load_workbook(out)
         headings, *rows = book["Samples"].iter_rows()
         columns = [cell.value for cell in headings]

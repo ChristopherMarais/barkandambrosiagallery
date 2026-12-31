@@ -14,10 +14,9 @@ from beetlesgallery.beetles_app.areas import SAMPLES_BULK, SAMPLES_DOWNLOAD, SAM
 
 from . import adding, browse, downloads, old_site
 from .darwin_core import write_archive
-from .links import page_of
 from .locking import one_moment
 from .models import Download
-from .table import in_order, moment, write_empty, write_table
+from .table import moment, write_empty, write_table
 from .views import asked_for
 from .visible import public_samples, visible_samples
 
@@ -71,12 +70,11 @@ def samples_table(request):
     asked, visible, rows, _, sort = asked_for(request)
     if browse.unread_days(asked):   # the list says what is wrong; a file without that filter would have everything
         return redirect(reverse("samples") + "?" + request.GET.urlencode())
-    out = tempfile.TemporaryFile()
+    out = io.BytesIO()
     with one_moment():
         when = moment()
-        numbers = list(browse.ordered(rows, sort, asked).values_list("pk", flat=True))
-        write_table(out, in_order(visible, numbers), lambda sample: request.build_absolute_uri(page_of(sample)), when)
-    downloads.write_down(Download.Kind.TABLE, visible.filter(pk__in=numbers), request.user, browse.in_words(asked, visible), request.GET)
+        write_table(out, browse.ordered(rows, sort, asked), rows.count(), request.build_absolute_uri("/"), when)
+    downloads.write_down(Download.Kind.TABLE, rows, request.user, browse.in_words(asked, visible), request.GET)
     return for_excel(out, f"samples_{timezone.localdate().isoformat()}.xlsx")
 
 
