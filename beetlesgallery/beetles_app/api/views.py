@@ -748,14 +748,14 @@ class BeetlesViewSet(viewsets.ModelViewSet):
         # (without wrapping the heavy GROUP BY + Exists annotated queryset).
         stats_data = None
         if page_num == 1:
-            has_bbox = Exists(
-                Beetles.objects.filter(image_asset_id=OuterRef('pk'), bbox_x__isnull=False, is_deleted=False)
-            )
             img_stats = base_image_qs.aggregate(
                 val_count=Count('id', filter=Q(is_validated=True)),
                 unval_count=Count('id', filter=Q(is_validated=False)),
-                no_bbox_count=Count('id', filter=~has_bbox)
             )
+            # a question of its own: as a part of the one above, Postgres looked up the boxes of every image one by one
+            with_bbox = base_image_qs.filter(Exists(
+                Beetles.objects.filter(image_asset_id=OuterRef('pk'), bbox_x__isnull=False, is_deleted=False)
+            )).count()
             roi_stats = beetles_qs.filter(bbox_x__isnull=False, is_deleted=False).aggregate(
                 val_count=Count('id', filter=Q(bbox_is_validated=True)),
                 unval_count=Count('id', filter=Q(bbox_is_validated=False))
@@ -763,7 +763,7 @@ class BeetlesViewSet(viewsets.ModelViewSet):
             stats_data = {
                 'images_validated': img_stats['val_count'] or 0,
                 'images_unvalidated': img_stats['unval_count'] or 0,
-                'images_no_bbox': img_stats['no_bbox_count'] or 0,
+                'images_no_bbox': img_stats['val_count'] + img_stats['unval_count'] - with_bbox,
                 'rois_validated': roi_stats['val_count'] or 0,
                 'rois_unvalidated': roi_stats['unval_count'] or 0
             }
@@ -797,20 +797,24 @@ class BeetlesViewSet(viewsets.ModelViewSet):
             'unvalidated_first': (F('is_validated').asc(), F('created_at').desc(nulls_last=True)),
             review_order.SORT: review_order.most_useful_first(),
         }
-        image_qs = image_qs.order_by(*sorts.get(ordering, sorts['newest']), 'id')
+        in_order = base_image_qs.order_by(*sorts.get(ordering, sorts['newest']), 'id').only('id')
 
         if ordering == 'game_confidence':
             # whatever the filter shows: the most confident proposal first, then the images without one, newest first
-            paginator = Paginator(game_queue.RankedFirst(image_qs, game_queue.ranked_ids(queue)), page_size)
+            paginator = Paginator(game_queue.RankedFirst(in_order, game_queue.ranked_ids(queue)), page_size)
         else:
-            paginator = Paginator(image_qs, page_size)
+            paginator = Paginator(in_order, page_size)
             if stats_data is not None:
                 paginator.count = stats_data['images_validated'] + stats_data['images_unvalidated']
             else:
                 paginator.count = base_image_qs.count()
         page_obj = paginator.get_page(page_num)
         total_count = paginator.count
-        page_images = list(page_obj.object_list)
+        # PERFORMANCE: which images are on the page is known first. Only then are their beetles read and counted
+        # (image_qs), instead of those of every image in the database.
+        page_ids = [img.pk for img in page_obj.object_list]
+        found = image_qs.in_bulk(page_ids)
+        page_images = [found[pk] for pk in page_ids if pk in found]
 
         # Throttle lock-cleanup DELETE so high-frequency GET requests don't write on every page fetch.
         if cache.add("image_locks:cleanup_throttle", 1, 60):
