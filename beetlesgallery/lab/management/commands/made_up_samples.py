@@ -7,7 +7,8 @@ Most of these are the species of the image, a few are another species or only a 
 of a species that does not exist, so that there is something to decide in Samples, Names. Everything else is invented.
 
 They come in as two copies of the lab's database, through the same loader as real ones, so they have a history too. After that
-the switch day is there (editing.py), so that editing them can be tried as well.
+the switch day is there (editing.py), so that editing them can be tried as well, and every superuser sees them: on staging that is
+the account that everybody shares, whoever they are for on the live site (areas.py, SAMPLES_FOR).
 """
 import random
 from datetime import date, datetime, timedelta
@@ -16,7 +17,8 @@ from itertools import count
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
-from beetlesgallery.beetles_app.models import Beetles
+from beetlesgallery.beetles_app.areas import SAMPLES_FOR
+from beetlesgallery.beetles_app.models import AccessDefault, Beetles
 from beetlesgallery.beetles_app.models import Taxon as Species
 from beetlesgallery.lab import editing, loading
 from beetlesgallery.lab.models import Load, Sample
@@ -61,6 +63,8 @@ class Command(BaseCommand):
             if load.state != Load.State.LOADED:
                 raise CommandError(load.problem)
         editing.start()
+        for only_for_one in AccessDefault.objects.filter(key=SAMPLES_FOR):
+            only_for_one.delete()
         self.stdout.write(self.style.SUCCESS(f"{Sample.objects.count()} made-up samples."))
 
 
