@@ -91,6 +91,20 @@ def refresh_game_ratings_task():
 
 
 @shared_task(ignore_result=True)
+def count_model_precision_task():
+    """How often IBBI-AI was right on validated beetles, for the points of answers (game_reference; heavy queue)."""
+    from beetlesgallery.beetles_app.game_reference import count_precision_if_old
+    count_precision_if_old()
+
+
+@shared_task(ignore_result=True)
+def read_game_ai_calls_task():
+    """IBBI-AI's calls for the grid games, after new predictions (game_ai_calls.refresh; heavy queue)."""
+    from beetlesgallery.beetles_app.game_ai_calls import read_again
+    read_again()
+
+
+@shared_task(ignore_result=True)
 def refresh_review_order_task():
     """Work out again which images are most useful to review (review_order.refresh; every night, and after a new pest)."""
     from beetlesgallery.beetles_app import review_coverage, review_order
