@@ -66,9 +66,9 @@ def later(request, count):
     from .tasks import make_table_task
     whose, address = request.user.pk, downloads.address_of(request.GET)
     there = line(request.user)
-    if there and there["address"] == address and there["state"] in LONG:
+    if there and there["address"] == address and there["state"] == "making":
         return True   # they asked twice
-    forget(whose)
+    forget(whose)   # also of one that still waits: a job can get lost, for example when a new version of the site starts
     which = get_random_string(12)
     asked = {"which": which, "address": address, "samples": count, "since": timezone.now(), "site": request.build_absolute_uri("/"),
              "zone": timezone.get_current_timezone_name()}

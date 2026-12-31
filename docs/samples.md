@@ -584,7 +584,7 @@ if one of these pages is still open. Else "Download" is there for a day.
 - Only the person who asked for it gets it. What they may do is looked at again then: who may not download samples any more gets nothing, and
   the table is thrown away.
 - It goes through the queue of the loads, one job at a time. The line says so when it waits for another job, and when the table could not be
-  made or nobody has made it: after an hour of waiting, or five minutes of work.
+  made or nobody has made it: after an hour of waiting, or five minutes of work. Asking again while it waits starts a new job in its place.
 - Without a background worker, as when developing (`TAXONOMY_WARM_IN_BACKGROUND`), each table is made at once.
 
 In the code: `lab/table.py`, and `lab/making.py` for what goes on in the background. A field that is added to one of the tables gets a column

@@ -269,6 +269,19 @@ class NotAsPlannedTests(WorkerCase):
         self.ask("country=Freedonia")   # what is there now can have changed since
         self.assertEqual((len(self.jobs), self.state()), (2, "making"))
 
+    def test_asked_again_while_it_waits(self):
+        """The job can be lost. So who asks again gets a new one, and there is nothing to do for the old one if it still comes."""
+        self.ask()
+        with in_a_while(seconds=5):
+            self.assertEqual(self.state(), "waiting")
+            self.ask()
+            self.assertEqual((len(self.jobs), self.state()), (2, "making"))
+        with mock.patch.object(making, "table_of") as table_of:
+            make_table_task(*self.jobs.pop(0))
+        table_of.assert_not_called()
+        self.work()
+        self.assertEqual(self.numbers(self.take()), [4, 3, 2, 1])
+
     def test_another_list_takes_the_place_of_the_one_before(self):
         self.ask()
         self.work()

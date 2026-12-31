@@ -85,7 +85,7 @@ class WhatIsAnEditTests(TableCase):
                 "scientificName": "F. minor", "entered_by": "Doe, Jane", "entered_on": date(2020, 2, 3), "project": "Big one"}
         make_sample(12, species=MINOR, **full)
         make_sample(None, species="Fictus sp. undetermined", public=False)
-        make_sample(13)
+        make_sample(13, locality="Old\u00ad Mill", labNotes="\ufeffa\u200bb")   # letters that nobody sees: they do not come back
         load = self.check(self.downloaded())
         self.assertEqual((load.state, load.problem), (Load.State.CHECKED, ""))
         report = load.report
