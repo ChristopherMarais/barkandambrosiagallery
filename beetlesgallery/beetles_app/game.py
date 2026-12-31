@@ -2181,7 +2181,7 @@ def consensus(limit=None, roi_ids=None, voters=None):
     outweighing the votes for them), which are never the suggestion; nor is a name below one ruled out.
     ``voters``, when given, limits it to the answers of those players (see game_levels.suggestion_voters).
     """
-    from .game_trust import TrustContext
+    from .game_trust import TrustContext, species_taxa
 
     answers = (
         GameAnswer.objects.filter(
@@ -2288,10 +2288,14 @@ def consensus(limit=None, roi_ids=None, voters=None):
             "players": len(entry["players"]), "ranks": ranks, "votes": entry["votes"],
             "rank_list": [(r, ranks[r]) for r in RANKS],
             "trusted_rank": verdict["trusted_rank"],
-            "taxon": verdict["taxon"],
         })
     results.sort(key=lambda e: (-e["answers"], str(e["roi"].id)))
-    return results[:limit] if limit else results
+    results = results[:limit] if limit else results
+    taxa = species_taxa(entry["ranks"]["species"] for entry in results)
+    for entry in results:
+        species = entry["ranks"]["species"]
+        entry["taxon"] = taxa.get(species["value"].lower()) if species else None
+    return results
 
 
 def specimen_photos_bulk(rois, limit=6):
