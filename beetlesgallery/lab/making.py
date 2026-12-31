@@ -144,7 +144,7 @@ def samples_table_line(request):
 
 def make(whose, which):
     """Make the table that this account asked for, unless they have asked for another one since."""
-    user = get_user_model().objects.filter(pk=whose, is_active=True).first()
+    user = get_user_model().objects.filter(pk=whose).first()
     there = user and _parts_of(user, "asked")
     if not there or there["asked"]["which"] != which:
         return

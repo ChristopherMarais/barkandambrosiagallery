@@ -262,6 +262,7 @@ class NotAsPlannedTests(WorkerCase):
         self.ask()
         self.work()
         self.ask("country=Freedonia")
+        self.assertEqual(self.kept(), [f"asked:{self.reader.pk}"])
         self.assertNotThere(self.take())
         first = self.jobs[0]
         self.ask()
