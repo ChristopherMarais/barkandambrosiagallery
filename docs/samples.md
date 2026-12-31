@@ -45,7 +45,8 @@ list is shown as it was given, marked "not in our list".
 
 - **The search box.** A number finds the vial with that number and the record with that number, the vial first.
   `vial 12` means only the vial, `UFFE 12` only the record. When no vial that they may see has the number, the list says so
-  first, and in which vial the record with it is. When the number can be a year too, a link leads to the samples of that year.
+  first, and in which vial the record with it is. When the number can be a year too, a link leads to the samples of that year. It says
+  how many they are when nothing has that number.
   Several numbers (`12, 13` or `vials 12, 13`) find all of them, and the list says which ones are not there. A vial that was
   looked for by its number opens at the top of its page, and the row of another list at its beetle, with a line around it.
 - **Words.** Otherwise every word has to be found somewhere: the name (ours, and as given or on the label), tribe, subfamily, country,
@@ -53,6 +54,11 @@ list is shown as it was given, marked "not in our list".
   the lab notes. It looks for the first 20 words; commas between them do not matter. `X. affinis` is every *affinis* of a genus
   that begins with X. When nothing is found, a word that is nowhere in what the filters offer is most likely a typing mistake: the page
   then asks "Did you mean ...?", when that does find something.
+- **A species with its author** ("Fictus minor (Nobody, 1900)", as the list shows it) finds all samples of the species: the author and the
+  year of a species in our list are left out when they stand behind its name. A year that is not the one of the species is when something was
+  collected.
+- **A country** in the search box finds its samples by all of its names, "USA" also those from the "United States". A short one like that
+  has to be a word of its own, and is not looked for inside other words.
 - **A day in the search box.** A day, a month, a year or a time from one to another among the words ("7 Jun 2017",
   `6/14/2017`, `June 2017`, `2017`) finds what was collected then. It is the longest run of words that reads as one. When it
   can be two days (`6/7/2017`), both count, and the list says so. A sample of which only the month is known is found by the

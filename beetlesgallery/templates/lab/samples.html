@@ -96,7 +96,7 @@
   {% if no_vial %}
   <p class="mt-3 text-sm text-gray-700" data-testid="no-vial">{% if no_vial.url %}<a href="{{ no_vial.url }}" class="inline-flex min-h-11 sm:min-h-0 items-center underline hover:text-gray-900">{{ no_vial.vial }}</a>{% else %}{{ no_vial.vial }}{% endif %} {{ no_vial.record }}</p>
   {% endif %}
-  {% if year %}<p class="mt-3 text-sm text-gray-700" data-testid="as-a-year"><a href="?from={{ year }}&amp;until={{ year }}" class="inline-flex min-h-11 sm:min-h-0 items-center underline hover:text-gray-900">Samples collected in {{ year }}</a></p>{% endif %}
+  {% if year %}<p class="mt-3 text-sm text-gray-700" data-testid="as-a-year"><a href="?{{ year.address }}" class="{% if lines %}inline-flex min-h-11 sm:min-h-0 items-center underline hover:text-gray-900{% else %}btn-secondary h-11{% endif %}">{% if lines %}Samples{% else %}{{ year.samples|digit_groups_text }} sample{{ year.samples|pluralize }}{% endif %} collected in {{ year.year }}</a></p>{% endif %}
   {% if among_meant %}<p class="mt-3 text-sm text-gray-700" data-testid="did-you-mean">Did you mean <a href="?{{ among_meant }}" class="inline-flex min-h-11 sm:min-h-0 items-center underline hover:text-gray-900">{{ meant }}</a>?</p>{% endif %}
   {% if day_note %}<p class="mt-3 text-sm text-gray-700" data-testid="day-note">{{ day_note }}</p>{% endif %}
   {% endif %}
@@ -137,9 +137,11 @@
   </div>
   {% include "beetles/includes/pager.html" with page=page param="page" anchor="sample-search" %}
   {% else %}
+  {% if not no_vial or not year %}
   {% url 'samples' as all_samples %}
   {% include "beetles/includes/empty_state.html" with icon="fi-rr-search" text="Nothing found." action_url=all_samples action_label="Clear the search" testid="samples-none" %}
-  {% if among_removed %}<p class="mt-3 text-center text-sm text-gray-700">But there is something <a href="?{{ among_removed }}" class="underline hit-area" data-testid="among-removed">among the samples that were removed</a>.</p>{% endif %}
+  {% endif %}
+  {% if among_removed %}<p class="mt-3{% if not no_vial or not year %} text-center{% endif %} text-sm text-gray-700">But there is something <a href="?{{ among_removed }}" class="underline hit-area" data-testid="among-removed">among the samples that were removed</a>.</p>{% endif %}
   {% endif %}
   {% endif %}
 </section>
