@@ -4,6 +4,7 @@ Get the staging site's database ready after a copy of production is loaded into 
 
 * Every email address becomes staging-<id>@staging.invalid, so nothing can reach a real person from staging. Also one
   inside another text: the name of an account can be an address.
+* The names of people are made up: of accounts, and of those who asked for one, with the texts of their requests.
 * Nobody can sign in with their own password, sessions and API tokens are dropped.
 * The tables of the lab's sample database (lab_*) are emptied: the samples are not public, staging's sign-in is.
 * The shared staging account (STAGING_ACCOUNT / STAGING_PASSWORD) exists, is a superuser and is the only way in.
@@ -17,6 +18,8 @@ from django.contrib.sessions.models import Session
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, models, transaction
 from django.db.models.functions import Cast, Concat, Left
+
+from beetlesgallery.beetles_app.models import AccessRequest
 
 SCRUBBED_DOMAIN = "staging.invalid"
 ADDRESS = r"[[:alnum:]._%+-]+@(?!staging\.invalid)[[:alnum:]-]+(\.[[:alnum:]-]+)+"   # in the way of Postgres; not one of ours
@@ -47,6 +50,18 @@ def scrub_emails():
     return changed
 
 
+def make_up_names():
+    """
+    Replace the names of people with "Person 12": the ones of accounts, and in requests for access also the free texts, where
+    somebody can say who they are. What was empty stays empty. Returns the number of names and texts changed.
+    """
+    person = Concat(models.Value("Person "), Left(Cast("pk", models.CharField()), 8))
+    made_up = {get_user_model(): {"first_name": person, "last_name": models.Value("Example")},
+               AccessRequest: {"name": person, "reason": models.Value("A made-up reason"), "decision_note": models.Value("A made-up note")}}
+    return sum(model._default_manager.exclude(**{field: ""}).exclude(**{field: instead}).update(**{field: instead})
+               for model, fields in made_up.items() for field, instead in fields.items())
+
+
 def empty_lab_tables():
     """
     Empty the lab's sample tables. Returns the number of rows removed: normally 0 after a refresh, because
@@ -75,7 +90,7 @@ class Command(BaseCommand):
             raise CommandError("This is not the staging site (STAGING=1 is not set): nothing was changed.")
 
         samples = empty_lab_tables()
-        emails = scrub_emails()
+        emails, names = scrub_emails(), make_up_names()
         User = get_user_model()
         name = settings.STAGING_ACCOUNT
         others = User.objects.exclude(username=name).exclude(password__startswith="!")
@@ -96,5 +111,5 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.SUCCESS(
             f"Staging ready: {samples} rows of the lab's samples removed, {emails} email addresses scrubbed, "
-            f"{locked} accounts locked, "
+            f"{names} names and texts of people made up, {locked} accounts locked, "
             f"sign in as {name} ({'created' if created else 'updated'})."))
