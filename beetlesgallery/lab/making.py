@@ -36,6 +36,7 @@ logger = logging.getLogger(__name__)
 AT_ONCE = 10_000                  # samples that somebody waits for: a table of them takes about a second
 A_DAY, A_WHILE = 24 * 60 * 60, 10 * 60   # seconds that the file is kept: until they take it, and after that, for who clicks once more
 A_MOMENT = timedelta(seconds=4)   # the worker begins sooner than this, unless it is busy with something else
+JUST_NOW = timedelta(seconds=15)  # nobody needs that long from one page to the next, also when everything is slow
 LONG = {"waiting": timedelta(hours=1), "making": timedelta(minutes=5)}   # after that nobody is making it any more
 
 
@@ -85,8 +86,8 @@ def later(request, count):
 
 def line(user):
     """
-    What the line about it says to this person: {"state": "making", "waiting" (for another job), "ready" or "failed", "samples", "address"}. None
-    when there is no table for them, or they took it.
+    What the line about it says to this person: {"state": "making", "waiting" (for another job), "ready" or "failed", "new" (since
+    just now), "samples", "address"}. None when there is no table for them, or they took it.
     """
     there = _parts_of(user, "asked", "made")
     if not there:
@@ -97,7 +98,7 @@ def line(user):
         state = "failed"
     elif state == "waiting" and since < A_MOMENT:
         state = "making"
-    return None if state == "taken" else asked | {"state": state}
+    return None if state == "taken" else asked | {"state": state, "new": since < JUST_NOW}
 
 
 def ready(user):

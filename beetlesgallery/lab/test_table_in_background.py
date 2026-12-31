@@ -222,8 +222,19 @@ class LineTests(WorkerCase):
         for state in ("making", "ready"):
             now = self.client.get(reverse("samples_table_line")).json()
             self.assertEqual(now["state"], state)
-            self.assertContains(self.client.get(reverse("samples")), f'data-state="{state}" data-testid="table-line">{now["line"]}</div>')
+            self.assertContains(self.client.get(reverse("samples")), f'data-testid="table-line">{now["line"]}</div>')
             self.work()
+
+    def test_it_gets_ready_between_two_pages(self):
+        """A page downloads it by itself when it hears of "ready" after something else. One that opens just then still does, one that opens later not."""
+        def takes_it_for():
+            return re.search(r'data-state="(\w+)" data-testid="table-line">', self.client.get(reverse("samples")).content.decode())[1]
+        self.ask()
+        self.assertEqual(takes_it_for(), "making")
+        self.work()
+        for seconds, taken_for in ((0, "making"), (10, "making"), (20, "ready")):
+            with self.subTest(seconds), in_a_while(seconds=seconds):
+                self.assertEqual((self.says(), takes_it_for()), (READY, taken_for))
 
     def test_it_is_on_samples_and_on_data(self):
         self.client.force_login(person("loader", SAMPLES_LOAD))
