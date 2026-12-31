@@ -29,6 +29,7 @@ from . import knowledge_edits, orient_game_rules
 from .game import LABEL_PHOTO
 from .game_taxa import is_placeholder_genus, is_placeholder_species
 from .models import Beetles, GameReport, KnowledgeFact, ModelPrediction, ReviewOrder, ReviewPest, Taxon
+from .templatetags.beetle_tags import digit_groups_text
 
 PEST_FIRST = 5       # validated specimens a pest gets before the other species join in...
 PEST_TIMES = 3       # ...and then it comes this many times as often as they do
@@ -342,7 +343,8 @@ def because(images, why, without_ai=False):
 def explain(image_ids, without_ai=False):
     """
     {image id: why it is worth reviewing, in a few words}. Counted now, so it stays right after a photo of the same
-    species was validated today. Not in it: species with ENOUGH validated specimens, and what changed since (standing).
+    species was validated today. Not in it: species with ENOUGH validated specimens, unless reason() says they are pests,
+    and what changed since (standing).
     """
     orders = list(standing(without_ai).filter(image_asset_id__in=list(image_ids))
                   .values_list("image_asset_id", "genus", "species", "pest", "by_ai"))
@@ -365,14 +367,15 @@ def explain(image_ids, without_ai=False):
 def reason(have, genus_begun, pest):
     """
     In words. have: validated specimens of the species, None when the species is not known. pest: PEST, STOPPED or 0.
+    A pest is one however many photos it has: whoever filters by pests sees that on every image.
     """
     kind = {PEST: "Pest: ", STOPPED: "Intercepted at a border: "}.get(pest, "")
     if not genus_begun:
         text = "no validated photo of its genus yet" if kind else "no validated photo of this genus yet"
     elif have == 0:
         text = "no validated photo yet" if kind else "no validated photo of this species yet"
-    elif have and have < ENOUGH:
-        text = f"{have} validated specimen{'' if have == 1 else 's'} so far"
+    elif have and (have < ENOUGH or kind):
+        text = f"{digit_groups_text(have)} validated specimen{'' if have == 1 else 's'} so far"
     else:
         return ""
     return kind + text if kind else text[0].upper() + text[1:]

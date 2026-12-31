@@ -35,6 +35,10 @@
             <dd>The name people gave. Photos of the same specimen count once, and photos of labels do not count. In the order, a beetle without a name counts for the species IBBI-AI gives, when it is at least {{ rule.ai_sure }}% sure, and flagged beetles are left out.</dd>
           </div>
           <div>
+            <dt>Ready</dt>
+            <dd>Of the images that wait, those that Multi-validate can take. The others still need a box, a name or an aspect, in Annotate.</dd>
+          </div>
+          <div>
             <dt>When it changes</dt>
             <dd>The order is worked out every night. The counts are at most 10 minutes old, or the page says when they were made. The order never names or validates a beetle.</dd>
           </div>
@@ -70,22 +74,22 @@
         {% endfor %}
       </tbody>
     </table>
-    {% if counting_again %}
-    <p class="px-3 sm:px-4 py-2.5 border-t border-gray-100 text-xs text-gray-500" data-testid="coverage-counting">Counted {{ counted_at|date:"j M Y H:i" }}. New numbers are on their way: <a href="{{ request.path }}" class="underline hover:text-gray-900 hit-area">reload</a> in a minute.</p>
+    {% if counts.again %}
+    <p class="px-3 sm:px-4 py-2.5 border-t border-gray-100 text-xs text-gray-500" data-testid="coverage-counting">Counted {{ counts.at|date:"j M Y H:i" }}. New numbers are on their way: <a href="{{ request.path }}" class="underline hover:text-gray-900 hit-area">reload</a> in a minute.</p>
     {% endif %}
   </div>
 
   <div data-testid="coverage-next">
     <h2 class="section-heading">Review next</h2>
-    {% if order.at %}
+    {% if order_of %}
     {% if multi_url or annotate_url %}
     <div class="flex flex-wrap items-center gap-3 mb-3">
       {% if multi_url %}<a href="{{ multi_url }}" class="btn-primary hit-area" data-testid="coverage-multi">Open Multi-validate</a>{% endif %}
       {% if annotate_url %}<a href="{{ annotate_url }}" class="{% if multi_url %}btn-secondary{% else %}btn-primary{% endif %} hit-area" data-testid="coverage-annotate">Open Annotate</a>{% endif %}
     </div>
     {% endif %}
-    <p class="text-sm text-gray-600">{% if multi_url or annotate_url %}The most useful images come first. {% endif %}{{ order.to_validate|digit_groups }} {{ order.to_validate|pluralize:"is,are" }} ready for Multi-validate, {{ order.to_finish|digit_groups }} still {{ order.to_finish|pluralize:"needs,need" }} a box, a name or an aspect in Annotate.</p>
-    <p class="mt-1 text-xs text-gray-500">Order of {{ order.at|date:"j M Y H:i" }}. It is worked out again every night.</p>
+    <p class="text-sm text-gray-600">{% if multi_url or annotate_url %}The most useful images come first. {% endif %}{{ counts.to_validate|digit_groups }} {{ counts.to_validate|pluralize:"is,are" }} ready for Multi-validate, {{ counts.to_finish|digit_groups }} still {{ counts.to_finish|pluralize:"needs,need" }} a box, a name or an aspect in Annotate.</p>
+    <p class="mt-1 text-xs text-gray-500">Order of {{ order_of|date:"j M Y H:i" }}. It is worked out again every night.</p>
     {% else %}
     <p class="text-sm text-gray-600">The order is not there yet. It is worked out every night.</p>
     {% endif %}
@@ -115,7 +119,7 @@
               {% if row.url %}<a href="{{ row.url }}" class="font-medium text-gray-900 underline hover:text-black italic hit-area">{{ row.name }}</a>{% else %}<span class="font-medium text-gray-900 italic">{{ row.name }}</span>{% endif %}
               <span class="block text-xs text-gray-500">{{ row.tribe|default:"No tribe given" }}{% if row.new_tribe %}, a tribe without one too{% endif %}</span>
             </td>
-            <td class="px-3 sm:px-4 py-2.5 text-right text-gray-700 tabular-nums">{{ row.waiting|digit_groups }}</td>
+            <td class="px-3 sm:px-4 py-2.5 text-right text-gray-700 tabular-nums">{% include "beetles/includes/coverage_waiting.html" %}</td>
             <td class="px-3 sm:px-4 py-2.5 text-right">{% if row.review %}<a href="{{ row.review }}" class="font-medium text-gray-700 underline hover:text-gray-900 hit-area" aria-label="Review {{ row.name }}">Review</a>{% endif %}</td>
           </tr>
           {% endfor %}
@@ -126,11 +130,14 @@
       {% endif %}
     </details>
 
-    <details class="group border border-gray-200 rounded-xl bg-white overflow-hidden" data-testid="coverage-pests">
+    <details id="pests" class="group border border-gray-200 rounded-xl bg-white overflow-hidden scroll-mt-4" data-testid="coverage-pests"{% if open_pests %} open{% endif %}>
       <summary class="flex items-center justify-between gap-2 px-3 sm:px-4 py-3 cursor-pointer list-none hover:bg-gray-50 [&::-webkit-details-marker]:hidden">
         <span class="min-w-0"><span class="text-base font-semibold text-gray-900">Pests</span> <span class="text-sm text-gray-500">{{ pests|length|digit_groups }}</span></span>
         <i class="fi fi-rr-angle-small-down text-gray-400 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true"></i>
       </summary>
+      {% for message in said %}
+      <p class="px-3 sm:px-4 py-3 border-t text-sm {% if message.tags == 'error' %}bg-red-50 border-red-200 text-red-700{% else %}bg-gray-50 border-gray-200 text-gray-800{% endif %}" role="status">{{ message }}</p>
+      {% endfor %}
       {% if user.is_superuser %}
       <form method="post" class="px-3 sm:px-4 py-4 border-t border-gray-100 space-y-3" data-testid="coverage-add">
         {% csrf_token %}

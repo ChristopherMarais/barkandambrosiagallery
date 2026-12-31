@@ -39,11 +39,11 @@ FRESH = timedelta(minutes=10)     # older counts are shown too, while the worker
 # ---------------------------------------------------------------------------------------------------------------------
 # The counts
 # ---------------------------------------------------------------------------------------------------------------------
-def groups_in_use():
+def groups_in_use(can_be_validated=frozenset()):
     """
-    {rank: {name: {"validated", "waiting", "new", and its ranks}}} for every name that people gave a beetle on an image.
-    validated: specimens. waiting: images. Each counts once in a group, also when two of its species are on one image.
-    new: its first validated photo is at most NEW_DAYS old.
+    {rank: {name: {"validated", "waiting", "ready", "new", and its ranks}}} for every name that people gave a beetle on an
+    image. validated: specimens. waiting: images. Each counts once in a group, also when two of its species are on one image.
+    ready: those that wait and are in can_be_validated (image ids). new: its first validated photo is at most NEW_DAYS old.
     The database puts together what each species has. Reading a row for every beetle takes far longer.
     """
     listed, since = review_order.names(), timezone.now() - timedelta(days=NEW_DAYS)
@@ -65,18 +65,21 @@ def groups_in_use():
             group["new"] = group["new"] and not older
     for groups in out.values():
         for group in groups.values():
-            group.update(validated=len(group["validated"]), waiting=len(group["waiting"]), new=bool(group["validated"]) and group["new"])
+            group.update(validated=len(group["validated"]), waiting=len(group["waiting"]),
+                         ready=len(group["waiting"] & can_be_validated), new=bool(group["validated"]) and group["new"])
     return out
 
 
-def to_do():
-    """How many images wait that Multi-validate can take, and how many still lack a box, a name or an aspect for that."""
-    ready = bulk_validate.unvalidated_images().count()
-    return {"to_validate": ready, "to_finish": ImageAsset.objects.filter(is_deleted=False, is_validated=False).count() - ready}
+def ready_images():
+    """The ids of the images that Multi-validate can take: every beetle has a box, a name and an aspect."""
+    return set(bulk_validate.unvalidated_images().order_by().values_list("pk", flat=True))
 
 
 def counted():
-    """The counts to show: {"groups", "to_do", "at": when that was, "again": the worker is counting again}."""
+    """
+    The counts to show: {"groups", "to_validate": images that Multi-validate can take, "to_finish": the others that wait,
+    "at": when that was, "again": the worker is counting again}.
+    """
     from .tasks import count_coverage_task
 
     last = cache.get(CACHE_KEY)
@@ -88,7 +91,9 @@ def counted():
 
 def count_again():
     """Count, and keep what was found."""
-    found = {"at": timezone.now(), "groups": groups_in_use(), "to_do": to_do()}
+    ready = ready_images()
+    waiting = ImageAsset.objects.filter(is_deleted=False, is_validated=False).count()
+    found = {"at": timezone.now(), "groups": groups_in_use(ready), "to_validate": len(ready), "to_finish": waiting - len(ready)}
     cache.set(CACHE_KEY, found, last_numbers.LAST_SECONDS)
     return found
 
@@ -122,7 +127,7 @@ def pest_rows(species, known_to_ai):
     for name, weight in weights.items():
         keys = ids[name]
         by = next((added[key] for key in keys if key in added), None)
-        group = species.get(name) or {"validated": 0, "waiting": 0, "new": False}
+        group = species.get(name) or {"validated": 0, "waiting": 0, "ready": 0, "new": False}
         rows[weight].append({
             **group, "name": name, "id": keys[0], "genus": name.split(" ", 1)[0], "epithet": name.split(" ", 1)[1],
             "places": sorted(set().union(*(places[key] for key in keys if key in places))),
@@ -137,21 +142,16 @@ def pest_rows(species, known_to_ai):
 # The page
 # ---------------------------------------------------------------------------------------------------------------------
 class ReviewLinks:
-    """
-    Where to review one of these genera or species: Multi-validate when an image is ready for it, else Annotate, and only
-    pages this person may open.
-    """
+    """Where to review a genus or species: Multi-validate when an image is ready for it, else Annotate, and only pages this person may open."""
 
-    def __init__(self, user, genera, species):
+    def __init__(self, user):
         self.multi, self.annotate = has_area(user, BULK_VALIDATE), has_area(user, BOXES)
-        ready = review_order.standing().filter(Q(genus__in=genera) | Q(species__in=species), ready=True)
-        self.ready = set(ready.values_list("genus", "species").distinct()) if self.multi else set()
-        self.ready_genera = {genus for genus, _ in self.ready}
 
-    def __call__(self, genus, epithet=""):
-        ready = (genus, f"{genus} {epithet}") in self.ready if epithet else genus in self.ready_genera
+    def __call__(self, group, genus, epithet=""):
+        if not group["waiting"]:
+            return ""
         taxon = {"genus": genus, **({"species": epithet} if epithet else {})}
-        if self.multi and ready:
+        if self.multi and group["ready"]:
             return f"{reverse('bulk_validate')}?{urlencode({**taxon, 'sort': review_order.SORT})}"
         if self.annotate:
             return f"{reverse('tool_annotate')}?{urlencode({**taxon, 'ordering': review_order.SORT})}"
@@ -164,8 +164,7 @@ def coverage(request):
     if request.method == "POST":
         if not request.user.is_superuser:
             raise PermissionDenied
-        change(request)
-        return redirect("images_coverage")
+        return redirect(change(request))
 
     counts, known_to_ai = counted(), ai_species()
     groups = counts["groups"]
@@ -174,23 +173,23 @@ def coverage(request):
     lines = [line(label, list(groups[rank].values()), ai[rank]) for rank, label in RANKS]
     lines.append(line("Pests", [row for row in pests if row["has_images"]], sum(1 for row in pests if row["ai"])))
 
-    gaps = {name: group for name, group in groups["genus"].items() if not group["validated"]}
-    link = ReviewLinks(request.user, list(gaps), [row["name"] for row in pests + stopped])
-    browse = has_area(request.user, TAXONOMY_BROWSE)
+    link, browse = ReviewLinks(request.user), has_area(request.user, TAXONOMY_BROWSE)
     tribes = {name for name, group in groups["tribe"].items() if group["validated"]}
     genera = [{"name": name, "tribe": group["tribe"], "new_tribe": bool(group["tribe"]) and group["tribe"] not in tribes,
-               "waiting": group["waiting"], "review": link(name) if group["waiting"] else "",
+               "waiting": group["waiting"], "ready": group["ready"], "review": link(group, name),
                "url": taxon_url("genus", subfamily=group["subfamily"], tribe=group["tribe"], genus=name) if browse else ""}
-              for name, group in gaps.items()]
+              for name, group in groups["genus"].items() if not group["validated"]]
     genera.sort(key=lambda row: (not row["new_tribe"], -row["waiting"], row["name"]))
     for row in pests + stopped:
         row["url"] = taxon_url("species", species_id=row["id"]) if browse else ""
-        row["review"] = link(row["genus"], row["epithet"]) if row["waiting"] else ""
+        row["review"] = link(row, row["genus"], row["epithet"])
 
-    order = {**counts["to_do"], **ReviewOrder.objects.aggregate(at=Max("worked_out_at"))}
+    in_pests = {}
+    if request.GET.get("open") == "pests":   # after a change there: what it says stands in that section, not above the page
+        in_pests = {"open_pests": True, "said": list(messages.get_messages(request)), "messages": []}
     return render(request, "beetles/coverage.html", {
-        "lines": lines, "new_days": NEW_DAYS, "genera": genera, "pests": pests, "stopped": stopped, "order": order,
-        "counted_at": counts["at"], "counting_again": counts["again"],
+        "lines": lines, "new_days": NEW_DAYS, "genera": genera, "pests": pests, "stopped": stopped, "counts": counts, **in_pests,
+        "order_of": ReviewOrder.objects.aggregate(at=Max("worked_out_at"))["at"],
         "multi_url": f"{reverse('bulk_validate')}?sort={review_order.SORT}" if link.multi else "",
         "annotate_url": f"{reverse('tool_annotate')}?ordering={review_order.SORT}" if link.annotate else "",
         "rule": {"pest_first": review_order.PEST_FIRST, "pest_times": review_order.PEST_TIMES, "enough": review_order.ENOUGH,
@@ -199,28 +198,35 @@ def coverage(request):
 
 
 def change(request):
-    """What a superuser sent: add pests, take one back, or work the order out now. All of them renew the order."""
+    """
+    What a superuser sent: add pests, take one back, or work the order out now. All of them renew the order.
+    Returns the address to go to: after a change of the pests the page with that section open, to go on there.
+    """
     from .tasks import refresh_review_order_task
 
-    do = request.POST.get("do")
+    do, page = request.POST.get("do"), reverse("images_coverage")
+    at_pests = f"{page}?open=pests#pests"
     if do == "add":
         added, there, unknown = add_pests(request.POST.get("names", ""), request.user)
         if there:
             messages.info(request, f"Already a pest here: {', '.join(there)}.")
         if unknown:
             messages.error(request, f"Not a species in our list, so not added: {', '.join(unknown)}.")
+        if not (added or there or unknown):
+            messages.info(request, "No name was given.")
         if not added:
-            return
+            return at_pests
         messages.success(request, f"Added: {', '.join(added)}. The order follows in a few minutes.")
     elif do == "remove":
         if not ReviewPest.objects.filter(species_id=request.POST.get("species_id", "")).delete()[0]:
-            return
+            return at_pests
         messages.success(request, "Removed. The order follows in a few minutes.")
     elif do == "refresh":
         messages.success(request, "The order is being worked out. That takes a few minutes.")
     else:
-        return
+        return page
     refresh_review_order_task.delay()
+    return page if do == "refresh" else at_pests
 
 
 def add_pests(text, user):

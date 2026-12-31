@@ -27,7 +27,7 @@
         {% if not row.has_images %}<span class="block text-xs text-gray-500">No image with this name yet</span>{% endif %}
       </td>
       <td class="px-2 sm:px-4 py-2.5 text-right text-gray-700 tabular-nums">{{ row.validated|digit_groups }}</td>
-      <td class="px-2 sm:px-4 py-2.5 text-right text-gray-700 tabular-nums">{{ row.waiting|digit_groups }}</td>
+      <td class="px-2 sm:px-4 py-2.5 text-right text-gray-700 tabular-nums">{% include "beetles/includes/coverage_waiting.html" %}</td>
       <td class="hidden sm:table-cell px-4 py-2.5 text-right text-gray-700">{{ row.ai|yesno:"Yes,No" }}</td>
       <td class="px-2 sm:px-4 py-2.5 text-right">{% if row.review %}<a href="{{ row.review }}" class="font-medium text-gray-700 underline hover:text-gray-900 hit-area" aria-label="Review {{ row.name }}">Review</a>{% endif %}</td>
     </tr>
