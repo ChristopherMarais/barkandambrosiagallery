@@ -2225,6 +2225,21 @@ def _response_ms(body):
     return value if 0 <= value <= MAX_RESPONSE_MS else None
 
 
+ANSWERED_BEFORE = "You had already answered that beetle. Your first answer counts."
+
+
+def _late_skip(rnd, index):
+    """
+    The skip that an answer to the beetle at ``index`` takes the place of: the batch's last answer, or None. On a slow
+    server a skip can still be on its way when the player loads the page again. They get the same beetle back, and by the
+    time they answer it the skip is saved: their answer was refused, and lost. (A skip's reply names nothing.)
+    """
+    last = rnd.answers.order_by("-index").first()
+    if last is None or last.index != index or last.score_hold or not (last.skipped or last.pair_answer == "unsure"):
+        return None
+    return last if _item_rois(rnd.items[index]) is not None else None
+
+
 @area_required(GAME_PLAY, on_denied="json")
 @require_POST
 @_timed
@@ -2233,14 +2248,15 @@ def game_answer(request, round_id):
     body = _json_body(request)
     if body is None:
         return JsonResponse({"error": "Invalid request."}, status=400)
-    if rnd.finished_at is not None:
-        return JsonResponse({"error": "This round is already finished."}, status=409)
 
-    index = _next_index(rnd)
-    if index is None:
-        return JsonResponse(_finish(rnd))
-    if body.get("index") != index:
-        return JsonResponse({"error": "Out of step with the round; please reload."}, status=409)
+    index, skip = _next_index(rnd), None
+    if index is None or body.get("index") != index:
+        skip = _late_skip(rnd, body.get("index"))
+        if skip is None and index is None and rnd.finished_at is None:
+            return JsonResponse(_finish(rnd))
+        if skip is None:
+            return JsonResponse({"error": ANSWERED_BEFORE}, status=409)
+        index = skip.index
 
     item = rnd.items[index]
     roi_a, roi_b = _item_rois(item)
@@ -2335,6 +2351,8 @@ def game_answer(request, round_id):
                 scores = game.score_pair(choice, roi_a.taxon, roi_b.taxon)
     for r, ok in scores.items():
         setattr(record, f"correct_{r}", ok)
+    if skip is not None:   # gone before seen_before looks: a skipped beetle counts as shown there
+        game_scoring.take_back(skip)
     if not (record.skipped or record.is_retry):
         # A beetle whose names the player was shown recently (#541, #555): reduced points and excluded from expertise.
         # On multi-tile grids, evaluate only target/answered tiles so a distractor seen days ago doesn't void the grid.
@@ -2350,8 +2368,18 @@ def game_answer(request, round_id):
         with transaction.atomic():
             record.save()
     except IntegrityError:
-        # The same item was submitted twice (double tap, two tabs).
-        return JsonResponse({"error": "That answer was already saved; please reload."}, status=409)
+        # The same item was submitted twice (double tap, two tabs), or its late skip was saved this very moment
+        skip = _late_skip(rnd, index)
+        if skip is None:
+            return JsonResponse({"error": ANSWERED_BEFORE}, status=409)
+        with transaction.atomic():
+            game_scoring.take_back(skip)
+            record.save()
+    if rnd.finished_at is not None:
+        # A page that goes closes its batch (game_exit). On a slow server that can come in after the next page has picked
+        # the batch up again: the answer counts, and the batch goes on until its end
+        rnd.finished_at = None
+        rnd.save(update_fields=["finished_at"])
 
     game_scoring.score_new_answer(record)
     game_grid_ladder.update(record)   # the grid games grow, or shrink, with each grid answered (#489)

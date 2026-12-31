@@ -1258,6 +1258,19 @@ def score_new_answer(answer):
     return points, basis
 
 
+def take_back(answer):
+    """A skip whose beetle was answered after all (game_views.game_answer): gone, with what score_new_answer counted for it."""
+    row = AnswerPoints.objects.filter(answer=answer).first()
+    with transaction.atomic():
+        answer.delete()
+        if row is not None:
+            PlayerScore.objects.filter(player_id=answer.player_id).update(
+                score=Greatest(Value(0.0), F("score") - round(row.points, 2)),
+                viewed=Greatest(Value(0), F("viewed") - 1),
+                labelled=Greatest(Value(0), F("labelled") - (0 if answer.skipped else 1)),
+            )
+
+
 class _NoJudges:
     qualified = set()
 
