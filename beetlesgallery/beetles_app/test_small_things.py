@@ -1,4 +1,5 @@
 """Small faults that somebody ran into, repaired one by one: each class says what went wrong."""
+import re
 from pathlib import Path
 from unittest import mock
 
@@ -18,6 +19,7 @@ from beetlesgallery.beetles_app.test_orient_game import OrientGameBaseCase
 from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_image, make_taxon
 
 TEMPLATES = Path(settings.BASE_DIR) / "beetlesgallery" / "templates"
+STATIC = Path(settings.BASE_DIR) / "beetlesgallery" / "static"
 
 
 def read(name):
@@ -247,6 +249,13 @@ class PageTests(SimpleTestCase):
         for name in ("beetles/includes/_bulk_validate_active_pills.html", "beetles/image_browser.html"):
             with self.subTest(name):   # the words are 16 px high, .hit-area makes it 44
                 self.assertRegex(read(name), r'<a [^>]*class="[^"]*\bhit-area\b[^"]*">&times; Clear all</a>')
+
+    def test_the_home_page_has_no_heavy_pictures(self):
+        names = set(re.findall(r"img/[\w.-]+", read("base.html") + read("landing.html")))
+        self.assertIn("img/NSF_4-Color_bitmap_Logo_RGB.png", names)
+        for name in names:
+            with self.subTest(name):   # one logo had 1.4 MB, shown 64 px high
+                self.assertLess((STATIC / name).stat().st_size, 200_000)
 
     def test_a_link_into_the_taxonomy_browser_moves_the_tree_and_not_the_window(self):
         page = read("beetles/taxonomy_browser.html")
