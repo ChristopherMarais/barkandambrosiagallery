@@ -58,7 +58,9 @@ Services:
 
 ## Scheduled workflows
 
-They all run against the server:
+They all run against the server (how to bring a backup back: `docs/backups.md`):
+- **Nightly database backup** (`nightly-backup.yml`): a packed copy of the whole database goes to Dropbox, named after the day, so each one
+  stays for a year. It goes red when the copy is not whole or did not arrive.
 - **Dropbox Backup** (`backup.yaml`): dumps the database to `db_backup/` and copies it to Dropbox, then the
   rest of the data folder: every Sunday without the images, on the 1st of the month with them. It leaves out the crops and previews,
   which the site makes again. It goes red when something did not arrive, also when the last copy of the images did not finish.

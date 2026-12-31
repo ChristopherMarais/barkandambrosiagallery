@@ -15,8 +15,8 @@ Where things live. Paths are relative to the repository root.
 | `docker-compose.prod.yml` | Production, always used together with the base file. |
 | `docker-compose.staging.yml` | The staging site, used on its own. |
 | `pixi.toml` / `pixi.lock` | Python environment and tasks (`pixi run migrate`, `build-css`, `gunicorn` ...). |
-| `.github/workflows/` | `tests.yml` (CI), `deploy.yml` (production, on a release), `deploy-staging.yml`, `backup.yaml`, scheduled jobs. |
-| `scripts/` | Server-side helper scripts (post-deploy setup, staging). |
+| `.github/workflows/` | `tests.yml` (CI), `deploy.yml` (production, on a release), `deploy-staging.yml`, `nightly-backup.yml` and `backup.yaml` (`docs/backups.md`), scheduled jobs. |
+| `scripts/` | Server-side helper scripts (post-deploy setup, staging, bringing back the samples from a backup). |
 | `docs/` | Longer guides that ship with the code: game spec, email setup, interactions data, production and staging setup. |
 | `loadtest/` | Locust load test (see its README). |
 

@@ -28,8 +28,8 @@ when and by whom it was collected. The samples are not public. Only people a sup
   get all names and how many samples have each. Nothing else about a private sample is on that page.
 - A vial is public from a certain day, or not at all. The beetles in it are as public as the vial. One that was removed, here
   or at the lab, is never public.
-- The backups of the database (`.github/workflows/backup.yaml`) have all samples in them, the private ones and the lab notes
-  too. Whoever can open the folder with the backups can read those.
+- The backups of the database, one every night, have all samples in them, the private ones and the lab notes too. Whoever can
+  open the folder with the backups can read those. How to bring back only the samples: `docs/backups.md`.
 
 In the code: whatever shows samples starts at `visible_samples(user)` in `beetlesgallery/lab/visible.py`.
 
