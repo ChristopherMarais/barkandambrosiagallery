@@ -1412,11 +1412,13 @@ function nextPageNumber() {
   });
 });
 
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
 // The game proposal on an image, as a small badge: green when proven experts back it, grey otherwise.
 function gameBadgeHtml(g) {
   if (!g) return '';
   const where = g.rank ? `${g.rank}${g.value ? ' ' + escHtml(g.value) : ''}` : 'no agreement yet';
-  const title = `Game proposal: ${where}. ${Math.round(g.support * 100)}% agreement from ${g.players} player(s)` +
+  const title = `Game proposal: ${where}. ${Math.round(g.support * 100)}% agreement from ${plural(g.players, 'player')}` +
     (g.trusted_rank ? `, expert-backed to ${g.trusted_rank}` : '');
   const cls = g.trusted_rank ? 'bg-green-50 text-green-800 border-green-200' : 'bg-gray-50 text-gray-600 border-gray-200';
   return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm border text-[10px] font-semibold ${cls}" title="${title}" data-testid="game-badge">
@@ -1706,7 +1708,6 @@ async function classifyCurrentImage() {
     const img = state.images.find(i => i.image_asset_id === state.selectedImageId) || { image_asset_id: state.selectedImageId };
     await selectImage(img);
     // e.g. "2 ROIs added, 1 existing ROI got an AI suggestion (nothing validated)."
-    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
     const parts = [`${plural(data.added, 'ROI')} added`];
     if (data.attached) parts.push(`${plural(data.attached, 'existing ROI')} got an AI suggestion`);
     if (data.already_boxed) parts.push(`${data.already_boxed} already there`);
@@ -2003,7 +2004,7 @@ function gameTipText(t) {
     return `${who} confident it is <b>not</b> in ${t.rank} ${name} <span class="text-gray-500">(${digitGroupsText(t.count)} said so${t.against ? `, ${digitGroupsText(t.against)} disagreed` : ''})</span>`;
   }
   const who = t.kind === 'expert' ? (t.count > 1 ? 'Naming experts say' : 'A Naming expert says')
-    : `${digitGroupsText(t.count)} reliable players say`;
+    : (t.count > 1 ? `${digitGroupsText(t.count)} reliable players say` : 'A reliable player says');
   const clash = t.conflicts ? ` <span class="text-amber-800">· the current label says ${escHtml(t.current)}</span>` : '';
   return `${who} ${t.rank} <b>${name}</b> <span class="text-gray-500">(${Math.round(t.support * 100)}%)</span>${clash}`;
 }
@@ -2139,7 +2140,7 @@ function gameProposalHtml(b, i) {
   const cells = ranks.map(r => {
     const v = p.ranks[r];
     if (!v) return `<span class="text-gray-500">—</span>`;
-    const tick = v.trusted ? `<i class="fi fi-rr-shield-check text-green-600" title="Backed by ${v.trusted_votes} Naming expert(s)"></i>` : '';
+    const tick = v.trusted ? `<i class="fi fi-rr-shield-check text-green-600" title="Backed by ${plural(v.trusted_votes, 'Naming expert')}"></i>` : '';
     return `<span class="${r === 'species' ? 'italic' : ''} ${v.trusted ? 'font-semibold text-gray-900' : 'text-gray-700'}">${escHtml(v.value)}</span>
             <span class="text-[10px] text-gray-500">${Math.round(v.support * 100)}%·${v.votes}</span> ${tick}`;
   }).join('<span class="text-gray-300 mx-1">›</span>');
@@ -2149,7 +2150,7 @@ function gameProposalHtml(b, i) {
     : `<span class="bg-gray-100 text-gray-600 border border-gray-200 px-2 py-0.5 rounded-sm text-[10px] font-bold tracking-wide uppercase">Not expert-backed</span>`;
   let reviewed = '';
   if (p.review) {
-    const newer = p.answers > p.review.answers ? ` · ${p.answers - p.review.answers} new answer(s) since` : '';
+    const newer = p.answers > p.review.answers ? ` · ${plural(p.answers - p.review.answers, 'new answer')} since` : '';
     reviewed = `<div class="text-[10px] text-gray-500 mt-2">${p.review.decision === 'accepted' ? 'Accepted' : 'Rejected'} by ${escHtml(p.review.reviewed_by)}${newer}</div>`;
   }
   const locked = state.isLockedByOther ? 'disabled' : '';
@@ -2168,7 +2169,7 @@ function gameProposalHtml(b, i) {
         ${trusted}
       </div>
       <div class="text-xs leading-relaxed flex flex-wrap items-center gap-x-0.5">${cells}</div>
-      <div class="text-[10px] text-gray-500 mt-1">${p.answers} answer(s) from ${p.players} player(s). % = reliability-weighted support · votes.</div>
+      <div class="text-[10px] text-gray-500 mt-1">${plural(p.answers, 'answer')} from ${plural(p.players, 'player')}. % = reliability-weighted support · votes.</div>
       ${reviewed}
       <div class="flex flex-wrap items-center gap-2 mt-3">
         ${acceptBtn}

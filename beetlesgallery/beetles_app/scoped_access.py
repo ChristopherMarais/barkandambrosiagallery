@@ -564,7 +564,7 @@ def assign_images(actor, target_user, image_asset_ids, note: str = "") -> int:
             ],
             ignore_conflicts=True,
         )
-        summary = f"Assigned {len(new_ids)} image(s) to {target_user.username}"
+        summary = f"Assigned {len(new_ids)} image{'' if len(new_ids) == 1 else 's'} to {target_user.username}"
         if clean_note:
             summary = f"{summary}: {clean_note}"
         AssignmentAuditLog.objects.create(
@@ -595,7 +595,7 @@ def revoke_images(actor, target_user, image_asset_ids=None) -> int:
             qs = qs.filter(image_asset_id__in=parsed_ids)
         deleted_count, _ = qs.delete()
         if deleted_count:
-            scope = "all assigned images" if image_asset_ids is None else f"{deleted_count} image(s)"
+            scope = "all assigned images" if image_asset_ids is None else f"{deleted_count} image{'' if deleted_count == 1 else 's'}"
             AssignmentAuditLog.objects.create(
                 actor=actor,
                 target_user=target_user,

@@ -8,14 +8,14 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from beetlesgallery.beetles_app import (
-    fact_game, game_scoring, game_views, home_numbers, morph_game, orient_game, review_coverage,
+    fact_game, game_scoring, game_views, home_numbers, morph_game, orient_game, review_coverage, scoped_access,
 )
-from beetlesgallery.beetles_app.models import GameAnswer, GameRound, OrientGameAnswer, PlayerScore
+from beetlesgallery.beetles_app.models import DownloadJob, GameAnswer, GameRound, OrientGameAnswer, PlayerScore
 from beetlesgallery.beetles_app.test_fact_game import ReadingCase
 from beetlesgallery.beetles_app.test_game import GameCase
 from beetlesgallery.beetles_app.test_morph_game import MorphGameBase
 from beetlesgallery.beetles_app.test_orient_game import OrientGameBaseCase
-from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_taxon
+from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_image, make_taxon
 
 TEMPLATES = Path(settings.BASE_DIR) / "beetlesgallery" / "templates"
 
@@ -212,8 +212,36 @@ class HomeAndCoverageTests(TestCase):
         self.assertEqual((len(on_coverage["species"]), len(on_coverage["genus"])), (1, 2))
 
 
+class OneOfThemTests(PageBehaviourCase):
+    """Permissions said "1 accounts" and "1 image(s)", My data "1 Record(s)"."""
+
+    def test_permissions(self):
+        self.client.force_login(self.superuser)
+        scoped_access.assign_images(self.superuser, self.user, [make_image().pk])
+        scoped_access.assign_images(self.superuser, self.user, [make_image().pk, make_image().pk])
+        scoped_access.revoke_images(self.superuser, self.user, [self.user.image_assignments.first().image_asset_id])
+        response = self.client.get(reverse("access_switches"))
+        page = response.content.decode()
+        for said in ("Assigned 1 image to", "Assigned 2 images to", "Revoked 1 image from"):
+            self.assertIn(said, page)
+        for n in {section["accounts_count"] for section in response.context["switch_sections"]} - {0}:
+            self.assertIn(f">{n} account{'' if n == 1 else 's'}<", page)
+        self.assertNotRegex(page, r"\b1(</span>)? accounts|\(s\)")
+
+    def test_my_data(self):
+        for n in (1, 2):
+            DownloadJob.objects.create(requested_by=self.user, selection_mode="ids", total_requested=n)
+        self.client.force_login(self.user)
+        page = self.client.get(reverse("data_management")).content.decode()
+        self.assertIn(">1</span> record<", page)
+        self.assertIn(">2</span> records<", page)
+
+
 class PageTests(SimpleTestCase):
     """What the pages do, read from the templates."""
+
+    def test_annotate_writes_player_or_players(self):
+        self.assertNotRegex(read("beetles/tool_annotate.html"), r"\} [A-Za-z ]+\(s\)")
 
     def test_a_link_into_the_taxonomy_browser_moves_the_tree_and_not_the_window(self):
         page = read("beetles/taxonomy_browser.html")
