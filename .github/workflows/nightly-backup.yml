@@ -1,0 +1,41 @@
+name: Nightly database backup
+
+# Every night a packed copy of the whole database goes to Dropbox, into the folder "nightly". Its name is the day
+# (database_12-31.dump), so a year later the copy of the same day takes its place: each one stays for a year, and
+# nothing here ever deletes a file. The weekly and monthly backups (backup.yaml) stay as they are.
+# How to bring a copy back: docs/backups.md.
+on:
+  schedule:
+    # Soon after midnight in UTC, whose day the name is: GitHub often starts it hours late, and it is still the same day
+    - cron: '37 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    name: Copy the database to Dropbox
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run on the server
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SERVER_IP }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          command_timeout: 30m
+          script: |
+            # Everybody can read on GitHub what this prints, so it says nothing about what is in the database
+            cd /opt/barkandambrosiagallery || exit 1
+            COMPOSE="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
+            COPY="database_$(date -u +%m-%d).dump"
+            # A folder that only this user can open. It goes away when the job ends, also when something went wrong
+            WORK=$(mktemp -d) || exit 1
+            trap 'rm -rf "$WORK"' EXIT
+
+            $COMPOSE exec -T db nice -n 19 pg_dump -U beetles_user -Fc beetles_db > "$WORK/$COPY" || { echo "❌ The database could not be dumped"; exit 1; }
+            # Reads the copy to its last byte. One that was cut off has a good beginning, so its list of contents proves nothing
+            $COMPOSE exec -T db pg_restore -f /dev/null < "$WORK/$COPY" || { echo "❌ The copy of the database is not whole"; exit 1; }
+            rclone copyto "$WORK/$COPY" "dropbox:Bark_Beetle_Images/barkandambrosiagallery_backups/nightly/$COPY" || { echo "❌ The copy did not reach Dropbox"; exit 1; }
+            echo "✅ The database is in Dropbox: nightly/$COPY"

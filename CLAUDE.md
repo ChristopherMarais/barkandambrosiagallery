@@ -34,7 +34,7 @@ End every task with a checklist report: one line per step, done or not needed an
 ## Deployments and the server: the owner only
 - Never deploy this site. Do not run or dispatch the "Deploy App" workflow (`.github/workflows/deploy.yml`), publish a
   release (that deploys too), or run anything against the production server.
-- Do not start any workflow that touches the server (Dropbox Backup, access reminders, game scores, ...) unless the
+- Do not start any workflow that touches the server (the backups, access reminders, game scores, ...) unless the
   owner asks for that exact workflow in so many words.
 - Never merge pull requests. Open them; the owner reviews, merges and deploys.
 
