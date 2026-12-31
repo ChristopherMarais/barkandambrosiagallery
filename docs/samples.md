@@ -579,8 +579,8 @@ A table of up to 10 000 samples comes at once: that takes about a second. A long
 and all samples of the lab take a few seconds. A line on Samples and on Data says how far it is, and when it is ready it downloads by itself
 if one of these pages is still open. Else "Download" is there for a day.
 
-- It is private, so it is kept in the cache only, in Redis, and never in a folder, a bucket or the database. Each person has one: the next one
-  takes its place. It stays for a day, and for ten minutes after they took it.
+- It is private, so it is kept in the cache only (Redis, which is in no backup), and never in a folder, a bucket or the database. Each person
+  has one: the next one takes its place. It stays for a day, and for ten minutes after they took it.
 - Only the person who asked for it gets it. What they may do is looked at again then: who may not download samples any more gets nothing, and
   the table is thrown away.
 - It goes through the queue of the loads, one job at a time. The line says so when it waits for another job, and when the table could not be
