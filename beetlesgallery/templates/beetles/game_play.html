@@ -550,7 +550,9 @@
   :is(.rv-names, .lb-names) .idl.idl--ai { color: #bfdbfe; opacity: 1; }
   :is(.rv-names, .lb-names) .idl.idl--players, :is(.rv-names, .lb-names) .idl.idl--expert { color: #e9d5ff; opacity: 1; }
   :is(.rv-names, .lb-names) .c { flex: none; min-width: calc(3.75rem * var(--col-scale, 1)); text-align: right; font-size: 0.8em; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  :is(.rv-names, .lb-names) .c.players { min-width: min(calc(var(--pl-w, 7.5rem) * var(--col-scale, 1)), 100%); }
+  /* equally wide in every row, and where the photo has no room for that as wide as its text. (A min-width with 100% in it is not counted
+     when the browser measures the two columns together: this one then stuck out of the photo.) */
+  :is(.rv-names, .lb-names) .c.players { flex: 0 1 auto; width: calc(var(--pl-w, 7.5rem) * var(--col-scale, 1)); min-width: max-content; }
   :is(.rv-names, .lb-names) .c .rv-dot { margin-right: 0.125rem; }
   :is(.rv-names, .lb-names) .hdr { font-size: 0.6875em; font-weight: 600; opacity: 0.95; }
   :is(.rv-names, .lb-names) .hdr .spacer { flex: 1 1 auto; }
