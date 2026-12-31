@@ -93,8 +93,9 @@ def refresh_game_ratings_task():
 @shared_task(ignore_result=True)
 def refresh_review_order_task():
     """Work out again which images are most useful to review (review_order.refresh; every night, and after a new pest)."""
-    from beetlesgallery.beetles_app.review_order import refresh
-    refresh()
+    from beetlesgallery.beetles_app import review_coverage, review_order
+    review_order.refresh()
+    review_coverage.count_again()
 
 
 @shared_task(ignore_result=True)
@@ -126,6 +127,13 @@ def count_home_numbers_task():
     """Count the numbers on the home page again (home_numbers.numbers; heavy queue)."""
     from beetlesgallery.beetles_app import home_numbers
     home_numbers.count_again()
+
+
+@shared_task(ignore_result=True)
+def count_coverage_task():
+    """Count the numbers on Images -> Coverage again (review_coverage.counted; heavy queue)."""
+    from beetlesgallery.beetles_app import review_coverage
+    review_coverage.count_again()
 
 
 @shared_task(ignore_result=True)

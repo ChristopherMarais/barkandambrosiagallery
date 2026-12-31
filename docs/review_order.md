@@ -37,7 +37,7 @@ validated photo yet, not small, and of the side with the fewest validated photos
 | A name that stops at a tribe or subfamily ("Ipini sp. undetermined") | Not a genus either: treated as a beetle without a name. IBBI-AI may only say more, never something else |
 | An image with several beetles | Has the place of the beetle that is needed most: one that opens a genus, then a pest, then the species with the fewest |
 | Left out | Validated and deleted images, photos of labels, and beetles with an open report ("Flag a wrong label or box") |
-| Enough | From 25 validated specimens on (`ENOUGH`) an image shows no reason. It keeps its place |
+| Enough | From 25 validated specimens on (`ENOUGH`) an image shows no reason, unless it is a pest or was intercepted at a border. It keeps its place |
 
 The numbers are constants at the top of `review_order.py`.
 
@@ -75,8 +75,13 @@ the day:
 
 ## The counts on Coverage
 
-They go by the names people gave, not by IBBI-AI's, and are at most 10 minutes old. An image or a specimen counts once in each
-group, also when two species of the genus are on it.
+They go by the names people gave, not by IBBI-AI's. An image or a specimen counts once in each group, also when two species of the
+genus are on it. "Ready" are the images that Multi-validate can take now, and "Review" opens them there. Without one, it opens
+Annotate.
+
+They are counted every night with the order, and again when somebody opens the page and they are more than 10 minutes old. Nobody
+waits for that: the page shows the last ones with their time, and the background worker counts (`last_numbers.py`, as for the home
+page).
 
 ## In the game
 

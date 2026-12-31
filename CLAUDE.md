@@ -84,8 +84,8 @@ End every task with a checklist report: one line per step, done or not needed an
   beside it: the name stays when the account is deleted.
 - The database refuses to change or delete what was written down about samples (`lab_update`, `lab_download`, `lab_historicalname`, a saved
   `lab_load`; `lab` migration 0006). A test that has to do it uses `locking.unlocked()`.
-- Every answer in Fact Check throws away what is stored under the version of the facts (`bump_facts_version`). A page that counts over the
-  whole database shows its last numbers and lets the worker count again, as the home page does (`beetles_app/home_numbers.py`).
+- An answer in Fact Check can throw away what is stored under the version of the facts (`bump_facts_version`). A page that counts over the
+  whole database shows its last numbers and lets the worker count again, as the home page and Coverage do (`beetles_app/last_numbers.py`).
 - GitHub's merge button knows only one common starting point. When pull requests that contain each other are merged one by one, it shows
   conflicts that git does not see: merge `main` into the branch and push, or put them into one branch made from `main`.
 - The species of an image (`Beetles.taxon`) is a Taxon's pk, but that of a lab sample (`Identification.taxon`) is its species ID

@@ -6,7 +6,7 @@ from django.core.cache import cache
 from django.test import override_settings
 from django.urls import reverse
 
-from beetlesgallery.beetles_app import home_numbers, tasks
+from beetlesgallery.beetles_app import home_numbers, last_numbers, tasks
 from beetlesgallery.beetles_app.taxonomy_cache import bump_facts_version
 from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_beetle, make_taxon
 
@@ -66,7 +66,7 @@ class WithAWorkerTests(HomeNumbersCase):
         make_beetle(taxon=self.ips)
         bump_facts_version(warm=False)
         self.queued.side_effect = OSError("no broker")
-        with self.assertLogs(home_numbers.logger, "WARNING"):
+        with self.assertLogs(last_numbers.logger, "WARNING"):
             self.assertEqual(self.images(), 2)
 
     def test_the_heavy_worker_does_it(self):

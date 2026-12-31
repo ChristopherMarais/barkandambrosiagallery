@@ -1,0 +1,2 @@
+{% load beetle_tags %}{# How many images of a row on Images -> Coverage wait, and how many of them Multi-validate can take now #}
+{{ row.waiting|digit_groups }}{% if row.waiting %} <span class="block text-xs text-gray-500 whitespace-nowrap">{% if row.ready %}{{ row.ready|digit_groups }}{% else %}none{% endif %} ready</span>{% endif %}
