@@ -1,7 +1,7 @@
 """
-The lab's sample database never reaches staging (docs/staging.md, issue #898): anyone can sign in to staging, and the
-samples are not public. Two checks, each enough by itself: the copy of production leaves the rows of every lab_ table
-behind, and staging_prepare empties those tables again.
+The lab's samples of the live site never reach staging (docs/staging.md, issue #898): they are not public. The copy of
+production leaves the rows of every lab_ table behind. And as long as anybody may get into staging, staging_prepare empties
+those tables. What it does when staging has a password of its own is in test_staging_password.py.
 """
 import shlex
 from io import StringIO
@@ -48,11 +48,12 @@ class PrepareEmptiesTheLabTablesTests(TestCase):
             return cursor.fetchone()[0]
 
     @override_settings(STAGING=True, STAGING_ACCOUNT="stagedtesting", STAGING_PASSWORD="made-up")
-    def test_staging_prepare_empties_them_and_says_how_many_rows_there_were(self):
+    def test_staging_prepare_empties_them_and_says_so_without_a_number(self):
+        """Everybody can read the log of a deploy, and how many samples the lab has is not public."""
         out = StringIO()
         call_command("staging_prepare", stdout=out)
         self.assertEqual((self.rows("lab_guard_vial"), self.rows("lab_guard_sample")), (0, 0))
-        self.assertIn("5 rows of the lab's samples removed", out.getvalue())
+        self.assertIn("the tables of the lab's samples emptied, ", out.getvalue())
 
     @override_settings(STAGING=True, STAGING_ACCOUNT="stagedtesting", STAGING_PASSWORD="made-up")
     def test_other_tables_keep_their_rows(self):

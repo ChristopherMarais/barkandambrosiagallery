@@ -78,8 +78,10 @@ End every task with a checklist report: one line per step, done or not needed an
   the view with `@area_required(key)` or `has_area(user, key)` (never only by hiding a link). Superusers set who has
   it on Account -> Access. `test_access_golden.py` fails for an address that is not in its table; `docs/access.md`
   says how to record it again and what the rule is.
-- The lab's sample database (#898) is not public: every table of it starts with `lab_`, and staging never gets those rows
-  (`scripts/staging_refresh.sh` and `staging_prepare`; `test_lab_staging_guard.py`). No other table may start with `lab_`.
+- The lab's sample database (#898) is not public: every table of it starts with `lab_`, and staging never copies those rows from the
+  live site (`scripts/staging_refresh.sh`). It keeps a copy that the owner loaded there only while its password is not public
+  (`staging.is_public`, `staging_prepare`; `test_lab_staging_guard.py`). No other table may start with `lab_`.
+- The password of staging stands nowhere in this repository: it is a GitHub secret (`docs/staging.md`).
 - In Samples (`lab`) a view that sends samples as a file calls `downloads.write_down` first, and a table with an account has `TheirName`
   beside it: the name stays when the account is deleted.
 - The database refuses to change or delete what was written down about samples (`lab_update`, `lab_download`, `lab_historicalname`, a saved

@@ -17,6 +17,7 @@ from beetlesgallery.beetles_app.test_pages import NO_WHITENOISE, PLAIN_STATIC
 
 BASE = settings.BASE_DIR
 STAGING_COMPOSE = "docker compose -f docker-compose.staging.yml -p barkandambrosia-staging"
+PASSWORD = "made-up"
 
 
 @override_settings(STORAGES=PLAIN_STATIC, MIDDLEWARE=NO_WHITENOISE)
@@ -36,7 +37,7 @@ class ProductionIsUnchangedTests(TestCase):
         self.assertFalse(get_user_model().objects.filter(username="stagedtesting").exists())
 
 
-@override_settings(STAGING=True, STAGING_ACCOUNT="stagedtesting", STAGING_PASSWORD="gallerystaging",
+@override_settings(STAGING=True, STAGING_ACCOUNT="stagedtesting", STAGING_PASSWORD=PASSWORD,
                    STORAGES=PLAIN_STATIC, MIDDLEWARE=NO_WHITENOISE)
 class StagingSiteTests(TestCase):
     def prepare(self):
@@ -55,7 +56,7 @@ class StagingSiteTests(TestCase):
 
     def test_the_shared_account_signs_in_and_sees_the_staging_bar(self):
         self.prepare()
-        res = self.client.post("/accounts/login/", {"username": "stagedtesting", "password": "gallerystaging"})
+        res = self.client.post("/accounts/login/", {"username": "stagedtesting", "password": PASSWORD})
         self.assertEqual(res.status_code, 302)
         page = self.client.get("/game/", follow=True)
         self.assertEqual(page.status_code, 200)
@@ -79,7 +80,7 @@ class StagingSiteTests(TestCase):
         self.assertFalse(Session.objects.exists())
         self.assertFalse(Token.objects.exists())
         self.assertFalse(self.client.login(username="alice", password="real-password"))
-        self.assertTrue(self.client.login(username="stagedtesting", password="gallerystaging"))
+        self.assertTrue(self.client.login(username="stagedtesting", password=PASSWORD))
 
     def test_running_it_again_keeps_the_account_and_resets_its_password(self):
         self.prepare()
@@ -88,7 +89,7 @@ class StagingSiteTests(TestCase):
         account.save()
         self.prepare()
         self.assertEqual(get_user_model().objects.filter(username="stagedtesting").count(), 1)
-        self.assertTrue(self.client.login(username="stagedtesting", password="gallerystaging"))
+        self.assertTrue(self.client.login(username="stagedtesting", password=PASSWORD))
         self.assertTrue(get_user_model().objects.get(username="stagedtesting").email.endswith("@staging.invalid"))
 
 

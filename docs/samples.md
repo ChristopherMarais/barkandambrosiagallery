@@ -449,8 +449,8 @@ A new file takes the place of one that is still waiting for an answer.
 - Every load makes all samples again, and Postgres keeps the room that the old ones took. So right after it the tables are made
   small again (`tidy_up()` in `tasks.py`), and a page that needs one of them just then waits a moment. While somebody takes samples
   out, which can take longer than that, the room stays until the next load.
-- Nothing can be loaded on the staging site. It has made-up samples instead (`docs/staging.md`). To get the same ones on your
-  own computer: `python manage.py made_up_samples`, while there are no samples yet.
+- On the staging site a copy can only be loaded when its password is not public. Else it has made-up samples
+  (`docs/staging.md`). To get those on your own computer: `python manage.py made_up_samples`, while there are no samples yet.
 - Tables and columns that we do not copy are listed under "Also in the file, but not copied", or as a warning. To copy one,
   add it to `TABLES` in `at_the_lab.py`. A column we leave out on purpose goes in `left_out` there.
 - `dateLastModified` is in UTC in the lab's own exports; its other times are local time.
@@ -697,8 +697,9 @@ also when a table with new samples is undone.
 
 Rules for these tables:
 
-1. **Every table starts with `lab_`, and no other table does.** That is what keeps the samples off the staging site
-   (`docs/staging.md`). Tables outside this app never point to one of these.
+1. **Every table starts with `lab_`, and no other table does.** That is how the staging site leaves the live site's samples
+   behind, and how it empties its own when anybody may get in there (`docs/staging.md`). Tables outside this app never point to
+   one of these.
 2. **The fields are called what [Darwin Core](https://dwc.tdwg.org/terms/) calls them**, the standard for collections, wherever
    it has a word for it. A test knows the terms, and the few names that are our own.
 3. **There is one species list, the gallery's.** An identification holds the species ID, like the images do. When only the
