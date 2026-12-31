@@ -1199,12 +1199,19 @@
     }
   }
 
+  // The chosen row in the middle of the tree. scrollIntoView alone would centre it in the window as well, and hide the
+  // tabs at the top: the window moves only when the row is out of its sight.
+  function showInTree(row) {
+    rootEl.scrollTop += row.getBoundingClientRect().top - rootEl.getBoundingClientRect().top - (rootEl.clientHeight - row.offsetHeight) / 2;
+    row.scrollIntoView({ block: "nearest" });
+  }
+
   function closeMobileSpecies() {
     detailSection.classList.remove("mobile-species-open");
     document.body.style.overflow = "";
     var active = rootEl.querySelector(".tree-species-btn--active");
     if (active) {
-      active.scrollIntoView({ block: "center" });
+      showInTree(active);
       active.focus({ preventScroll: true });
     }
   }
@@ -1692,7 +1699,7 @@
         el.classList.remove("tree-species-btn--active");
       });
       btn.classList.add("tree-species-btn--active");
-      btn.scrollIntoView({ block: "center" });
+      showInTree(btn);
       showSpeciesDetail(found.node);
       return true;
     }
@@ -1704,7 +1711,7 @@
     if (!targetBranch) return false;
     setBranchOpen(targetBranch, true);
     var row = targetBranch.querySelector(":scope > .tree-node-container");
-    if (row) row.scrollIntoView({ block: "center" });
+    if (row) showInTree(row);
     if (hasPanel(targetBranch.taxNode)) {
       showGroupDetail(targetBranch.taxNode, targetBranch);
     }
@@ -2096,7 +2103,7 @@
         el.classList.remove("tree-species-btn--active");
       });
       btn.classList.add("tree-species-btn--active");
-      btn.scrollIntoView({ block: "center" });
+      showInTree(btn);
       hydrateOpenSpeciesMeta();
       return true;
     }
@@ -2108,7 +2115,7 @@
     setBranchOpen(targetBranch, true);
     markShown(rank + ":" + target, targetBranch);
     var row = targetBranch.querySelector(":scope > .tree-node-container");
-    if (row) row.scrollIntoView({ block: "center" });
+    if (row) showInTree(row);
     return true;
   }
 
@@ -2156,7 +2163,7 @@
     if (!target) return;
     var row = target.querySelector(":scope > .tree-node-container");
     row.classList.add("tree-node-container--focus");
-    row.scrollIntoView({ block: "center" });
+    showInTree(row);
     var targetKey = target.taxNode.level + ":" + target.taxNode.name;
     if (shownTaxon === targetKey) return;
     withHistoryMode("replace", function () {

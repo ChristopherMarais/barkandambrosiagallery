@@ -4,7 +4,7 @@ from unittest import mock
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
 
 from beetlesgallery.beetles_app import fact_game, game_scoring, game_views, morph_game, orient_game
@@ -163,3 +163,12 @@ class LateSkipFactTests(ReadingCase):
         with mock.patch("beetlesgallery.beetles_app.fact_game_views._fact_check_locked", return_value=False):
             res = self.client.post(reverse("fact_game_answer"), {"id": row.pk, "pick": "yes", "source_opened": "0"})
         self.assertEqual((res.status_code, res.json().get("requires_source")), (400, True))
+
+
+class PageTests(SimpleTestCase):
+    """What the pages do, read from the templates."""
+
+    def test_a_link_into_the_taxonomy_browser_moves_the_tree_and_not_the_window(self):
+        page = read("beetles/taxonomy_browser.html")
+        self.assertIn("rootEl.scrollTop += row.getBoundingClientRect().top", page)
+        self.assertNotIn('block: "center"', page)   # the window moved too, and hid half of the section's tabs
