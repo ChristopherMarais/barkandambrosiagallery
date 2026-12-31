@@ -45,7 +45,8 @@ list is shown as it was given, marked "not in our list".
 
 - **The search box.** A number finds the vial with that number and the record with that number, the vial first.
   `vial 12` means only the vial, `UFFE 12` only the record. When no vial that they may see has the number, the list says so
-  first, and in which vial the record with it is. When the number can be a year too, a link leads to the samples of that year.
+  first, and in which vial the record with it is. When the number can be a year too, a link leads to the samples of that year. It says
+  how many they are when nothing has that number.
   Several numbers (`12, 13` or `vials 12, 13`) find all of them, and the list says which ones are not there. A vial that was
   looked for by its number opens at the top of its page, and the row of another list at its beetle, with a line around it.
 - **Words.** Otherwise every word has to be found somewhere: the name (ours, and as given or on the label), tribe, subfamily, country,
@@ -53,6 +54,11 @@ list is shown as it was given, marked "not in our list".
   the lab notes. It looks for the first 20 words; commas between them do not matter. `X. affinis` is every *affinis* of a genus
   that begins with X. When nothing is found, a word that is nowhere in what the filters offer is most likely a typing mistake: the page
   then asks "Did you mean ...?", when that does find something.
+- **A species with its author** ("Fictus minor (Nobody, 1900)", as the list shows it) finds all samples of the species: the author and the
+  year of a species in our list are left out when they stand behind its name. A year that is not the one of the species is when something was
+  collected.
+- **A country** in the search box finds its samples by all of its names, "USA" also those from the "United States". A short one like that
+  has to be a word of its own, and is not looked for inside other words.
 - **A day in the search box.** A day, a month, a year or a time from one to another among the words ("7 Jun 2017",
   `6/14/2017`, `June 2017`, `2017`) finds what was collected then. It is the longest run of words that reads as one. When it
   can be two days (`6/7/2017`), both count, and the list says so. A sample of which only the month is known is found by the
@@ -82,6 +88,8 @@ samples are in it, each of them with what it is said to be and was said to be be
 from that event and the vial's own fields. People with "See private samples" also get where a beetle was before ("Was in
 vial 5", "Taken from record 12"), the "Updates", at the lab and here, and "As the lab wrote it", the lab's own row as it last
 came. What came with a copy of the lab's database has the day on which the copy was loaded, not the lab's own time.
+The link at the top leads back to the list that somebody came from, with its search, filters, order and page. A script takes them from the
+address of the page before, and the browser keeps them while somebody goes on to other vials or edits one.
 `/samples/record/<number>/` is the address of one record: it goes to the record on its vial's page, and shows it by itself
 when it is not in a vial with a number.
 
@@ -309,7 +317,8 @@ pin".
   is there, the page first says what is in it and what becomes different for this beetle: another collecting event, and whether it
   will be public, now or from a later day. A new vial gets all that is said about the old one; only how it is kept is asked for. For a
   pin or a slide that starts empty: it is not in ethanol any more.
-- **Some of them.** One record can be about several beetles. When not all of them go, the page asks how many, and of which sex. Those get
+- **Some of them.** One record can be about several beetles. When not all of them go, the page asks how many, and of which sex (when that is
+  the number of all of them, the whole record goes). Those get
   a record of their own with all that is known about them, also what they were said to be before. The old record has fewer beetles then,
   and the updates of both say what happened. The page names what can be wrong for one of the two now: a sex or a life stage with numbers
   in it that nobody can divide ("2 f, 1 m?"), or a type status. Sent twice, they go once: the page then says which record they are.
@@ -356,7 +365,8 @@ For both kinds of tables:
 - **A vial has one of everything.** What is said about a vial or its collecting event goes for every beetle in it, so one row that says
   it is enough. Two rows that say different things about it are a mistake.
 - **Mistakes.** The forms look at every value as if somebody had typed it there. What a form refuses stops the whole table, and the page
-  says in which rows that is and what it could be instead.
+  says in which rows that is and what it could be instead, for all mistakes at once. Only a table that cannot be read as it is, such as one
+  with two columns about the same, says that first.
 - **Worth a look.** What a form would only ask about is saved as it is, and listed. So is what looks wrong next to the other rows: a
   name that most of them write another way, or a value that goes up by one from row to row, because Excel does that when somebody drags
   a cell down.

@@ -33,6 +33,7 @@ from django.utils.html import format_html, format_html_join
 from django.utils.text import get_text_list
 
 from beetlesgallery.beetles_app.models import Taxon
+from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 
 from . import editing, links, names, places, shown
 from .at_the_lab import tidy
@@ -41,10 +42,10 @@ from .models import Event, Identification, Project, Sample, Update, Vial, days_i
 from .templatetags.lab_names import scientific, species
 from .written import AGAIN, COLUMNS, PEOPLE, almost, as_others_wrote, written_before
 
-LARGEST = 2 ** 31 - 1   # that a number column can hold
 LONGEST = Project._meta.get_field("name").max_length
 LONGEST_LINE = 500   # letters. In the lab's records the longest one has 178, and each is compared with all that others wrote
-LIMITS = {"minimumElevationInMeters": (-500, 9000), "maximumElevationInMeters": (-500, 9000), "individualCount": (1, LARGEST)}
+MOST = 9_999_999   # for a number that somebody types. After the largest vial number that a column can hold there is no next one
+LIMITS = {"minimumElevationInMeters": (-500, 9000), "maximumElevationInMeters": (-500, 9000), "individualCount": (1, MOST)}
 NOT_A_COUNT = {"min_value": "At least 1, or empty when nobody counted them. When none is left, write that in the remarks.",   # 0 would be no beetle
                "invalid": "Write a whole number here. “About” can go in the remarks."}
 MANY = 500   # beetles of one kind in a vial. The lab has a few with more
@@ -59,7 +60,6 @@ EXAMPLES = {
 WHO_READS = {"labNotes": "Only for people who may see samples that are not public.", "fieldNotes": "As public as the vial."}
 NOT_PUBLIC = {"labNotes", "associatedOccurrences"}   # only people who may see private samples can read these
 FAR = 100   # from the highest vial number so far
-MOST = 9_999_999   # for a vial number that somebody types. After the largest one that a column can hold there is no next one
 FIRST_YEAR = 1750   # nobody kept beetles with a date before that
 
 INPUT = "mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900"
@@ -93,6 +93,11 @@ class WholeNumber(forms.IntegerField):
     default_error_messages = {"invalid": "Write a whole number."}
     re_decimal = re.compile(r"\.0?\s*$")   # 12.0 is a whole number too, but "1.000" is a thousand for many people
     counted = "beetles?|specimens?|individuals?|adults?|larvae|females?|males?|f|m|or so"   # what can come after the number
+
+    def __init__(self, **options):
+        super().__init__(**options)
+        limits = f"Write a number from {digit_groups_text(self.min_value)} to {digit_groups_text(self.max_value)}."
+        self.error_messages = {"min_value": limits, "max_value": limits} | self.error_messages
 
     def meant(self, text):
         """20, for "about 20"."""
@@ -233,7 +238,7 @@ def field_for(name):
         return Text(widget=notes(), **options)
     if isinstance(COLUMNS[name], models.TextField):
         return Text(widget=forms.TextInput(attrs), is_words=name in AGAIN or name == "scientificName", **options)
-    lowest, highest = LIMITS.get(name, (0, LARGEST))
+    lowest, highest = LIMITS.get(name, (0, MOST))
     if name == "individualCount":
         options["error_messages"] = NOT_A_COUNT
         attrs["inputmode"] = "numeric"   # on a phone
@@ -245,9 +250,9 @@ def choice(label, choices):
                              error_messages=dict.fromkeys(("required", "invalid_choice"), "Choose one of these."))
 
 
-def from_one(label):
+def from_one(label, highest=MOST, **options):
     attrs = {"class": ONE_LINE, "autocomplete": "off", "inputmode": "numeric"}
-    return WholeNumber(label=label, required=False, min_value=1, max_value=MOST, widget=forms.TextInput(attrs))
+    return WholeNumber(label=label, required=False, min_value=1, max_value=highest, widget=forms.TextInput(attrs), **options)
 
 
 # Forms
@@ -955,8 +960,10 @@ class MoveForm(WithAKey, SampleForm):
             out = "Out of the vial, to a pin or a slide" if self.vial.number else "To a pin or a slide of their own" if self.count > 1 else ""
             where = self.WHERE if self.vial.number else self.WHERE | {"this": "To a vial that is there already"}
             return choice("Move it" if self.count < 2 else "Where to", [*where.items(), *([("none", out)] if out else [])])
-        if name in ("number", "individualCount"):
-            return from_one("Number on the vial" if name == "number" else "How many")
+        if name == "number":
+            return from_one("Number on the vial")
+        if name == "individualCount":
+            return from_one("How many", self.count, error_messages={"max_value": f"There are {self.count} in all."})
         field = super().field_for(name)
         if name == "sex":
             field.label = "Their sex"
@@ -1004,6 +1011,8 @@ class MoveForm(WithAKey, SampleForm):
 
     def look(self, said, changed):
         super().look(said, changed)
+        if said.get("individualCount") == self.count and (not said.get("sex") or share(self.sample.sex, self.count, self.count, said["sex"])):
+            said["which"] = "all"   # who types that number means all of them
         if said.get("which") != "some":
             if said.get("numbered") == "none" and not self.vial.number:
                 self.add_error("numbered", "It is not in a vial now.")
@@ -1011,8 +1020,6 @@ class MoveForm(WithAKey, SampleForm):
             together = with_a_sex(said.get("sex", ""))
             if not said["individualCount"]:
                 self.add_error("individualCount", "Type how many.")
-            elif said["individualCount"] >= self.count:
-                self.add_error("individualCount", f"There are {self.count} in all.")
             elif "sex" in said and not share(self.sample.sex, self.count, *self.some):
                 self.add_error("sex", f"Which ones? There are {self.sample.sex}.")
             elif together > said["individualCount"]:

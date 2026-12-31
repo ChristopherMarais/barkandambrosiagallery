@@ -125,7 +125,7 @@ class MovePageTests(MovePageCase):
         self.assertContains(self.page, 'data-field="number" data-when="numbered" data-is="this"')
         self.assertContains(self.page, 'data-field="preparations" data-when="numbered" data-is="next none"')
         for number, problem in (("", "Type the number."), ("99", "There is no vial with this number."), ("5", "It is in this vial already."),
-                                ("0", "Ensure this value is greater than or equal to 1."), ("x", "Write a whole number.")):
+                                ("0", "Write a number from 1 to 9\u202f999\u202f999."), ("x", "Write a whole number.")):
             self.send(numbered="this", number=number)
             self.assertEqual(self.problems(), {"number": problem})
         self.assertContains(self.page, "Not moved yet.")
@@ -275,7 +275,7 @@ class SomeOfThemTests(MovePageCase):
         self.open(MOVE, self.one)
         self.send(which="some", numbered="none", preparations="point mounted")
         self.assertEqual(self.problems(), {"individualCount": "Type how many."})
-        for typed, problem in (({"individualCount": "3"}, {"individualCount": "There are 3 in all."}),
+        for typed, problem in (({"individualCount": "4"}, {"individualCount": "There are 3 in all."}),
                                ({"individualCount": "1"}, {"sex": "Which ones? There are 2 f, 1 m."}),
                                ({"individualCount": "1", "sex": "2 m"}, {"sex": "Which ones? There are 2 f, 1 m."})):
             self.send(**typed)
