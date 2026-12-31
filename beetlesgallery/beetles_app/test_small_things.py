@@ -13,6 +13,7 @@ from beetlesgallery.beetles_app.test_fact_game import ReadingCase
 from beetlesgallery.beetles_app.test_game import GameCase
 from beetlesgallery.beetles_app.test_morph_game import MorphGameBase
 from beetlesgallery.beetles_app.test_orient_game import OrientGameBaseCase
+from beetlesgallery.beetles_app.testing import PageBehaviourCase, make_taxon
 
 TEMPLATES = Path(settings.BASE_DIR) / "beetlesgallery" / "templates"
 
@@ -163,6 +164,28 @@ class LateSkipFactTests(ReadingCase):
         with mock.patch("beetlesgallery.beetles_app.fact_game_views._fact_check_locked", return_value=False):
             res = self.client.post(reverse("fact_game_answer"), {"id": row.pk, "pick": "yes", "source_opened": "0"})
         self.assertEqual((res.status_code, res.json().get("requires_source")), (400, True))
+
+
+class NoSuchSpeciesTests(PageBehaviourCase):
+    """A link to a species that is not in the list showed "Loading" for ever."""
+
+    def test_the_page_knows_it_from_the_start(self):
+        make_taxon("T-IPS", scientific_name="Ips typographus", genus="Ips")
+        make_taxon("T-NO-NAME", scientific_name="")
+        self.client.force_login(self.user)
+        for asked in ({"species": "999999"}, {"species": "T-IPS"}, {"species": "T-NO-NAME"}, {"genus": "Ips"}, {}):
+            with self.subTest(asked=asked):
+                page = self.client.get(reverse("taxonomy_browser"), asked).content.decode()
+                self.assertEqual('data-no-such-species="999999"' in page, asked == {"species": "999999"})
+                self.assertEqual("data-no-such-species=" in page, asked == {"species": "999999"})
+
+    def test_it_says_so_and_asks_for_nothing_more(self):
+        page = read("beetles/taxonomy_browser.html")
+        show = page[page.index("  function showSpeciesDetail(node) {"):page.index("  function showGroupDetail(node, li) {")]
+        told = show[show.index("if (missing) {"):]
+        self.assertLess(told.index("There is no such species."), told.index("return;"))
+        self.assertLess(told.index("return;"), told.index("Loading"))
+        self.assertLess(told.index("return;"), told.index("loadTaxonFacts("))
 
 
 class PageTests(SimpleTestCase):

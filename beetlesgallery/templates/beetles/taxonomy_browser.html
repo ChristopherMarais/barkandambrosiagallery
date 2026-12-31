@@ -425,7 +425,7 @@
 {% endblock %}
 
 {% block content %}
-<section id="taxonomy-browser-root" class="relative z-0"{% if edit_mode %} data-kg-edit{% endif %}{% if asked_species_name %} data-asked-species-name="{{ asked_species_name }}"{% endif %}>
+<section id="taxonomy-browser-root" class="relative z-0"{% if edit_mode %} data-kg-edit{% endif %}{% if asked_species_name %} data-asked-species-name="{{ asked_species_name }}"{% endif %}{% if no_such_species %} data-no-such-species="{{ no_such_species }}"{% endif %}>
   {% if edit_mode %}<div id="taxonomy-csrf-holder" hidden>{% csrf_token %}</div>{% endif %}
   <div class="flex flex-wrap items-center justify-between gap-3 mb-2">
     <h1 class="page-title" style="margin-bottom: 0;">{% if edit_mode %}Edit taxonomy{% else %}Taxonomy browser{% endif %}</h1>
@@ -1417,11 +1417,16 @@
     detailPanel.classList.remove("hidden");
     detailPanel.scrollTop = 0;
     markShown(node.species_id, null);
-    if (isEditing()) acquireLock("species:" + node.species_id);
+    const missing = node.species_id === browserSection.dataset.noSuchSpecies;   // the link asked for one that is not in the list
+    if (isEditing() && !missing) acquireLock("species:" + node.species_id);
     if (window.matchMedia("(max-width: 899px)").matches) {
       openMobileSpecies(node.species_id);
     } else {
       syncTaxonHistory("species", node.species_id);
+    }
+    if (missing) {
+      detailPanel.innerHTML = '<p class="kg-note">There is no such species.</p>';
+      return;
     }
 
     function fieldRow(label, value, italic) {
