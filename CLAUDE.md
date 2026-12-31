@@ -34,7 +34,7 @@ End every task with a checklist report: one line per step, done or not needed an
 ## Deployments and the server: the owner only
 - Never deploy this site. Do not run or dispatch the "Deploy App" workflow (`.github/workflows/deploy.yml`), publish a
   release (that deploys too), or run anything against the production server.
-- Do not start any workflow that touches the server (Dropbox Backup, access reminders, game scores, ...) unless the
+- Do not start any workflow that touches the server (the backups, access reminders, game scores, ...) unless the
   owner asks for that exact workflow in so many words.
 - Never merge pull requests. Open them; the owner reviews, merges and deploys.
 
@@ -80,6 +80,10 @@ End every task with a checklist report: one line per step, done or not needed an
   says how to record it again and what the rule is.
 - The lab's sample database (#898) is not public: every table of it starts with `lab_`, and staging never gets those rows
   (`scripts/staging_refresh.sh` and `staging_prepare`; `test_lab_staging_guard.py`). No other table may start with `lab_`.
+- In Samples (`lab`) a view that sends samples as a file calls `downloads.write_down` first, and a table with an account has `TheirName`
+  beside it: the name stays when the account is deleted.
+- The database refuses to change or delete what was written down about samples (`lab_update`, `lab_download`, `lab_historicalname`, a saved
+  `lab_load`; `lab` migration 0006). A test that has to do it uses `locking.unlocked()`.
 - The species of an image (`Beetles.taxon`) is a Taxon's pk, but that of a lab sample (`Identification.taxon`) is its species ID
   (`valid_species_id`): compare them by `current__taxon__id`.
 

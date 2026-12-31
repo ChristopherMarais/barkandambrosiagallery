@@ -23,7 +23,6 @@ from typing import NamedTuple
 from django.db.models import Case, Value, When
 from django.utils import timezone
 
-from beetlesgallery.beetles_app.player_names import shown_name
 
 from . import names, shown
 from .at_the_lab import FROM_HERE, RECORDS, letters, one_line
@@ -76,7 +75,7 @@ class EditedHere:
         self.fields = {Update.VIAL: defaultdict(dict), Update.BEETLE: defaultdict(dict)}   # {which one: {a field: its last update}}
         self.had = {table: defaultdict(lambda: defaultdict(set)) for table in Update.HERE}   # {which one: {a field: all that people here wrote}}
         copies = {*Load.objects.filter(kind=Load.Kind.COPY).values_list("pk", flat=True)}   # updates with one of these are answers
-        for update in Update.objects.filter(table__in=Update.HERE).select_related("by").order_by("made_at", "pk"):
+        for update in Update.objects.filter(table__in=Update.HERE).order_by("made_at", "pk"):
             if update.table == Update.VIAL:
                 edited = OF_A_VIAL & update.values.keys()
             else:   # who looked at a beetle again did not edit what the lab said about it
@@ -278,7 +277,7 @@ class EditedHere:
                 self.no_place.append([self.place(vial), fields, first])
                 Update.objects.filter(table=Update.VIAL, number=pk).update(table=Update.BEETLE, number=first)
         divided, parts = {old: new[1:] for old, new in self.became.items() if new[1:]}, []
-        for update in Update.objects.filter(table=Update.VIAL, number__in=divided).order_by("pk"):
+        for update in Update.objects.filter(table=Update.VIAL, number__in=divided).select_related("by").order_by("pk"):
             for new in divided[update.number]:
                 part = copy(update)
                 part.pk, part._state.adding, part.number, part.once = None, True, new, None
@@ -305,8 +304,7 @@ def who_says_what(said):
 
 def who_and_when(update):
     """Who saved an update here, and on which day."""
-    by = update and update.by and shown_name(update.by.username)
-    return ", ".join(filter(None, (by, update and shown.day(timezone.localdate(update.made_at).isoformat()))))
+    return ", ".join(filter(None, (update and update.by_name, update and shown.day(timezone.localdate(update.made_at).isoformat()))))
 
 
 def mean_the_same(field, one, other):

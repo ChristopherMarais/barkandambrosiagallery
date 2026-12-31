@@ -19,6 +19,7 @@ from beetlesgallery.beetles_app.testing import PageBehaviourCase
 
 from . import editing, loading, names, old_site
 from .at_the_lab import NAMES, RECORDS, TABLES, lab_values
+from .locking import unlocked
 from .models import Identification, Load, Name, Project, Sample, SwitchDay, Update, Vial
 from .rows import Row, put_rows
 from .test_loading import LoadingCase
@@ -176,7 +177,8 @@ class UpdateTests(OldSiteCase):
     def test_when_it_was_updated_last(self):
         for hour, values in ((10, {"sex": "1 m"}), (12, {"sex": "2 f"}), (11, {"labNotes": ""})):   # the last one is about the vial
             self.save(1, **values)
-            Update.objects.filter(pk=Update.objects.latest("pk").pk).update(made_at=datetime(2027, 1, 2, hour, tzinfo=UTC))
+            with unlocked():
+                Update.objects.filter(pk=Update.objects.latest("pk").pk).update(made_at=datetime(2027, 1, 2, hour, tzinfo=UTC))
         self.bring_up_to_date()
         self.assertEqual([self.before[number]["dateLastModified"] for number in (1, 2)], ["2027-01-02 12:00:00", "2027-01-02 11:00:00"])
 
@@ -325,7 +327,8 @@ class LaterTests(OldSiteCase):
         """Somebody does this here at that time."""
         before = list(Update.objects.values_list("pk", flat=True))
         done = do(*args, **values)
-        Update.objects.exclude(pk__in=before).update(made_at=datetime(2020, 1, 2, hour, tzinfo=UTC))
+        with unlocked():
+            Update.objects.exclude(pk__in=before).update(made_at=datetime(2020, 1, 2, hour, tzinfo=UTC))
         return done
 
     def there_is(self, what):

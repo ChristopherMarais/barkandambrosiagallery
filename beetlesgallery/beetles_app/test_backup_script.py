@@ -11,20 +11,21 @@ from unittest import skipUnless
 
 from django.test import SimpleTestCase
 
-WORKFLOW = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "backup.yaml"
+WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 WEEKLY, MONTHLY = "0 2 * * 0", "0 1 1 * *"
 WHOLE = "a table\n--\n-- PostgreSQL database dump complete\n--\n"
 
 
 @skipUnless(shutil.which("bash"), "needs bash")
-class BackupScriptTests(SimpleTestCase):
+class JobOnTheServerCase(SimpleTestCase):
+    """The script of a workflow, run in a folder that stands for the server, with programs that only write down how they were called."""
+
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
         (self.root / "barkandambrosiagallery").mkdir()
         (self.root / "barkandambrosia_data" / "media").mkdir(parents=True)
         (self.root / "bin").mkdir()
-        self.result = self.root / "barkandambrosiagallery" / "full_backup_result.txt"
         self.calls = self.root / "calls.txt"
         self.calls.touch()
 
@@ -33,20 +34,34 @@ class BackupScriptTests(SimpleTestCase):
         path.write_text(f'#!/bin/bash\necho "{name} $*" >> "{self.calls}"\n{body}\n')
         path.chmod(path.stat().st_mode | stat.S_IEXEC)
 
+    def run_script(self, workflow, values=None, **environment):
+        """`values` is what GitHub fills in: {"inputs.backup_type": "full"}."""
+        script = textwrap.dedent((WORKFLOWS / workflow).read_text(encoding="utf-8").split("          script: |\n", 1)[1])
+        for name, value in (values or {}).items():
+            script = script.replace(f"${{{{ {name} }}}}", value)
+        self.assertNotIn("${{", script)
+        return self.run_on_the_server(script, **environment)
+
+    def run_on_the_server(self, script, **environment):
+        return subprocess.run(["bash", "-c", script.replace("/opt/", f"{self.root}/")], capture_output=True, text=True, timeout=30,
+                              env={**os.environ, "PATH": f"{self.root}/bin:{os.environ['PATH']}", **environment})
+
+
+class BackupScriptTests(JobOnTheServerCase):
+    def setUp(self):
+        super().setUp()
+        self.result = self.root / "barkandambrosiagallery" / "full_backup_result.txt"
+
     def backup(self, schedule=WEEKLY, by_hand="", dump=WHOLE, dump_exit=0, copy="exit 0"):
         """Its exit code and what it did, in order."""
         (self.root / "dump.sql").write_text(dump)
         self.program("docker", f'case "$*" in *pg_dump*) cat "{self.root}/dump.sql"; exit {dump_exit};; esac')
         self.program("rclone", copy)
-        script = textwrap.dedent(WORKFLOW.read_text(encoding="utf-8").split("          script: |\n", 1)[1])
-        script = script.replace("${{ inputs.backup_type }}", by_hand).replace("${{ github.event.schedule }}", schedule).replace("/opt/", f"{self.root}/")
-        self.assertNotIn("${{", script)
-        done = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30,
-                              env={**os.environ, "PATH": f"{self.root}/bin:{os.environ['PATH']}"})
+        done = self.run_script("backup.yaml", {"inputs.backup_type": by_hand, "github.event.schedule": schedule})
         return done.returncode, self.calls.read_text().splitlines()
 
     def copies(self, calls):
-        return [call for call in calls if call.startswith("rclone")]
+        return [call for call in calls if call.startswith("rclone copy")]
 
     def until(self, words):
         """What runs on after the job has ended."""
@@ -102,3 +117,11 @@ class BackupScriptTests(SimpleTestCase):
         long_ago = time.time() - 8 * 24 * 3600
         os.utime(self.result, (long_ago, long_ago))
         self.assertEqual(self.backup()[0], 1)
+
+    def test_every_week_it_looks_for_the_nightly_copies(self):
+        """They can stop without a red job: GitHub leaves some out, or does not start any. nightly-backup.yml makes them."""
+        a_copy = "echo database_12-31.dump"
+        for there, new, code in ((a_copy, a_copy, 0), (a_copy, ":", 1), ("exit 3", "exit 3", 0)):   # the last: there never was one
+            with self.subTest(there=there, new=new):
+                self.assertEqual(self.backup(copy=f'case "$*" in *max-age*) {new};; lsf*) {there};; esac')[0], code)
+        self.assertRegex(self.calls.read_text(), r"rclone lsf dropbox:\S+/barkandambrosiagallery_backups/nightly --max-age 3d\n")

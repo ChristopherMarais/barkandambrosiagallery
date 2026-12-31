@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from . import editing, shown
 from .editing import NEXT
-from .locking import BUSY, Busy
+from .locking import BUSY, Busy, unlocked
 from .models import LONG_AGO, Event, Identification, Load, Project, Sample, Update, Vial
 from .test_add_pages import ADD, ALL_OF_IT, MINOR, AddPageCase, there_is
 from .test_adding import AddingCase
@@ -171,8 +171,9 @@ class TypedNumbersTests(AddPageCase):
             self.send()
             self.assertSaved()
             self.assertEqual(Vial.objects.get(pk=sample.vial_id).number, becomes)
-            for table in (Update, Identification, Sample, Vial):
-                table.objects.all().delete()
+            with unlocked():
+                for table in (Update, Identification, Sample, Vial):
+                    table.objects.all().delete()
 
     def test_the_wrong_one_is_not_the_highest(self):
         """What a vial with a typing mistake gets is compared with the numbers of the others."""
@@ -228,7 +229,8 @@ class TypedNumbersTests(AddPageCase):
             self.send(numbered=wanted)
             self.assertSaved()
             self.assertEqual(Vial.objects.get(pk=sample.vial_id).number, number)
-            Update.objects.all().delete()
+            with unlocked():
+                Update.objects.all().delete()
 
 
 class HandMadeTests(AddPageCase):

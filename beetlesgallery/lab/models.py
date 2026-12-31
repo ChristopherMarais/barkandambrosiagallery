@@ -31,6 +31,8 @@ from django.utils import timezone
 from django.utils.functional import cached_property
 from simple_history.models import HistoricalRecords
 
+from beetlesgallery.beetles_app.player_names import shown_name
+
 LONG_AGO = date(1900, 1, 1)   # for what has always been public
 PART = r"\d{4}(?:-\d\d(?:-\d\d)?)?"
 WHEN = re.compile(rf"({PART})(?:/({PART}))?")
@@ -54,8 +56,40 @@ def our_species():
 
 
 def a_person():
-    """Who did something, for as long as the account is there."""
+    """Who did something, for as long as the account is there. Beside it goes TheirName."""
     return models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, related_name="+", db_index=False)
+
+
+class TheirName(models.CharField):
+    """
+    The name of the account in the field `person`, written down with the row. It stays when the account is deleted, so that a
+    sample always says who did what (owner, 30 Dec 2026). The pages show this one, not the account's.
+    """
+    def __init__(self, person, **options):
+        self.person = person
+        super().__init__(**{"max_length": 150, "blank": True, "default": "", "editable": False} | options)
+
+    def deconstruct(self):
+        name, path, _, options = super().deconstruct()
+        return name, path, [self.person], options
+
+    def pre_save(self, row, add):   # for bulk_create too, but not for update()
+        if person := getattr(row, self.person):
+            setattr(row, self.attname, shown_name(person.username))
+        return super().pre_save(row, add)
+
+
+def has_their_name(table, person="by"):
+    """No row can have an account and not its name, however it is written."""
+    return models.CheckConstraint(name=f"lab_{table}_has_their_name", condition=Q(**{person: None}) | ~Q(**{f"{person}_name": ""}))
+
+
+class WhoSavedIt(models.Model):
+    """What simple_history does not keep itself: the name of who saved it. For a decision that was taken back, that is all there is."""
+    history_user_name = TheirName("history_user")
+
+    class Meta:
+        abstract = True
 
 
 def days_in(when):
@@ -242,11 +276,13 @@ class Name(models.Model):
     found = models.CharField(max_length=10, choices=Found.choices, default=Found.NOT_FOUND)
     candidates = models.JSONField(default=list)   # the species IDs of ours that it can be, the best first
     decided_by = a_person()
+    decided_by_name = TheirName("decided_by")
     decided_at = models.DateTimeField(null=True)
-    history = HistoricalRecords(no_db_index=["taxon", "decided_by"])   # of what people decided
+    history = HistoricalRecords(no_db_index=["taxon", "decided_by"], bases=[WhoSavedIt])   # of what people decided
 
     class Meta:
         indexes = [models.Index(Upper("name"), name="lab_name_written")]   # found by what somebody types, whatever the capitals
+        constraints = [has_their_name("name", "decided_by")]
 
     def __str__(self):
         return self.name
@@ -298,9 +334,10 @@ class SwitchDay(models.Model):
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     since = models.DateTimeField(default=timezone.now)
     by = a_person()
+    by_name = TheirName("by")
 
     class Meta:
-        constraints = [models.CheckConstraint(name="lab_one_switch_day", condition=Q(id=1))]
+        constraints = [models.CheckConstraint(name="lab_one_switch_day", condition=Q(id=1)), has_their_name("switch_day")]
 
     def __str__(self):
         return f"Since {self.since:%Y-%m-%d}"
@@ -357,10 +394,12 @@ class Load(models.Model):
     problem = models.TextField(blank=True)     # why it failed
     content = models.BinaryField(default=bytes)
     by = a_person()
+    by_name = TheirName("by")
     made_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-id"]
+        constraints = [has_their_name("load")]
 
     def __str__(self):
         return f"{self.file_name} ({self.get_state_display()})"
@@ -390,6 +429,8 @@ class Load(models.Model):
         """From one of the states `before` to the next. False when somebody or something else was first."""
         if after not in cls.OPEN:
             values["content"] = b""
+        if by := values.get("by"):
+            values["by_name"] = shown_name(by.username)
         return cls.objects.filter(pk=pk, state__in=before).update(state=after, state_since=timezone.now(), **values) == 1
 
 
@@ -400,6 +441,7 @@ class Update(models.Model):
     A row that is new at the lab gets none: the report of the load counts those, and the row says who entered it and when.
     """
     VIAL, BEETLE = HERE = "vial", "beetle"
+    TAKEN_OUT = "undone "   # goes before these two when the table that added it was undone (undoing.py): "undone vial"
     class Kind(models.TextChoices):
         ADDED = "added", "Added"
         UPDATED = "updated", "Updated"
@@ -413,11 +455,12 @@ class Update(models.Model):
     why = models.TextField(blank=True, default="") # it was removed here, or updated with a table
     load = models.ForeignKey(Load, models.PROTECT, null=True, related_name="updates", db_index=False)   # the file that it came with
     by = a_person()   # who saved it here
+    by_name = TheirName("by")
     once = models.UUIDField(null=True)             # the key of the form that a record was made with: it makes one, not two
     made_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["once"], condition=Q(once__isnull=False), name="lab_update_once")]
+        constraints = [models.UniqueConstraint(fields=["once"], condition=Q(once__isnull=False), name="lab_update_once"), has_their_name("update")]
         indexes = [models.Index(fields=["table", "number"], name="lab_update_of_a_row")]
 
     def __str__(self):
@@ -426,3 +469,28 @@ class Update(models.Model):
     @property
     def is_here(self):
         return self.table in self.HERE
+
+
+class Download(models.Model):
+    """One time that somebody took samples out as a file (downloads.py). It is written before the file goes: without this there is none."""
+    class Kind(models.TextChoices):
+        TABLE = "table", "Table for Excel"
+        PUBLIC = "public", "Darwin Core Archive, public samples"
+        ALL = "all", "Darwin Core Archive, all samples"
+        OLD_SITE = "old site", "For the lab's old site"
+
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    searched = models.TextField(blank=True, default="")   # what the list was showing, in words: "Country: Costa Rica". Empty: all samples
+    address = models.TextField(blank=True, default="")    # the same for the browser: "country=Costa+Rica"
+    samples = models.PositiveIntegerField()
+    private = models.PositiveIntegerField()               # how many of them were not public then
+    by = a_person()
+    by_name = TheirName("by")
+    made_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [has_their_name("download")]
+
+    def __str__(self):
+        return f"{self.get_kind_display()}, {self.made_at:%Y-%m-%d}"

@@ -114,29 +114,11 @@ def samples(request):
 
     offered = browse.choices(visible, asked)
     chips = []
-    for name in ("q", *browse.FILTERS):
-        if name in asked:
-            without = request.GET.copy()
-            without.pop(name, None)
-            without.pop("page", None)
-            said = "" if name in ("removed", "mine") else asked[name]
-            if name == "private":
-                said = browse.NOT_PUBLIC.get(said, browse.NOT_PUBLIC["1"])
-            elif name in ("from", "until"):
-                said = shown.day(shown.read_day(said) or said)
-            elif name == "project":
-                said = dict(offered[name]).get(said, said)
-            elif name == "identification":
-                said = browse.IDENTIFICATION.get(said, said)
-            elif name == "event":
-                of_it = visible.filter(pk=browse.a_number(said)).select_related("vial__event").first()
-                event = of_it and of_it.vial.event
-                said = event and ", ".join(filter(None, (event.locality or event.country, shown.day(event.eventDate))))
-            elif name == "table":
-                said = Load.objects.filter(pk=browse.a_number(said), kind__in=Load.TABLES).values_list("file_name", flat=True).first() or said
-            elif name == "name":   # only when they may see a sample with it
-                said = visible.filter(current__name=browse.a_number(said)).values_list("current__name__name", flat=True).first() or said
-            chips.append({"label": browse.LABELS[name], "value": said, "without": without.urlencode()})
+    for name, label, said in browse.in_words(asked, visible, dict(offered["project"])):
+        without = request.GET.copy()
+        without.pop(name, None)
+        without.pop("page", None)
+        chips.append({"label": label, "value": said, "without": without.urlencode()})
 
     here = request.GET.copy()
     here.pop("page", None)
@@ -225,7 +207,7 @@ def vial_page(request, vial, rows, title):
     rows = sorted(rows, key=lambda sample: bool(sample.gone_since))
     numbers, there = [sample.pk for sample in rows], [sample.pk for sample in rows if not sample.gone_since]
     removals = {update.number: update for update in Update.objects.filter(
-        table__in=(RECORDS, Update.BEETLE), number__in=numbers[len(there):], kind=Update.Kind.GONE).select_related("by").order_by("made_at", "id")}
+        table__in=(RECORDS, Update.BEETLE), number__in=numbers[len(there):], kind=Update.Kind.GONE).order_by("made_at", "id")}
     entries = [sample.current.taxon for sample in rows if sample.current and sample.current.taxon]
     known = elsewhere.of_entries(entries, request.user)
     beetles = [{"sample": sample, "said": shown.of_beetle(sample, private), "record": shown.of_record(sample), "removal": removals.get(sample.pk),
@@ -242,7 +224,7 @@ def vial_page(request, vial, rows, title):
                "link": has_area(request.user, TAXONOMY_BROWSE), "can_edit": has_area(request.user, SAMPLES_EDIT), "can_add": may_add(request.user)}
     if private:
         found = list(Update.objects.filter(Q(table__in=(RECORDS, Update.BEETLE), number__in=numbers) | Q(table=Update.VIAL, number=vial.pk))
-                     .select_related("by").order_by("-made_at", "-id"))
+                     .order_by("-made_at", "-id"))
         pages = {}   # of the tables that something came with
         if has_area(request.user, SAMPLES_BULK):
             tables = Load.objects.only("kind").filter(kind__in=Load.TABLES, pk__in={update.load_id for update in found} - {None})

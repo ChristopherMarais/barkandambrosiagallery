@@ -41,7 +41,7 @@
       </div>
       {% if beetle.about %}{% include "lab/includes/about_species.html" with about=beetle.about %}{% endif %}
       {% if beetle.sample.gone_since %}
-      <p class="mt-1 text-sm text-gray-700" data-testid="removal">Removed on {{ beetle.sample.gone_since|date:"j M Y" }}{% with update=beetle.removal %}{% if update.by %} by {{ update.by.username|player_name }}{% elif update and not update.is_here %} at the lab{% endif %}{% if update.why %}: {{ update.why }}{% endif %}{% endwith %}</p>
+      <p class="mt-1 text-sm text-gray-700" data-testid="removal">Removed on {{ beetle.sample.gone_since|date:"j M Y" }}{% with update=beetle.removal %}{% if update.by_name %} by {{ update.by_name }}{% elif update and not update.is_here %} at the lab{% endif %}{% if update.why %}: {{ update.why }}{% endif %}{% endwith %}</p>
       {% endif %}
       {% if beetle.came_from %}
       <p class="mt-1 flex flex-wrap items-center gap-x-4 text-sm text-gray-700" data-testid="came-from">{% for said, page in beetle.came_from %}{% if page %}<a href="{{ page }}" class="inline-flex min-h-11 sm:min-h-0 items-center underline decoration-gray-300 hover:text-gray-900">{{ said }}</a>{% else %}<span>{{ said }}</span>{% endif %}{% endfor %}</p>
@@ -125,7 +125,7 @@
     <ul class="divide-y divide-gray-100 text-sm">
       {% for update in updates %}
       <li class="py-2">
-        <p class="text-gray-500">{% if update.at_the_lab %}In the copy that was loaded on {{ update.when|date:"j M Y" }}{% else %}{{ update.when|date:"j M Y H:i" }}{% if update.by %}, {{ update.by.username|player_name }}{% endif %}{% endif %}{% if update.record %}, record {{ update.record }}{% endif %}: {{ update.kind }}{% if update.why %}. {% if update.page %}<a href="{{ update.page }}" class="underline hit-area">{{ update.why }}</a>{% else %}{{ update.why }}{% endif %}{% endif %}</p>
+        <p class="text-gray-500">{% if update.at_the_lab %}In the copy that was loaded on {{ update.when|date:"j M Y" }}{% else %}{{ update.when|date:"j M Y H:i" }}{% if update.by %}, {{ update.by }}{% endif %}{% endif %}{% if update.record %}, record {{ update.record }}{% endif %}: {{ update.kind }}{% if update.why %}. {% if update.page %}<a href="{{ update.page }}" class="underline hit-area">{{ update.why }}</a>{% else %}{{ update.why }}{% endif %}{% endif %}</p>
         {% for label, was, became in update.values %}
         <p class="whitespace-pre-line break-words text-gray-900"><strong>{{ label }}</strong>: {{ was|default:"empty" }} <i class="fi fi-rr-arrow-right text-xs text-gray-400" aria-label="became" role="img"></i> {{ became|default:"empty" }}</p>
         {% endfor %}

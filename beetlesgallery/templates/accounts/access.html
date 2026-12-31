@@ -373,6 +373,17 @@
           </div>
         </summary>
         <div class="divide-y divide-gray-200">
+          {% if sec.key == "samples" %}
+          <form method="post" action="{% url 'access_switches' %}" class="flex flex-wrap items-center justify-between gap-3 p-4" data-testid="samples-for">
+            {% csrf_token %}
+            <p class="min-w-0 text-sm text-gray-700 break-words"><span class="font-semibold text-gray-900">Superusers:</span>
+              {% if samples_for == "all" %}all of them see Samples.{% elif samples_for == "nobody" %}none of them sees Samples yet.{% elif samples_for == request.user %}only you see Samples.{% else %}only {{ samples_for.username|player_name }} sees Samples.{% endif %}</p>
+            <div class="flex flex-wrap gap-2">
+              {% if samples_for != request.user %}<button name="samples_for" value="me" class="btn-secondary text-sm py-2 px-3 hit-area">Only me</button>{% endif %}
+              {% if samples_for != "all" %}<button name="samples_for" value="all" class="btn-secondary text-sm py-2 px-3 hit-area">All superusers</button>{% endif %}
+            </div>
+          </form>
+          {% endif %}
           {% for group in sec.groups %}
           <div data-testid="switch-group" data-js-switch-group data-group-page="{{ group.page }}">
             <div class="bg-gray-50 px-4 py-2 border-b border-gray-100">
@@ -495,7 +506,7 @@
             <td class="px-4 py-2.5 text-gray-600" data-label="Why">{{ cell.why|capfirst }}</td>
             {% endwith %}
             {% else %}
-            <td class="px-4 py-2.5 text-gray-700" data-label="Has">{% if row.user.is_superuser and row.user.is_active %}<span class="access-pill access-pill--fixed">Everything (superuser)</span>{% else %}{% for cell in row.has %}<span {% if cell.why == "given" %}class="font-semibold text-gray-900"{% endif %}>{{ cell.switch.label }}</span>{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-gray-500">Nothing</span>{% endfor %}{% endif %}</td>
+            <td class="px-4 py-2.5 text-gray-700" data-label="Has">{% if row.user.is_superuser and row.user.is_active %}<span class="access-pill access-pill--fixed">Everything{% if row.without_samples %} but Samples{% endif %} (superuser)</span>{% else %}{% for cell in row.has %}<span {% if cell.why == "given" %}class="font-semibold text-gray-900"{% endif %}>{{ cell.switch.label }}</span>{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-gray-500">Nothing</span>{% endfor %}{% endif %}</td>
             <td class="px-4 py-2.5 text-gray-700" data-label="Taken away">{% for cell in row.taken %}{{ cell.switch.label }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
             {% endif %}
           </tr>
@@ -911,7 +922,7 @@
       <ol class="space-y-3 list-decimal pl-5">
         <li>
           <strong class="text-gray-900">Superusers always have full access.</strong>
-          Site defaults and individual revocations never block an active superuser.
+          Site defaults and individual revocations never block an active superuser. Only Samples can be for one superuser alone at first: its section below says which.
         </li>
         <li>
           <strong class="text-gray-900">Per-person overrides (Account page).</strong>

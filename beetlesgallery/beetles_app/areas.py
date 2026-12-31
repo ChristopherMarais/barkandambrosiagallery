@@ -6,7 +6,7 @@ the whole site: "Visitors too", "Every account" or "Only people I tick". A super
 Account -> Access, and can give a switch to one person or take it away from them, whatever the default says, in the
 person's window on the Account page. The code asks one question, has_area(user, key):
 
-1. a superuser has everything, always;
+1. a superuser has everything, always (only the lab's samples can be for one of them alone at first: SAMPLES_FOR);
 2. a switch given to the person, or taken away from them, decides (and where one needs another, NEEDED, taking that
    other one away takes both);
 3. a switch they were given that includes this one gives it too (INCLUDED: editing names and records includes
@@ -56,8 +56,8 @@ GAME_PLAY, GAME_FLAG, GAME_STATISTICS, GAME_UNLOCKS, GAME_EXPERTISE, GAME_HISTOR
     "game_play", "game_flag", "game_statistics", "game_unlocks", "game_expertise", "game_history", "game_admin",
 )
 MY_DATA, ACCESS_REQUESTS = "my_data", "access_requests"
-SAMPLES_BROWSE, SAMPLES_PRIVATE, SAMPLES_DOWNLOAD, SAMPLES_EDIT, SAMPLES_NAMES, SAMPLES_BULK, SAMPLES_LOAD = (
-    "samples_browse", "samples_private", "samples_download", "samples_edit", "samples_names", "samples_bulk", "samples_load",
+SAMPLES_BROWSE, SAMPLES_PRIVATE, SAMPLES_DOWNLOAD, SAMPLES_EDIT, SAMPLES_NAMES, SAMPLES_BULK, SAMPLES_LOAD, SAMPLES_DOWNLOADS = (
+    "samples_browse", "samples_private", "samples_download", "samples_edit", "samples_names", "samples_bulk", "samples_load", "samples_downloads",
 )
 PATHOGENS_VIEW, PATHOGENS_DOWNLOAD, PATHOGENS_PROPOSALS = (
     "pathogens_view", "pathogens_download", "pathogens_proposals",
@@ -187,6 +187,8 @@ SWITCHES = (
            "samples", "data", TICKED, SITE_TOOLS, site_tool=True),
     Switch(SAMPLES_LOAD, "Load samples", "Load a copy of the lab's database, after a check of what it updates, and take samples out (includes downloading and seeing private samples).",
            "samples", "data", TICKED, SITE_TOOLS, site_tool=True),
+    Switch(SAMPLES_DOWNLOADS, "See downloads", "See who downloaded samples, when, and what they searched for. Not the samples themselves.",
+           "samples", "data", TICKED, SITE_TOOLS, site_tool=True),
     Switch(AI_IDENTIFY, "Identify with IBBI-AI", "Upload or choose a photo to identify beetles with IBBI-AI.",
            "ai", "identify", VISITORS, PUBLIC),
     Switch(AI_KEEP_PHOTO, "Keep uploaded AI photos", "Save submitted AI photos (unvalidated) when the person allows it.",
@@ -258,7 +260,8 @@ REQUESTABLE = [s.key for s in SWITCHES if s.default == TICKED and not s.site_too
 # Facts from publications includes all seven per-category fact editing switches; seeing private samples includes browsing, and
 # downloading, editing and loading samples each include both. Loading includes downloading: it also takes all samples out. Editing
 # many samples includes editing, and downloading: the table that people edit is a download.
-# Deciding names comes with none of these, and none of these comes with it (owner, 25 Dec 2026).
+# Deciding names comes with none of these, and none of these comes with it (owner, 25 Dec 2026). So does seeing who downloaded samples
+# (owner, 30 Dec 2026).
 INCLUDED = {
     BOXES: {ANNOTATE},
     VALIDATE: {BULK_VALIDATE},
@@ -281,6 +284,12 @@ NEEDED = {SAMPLES_PRIVATE: [SAMPLES_BROWSE], SAMPLES_DOWNLOAD: [SAMPLES_PRIVATE]
 # The "Staff" preset on the account page (what a curator usually needs); every box can still be changed one by one.
 # Before areas were granted one by one, a curator ("staff") had these.
 CURATOR_AREAS = [BOXES, ANNOTATE, VALIDATE, AI_RECOMMEND, UPLOAD, UPDATE, INTERACTIONS]
+
+# The lab's samples can be for one superuser alone, until somebody opens them to all of them on Account -> Permissions (owner,
+# 30 Dec 2026: "only me at first"). This is a row among the changed defaults: the id of that superuser, or NOBODY. Without
+# the row all superusers have them. People who were given the switches have them in any case.
+SAMPLES_FOR, NOBODY = "samples_superusers", "0"
+SAMPLES_AREAS = frozenset(switch.key for switch in SWITCHES if switch.section == "samples")
 
 # The defaults a superuser changed (models.AccessDefault) are asked for on every request, so they are kept in the
 # cache. The cache is cleared when one changes (models.py); the short life covers a clearing that did not get through.
@@ -420,6 +429,18 @@ def granted_areas(user):
     return person_switches(user)[0]
 
 
+def superuser_has(user, area):
+    """
+    A superuser has everything, but for the lab's samples while they are for another superuser alone, or for nobody yet.
+    Remembered on the user object, like the levels.
+    """
+    if area not in SAMPLES_AREAS:
+        return True
+    if not hasattr(user, "_samples_for"):
+        user._samples_for = stored_defaults().get(SAMPLES_FOR)
+    return user._samples_for in (None, str(user.pk))
+
+
 def has_area(user, area):
     """
     May this person (or visitor) use this switch? The rule at the top of this file: superusers have everything; a
@@ -429,7 +450,7 @@ def has_area(user, area):
     signed_in = _signed_in(user)
     if signed_in:
         if user.is_superuser:
-            return True
+            return superuser_has(user, area)
         given, taken = person_switches(user)
         if not all(has_area(user, needed) for needed in NEEDED.get(area, ())):
             return False

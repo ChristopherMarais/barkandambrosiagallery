@@ -30,16 +30,12 @@ review page becomes a row too. The page shows every change straight away.
 
 ## Backups
 
-The whole database is dumped by the **Dropbox Backup** workflow (`.github/workflows/backup.yaml`): `pg_dump` of the entire
-`beetles_db` into `/opt/barkandambrosia_data/db_backup/db_full_backup.sql`, which is then copied to Dropbox with the rest of
-the data folder. The interactions are an ordinary table in that database, so they are in every dump, with no extra setup
-(a test checks that the dump is never narrowed to certain tables and that the `.sql` file is not excluded).
+The interactions are an ordinary table in the database, so they are in every backup of it, with no extra setup (tests check
+that a dump is never narrowed to certain tables, and that the `.sql` file is not excluded). There is one every night. After a
+large upload, run **Actions → Nightly database backup → Run workflow** to back it up straight away. The published v1.0 file in
+git is a second copy of the original dataset.
 
-The schedule is weekly (fast) and monthly (full), so edits made since the last run are not in Dropbox yet. After a large
-upload, run **Actions → Dropbox Backup → Run workflow → fast** to back it up straight away. The published v1.0 file in git
-is a second copy of the original dataset.
-
-To restore, load the `.sql` dump into an empty Postgres (`psql -U beetles_user beetles_db < db_full_backup.sql`).
+Which backups there are, and how to bring one back: `docs/backups.md`.
 
 ## Who can do what
 

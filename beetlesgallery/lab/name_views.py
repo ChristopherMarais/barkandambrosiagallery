@@ -41,7 +41,7 @@ def in_list(which, since=None):
     The names in one of the lists. What somebody decides goes to "Decided". For a person who opened a list and is still in it,
     `since` keeps what was decided after that in its place, or the next page would skip as many names as they decided.
     """
-    found = Name.objects.select_related("decided_by").annotate(samples=SAMPLES)
+    found = Name.objects.annotate(samples=SAMPLES)
     if which == "decided":
         return found.exclude(decided_at=None).order_by("-decided_at", "id")
     here = Q(decided_at=None, taxon__isnull=which == "decide")
@@ -122,7 +122,7 @@ def samples_name(request, pk):
         if problem:
             messages.error(request, problem)
         return redirect("samples_names")
-    [name] = with_entries(Name.objects.select_related("decided_by").annotate(samples=SAMPLES).filter(pk=pk), request.user)
+    [name] = with_entries(Name.objects.annotate(samples=SAMPLES).filter(pk=pk), request.user)
     return render(request, "lab/includes/name.html", {
         "name": name, "problem": problem, "counts": json.dumps(counts()), "link": has_area(request.user, TAXONOMY_BROWSE)})
 

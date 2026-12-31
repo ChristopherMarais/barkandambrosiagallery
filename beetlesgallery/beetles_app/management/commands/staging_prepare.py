@@ -78,6 +78,7 @@ def empty_lab_tables():
             cursor.execute(f"SELECT count(*) FROM {table}")
             rows += cursor.fetchone()[0]
         cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        cursor.execute("SET LOCAL lab.unlocked = 'yes'")   # or the database keeps what was written down about samples (lab, migration 0006)
         cursor.execute(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY")
     return rows
 

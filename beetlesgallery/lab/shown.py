@@ -312,7 +312,7 @@ def of_row(values):
 
 def updates(found, pages=None):
     """What happened to a vial and its beetles, at the lab and here. `pages` has the addresses of the tables that somebody may open, {its id: the page}."""
-    return [{"when": update.made_at, "at_the_lab": not update.is_here, "by": update.by,
+    return [{"when": update.made_at, "at_the_lab": not update.is_here, "by": update.by_name,
              "kind": "Identified again" if "again" in update.values else update.get_kind_display(),
              "record": update.number if update.table != update.VIAL else None, "values": _what_changed(update), "why": update.why,
              "page": pages.get(update.load_id) if pages else None}

@@ -274,6 +274,7 @@ def settle(name, found, ids):
     is_new = not name.taxon_id and set(candidates) - set(name.candidates)
     if is_gone or is_new:
         name.taxon_id = name.decided_by = name.decided_at = None
+        name.decided_by_name = ""
     name.found, name.candidates = how, candidates
     if not name.decided_at:
         name.taxon_id = name.sure or name.taxon_id
@@ -298,7 +299,7 @@ def look_up_all(ours):
         if name._state.adding or before != (name.name, name.taxon_id, name.found, name.candidates, name.decided_at):
             different.append(name)
     Name.objects.bulk_create(different, batch_size=500, update_conflicts=True, unique_fields=["id"],
-                             update_fields=["name", "taxon", "found", "candidates", "decided_by", "decided_at"])
+                             update_fields=["name", "taxon", "found", "candidates", "decided_by", "decided_by_name", "decided_at"])
     return names, different
 
 
@@ -331,6 +332,7 @@ def _decide(pk, stamp, what):
         if name.stamp != stamp:
             raise TooLate
         name.taxon_id, name.decided_by, name.decided_at = what(name)
+        name.decided_by_name = ""   # save() writes the one of who decides now
         name.save()
         samples_follow(name)
 
