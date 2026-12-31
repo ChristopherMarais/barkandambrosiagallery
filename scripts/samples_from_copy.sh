@@ -31,6 +31,7 @@ echo "Bringing back the samples..."
 $DB pg_dump -U beetles_user --data-only --table='lab_*' --exclude-table='lab_download*' the_copy > "$SAMPLES"
 {
   echo "create temp table counters as select sequencename, last_value from pg_sequences where schemaname = 'public' and sequencename like 'lab\_%';"
+  echo "set local lab.unlocked = 'yes';"   # or the database keeps what was written down about samples (docs/samples.md, "Locked history")
   echo "truncate $TABLES;"
   cat "$SAMPLES"
   cat <<'SQL'

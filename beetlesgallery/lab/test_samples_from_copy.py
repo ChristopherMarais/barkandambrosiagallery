@@ -13,6 +13,7 @@ from .models import Download, Name, SwitchDay, Update
 
 SCRIPT = (settings.BASE_DIR / "scripts" / "samples_from_copy.sh").read_text(encoding="utf-8")
 COUNTERS = re.search(r'echo "(create temp table counters .+;)"', SCRIPT)[1]
+KEY = re.search(r'echo "(set local .+;)"', SCRIPT)[1]
 AFTER_THE_DATA = SCRIPT.split("<<'SQL'\n")[1].split("\nSQL\n")[0]
 SAMPLES = "COPY public.lab_vial (id, number) FROM stdin;\n1\t12\n\\.\n"
 
@@ -44,7 +45,7 @@ class ScriptTests(JobOnTheServerCase):
         code, said = self.bring_back()
         self.assertEqual(code, 0)
         loaded = self.loaded.read_text()
-        self.assertTrue(loaded.startswith(f"{COUNTERS}\ntruncate lab_sample, lab_vial;\n{SAMPLES}set search_path"), loaded)
+        self.assertTrue(loaded.startswith(f"{COUNTERS}\n{KEY}\ntruncate lab_sample, lab_vial;\n{SAMPLES}set search_path"), loaded)
         self.assertTrue(loaded.endswith(f"{AFTER_THE_DATA}\nanalyze lab_sample, lab_vial;\n"), loaded)
         load = self.calls.read_text().splitlines()[-1]
         self.assertIn(" -d beetles_db -q -v ON_ERROR_STOP=1 --single-transaction -f -", load)   # all of it, or nothing
@@ -80,10 +81,14 @@ class AfterTheDataTests(TestCase):
     """What the script does with the tables that the site has now, and after the rows of the copy are in."""
 
     def test_every_table_of_samples_but_the_record_of_downloads(self):
+        Update.objects.create(table="vial", number=1, kind="updated")
+        Download.objects.create(kind="table", samples=1, private=1)
         with connection.cursor() as cursor:
             cursor.execute(re.search(r'^TABLES=\$\(ask the_copy "(.+)"\)$', SCRIPT, re.M)[1])
             [[tables]] = cursor.fetchall()
-        self.assertEqual({model._meta.db_table for model in apps.get_app_config("lab").get_models()} ^ {*tables.split(", ")}, {Download._meta.db_table})
+            self.assertEqual({model._meta.db_table for model in apps.get_app_config("lab").get_models()} ^ {*tables.split(", ")}, {Download._meta.db_table})
+            cursor.execute(f"set constraints all immediate; {KEY} truncate {tables}")   # without the key the database keeps what was written down
+        self.assertEqual((Update.objects.count(), Download.objects.count()), (0, 1))
 
     def run_it(self, before="", after=""):
         with connection.cursor() as cursor:

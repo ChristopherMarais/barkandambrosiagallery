@@ -262,7 +262,7 @@ People with "Edit samples" have these buttons on the page of a vial:
 - **Updates.** Every save is written down: who, when, and what each field was before. When an account is deleted, the name stays there
   (and beside the tables, the decisions about names, the switch day and the downloads). It is the name that the site shows: of a username
   that is an email address only the part before the @. In the code that is `TheirName` in `models.py`; a test fails when a table has an
-  account without one.
+  account without one. Nobody can edit or delete what was written down: see "Locked history".
 
 In the code: `forms.py` looks at what people type, `places.py` knows where places are, `editing.py` saves it, and `shown.py` reads
 dates and coordinates. A new field of a table goes in one of the forms; a test fails when it is in none.
@@ -416,7 +416,8 @@ cell stands what to write in it. Texts stay the way somebody types them there: "
   with the table that other rows of the file are from, and with those of the last 30 days that have the same name ("catches (1)" and
   "catches_v2" are "catches" too) or that the same person uploaded. For the last of these, 8 in 10 rows have to be alike: next week's
   catches from the same traps look much like those of this week.
-- **Undo** takes the samples out again, with all that is said about them. Their numbers are not given to other vials, because they can be
+- **Undo** takes the samples out again, with all that is said about them. Who added them and who took them out stays written down. Their
+  numbers are not given to other vials, because they can be
   written on the vials by now. The page says which ones that are: who writes them into the corrected table gets the same ones again.
 - **What somebody has updated since** stays when the table is undone, with all that is in the same new vial, and the table stays saved. Its
   page has a button to remove those samples as well. That is the usual "Remove", so each of them can be put back.
@@ -710,6 +711,24 @@ Rules for these tables:
 6. **A whole vial is public or private**: `public_from` is the day from which it is public, and empty when it is not.
 7. **An index only where a page is clearly faster with it.** Django gives one to every link to another table by itself, so most of
    those say `db_index=False`. A test knows which ones there are.
+
+### Locked history
+
+The database itself refuses to change or delete what was written down about samples, whoever asks: a page, a mistake in the code, or somebody
+who types SQL (migration 0006).
+
+| Table | What can still happen to a row |
+|---|---|
+| `lab_update` | What it is about can get another number, because a copy of the lab's database can number a vial anew. The link to an account goes with the account, and the name stays |
+| `lab_download`, `lab_historicalname` | The link to the account goes with the account |
+| `lab_load` | Everything until it is saved or discarded. After that it can be undone, and no more |
+
+- A column that is added later is locked by itself.
+- When a table with new samples is undone, its updates stay as `undone vial` and `undone beetle`: another one can get their ids when the switch
+  day is undone too.
+- Two things open the lock, each for one transaction: `staging_prepare`, which empties all tables of Samples on staging, and
+  `scripts/samples_from_copy.sh`, which puts those of a backup in their place. A test does it with `locking.unlocked()`.
+- It keeps out mistakes. Whoever runs the server can still take it off, so the copies of every night are the second safeguard (`docs/backups.md`).
 
 ## Tests
 

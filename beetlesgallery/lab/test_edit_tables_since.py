@@ -223,7 +223,8 @@ class OthersFromTheSameEventTests(TableCase):
             self.setUpAgain()
 
     def setUpAgain(self):
-        Update.objects.all().delete()
+        with locking.unlocked():
+            Update.objects.all().delete()
         Vial.objects.update(event=self.first.vial.event)
         Event.objects.filter(pk=self.first.vial.event_id).update(country="Norwya")
 

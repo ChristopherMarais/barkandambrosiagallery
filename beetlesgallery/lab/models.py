@@ -441,6 +441,7 @@ class Update(models.Model):
     A row that is new at the lab gets none: the report of the load counts those, and the row says who entered it and when.
     """
     VIAL, BEETLE = HERE = "vial", "beetle"
+    TAKEN_OUT = "undone "   # goes before these two when the table that added it was undone (undoing.py): "undone vial"
     class Kind(models.TextChoices):
         ADDED = "added", "Added"
         UPDATED = "updated", "Updated"

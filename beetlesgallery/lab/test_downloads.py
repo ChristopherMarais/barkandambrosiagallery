@@ -20,6 +20,7 @@ from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 
 from . import downloads, editing, export_views, names, urls
+from .locking import unlocked
 from .models import Download, HistoricalName, Load, Name, SwitchDay, TheirName, Update, Vial
 from .testing import make_sample, person
 
@@ -258,13 +259,16 @@ class NamesThatStayTests(TestCase):
             Load.objects.create(file_name="samples.csv", by=by)
         SwitchDay.objects.create(by=ann)
         Name.objects.create(name="Fictus minor", decided_by=ann)
-        HistoricalName.objects.update(history_user=ann)
+        with unlocked():
+            HistoricalName.objects.update(history_user=ann)
         rows = [(Update, "by"), (Load, "by"), (SwitchDay, "by"), (Name, "decided_by"), (HistoricalName, "decided_by"), (HistoricalName, "history_user")]
         for model, account in rows:
-            model.objects.update(**{f"{account}_name": ""})
+            with unlocked():
+                model.objects.update(**{f"{account}_name": ""})
         migration = import_module("beetlesgallery.lab.migrations.0005_downloads_and_names_that_stay")
         self.assertEqual({(model.__name__, account) for model, account in rows}, {*migration.WHO})
-        migration.write_names(apps, None)
+        with unlocked():   # the lock came after this migration
+            migration.write_names(apps, None)
         for model, account in rows:
             with self.subTest(model.__name__, account=account):
                 self.assertEqual({*model.objects.values_list(account, f"{account}_name")} - {(None, "")}, {(ann.pk, "ann")})
