@@ -1432,3 +1432,20 @@ class AssignmentAuditLogAdmin(admin.ModelAdmin):
         return False
 
 
+# --- "Most useful first" (review_order_models.py): only to look up. The pests are added on Images -> Coverage ----------
+
+from .review_order_models import ReviewOrder, ReviewPest   # noqa: E402
+
+
+@admin.register(ReviewOrder)
+class ReviewOrderAdmin(KnowledgeAdmin):
+    list_display = ("place", "species", "genus", "by_ai", "new_genus", "pest", "validated", "ready", "worked_out_at")
+    list_filter = ("new_genus", "pest", "ready", "by_ai")
+    search_fields = ("species", "genus", "=image_asset__id")
+    ordering = ("place",)
+
+
+@admin.register(ReviewPest)
+class ReviewPestAdmin(KnowledgeAdmin):
+    list_display = ("name", "species_id", "added_by", "added_at")
+    search_fields = ("name", "=species_id")

@@ -594,7 +594,7 @@ class BulkValidateFacetOverlapAISortTests(PageBehaviourCase):
         self.assertEqual(self.listed_order({"sort": "least_boxes"}), [p4, p2, p3, p1])
         # File name A-Z
         self.assertEqual(self.listed_order({"sort": "filename_asc"}), [p2, p3, p1, p4])
-        # Invalid sort param falls back cleanly to newest
+        # Invalid sort param falls back cleanly to the default, which without a worked-out order is newest
         self.assertEqual(self.listed_order({"sort": "bogus"}), [p4, p3, p2, p1])
 
 

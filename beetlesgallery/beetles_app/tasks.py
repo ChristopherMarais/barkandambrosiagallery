@@ -91,6 +91,13 @@ def refresh_game_ratings_task():
 
 
 @shared_task(ignore_result=True)
+def refresh_review_order_task():
+    """Work out again which images are most useful to review (review_order.refresh; every night, and after a new pest)."""
+    from beetlesgallery.beetles_app.review_order import refresh
+    refresh()
+
+
+@shared_task(ignore_result=True)
 def refresh_fact_groups_task(subjects, looks):
     """After facts of a species changed: the boxes on the pages of its genus, tribe and subfamily (knowledge_edits.refresh)."""
     from beetlesgallery.beetles_app.knowledge_edits import refresh_groups

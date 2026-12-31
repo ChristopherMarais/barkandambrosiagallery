@@ -36,7 +36,7 @@ class AreaGroupingTests(PageBehaviourCase):
         keys = [a["key"] for g in grouped for a in g["areas"]]
         self.assertEqual(sorted(keys), sorted(areas.REQUESTABLE))
         self.assertEqual(len(keys), len(set(keys)))
-        self.assertEqual([g["group"] for g in grouped], ["Editing"])
+        self.assertEqual([g["group"] for g in grouped], ["Viewing", "Editing"])   # viewing: Coverage
         self.assertFalse({areas.PREDICTIONS, areas.SPECIES, areas.NOTICE} & set(areas.REQUESTABLE))
 
     def test_requested_areas_are_ticked_and_sort_first_in_their_group(self):
