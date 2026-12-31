@@ -2,6 +2,7 @@
 import json
 from unittest import mock
 
+from django.test import override_settings
 from django.urls import reverse
 
 from beetlesgallery.beetles_app import game, game_levels
@@ -113,6 +114,7 @@ class ChooseGameTests(MixedFeedCase):
         self.level(60)
         self.assertEqual(game.play_mode(self.user), "both")
 
+    @override_settings(GAME_RECOMPUTE_IN_BACKGROUND=True)   # else the second choice ends the first round, and counting its score undoes the 60
     def test_from_level_two_a_player_can_pick_one_game(self):
         self.level(60)
         self.assertEqual(self.post("game_prefs", {"play_mode": "pair"}).status_code, 200)

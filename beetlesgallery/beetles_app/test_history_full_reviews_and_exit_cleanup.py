@@ -272,6 +272,11 @@ class RoundReviewCleanupAndMixedVisualTests(GameCase):
 
 class StandaloneSittingVisualReviewTests(GameCase):
     def setUp(self):
+        # Always noon: History opens with today, and just after midnight the answers of a few minutes ago are yesterday's.
+        noon = timezone.localtime().replace(hour=12, minute=0, second=0, microsecond=0)
+        clock = mock.patch("django.utils.timezone.now", return_value=noon)
+        clock.start()
+        self.addCleanup(clock.stop)
         super().setUp()
         self.img1 = make_image(image_file="tests/sit_1.jpg", image_width=800, image_height=600, is_validated=True)
         self.img2 = make_image(image_file="tests/sit_2.jpg", image_width=800, image_height=600, is_validated=True)
