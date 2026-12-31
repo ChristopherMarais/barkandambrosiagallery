@@ -1200,7 +1200,8 @@ def recompute(player_ids=None):
         set(by_player) | set(fact_by_player) | set(morph_by_player) | set(orient_by_player)
     ) if player_ids is None else list(player_ids)
     existing = set(get_user_model().objects.filter(id__in=players).values_list("id", flat=True))
-    with transaction.atomic():
+    from . import game_board
+    with game_board.forget_once(), transaction.atomic():
         _write_lock()
         AnswerPoints.objects.filter(answer__player_id__in=players).delete()
         AnswerPoints.objects.bulk_create(rows, batch_size=1000)
@@ -1221,8 +1222,6 @@ def recompute(player_ids=None):
                 score=total, rating=round(rating, 4), accuracy=accuracy, judged=judged,
                 viewed=len(entries), labelled=sum(1 for a, _ in entries if not a.skipped),
             ))
-    from . import game_board
-    game_board.forget_board_cache()
     return len(players)
 
 
