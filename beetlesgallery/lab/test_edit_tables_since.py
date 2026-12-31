@@ -96,8 +96,8 @@ class InTheMeantimeTests(TableCase):
         for text in ("2026-12-28", "yesterday 14:03", "2026-12-28 25:03", "x" * 1000):
             self.assertIsNone(tables._moment(text, FLORIDA), text)
             load = self.check(f"catalogNumber,country,downloadedOn\n{number},Norway,{text}")   # else what others did since would be gone without a word
-            self.assertEqual((load.state, load.problem), (Load.State.FAILED, f"Row 2: “{text[:50]}” in the column “downloadedOn” is not a day with a time. "
-                                                                             "Write it like 2026-12-28 14:05."))
+            self.assertEqual((load.state, self.remarks(load, "errors")), (Load.State.FAILED, [
+                ("Downloaded on", text, "This is not a day with a time. Write it like 2026-12-28 14:05.")]))
         load = self.check(f"catalogNumber,country,downloadedOn\n{number},Norway,")
         self.assertEqual((load.state, load.report["as_of"]), (Load.State.CHECKED, None))
 

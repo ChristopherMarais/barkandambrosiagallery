@@ -315,7 +315,8 @@ pin".
   is there, the page first says what is in it and what becomes different for this beetle: another collecting event, and whether it
   will be public, now or from a later day. A new vial gets all that is said about the old one; only how it is kept is asked for. For a
   pin or a slide that starts empty: it is not in ethanol any more.
-- **Some of them.** One record can be about several beetles. When not all of them go, the page asks how many, and of which sex. Those get
+- **Some of them.** One record can be about several beetles. When not all of them go, the page asks how many, and of which sex (when that is
+  the number of all of them, the whole record goes). Those get
   a record of their own with all that is known about them, also what they were said to be before. The old record has fewer beetles then,
   and the updates of both say what happened. The page names what can be wrong for one of the two now: a sex or a life stage with numbers
   in it that nobody can divide ("2 f, 1 m?"), or a type status. Sent twice, they go once: the page then says which record they are.
@@ -362,7 +363,8 @@ For both kinds of tables:
 - **A vial has one of everything.** What is said about a vial or its collecting event goes for every beetle in it, so one row that says
   it is enough. Two rows that say different things about it are a mistake.
 - **Mistakes.** The forms look at every value as if somebody had typed it there. What a form refuses stops the whole table, and the page
-  says in which rows that is and what it could be instead.
+  says in which rows that is and what it could be instead, for all mistakes at once. Only a table that cannot be read as it is, such as one
+  with two columns about the same, says that first.
 - **Worth a look.** What a form would only ask about is saved as it is, and listed. So is what looks wrong next to the other rows: a
   name that most of them write another way, or a value that goes up by one from row to row, because Excel does that when somebody drags
   a cell down.

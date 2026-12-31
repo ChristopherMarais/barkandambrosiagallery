@@ -250,27 +250,30 @@ class Table:
 
     def look_at_vial(self, which, sample, cells):
         """What these cells, {a column: its Cell}, change about the vial of this sample. It is in `changes` then, under `which`."""
-        if found := self.boxes_of_vial(sample, cells):
-            boxes, of = found
-            self._keep(Update.VIAL, which, self.judge.look(Update.VIAL, sample, boxes), of, sample)
+        boxes, of = self.boxes_of_vial(sample, cells)
+        self._keep(Update.VIAL, which, self.judge.look(Update.VIAL, sample, boxes), of, sample)
 
     def boxes_of_vial(self, sample, cells):
-        """({a box of the form: what is in it}, {the box: the cell that it comes from}). None when they cannot be filled in."""
+        """
+        ({a box of the form: what is in it}, {the box: the cell that it comes from}). One that cannot be filled in is an error, and is left out: the
+        form can still look at the others.
+        """
         boxes = {column: day_alone(cell.wanted) if column in DAYS else cell.wanted for column, cell in cells.items() if column not in (*HALVES, "public")}
         of = {box: cells[box] for box in boxes}
         if "public" in cells:
-            of["public"] = of["public_day"] = cells["public"]
-            boxes["public"], boxes["public_day"] = when, day = public_in(cells["public"].wanted)
+            when, day = public_in(cells["public"].wanted)
             if when == "later" and not shown.days_meant(day):
                 self.errors.add(cells["public"], "Write yes, no, or from which day on: “from 14 Jun 2030”.")
-                return None
+            else:
+                of["public"] = of["public_day"] = cells["public"]
+                boxes["public"], boxes["public_day"] = when, day
         if halves := [cells[half] for half in HALVES if half in cells]:
             now = now_in(sample)
             north, east = (_with_a_point(cells[half].wanted if half in cells else str(now[half] or "")) for half in HALVES)
             if bool(north) != bool(east):
                 self.errors.add(halves[0], f"The {'latitude' if east else 'longitude'} is missing. The two belong together.")
-                return None
-            of["coordinates"], boxes["coordinates"] = halves[0], ", ".join(filter(None, (north, east)))
+            else:
+                of["coordinates"], boxes["coordinates"] = halves[0], ", ".join(filter(None, (north, east)))
         return boxes, of
 
     def look_at_beetle(self, which, sample, cells):

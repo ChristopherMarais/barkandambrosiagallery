@@ -238,8 +238,8 @@ class MistakesTests(EditPageCase):
                 ("eventDate", "28 to 14 Jun 2017", "The last day is before the first."), ("coordinates", "103.715, 30.257", "The latitude comes first."),
                 ("eventDate", "6/7/2017", "This can be more than one day."), ("eventDate", "14 Jun 17", "Write the whole year."), ("eventDate", "31 Jun 2017", "There is no such day."),
                 ("eventDate", "1017", "That is too long ago."), ("coordinates", "somewhere", "Write it like 29.6516, -82.3248 or 29°39'06\"N 82°19'29\"W."),
-                ("minimumElevationInMeters", "a lot", "Write a whole number."), ("minimumElevationInMeters", "9001", "less than or equal to 9000"),
-                ("coordinateUncertaintyInMeters", "-1", "greater than or equal to 0"), ("project", "x" * 256, "That is too long for a name.")):
+                ("minimumElevationInMeters", "a lot", "Write a whole number."), ("minimumElevationInMeters", "9001", "Write a number from -500 to 9\u202f000."),
+                ("coordinateUncertaintyInMeters", "-1", "Write a number from 0 to 9\u202f999\u202f999."), ("project", "x" * 256, "That is too long for a name.")):
             with self.subTest(field=field, text=text):
                 self.open(VIAL, sample)
                 for _ in range(2):

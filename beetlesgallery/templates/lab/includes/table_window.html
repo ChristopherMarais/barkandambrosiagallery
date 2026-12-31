@@ -5,7 +5,7 @@
     <form id="form-{{ what }}" method="post" action="{% url 'samples_load_file' %}" enctype="multipart/form-data" data-max-bytes="{{ max_bytes }}"
       class="relative w-full max-w-2xl transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all flex flex-col max-h-[90dvh]">
       {% csrf_token %}
-      {% if what == "add-many" %}<input type="hidden" name="adds" value="yes">{% endif %}
+      <input type="hidden" name="{% if what == 'add-many' %}adds{% else %}edits{% endif %}" value="yes">
       <div class="px-4 py-3 sm:px-6 sm:py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 shrink-0">
         <h2 id="{{ what }}-heading" class="text-lg font-bold text-gray-900 flex items-center gap-2">
           <i class="fi {{ icon }} text-gray-500" aria-hidden="true"></i>
