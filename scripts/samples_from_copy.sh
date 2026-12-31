@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Bring back only the samples from a backup (docs/backups.md): every table that starts with lab_ gets the rows it has in the
-# database "the_copy". The rest of the site stays as it is, and can stay on.
+# database "the_copy". The rest of the site stays as it is, and can stay on. So does lab_download, or nobody would know any more who
+# downloaded samples since the copy was made.
 # All of it happens, or nothing: when anything goes wrong, the samples stay as they were.
 set -euo pipefail
 umask 077
@@ -18,7 +19,7 @@ $COMPOSE run --rm --no-deps -T -e POSTGRES_DB=the_copy web sh -c \
   '[ -z "${DATABASE_URL:-}" ] || export DATABASE_URL="${DATABASE_URL%/*}/the_copy"; pixi run migrate' > /dev/null
 IN_THE_COPY=$(ask the_copy "select count(*) from lab_sample")
 [ "$IN_THE_COPY" -gt 0 ] || { echo "❌ There are no samples in the copy"; exit 1; }
-TABLES=$(ask the_copy "select string_agg(tablename, ', ') from pg_tables where schemaname = 'public' and tablename like 'lab\_%'")
+TABLES=$(ask the_copy "select string_agg(tablename, ', ') from pg_tables where schemaname = 'public' and tablename like 'lab\_%' and tablename <> 'lab_download'")
 VIALS="select number from lab_vial where number is not null order by number"
 GONE=$(grep -vxF -f <(ask the_copy "$VIALS") <(ask beetles_db "$VIALS") | paste -sd ' ' || true)
 
@@ -27,7 +28,7 @@ $DB pg_dump -U beetles_user -Fc beetles_db > "$BEFORE"
 
 echo "Bringing back the samples..."
 # First into a file, so a dump that breaks off half way never gets as far as the site
-$DB pg_dump -U beetles_user --data-only --table='lab_*' the_copy > "$SAMPLES"
+$DB pg_dump -U beetles_user --data-only --table='lab_*' --exclude-table='lab_download*' the_copy > "$SAMPLES"
 {
   echo "create temp table counters as select sequencename, last_value from pg_sequences where schemaname = 'public' and sequencename like 'lab\_%';"
   echo "truncate $TABLES;"

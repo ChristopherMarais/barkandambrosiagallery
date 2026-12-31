@@ -1,6 +1,7 @@
 """Bringing back only the samples from a backup (scripts/samples_from_copy.sh, docs/backups.md): the script with stand-ins for Docker, and its SQL on real tables."""
 import re
 
+from django.apps import apps
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import connection
@@ -8,7 +9,7 @@ from django.test import TestCase
 
 from beetlesgallery.beetles_app.test_backup_script import JobOnTheServerCase
 
-from .models import Name, SwitchDay, Update
+from .models import Download, Name, SwitchDay, Update
 
 SCRIPT = (settings.BASE_DIR / "scripts" / "samples_from_copy.sh").read_text(encoding="utf-8")
 COUNTERS = re.search(r'echo "(create temp table counters .+;)"', SCRIPT)[1]
@@ -31,7 +32,7 @@ class ScriptTests(JobOnTheServerCase):
             *"-d the_copy "*"select number from lab_vial"*) printf '12\\n13\\n';;
             *"-d beetles_db "*"select number from lab_vial"*) printf '12\\n13\\n14\\n112\\n';;
             *"-Fc beetles_db"*) echo "the whole database as it is now";;
-            *"--data-only --table=lab_* the_copy"*) printf '{SAMPLES.replace(chr(92), chr(92) * 2)}';;
+            *"--data-only --table=lab_* --exclude-table=lab_download* the_copy"*) printf '{SAMPLES.replace(chr(92), chr(92) * 2)}';;
             *"--single-transaction -f -"*) cat > "{self.loaded}";;
         esac''')
         self.loaded.unlink(missing_ok=True)
@@ -76,7 +77,13 @@ class ScriptTests(JobOnTheServerCase):
 
 
 class AfterTheDataTests(TestCase):
-    """What the script does after the rows of the copy are in, here on the tables that the site has now."""
+    """What the script does with the tables that the site has now, and after the rows of the copy are in."""
+
+    def test_every_table_of_samples_but_the_record_of_downloads(self):
+        with connection.cursor() as cursor:
+            cursor.execute(re.search(r'^TABLES=\$\(ask the_copy "(.+)"\)$', SCRIPT, re.M)[1])
+            [[tables]] = cursor.fetchall()
+        self.assertEqual({model._meta.db_table for model in apps.get_app_config("lab").get_models()} ^ {*tables.split(", ")}, {Download._meta.db_table})
 
     def run_it(self, before="", after=""):
         with connection.cursor() as cursor:
@@ -94,6 +101,7 @@ class AfterTheDataTests(TestCase):
         self.run_it(before=f"delete from auth_user where id = {gone.pk}")   # so the rows still point to it, as after loading the copy
         self.assertEqual(dict(Update.objects.values_list("why", "by")), {"by here": here.pk, "by gone": None, "by None": None})
         self.assertEqual((Name.objects.get().decided_by_id, SwitchDay.objects.get().by_id), (None, None))
+        self.assertEqual((Update.objects.get(why="by gone").by_name, SwitchDay.objects.get().by_name), ("gone", "gone"))
         connection.check_constraints()
 
     def test_no_counter_goes_back(self):

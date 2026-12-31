@@ -14,7 +14,7 @@
       <strong>{{ load.file_name }}</strong>{% if what == "checking" %} is compared with the samples here. You can leave this page.
       {% elif what == "checked" %}{% if something %} is not saved yet.{% else %} says nothing new.{% endif %}
       {% elif what == "loading" %} is being saved. You can leave this page.
-      {% elif what == "loaded" %}, saved{% if load.by %} by {{ load.by.username|player_name }}{% endif %} on {{ load.state_since|date:"j M Y" }}.
+      {% elif what == "loaded" %}, saved{% if load.by_name %} by {{ load.by_name }}{% endif %} on {{ load.state_since|date:"j M Y" }}.
       {% elif what == "undone" %} was undone by {{ report.undone.by }} on {{ load.state_since|date:"j M Y" }}.
       {% elif what == "discarded" %} was discarded on {{ load.state_since|date:"j M Y" }}.
       {% else %} could not be used.{% endif %}

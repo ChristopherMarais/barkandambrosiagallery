@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% load beetle_tags lab_info %}
+
+{% block title %}Downloads | Samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+
+{% block content %}
+<section class="max-w-4xl" data-testid="downloads-page">
+  <div class="page-title-row mb-2">
+    <h1 class="page-title">Downloads</h1>
+    {% info "How Downloads works" %}
+    <div><dt>What is listed</dt><dd>Every time that somebody took samples out as a file. It is written down before the file goes.</dd></div>
+    <div><dt>Private</dt><dd>How many of these samples were not public on that day.</dd></div>
+    <div><dt>Names</dt><dd>A name stays here when the account is deleted.</dd></div>
+    {% endinfo %}
+  </div>
+  <p class="page-intro max-w-2xl">Who downloaded samples, and when.</p>
+
+  {% if people|length > 1 %}
+  <form method="get" class="mt-5 flex w-full sm:w-auto items-center gap-2">
+    <select name="who" aria-label="Whose downloads" class="h-11 min-w-0 flex-1 sm:flex-none rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900" onchange="this.form.requestSubmit()">
+      <option value="">Everybody</option>
+      {% for one in people %}<option{% if one == who %} selected{% endif %}>{{ one }}</option>{% endfor %}
+    </select>
+    <noscript><button class="btn-secondary h-11">Show</button></noscript>
+  </form>
+  {% endif %}
+
+  {% if page.object_list %}
+  <div class="mt-4 table-scroll rounded-xl border border-gray-200 bg-white">
+    <table class="table-cards w-full text-sm" id="downloads" data-testid="downloads">
+      <thead class="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
+        <tr><th class="px-4 py-2.5">When</th><th class="px-4 py-2.5">Who</th><th class="px-4 py-2.5">What</th><th class="px-4 py-2.5 text-right">Samples</th><th class="px-4 py-2.5 text-right">Private</th></tr>
+      </thead>
+      <tbody class="divide-y divide-gray-100">
+        {% for one in page %}
+        <tr>
+          <td class="px-4 py-2.5 whitespace-nowrap text-gray-600" data-label="When">{{ one.made_at|date:"j M Y H:i" }}</td>
+          <td class="px-4 py-2.5 break-words sm:whitespace-nowrap font-semibold text-gray-900" data-label="Who">{{ one.by_name }}</td>
+          <td class="px-4 py-2.5 break-words text-gray-700" data-label="What">{{ one.get_kind_display }}{% if one.searched %}<span class="block text-gray-500">{% if may_open %}<a href="{% url 'samples' %}?{{ one.address }}" class="underline decoration-gray-300 hover:text-gray-800 hit-area">{{ one.searched }}</a>{% else %}{{ one.searched }}{% endif %}</span>{% endif %}</td>
+          <td class="px-4 py-2.5 sm:text-right tabular-nums text-gray-900" data-label="Samples">{{ one.samples|digit_groups }}</td>
+          <td class="px-4 py-2.5 sm:text-right tabular-nums text-gray-600" data-label="Private">{{ one.private|digit_groups }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "beetles/includes/pager.html" with page=page param="page" anchor="downloads" %}
+  {% else %}
+  {% include "beetles/includes/empty_state.html" with icon="fi-rr-download" text="Nobody has downloaded samples yet." testid="downloads-none" %}
+  {% endif %}
+</section>
+{% endblock %}

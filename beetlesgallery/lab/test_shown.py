@@ -130,7 +130,7 @@ class UpdateTests(TestCase):
             "eventDate": ["2017-06", "2017-06-14/2017-06-28"], "public_from": [None, "always"], "minimumElevationInMeters": [None, 0],
             "coordinates": ["", "29.65, -82.32"], "preparations": ["pinned", ""]})
         [said] = shown.updates([update])
-        self.assertEqual((said["at_the_lab"], said["record"], said["by"].username, said["kind"]), (False, None, "ann", "Updated"))
+        self.assertEqual((said["at_the_lab"], said["record"], said["by"], said["kind"]), (False, None, "ann", "Updated"))
         self.assertEqual(said["values"], [   # in the order of the tables
             ("Coordinates", "", "29.65, -82.32"), ("Elevation (m)", "", "0"), ("Collected on", "June 2017", "14 Jun 2017 to 28 Jun 2017"),
             ("Kept in", "pinned", ""), ("Public", "no", "yes")])
@@ -142,5 +142,5 @@ class UpdateTests(TestCase):
         update = Update.objects.create(table="resources", number=7, kind="updated", load=Load.objects.create(file_name="copy.sqlite"), values={
             "eventDate": ["2017-06-14", "2017-06-00"], "uffeIsPublic": [None, 0], "sex": ["f", None], "newColumn": ["a", "b"]})
         [said] = shown.updates([update])
-        self.assertEqual((said["at_the_lab"], said["record"], said["by"]), (True, 7, None))
+        self.assertEqual((said["at_the_lab"], said["record"], said["by"]), (True, 7, ""))
         self.assertEqual(said["values"], [("Public", "", "0"), ("Collected on", "2017-06-14", "2017-06-00"), ("Sex", "f", ""), ("newColumn", "a", "b")])

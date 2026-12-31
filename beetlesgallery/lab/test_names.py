@@ -186,6 +186,7 @@ class NamesCase(TestCase):
         name = Name.objects.get(pk=number)
         self.assertEqual(set(name.identifications.values_list("taxon", flat=True)), {name.taxon_id})
         self.assertEqual(name.decided_at is None, name.decided_by_id is None)
+        self.assertEqual(name.decided_by_name, name.decided_by.username if name.decided_by else "")
         return name.taxon_id and name.taxon_id.removeprefix(ID), name.decided_by and name.decided_by.username
 
     def decide(self, number, species, by=None):

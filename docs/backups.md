@@ -44,7 +44,7 @@ for D in beetles_db the_copy; do
 done
 ```
 
-**3a. Bring back only the samples.** All the rest stays as it is now. The site stays on.
+**3a. Bring back only the samples.** All the rest stays as it is now, also the list of who downloaded samples. The site stays on.
 
 ```bash
 bash scripts/samples_from_copy.sh

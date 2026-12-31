@@ -28,7 +28,6 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from beetlesgallery.beetles_app.player_names import shown_name
 from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 
 from . import editing, files, locking, sheets, shown
@@ -210,10 +209,10 @@ class _Since:
         self.updates = defaultdict(list)
         about = {Update.BEETLE: [sample.pk for sample in samples], Update.VIAL: self.records.keys(), RECORDS: [one for some in self.records.values() for one in some]}
         for update in Update.objects.filter(made_at__gte=moment).exclude(load__state=Load.State.UNDONE).filter(
-                Q(*(Q(table=table, number__in=[*numbers]) for table, numbers in about.items()), _connector=Q.OR)).select_related("by").order_by("pk"):
+                Q(*(Q(table=table, number__in=[*numbers]) for table, numbers in about.items()), _connector=Q.OR)).order_by("pk"):
             self.updates[update.table, update.number].append(update)
         named = {sample.current.name_id for sample in samples if sample.current}
-        self.names = Name.objects.filter(decided_at__gte=moment).select_related("decided_by").in_bulk(named)
+        self.names = Name.objects.filter(decided_at__gte=moment).in_bulk(named)
 
     def of(self, sample, cell, when):
         """What happened to what this cell is about: [Before]."""
@@ -221,7 +220,7 @@ class _Since:
         for update in (*self.updates[Update.BEETLE, sample.pk], *self.updates[Update.VIAL, sample.vial_id]):
             its = [field for field in fields if field in update.values]
             if its and update.made_at >= when:
-                yield Before(any(_was(cell, field, update.values[field][0]) for field in its), update.by_id, _who(update.by, update.made_at))
+                yield Before(any(_was(cell, field, update.values[field][0]) for field in its), update.by_id, _who(update.by_name, update.made_at))
         for update in (one for record in self.records[sample.vial_id] for one in self.updates[RECORDS, record]):
             its = [labs for labs in LABS[cell.column] if labs in update.values]
             if its and update.made_at >= when and (table_of(cell.column) == Update.VIAL or update.number == sample.pk):
@@ -230,7 +229,7 @@ class _Since:
         if name and name.decided_at >= when:
             entries = {name.sure, *name.history.values_list("taxon", flat=True)} - {None}
             yield Before(leads_to(cell.wanted) in entries or letters(cell.text) == letters(sample.current.scientificName), name.decided_by_id,
-                         _who(name.decided_by, name.decided_at))
+                         _who(name.decided_by_name, name.decided_at))
 
 
 def _was(cell, field, value):
@@ -254,8 +253,8 @@ def _was_at_the_lab(cell, labs, value):
     return says_the_same(cell.column, cell.text, value) or letters(cell.wanted) == letters(value)
 
 
-def _who(user, when):
-    return f"{shown_name(user.username) if user else 'somebody'}, {_day(when)}"
+def _who(name, when):
+    return f"{name or 'somebody'}, {_day(when)}"
 
 
 def _day(when):
