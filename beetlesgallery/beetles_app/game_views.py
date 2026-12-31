@@ -2712,7 +2712,7 @@ def _sort_rows(request, rows, param, keys, default=""):
     if name not in keys:
         raw, name = default, default.lstrip("-")
     if not name:
-        return list(rows), raw
+        return rows, raw
     value = keys[name]
     rows = list(rows)
     present = [r for r in rows if value(r) not in (None, "")]
@@ -2777,7 +2777,11 @@ def _review_context(request):
     if not has_area(request.user, GAME_ADMIN):
         raise Http404("Not found")
     only_trusted = request.GET.get("trusted") == "1"
-    entries = game.consensus(voters=game_levels.suggestion_voters())
+    voters = game_levels.suggestion_voters()
+    if only_trusted or request.GET.get("labels_sort"):   # only these need every proposal worked out
+        entries = game.consensus(voters=voters)
+    else:
+        entries = game.ConsensusPages(voters)
     if only_trusted:
         entries = [e for e in entries if e["trusted_rank"]]
 

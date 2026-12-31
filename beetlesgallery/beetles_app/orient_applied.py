@@ -9,7 +9,7 @@ Mirrors game_applied.py for species labels:
   OrientReview by the curator so the ROI drops out of the applied list and never auto-applies again.
 """
 from django.db import transaction
-from django.db.models import OuterRef, Subquery
+from django.db.models import Case, OuterRef, Subquery, When
 
 from . import orient_game_rules as rules
 from .models import Beetles, OrientReview
@@ -26,7 +26,9 @@ def _latest_decision():
 
 def applied_rois():
     """Beetles whose newest OrientReview applied an orientation (by a curator or automatically)."""
-    return Beetles.objects.annotate(orient_decision=_latest_decision()).filter(
+    # the newest one is only looked up for beetles with such a review at all, not for every beetle in the database
+    accepted = OrientReview.objects.filter(decision=OrientReview.Decision.ACCEPTED).values("roi_id")
+    return Beetles.objects.annotate(orient_decision=Case(When(id__in=accepted, then=_latest_decision()))).filter(
         orient_decision=OrientReview.Decision.ACCEPTED,
         is_deleted=False,
     )

@@ -28,7 +28,7 @@ import contextvars
 import math
 import random
 import uuid
-from collections import defaultdict, namedtuple
+from collections import Counter, defaultdict, namedtuple
 from datetime import datetime, timedelta
 from functools import cached_property
 
@@ -2167,7 +2167,14 @@ def implied_labels(answer):
     return {r: values[r] for r in RANKS[: depth + 1] if values[r]}
 
 
-def consensus(limit=None, roi_ids=None, voters=None):
+def _names_given():
+    """The answers that say what a beetle nobody has validated is, by a name or a comparison (the grids: tap_votes)."""
+    return GameAnswer.objects.filter(
+        is_check=False, skipped=False, roi__bbox_is_validated=False, roi__is_deleted=False,
+    ).exclude(mode__in=["odd", "select"])   # not names
+
+
+def consensus(limit=None, roi_ids=None, voters=None, taps=None):
     """
     Reliability-weighted votes for each unvalidated ROI that has answers, with the
     trusted-expert verdict from game_trust.
@@ -2180,14 +2187,12 @@ def consensus(limit=None, roi_ids=None, voters=None):
     players said so, and ``ruled_out`` the names at that rank that enough players ruled out (GAME_NOT_MIN_PLAYERS,
     outweighing the votes for them), which are never the suggestion; nor is a name below one ruled out.
     ``voters``, when given, limits it to the answers of those players (see game_levels.suggestion_voters).
+    ``taps`` are the tap_votes() on these beetles, from a caller who has them already.
     """
     from .game_trust import TrustContext, species_taxa
 
     answers = (
-        GameAnswer.objects.filter(
-            is_check=False, skipped=False, roi__bbox_is_validated=False, roi__is_deleted=False,
-        ).exclude(mode__in=["odd", "select"])   # not names
-        .select_related("roi", "roi__taxon", "roi_b__taxon")
+        _names_given().select_related("roi", "roi__taxon", "roi_b__taxon")
         .order_by("roi_id", "answered_at")
     )
     if roi_ids is not None:
@@ -2212,7 +2217,8 @@ def consensus(limit=None, roi_ids=None, voters=None):
             entry["votes_by_player"][ans.player_id] = labels
     # The grid games (Select all taps, the rest of a solved Odd One Out grid): a little lighter than a name
     # (tap_weight), and never enough for an expert's verdict
-    taps = tap_votes(roi_ids, voters)
+    if taps is None:
+        taps = tap_votes(roi_ids, voters)
     if taps:
         tapped = Beetles.objects.select_related("taxon").in_bulk({r for r, _, _ in taps})
         reliability.update(player_reliability({p for _, p, _ in taps} - set(reliability)))
@@ -2296,6 +2302,29 @@ def consensus(limit=None, roi_ids=None, voters=None):
         species = entry["ranks"]["species"]
         entry["taxon"] = taxa.get(species["value"].lower()) if species else None
     return results
+
+
+class ConsensusPages:
+    """
+    What consensus() gives, for a Paginator: as many beetles in the same order, but only those of the page that is
+    shown are worked out. The order needs no more than the number of answers, and there are thousands of beetles.
+    """
+
+    def __init__(self, voters=None):
+        names = _names_given() if voters is None else _names_given().filter(player_id__in=list(voters))
+        self.voters, self.taps = voters, tap_votes(None, voters)
+        answers = Counter(dict(names.values_list("roi_id").annotate(Count("id"))))
+        answers.update(roi_id for roi_id, _, _ in self.taps)
+        self.roi_ids = sorted(answers, key=lambda roi_id: (-answers[roi_id], str(roi_id)))   # as consensus() sorts them
+
+    def __len__(self):
+        return len(self.roi_ids)
+
+    def __getitem__(self, page):
+        if tap_weight() == 1:   # an expert's taps then count as names, if they named any beetle: that takes all of them
+            return consensus(voters=self.voters)[page]
+        ids = set(self.roi_ids[page])
+        return consensus(roi_ids=ids, voters=self.voters, taps=[tap for tap in self.taps if tap[0] in ids])
 
 
 def specimen_photos_bulk(rois, limit=6):
