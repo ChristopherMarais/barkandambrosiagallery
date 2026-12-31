@@ -47,7 +47,7 @@ LEGACY_TREE_KEY = "taxonomy:browser_payload:v2"
 LEGACY_OVERVIEW_KEY = "taxonomy:overview:v1"
 
 WARM_WAITING_KEY = "taxonomy:warm:waiting"   # one job waits to make the pages again: for which versions, if it knows
-WARM_WAITING_SECONDS = 60 * 60               # a job that got lost stands in the way no longer than this
+WARM_WAITING_SECONDS = 15 * 60               # a job that got lost stands in the way no longer than this
 WARM_COMMIT_SECONDS = 30                     # nor one that was asked for in a transaction that never ended
 WARM_QUIET_SECONDS = 60                      # the long part starts when nothing changed for so long
 WARM_PART_SECONDS = 20                       # and lets other jobs go first after so long
