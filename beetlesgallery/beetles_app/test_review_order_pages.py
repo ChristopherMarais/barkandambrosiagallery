@@ -194,4 +194,4 @@ class AnnotateTests(ReviewCase):
         js = self.client.get(reverse("tool_annotate")).content.decode()
         self.assertIn('data-role="row-why"', js)
         redraw = js[js.index("function patchImageListRow(img)"):js.index("function renderImageList(")]
-        self.assertIn("""querySelector('[data-role="row-why"]')?.classList.toggle('hidden', img.is_validated)""", redraw)
+        self.assertIn("""querySelector('[data-role="row-why"]')?.classList.toggle('hidden', img.is_validated || !!img.renamed)""", redraw)

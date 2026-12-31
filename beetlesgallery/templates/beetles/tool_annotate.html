@@ -1324,8 +1324,11 @@ function closeAndApplyFilters() {
     resetAndLoadImages();
 }
 
+let listRequest = 0;   // the number of the list that is wanted: an answer for an older one must not reach the page
+
 function resetAndLoadImages() {
   state.pagination.page = 1;
+  state.pagination.next = null;
   state.images = [];
   document.getElementById('image-list').innerHTML = '';
   document.getElementById('end-of-list').classList.add('hidden');
@@ -1338,13 +1341,17 @@ function filterImagesLocal(term) {
 }
 
 async function loadAnnotatedImages(append = false) {
-  if (state.pagination.loading) return;
+  if (append && state.pagination.loading) return;   // one page at a time; a new list replaces what is under way
+  const request = append ? listRequest : ++listRequest;
   state.pagination.loading = true;
 
   const loadingEl = append ? document.getElementById('scroll-loading') : document.getElementById('browser-loading');
   const emptyEl = document.getElementById('browser-empty');
   loadingEl.classList.remove('hidden');
-  if(!append) emptyEl.classList.add('hidden');
+  if (!append) {
+    emptyEl.classList.add('hidden');
+    document.getElementById('scroll-loading').classList.add('hidden');   // that of a next page of the old list
+  }
 
   try {
     const filters = getFilterQueryString();
@@ -1354,6 +1361,7 @@ async function loadAnnotatedImages(append = false) {
       const url = `/api/v1/beetles/images-with-annotations/?page=${state.pagination.page}&page_size=${IMAGES_PER_PAGE}` + filters;
       const res = await fetch(url, { headers: { 'X-CSRFToken': csrftoken } });
       data = await res.json();
+      if (request !== listRequest) return;   // another list was asked for meanwhile
       newImages = (data.results || []).filter(i => !loaded.has(i.image_asset_id));
     } while (append && !newImages.length && data.next && ++state.pagination.page);
 
@@ -1381,8 +1389,10 @@ async function loadAnnotatedImages(append = false) {
     if (!data.next) document.getElementById('end-of-list').classList.remove('hidden');
   } catch(e) { console.error('Failed to load images:', e); }
   finally {
-    loadingEl.classList.add('hidden');
-    state.pagination.loading = false;
+    if (request === listRequest) {   // otherwise the newer one is still loading
+      loadingEl.classList.add('hidden');
+      state.pagination.loading = false;
+    }
   }
 }
 
@@ -1439,16 +1449,27 @@ function updateImageListSelection(prevId, nextId) {
   }
 }
 
+// "Why review it" was worked out for the names the beetles had. The server gives no line for a beetle that got another
+// name today (docs/review_order.md), so the row drops it too.
+function dropWhyIfRenamed() {
+  const renamed = state.bboxes.some(b => state.namesAsOpened?.has(b.id) && state.namesAsOpened.get(b.id) !== String(b.depicts_valid_name_id || ''));
+  const img = renamed && state.images.find(i => i.image_asset_id === state.selectedImageId);
+  if (!img) return;
+  img.renamed = img.changed = true;
+  document.querySelector(`#image-list button[data-image-id="${CSS.escape(img.image_asset_id)}"] [data-role="row-why"]`)?.classList.add('hidden');
+}
+
 function patchImageListRow(img) {   // after a change of the image
   if (!img) return;
   img.changed = true;
+  dropWhyIfRenamed();
   const listEl = document.getElementById('image-list');
   if (!listEl) return;
   const btn = listEl.querySelector(`button[data-image-id="${CSS.escape(img.image_asset_id)}"]`);
   if (!btn) return;
   const statusEl = btn.querySelector('[data-role="row-status"]');
   if (statusEl) statusEl.innerHTML = `${img.is_validated ? 'Validated' : 'Not validated'} ${gameBadgeHtml(img.game)}`;
-  btn.querySelector('[data-role="row-why"]')?.classList.toggle('hidden', img.is_validated);   // nothing left to review on it
+  btn.querySelector('[data-role="row-why"]')?.classList.toggle('hidden', img.is_validated || !!img.renamed);   // nothing left to review on it, or another name
   const countEl = btn.querySelector('[data-role="row-count"]');
   if (countEl) {
     countEl.className = `inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${img.annotation_count === 0 ? 'bg-gray-100 text-gray-600 border border-gray-200' : (img.has_unvalidated_boxes ? 'bg-amber-100 text-amber-800 border border-amber-200' : 'bg-green-100 text-green-800 border border-green-200')} shadow-xs`;
@@ -1644,6 +1665,7 @@ async function selectImage(img) {
     populateImageForm();
 
     state.bboxes = beetlesData.results || beetlesData;
+    state.namesAsOpened = new Map(state.bboxes.map(b => [b.id, String(b.depicts_valid_name_id || '')]));
     syncFeaturedSpeciesState(assetData, state.bboxes);
     renderImageFeaturedCard();
     applyGameProposalsData(proposalsData);
@@ -2566,6 +2588,7 @@ function renderRoiAccordions() {
   Object.keys(orientSelectorState).forEach((k) => delete orientSelectorState[k]);
   const container = document.getElementById('bbox-list-container');
   const emptyState = document.getElementById('bbox-editor-empty');
+  dropWhyIfRenamed();   // "Use <species>" and the game's labels change a name without patching the row
   container.innerHTML = '';
 
   if (state.bboxes.length === 0) {

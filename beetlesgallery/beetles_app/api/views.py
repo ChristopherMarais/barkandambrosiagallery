@@ -707,10 +707,10 @@ class BeetlesViewSet(viewsets.ModelViewSet):
         # Enforce is_deleted=False and scoped visibility across the board
         valid_image_ids = beetles_qs.filter(is_deleted=False).values('image_asset_id')
 
-        base_image_qs = scoped_access.filter_accessible_images(
-            ImageAsset.objects.filter(id__in=valid_image_ids, is_deleted=False),
-            request.user,
-        )
+        # "Why review it" and the game's filters narrow the images; the boxes are counted on those (further down).
+        # Narrowed without the list's own search and filters: the boxes are asked those already, and once is quicker.
+        every_image = scoped_access.filter_accessible_images(ImageAsset.objects.filter(is_deleted=False), request.user)
+        narrowed = every_image
 
         # Game label proposals waiting for a curator (game_queue): only build the full database-wide
         # queue when filtering or sorting by it; otherwise read the cache or scope to the current page.
@@ -721,28 +721,29 @@ class BeetlesViewSet(viewsets.ModelViewSet):
         if game_filter in ('any', 'expert') or ordering == 'game_confidence':
             queue = game_queue.by_image()
         if game_filter in ('any', 'expert'):
-            base_image_qs = base_image_qs.filter(id__in=game_queue.ranked_ids(queue, expert_only=game_filter == 'expert'))
+            narrowed = narrowed.filter(id__in=game_queue.ranked_ids(queue, expert_only=game_filter == 'expert'))
         elif game_filter == 'reported':
             # photos people flagged (in the game or on a details page), waiting for a curator (they are out of the game
             # until then). The automatic label check's reports are not theirs: those are "disputed" below.
             from beetlesgallery.beetles_app.game_label_check import LABEL_CHECK_USER
             from beetlesgallery.beetles_app.models import GameReport
-            base_image_qs = base_image_qs.filter(id__in=GameReport.objects.filter(status=GameReport.Status.OPEN)
-                                                 .exclude(reporter__username=LABEL_CHECK_USER).values('roi__image_asset_id'))
+            narrowed = narrowed.filter(id__in=GameReport.objects.filter(status=GameReport.Status.OPEN)
+                                       .exclude(reporter__username=LABEL_CHECK_USER).values('roi__image_asset_id'))
         elif game_filter == 'applied':
             # labels the game wrote into the database (curator-accepted or automatic), to check or revert (#427)
             from beetlesgallery.beetles_app.game_applied import applied_rois
-            base_image_qs = base_image_qs.filter(id__in=applied_rois().values('image_asset_id'))
+            narrowed = narrowed.filter(id__in=applied_rois().values('image_asset_id'))
         elif game_filter == 'disputed':
             # validated labels most reliable players dispute (game_label_check): likely mislabelled
             from beetlesgallery.beetles_app.game_label_check import LABEL_CHECK_USER
             from beetlesgallery.beetles_app.models import GameReport
-            base_image_qs = base_image_qs.filter(id__in=GameReport.objects.filter(
+            narrowed = narrowed.filter(id__in=GameReport.objects.filter(
                 status=GameReport.Status.OPEN, reporter__username=LABEL_CHECK_USER).values('roi__image_asset_id'))
 
         # "Most useful first" (review_order): why an image is worth reviewing, and the order further down
         why = request.GET.get('why', '')
-        base_image_qs = review_order.because(base_image_qs, why)
+        narrowed = review_order.because(narrowed, why)
+        base_image_qs = narrowed.filter(id__in=valid_image_ids)
 
         # PERFORMANCE: Only compute aggregate stats on initial page load (page 1), directly on base_image_qs
         # (without wrapping the heavy GROUP BY + Exists annotated queryset).
@@ -756,7 +757,10 @@ class BeetlesViewSet(viewsets.ModelViewSet):
             with_bbox = base_image_qs.filter(Exists(
                 Beetles.objects.filter(image_asset_id=OuterRef('pk'), bbox_x__isnull=False, is_deleted=False)
             )).count()
-            roi_stats = beetles_qs.filter(bbox_x__isnull=False, is_deleted=False).aggregate(
+            boxes = beetles_qs.filter(bbox_x__isnull=False, is_deleted=False)
+            if narrowed is not every_image:   # otherwise the question stays as it was
+                boxes = boxes.filter(image_asset_id__in=narrowed.values('id'))
+            roi_stats = boxes.aggregate(
                 val_count=Count('id', filter=Q(bbox_is_validated=True)),
                 unval_count=Count('id', filter=Q(bbox_is_validated=False))
             )
