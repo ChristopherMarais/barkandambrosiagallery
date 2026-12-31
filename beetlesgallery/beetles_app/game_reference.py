@@ -19,55 +19,71 @@ A reference is not the truth: an answer that matches it earns that rank's points
 it, and it never counts towards accuracy or expertise. Points move with it: when a beetle is validated, the real name
 takes over.
 """
+import time
 from collections import defaultdict
 
 from django.core.cache import cache
 
 from .game import RANKS, game_setting
+from .game_count_later import count_later
 from .models import ModelPrediction
 
-PRECISION_CACHE = "game:model-precision:v1"
+PRECISION_CACHE = "game:model-precision:v2"         # {"at": when it was counted (epoch seconds), "table": the result}
+PRECISION_ASKED = "game:model-precision:asked"      # the worker was asked to count it again
+PRECISION_SECONDS = 60 * 60                         # how old it may be before it is counted again
 
 
-def _model_ranks(prediction, taxa):
-    """{rank: (name, confidence)} for one prediction: the per-rank numbers it came with, and the species."""
-    out = {r: (v["value"], v["confidence"]) for r, v in (prediction.rank_confidence or {}).items() if r in RANKS[:3]}
-    taxon = taxa.get(prediction.valid_species_id)
-    if taxon is not None and taxon.genus and taxon.species:
-        out["species"] = (f"{taxon.genus} {taxon.species}", prediction.confidence)
+def _model_ranks(said, confidence, genus, species):
+    """{rank: (name, confidence)} for one prediction: the per-rank numbers it came with, and its species."""
+    out = {r: (v["value"], v["confidence"]) for r, v in (said or {}).items() if r in RANKS[:3] and v}
+    if genus and species:
+        out["species"] = (f"{genus} {species}", confidence)
     return out
-
-
-def _truth(taxon, rank):
-    if taxon is None:
-        return ""
-    if rank == "species":
-        return f"{taxon.genus} {taxon.species}" if taxon.genus and taxon.species else ""
-    return getattr(taxon, rank, "") or ""
 
 
 def model_precision():
     """
     {(model_name, rank, name in lower case): (right, checked)} over validated beetles, counting only the calls the
-    model was sure of. Kept for an hour.
+    model was sure of. A player's answer asks for it, and counting takes seconds on a large collection: when the table
+    is an hour old it is used as it is, and the background worker counts again.
     """
-    table = cache.get(PRECISION_CACHE)
-    if table is not None:
-        return table
+    from .tasks import count_model_precision_task
+
+    kept = cache.get(PRECISION_CACHE)
+    if kept is None or (_old(kept) and not count_later(count_model_precision_task, PRECISION_ASKED, 300)):
+        return count_precision()
+    return kept["table"]
+
+
+def _old(kept):
+    return time.time() - kept["at"] > PRECISION_SECONDS
+
+
+def count_precision_if_old():
+    """The worker's part. A job that waited behind a long one finds that another has already counted."""
+    kept = cache.get(PRECISION_CACHE)
+    if kept is None or _old(kept):
+        count_precision()
+
+
+def count_precision():
+    """Count model_precision's table over every validated beetle, and keep it."""
     sure = game_setting("GAME_REF_MODEL_MIN_CONFIDENCE", 0.9)
     tally = defaultdict(lambda: [0, 0])
-    preds = (ModelPrediction.objects.filter(roi__bbox_is_validated=True, roi__is_deleted=False, roi__taxon__isnull=False)
-             .select_related("roi__taxon", "taxon"))
-    for p in preds:
-        taxa = {p.valid_species_id: p.taxon} if p.taxon else {}
-        for rank, (name, conf) in _model_ranks(p, taxa).items():
+    rows = (ModelPrediction.objects.filter(roi__bbox_is_validated=True, roi__is_deleted=False, roi__taxon__isnull=False)
+            .values_list("model_name", "rank_confidence", "confidence", "taxon__genus", "taxon__species",
+                         *[f"roi__taxon__{rank}" for rank in RANKS]))
+    for model, said, confidence, genus, species, *truth in rows.iterator(chunk_size=5000):
+        is_really = dict(zip(RANKS, truth))
+        is_really["species"] = f"{truth[2]} {truth[3]}" if truth[2] and truth[3] else ""
+        for rank, (name, conf) in _model_ranks(said, confidence, genus, species).items():
             if conf < sure:
                 continue
-            key = (p.model_name, rank, name.lower())
+            key = (model, rank, name.lower())
             tally[key][1] += 1
-            tally[key][0] += int(name.lower() == _truth(p.roi.taxon, rank).lower())
+            tally[key][0] += int(name.lower() == (is_really[rank] or "").lower())
     table = {k: tuple(v) for k, v in tally.items()}
-    cache.set(PRECISION_CACHE, table, 3600)
+    cache.set(PRECISION_CACHE, {"at": time.time(), "table": table}, None)
     return table
 
 
@@ -86,8 +102,8 @@ def _model_reference(roi_ids):
     table = model_precision()
     out = {}
     for roi_id, p in latest.items():
-        taxa = {p.valid_species_id: p.taxon} if p.taxon else {}
-        for rank, (name, conf) in _model_ranks(p, taxa).items():
+        names = (p.taxon.genus, p.taxon.species) if p.taxon else ("", "")
+        for rank, (name, conf) in _model_ranks(p.rank_confidence, p.confidence, *names).items():
             right, checked = table.get((p.model_name, rank, name.lower()), (0, 0))
             if conf >= sure and checked:
                 out.setdefault(roi_id, {})[rank] = (name, right, checked)

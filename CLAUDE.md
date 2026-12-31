@@ -59,6 +59,8 @@ End every task with a checklist report: one line per step, done or not needed an
   `docker compose -p bagtest -f docker-compose.yml run --rm web pixi run python manage.py test --noinput <modules>`,
   then `docker compose -p bagtest -f docker-compose.yml down -v`.
 - `manage.py test --parallel` can crash with "cannot pickle 'traceback' object" when a subTest fails; re-run without it to see the failure.
+- What a player's request needs from the whole collection is never counted in it: it uses the last result, and the worker counts again
+  (`game_count_later.count_later`).
 - After changing a template, script or stylesheet, also run every test that reads the site's files as a whole
   (`grep -rlE 'rglob\(|\.glob\(' beetlesgallery --include='test_*.py'`): they hold rules that a page's own tests do not know.
 - Tests that open a page use `PageBehaviourCase` (`beetles_app/testing.py`): CI does not run `collectstatic`.

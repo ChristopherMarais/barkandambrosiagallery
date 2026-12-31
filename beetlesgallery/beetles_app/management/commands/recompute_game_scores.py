@@ -18,6 +18,7 @@ from beetlesgallery.beetles_app import (
     fact_game_scores,
     game_board,
     game_label_check,
+    game_reference,
     game_scoring,
     morph_game_scores,
     orient_game_scores,
@@ -46,6 +47,7 @@ class Command(BaseCommand):
         game_scoring.sync_late_truth(ids)   # beetles validated since they were answered count for accuracy too
         for player in players:   # expertise first: it decides which judges count as experts
             recompute_skills(player)
+        game_reference.count_precision()   # IBBI-AI is judged by what it got right until today
         n = game_scoring.recompute(ids)
         applied = [] if ids else auto_apply_expert_labels()
         found = find_discoveries(ids or None)
