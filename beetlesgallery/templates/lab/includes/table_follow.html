@@ -1,0 +1,29 @@
+{# The line about the table that the worker makes (making.py). It asks how far that is, and leaves the rest of the page alone: somebody works on it. #}
+{% if table %}
+<div id="table-line" class="{{ space }}" role="status" data-ask="{% url 'samples_table_line' %}" data-state="{{ table.state }}" data-testid="table-line">{% include "lab/includes/table_line.html" %}</div>
+<script>
+  (function () {
+    const box = document.getElementById('table-line');
+    function follow() {
+      if (['making', 'waiting'].includes(box.dataset.state)) setTimeout(ask, 2000);
+    }
+    function ask() {
+      fetch(box.dataset.ask, { headers: { 'X-Silent-Loading': '1' }, cache: 'no-store' })
+        .then(function (answer) {
+          if (answer.redirected || answer.status === 403) return {};   // it is not for them any more
+          return answer.ok ? answer.json() : Promise.reject(new Error(answer.status));
+        })
+        .then(function (now) {
+          if ((now.state || '') !== box.dataset.state) {
+            box.dataset.state = now.state || '';   // none: they took it in another window
+            box.innerHTML = now.line || '';
+            if (now.state === 'ready') box.querySelector('a').click();
+          }
+          follow();
+        })
+        .catch(function () { setTimeout(ask, 5000); });
+    }
+    follow();
+  })();
+</script>
+{% endif %}

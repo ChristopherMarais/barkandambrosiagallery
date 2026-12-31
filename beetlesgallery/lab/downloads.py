@@ -12,18 +12,26 @@ from .visible import public_samples
 PER_PAGE = 50
 
 
-def write_down(kind, samples, user, searched=(), address=None):
+def about(kind, samples, searched=(), asked=None):
     """
-    These samples are about to go to this person as a file. `searched` and `address` say what the list was showing, in words
-    (browse.in_words) and as it stands in the address. Every view that sends samples calls this before it answers.
+    What there is to write down about these samples. `searched` and `asked` say what the list was showing, in words (browse.in_words) and as
+    it stands in the address.
     """
-    if address is not None:
-        address = address.copy()
-        address.pop("page", None)
     count = samples.count()
-    return Download.objects.create(
-        kind=kind, by=user, samples=count, private=count - public_samples(samples).count(), address=address.urlencode() if address else "",
-        searched="; ".join(f"{label}: {said}" if said else label for _, label, said in searched))
+    return {"kind": str(kind), "samples": count, "private": count - public_samples(samples).count(), "address": address_of(asked) if asked else "",
+            "searched": "; ".join(f"{label}: {said}" if said else label for _, label, said in searched)}
+
+
+def address_of(asked):
+    """The address of a list, whatever page of it they were on."""
+    asked = asked.copy()
+    asked.pop("page", None)
+    return asked.urlencode()
+
+
+def write_down(user, about):
+    """The samples that this is about are going to this person as a file now. Every view that sends samples calls this before it answers."""
+    return Download.objects.create(by=user, **about)
 
 
 @never_cache

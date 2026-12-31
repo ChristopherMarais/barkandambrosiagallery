@@ -556,8 +556,8 @@ got a suggestion, nearly always the right one. That is why a person looks at the
 | A Darwin Core Archive | Samples, Data | People with "Load samples": for GBIF, iDigBio and other collections |
 | A file for the lab's old site | Samples, Data | People with "Load samples": see "The lab's old site" |
 
-Each of them is made while you wait, from what the samples say at that one moment, and it is not kept. For all samples of the lab
-that takes 10 to 15 seconds. That somebody took it is kept: see "Downloads".
+Each of them is made when somebody asks for it, from what the samples say at that one moment. The last two are made while you wait: for all
+samples of the lab that takes 10 to 15 seconds. That somebody took it is kept: see "Downloads".
 
 ### A table for Excel
 
@@ -575,7 +575,20 @@ its own, because a file gets around more easily than a page.
 - A number is a number. Everything else is a text, also when it looks like a formula, a link or a date.
 - Samples that were removed are in it only when the list shows those.
 
-In the code: `lab/table.py`. A field that is added to one of the tables gets a column by itself.
+A table of up to 10 000 samples comes at once: that takes about a second. A longer one is made in the background while people go on working,
+and all samples of the lab take a few seconds. A line on Samples and on Data says how far it is, and when it is ready it downloads by itself
+if one of these pages is still open. Else "Download" is there for a day.
+
+- It is private, so it is kept in the cache only, in Redis, and never in a folder, a bucket or the database. Each person has one: the next one
+  takes its place. It stays for a day, and for ten minutes after they took it.
+- Only the person who asked for it gets it. What they may do is looked at again then: who may not download samples any more gets nothing, and
+  the table is thrown away.
+- It goes through the queue of the loads, one job at a time. The line says so when it waits for another job, and when the table could not be
+  made or nobody has made it: after an hour of waiting, or five minutes of work.
+- Without a background worker, as when developing (`TAXONOMY_WARM_IN_BACKGROUND`), each table is made at once.
+
+In the code: `lab/table.py`, and `lab/making.py` for what goes on in the background. A field that is added to one of the tables gets a column
+by itself.
 
 ### A Darwin Core Archive
 
@@ -616,7 +629,8 @@ What goes in which column (`darwin_core.py`; a new field is not exported until i
 Samples, Data, "Downloads" lists every time that somebody took samples out as one of these files: when, who, what they searched for, how
 many samples that were, and how many of them were not public on that day. It is for people with "See downloads".
 
-- The line is written before the file goes. Without the line there is no file.
+- The line is written before the file goes. Without the line there is no file. A table that was made in the background gets its line when it
+  goes to the person, each time that they take it, with the numbers from when it was made.
 - It has the search and the numbers, not the samples one by one: the same search can find others by now.
 - What somebody reads or prints from a page is not in it, and neither is the empty table for new samples.
 - Nobody can edit or delete a line on the site, and bringing back the samples from a backup leaves the list as it is.

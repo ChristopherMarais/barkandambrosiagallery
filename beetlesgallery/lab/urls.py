@@ -1,11 +1,13 @@
 from django.urls import path
 
-from . import compare_views, downloads, edit_views, export_views, load_views, name_views, table_views, views
+from . import compare_views, downloads, edit_views, export_views, load_views, making, name_views, table_views, views
 
 urlpatterns = [
     path("", views.samples, name="samples"),
     path("vial/<int:number>/", views.vial, name="samples_vial"),
     path("download/", export_views.samples_table, name="samples_table"),
+    path("download/line/", making.samples_table_line, name="samples_table_line"),
+    path("download/made/", export_views.samples_table_made, name="samples_table_made"),
     path("of/", views.samples_of, name="samples_of"),
     path("record/<int:number>/", views.record, name="samples_record"),
     path("add/", edit_views.samples_add_vial, name="samples_add_vial"),
