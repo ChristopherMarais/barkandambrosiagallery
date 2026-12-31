@@ -2620,7 +2620,11 @@ def _render_taxonomy_browser(request, *, edit_mode=False):
     tree data in parallel from /taxonomy/overview/ and /taxonomy/tree-data/.
     """
     has_taxa, facts_loaded = taxonomy_cache.get_browser_shell_flags()
+    from .models import Taxon
+    asked = request.GET.get("species", "").strip()   # a link to one species
     return render(request, 'beetles/taxonomy_browser.html', {
+        # its name, or the heading says "Loading" until the whole tree is there
+        'asked_species_name': asked and Taxon.objects.filter(valid_species_id=asked).values_list("scientific_name", flat=True).first() or "",
         'has_taxa': has_taxa,
         'facts_loaded': facts_loaded,   # the empty panel says what will appear in it
         'edit_mode': edit_mode,
