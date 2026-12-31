@@ -201,6 +201,12 @@ class WhereToReviewTests(CoverageCase):
         self.check(page.context["multi_url"], "bulk_validate", sort="most_useful")
         self.check(page.context["annotate_url"], "tool_annotate", ordering="most_useful")
 
+    def test_a_genus_with_an_image_that_is_ready(self):
+        self.beetle(self.betus, aspect="dorsal")
+        review_order.refresh()
+        _, _, genus = self.links(areas.BULK_VALIDATE, areas.BOXES)
+        self.check(genus, "bulk_validate", genus="Betus", sort="most_useful")
+
     def test_an_image_that_got_another_name_today_is_not_behind_the_link(self):
         self.beetle(self.duo)     # not ready
         Beetles.objects.filter(pk=self.ready.pk).update(taxon=self.unus)

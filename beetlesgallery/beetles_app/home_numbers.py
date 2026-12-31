@@ -1,61 +1,39 @@
 """
 The numbers on the home page: images, genera, species, cited records and scientific sources.
 
-Counting them takes a second, and far longer when the server is busy. They used to be counted while a visitor waited:
-every ten minutes, and after every change of the facts, which each answer in Fact Check is too. Now only the very first
-visitor waits. Everybody after that gets the last numbers at once, and the background worker counts again.
+They used to be counted while a visitor waited: every ten minutes, and after every change of the facts, which each answer
+in Fact Check is too. Now only the very first visitor waits (last_numbers.py).
 """
-import logging
-
 from django.core.cache import cache
 from django.db.models import Exists, OuterRef
 
-from . import knowledge, taxonomy_cache
+from . import knowledge, last_numbers, taxonomy_cache
 from .models import Beetles, ImageAsset, KnowledgeEdit, KnowledgeEvidence, KnowledgeFact
-
-logger = logging.getLogger(__name__)
 
 FRESH = taxonomy_cache.LANDING_STATS_CACHE_KEY    # taken away by every change of the facts (bump_facts_version)
 LAST = "landing:stats:last:v1"                    # stays, to be shown while a worker counts again
 ASKED = "landing:stats:asked:v1"
 FRESH_SECONDS = 10 * 60
-LAST_SECONDS = 7 * 24 * 60 * 60
-ASKED_SECONDS = 60                                # the worker counts once a minute at most
 
 
 def numbers():
     """The numbers to show now."""
+    from .tasks import count_home_numbers_task
+
     fresh = cache.get(FRESH)
     if fresh is not None:
         return fresh
     last = cache.get(LAST)
-    if last is not None and count_later():
+    if last is not None and last_numbers.count_later(count_home_numbers_task, ASKED):
         return last
     return count_again()
-
-
-def count_later():
-    """Let the worker count again. False where there is no worker, as when developing, or it can't be reached."""
-    from .tasks import count_home_numbers_task
-
-    if not taxonomy_cache._warm_enabled():
-        return False
-    if not cache.add(ASKED, 1, ASKED_SECONDS):
-        return True
-    try:
-        count_home_numbers_task.apply_async(retry=False)
-    except Exception:
-        logger.warning("Could not queue count_home_numbers_task", exc_info=True)
-        cache.delete(ASKED)
-        return False
-    return True
 
 
 def count_again():
     """Count, and keep what was found."""
     found = count()
     cache.set(FRESH, found, FRESH_SECONDS)
-    cache.set(LAST, found, LAST_SECONDS)
+    cache.set(LAST, found, last_numbers.LAST_SECONDS)
     return found
 
 

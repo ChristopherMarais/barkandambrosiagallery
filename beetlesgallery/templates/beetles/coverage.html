@@ -36,7 +36,7 @@
           </div>
           <div>
             <dt>When it changes</dt>
-            <dd>The order is worked out every night. The counts on this page are at most 10 minutes old. The order never names or validates a beetle.</dd>
+            <dd>The order is worked out every night. The counts are at most 10 minutes old, or the page says when they were made. The order never names or validates a beetle.</dd>
           </div>
         </dl>
       </div>
@@ -70,6 +70,9 @@
         {% endfor %}
       </tbody>
     </table>
+    {% if counting_again %}
+    <p class="px-3 sm:px-4 py-2.5 border-t border-gray-100 text-xs text-gray-500" data-testid="coverage-counting">Counted {{ counted_at|date:"j M Y H:i" }}. New numbers are on their way: <a href="{{ request.path }}" class="underline hover:text-gray-900 hit-area">reload</a> in a minute.</p>
+    {% endif %}
   </div>
 
   <div data-testid="coverage-next">

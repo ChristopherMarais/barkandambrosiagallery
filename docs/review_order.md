@@ -75,8 +75,12 @@ the day:
 
 ## The counts on Coverage
 
-They go by the names people gave, not by IBBI-AI's, and are at most 10 minutes old. An image or a specimen counts once in each
-group, also when two species of the genus are on it.
+They go by the names people gave, not by IBBI-AI's. An image or a specimen counts once in each group, also when two species of the
+genus are on it.
+
+They are counted every night with the order, and again when somebody opens the page and they are more than 10 minutes old. Nobody
+waits for that: the page shows the last ones with their time, and the background worker counts (`last_numbers.py`, as for the home
+page).
 
 ## In the game
 
