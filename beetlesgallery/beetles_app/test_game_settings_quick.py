@@ -11,8 +11,8 @@ from django.core.paginator import Paginator
 from django.test import override_settings
 from django.urls import reverse
 
-from beetlesgallery.beetles_app import game, game_trust, orient_applied
-from beetlesgallery.beetles_app.models import Beetles, GameAnswer, GamePreference, GameRound, OrientReview
+from beetlesgallery.beetles_app import game, game_applied, game_trust, game_views, orient_applied
+from beetlesgallery.beetles_app.models import Beetles, GameAnswer, GamePreference, GameRound, LabelReview, OrientReview
 from beetlesgallery.beetles_app.test_game import TrustCase
 
 
@@ -134,19 +134,27 @@ class SameProposalsTests(ProposalsCase):
         order = list(self.all_the_same(size=4))
         self.assertEqual(order, sorted(order, key=lambda pk: (-(1 + [b.id for b in beetles].index(pk) % 3), str(pk))))
 
-    def test_a_tap_that_counts_as_much_as_a_name(self):
-        """Then an expert's tap makes a proposal trusted if they named any beetle, one on another page too."""
-        expert, tapper = self.players[:2]
+    def test_a_tap_never_makes_an_expert_s_verdict(self):
+        """Also when it is set to count as much as a name: the Scoring page says never."""
+        expert = self.players[0]
         self.make_expert(expert)
-        self.make_expert(tapper)
-        tapped, never_named, named = [self.open() for _ in range(3)]
+        tapped, named = self.open(), self.open()
         self.tapped(expert, [tapped])
-        self.tapped(tapper, [never_named])
         self.label(expert, named, self.t_affinis)
-        for weight, trusted in ((1.0, ["genus", "", "species"]), (0.8, ["", "", "species"])):
+        for weight in (1.0, 0.8):
             with override_settings(GAME_SELECT_TAP_WEIGHT=weight):
                 found = self.all_the_same(size=1)
-            self.assertEqual([found[b.id]["trusted_rank"] for b in (tapped, never_named, named)], trusted)
+            self.assertEqual([found[b.id]["trusted_rank"] for b in (tapped, named)], ["", "species"])
+
+    def test_taps_that_count_for_nothing(self):
+        """The Scoring page allows 0. A beetle with taps only then has no proposal; the page failed on it before."""
+        tapped, both = self.open(), self.open()
+        self.tapped(self.players[0], [tapped, both])
+        self.label(self.players[1], both, self.t_affinis)
+        with override_settings(GAME_SELECT_TAP_WEIGHT=0):
+            found = self.all_the_same()
+        self.assertEqual({k: v["answers"] for k, v in found.items()}, {both.id: 1})
+        self.assertEqual(found[both.id]["ranks"]["genus"]["support"], 1)
 
     def test_many_answers_of_every_kind(self):
         dice, taxa = random.Random(7), (self.t_affinis, self.t_ferr, self.t_xylo, self.t_ambro, self.t_plat)
@@ -166,7 +174,8 @@ class SameProposalsTests(ProposalsCase):
         found = self.all_the_same(size=7).values()
         ranks = [vote for entry in found for vote in entry["ranks"].values() if vote]
         self.assertTrue(any(vote["ruled_out"] for vote in ranks) and any(vote["trusted"] for vote in ranks))   # it is a mix
-        for changed in ({"GAME_NOT_MIN_PLAYERS": 1}, {"GAME_SELECT_TAP_WEIGHT": 1.0}, {"GAME_TRUST_MIN_VOTES": 2}):
+        for changed in ({"GAME_NOT_MIN_PLAYERS": 1}, {"GAME_SELECT_TAP_WEIGHT": 1.0}, {"GAME_SELECT_TAP_WEIGHT": 0},
+                        {"GAME_TRUST_MIN_VOTES": 2}):
             with override_settings(**changed):
                 self.all_the_same(voters={p.id for p in self.players[1:5]}, size=7)
 
@@ -212,13 +221,30 @@ class SettingsPageTests(ProposalsCase):
             self.assertEqual(*table)
 
 
-class AppliedAspectsTests(TrustCase):
-    def test_beetles_whose_newest_review_applied_an_aspect(self):
-        yes, no = OrientReview.Decision.ACCEPTED, OrientReview.Decision.DISMISSED
-        for decisions, shown in (((yes,), True), ((no,), False), ((yes, no), False), ((no, yes), True), ((yes, yes), True), ((), False)):
-            beetle = self.roi(validated=False)
-            for decision in decisions:
-                OrientReview.objects.create(roi=beetle, decision=decision, aspect="dorsal")
-            self.assertEqual(list(orient_applied.applied_rois()), [beetle] * shown, decisions)
-            Beetles.objects.filter(id=beetle.id).update(is_deleted=True)   # and then it is not among them
-            self.assertFalse(orient_applied.applied_rois().exists())
+class AppliedTests(TrustCase):
+    """What the game wrote on beetles: aspects (Game settings) and names (Annotate's filter). The newest review decides."""
+
+    def test_only_a_newest_review_that_applied_it(self):
+        aspects = (OrientReview, {"aspect": "dorsal"}, lambda: [review.roi for review in orient_applied.newest_applied()])
+        for model, fields, applied in (aspects, (LabelReview, {}, lambda: list(game_applied.applied_rois()))):
+            yes, no = model.Decision.ACCEPTED, model.Decision.DISMISSED
+            for decisions, shown in (((yes,), True), ((no,), False), ((yes, no), False), ((no, yes), True), ((yes, yes), True), ((), False)):
+                with self.subTest(model=model.__name__, decisions=decisions):
+                    beetle = self.roi(validated=False)
+                    for decision in decisions:
+                        model.objects.create(roi=beetle, decision=decision, **fields)
+                    self.assertEqual(applied(), [beetle] * shown)
+                    Beetles.objects.filter(id=beetle.id).update(is_deleted=True)   # and then it is not among them
+                    self.assertEqual(applied(), [])
+
+    @mock.patch.object(game_views, "APPLIED_SHOWN", 3)
+    def test_the_page_shows_the_newest_aspects_and_counts_all(self):
+        reviews = [OrientReview.objects.create(roi=self.roi(validated=False), decision=OrientReview.Decision.ACCEPTED, aspect="dorsal")
+                   for _ in range(5)]
+        self.client.force_login(self.superuser)
+        page = self.client.get(reverse("game_settings"))
+        self.assertEqual([row["roi"] for row in page.context["orient_applied_rows"]], [review.roi for review in reversed(reviews[2:])])
+        self.assertEqual(page.context["orient_applied_total"], 5)
+        self.assertContains(page, "Applied aspects: the newest 3</h4>")
+        with mock.patch.object(game_views, "APPLIED_SHOWN", 5):
+            self.assertContains(self.client.get(reverse("game_settings")), "Applied aspects</h4>")

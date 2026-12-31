@@ -2826,8 +2826,7 @@ def _review_context(request):
             "proven": entry["proven"],
         })
     orient_proposals_list.sort(key=lambda e: (-e["answers"], -e["support"], str(e["roi"].id)))
-    applied_ids = list(orient_applied.applied_rois().values_list("id", flat=True)[:50])
-    applied_map = orient_applied.applied_for(applied_ids)
+    applied = orient_applied.newest_applied()
     orient_applied_rows = [
         {
             "roi": rev.roi,
@@ -2843,7 +2842,7 @@ def _review_context(request):
                 == orient_game_rules.canonical_orientation(rev.aspect)
             ),
         }
-        for rev in sorted(applied_map.values(), key=lambda r: r.reviewed_at, reverse=True)
+        for rev in applied[:APPLIED_SHOWN]
     ]
 
     return {
@@ -2855,7 +2854,7 @@ def _review_context(request):
         "consensus_total": len(entries),
         "orient_proposals": page(orient_proposals_list, "orient_page"),
         "orient_proposals_total": len(orient_proposals_list),
-        "orient_applied_rows": orient_applied_rows,
+        "orient_applied_rows": orient_applied_rows, "orient_applied_total": applied.count(),
         "only_trusted": only_trusted,
         "rounds": GameRound.objects.count(),
         "answers": GameAnswer.objects.count(),
@@ -2868,6 +2867,7 @@ def _review_context(request):
 
 
 REVIEW_PER_PAGE = 25
+APPLIED_SHOWN = 50   # of the aspects the game applied, the newest
 
 
 def _pct(value):

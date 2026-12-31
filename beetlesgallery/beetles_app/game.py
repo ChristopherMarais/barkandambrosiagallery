@@ -2083,6 +2083,9 @@ def tap_votes(roi_ids=None, voters=None):
     found (#489, #540), down to the grid's rank (e.g. tribe Xyleborini and genus Xyleborus). Each counts tap_weight()
     of a name. A photo the player flagged says nothing.
     """
+    weight = tap_weight()
+    if not weight:   # set to 0 on the Scoring page: taps say nothing
+        return []
     # every odd one found: the one pick was the odd one (answers from before #540), or every pick was right
     all_found = Q()
     for r in RANKS:
@@ -2115,7 +2118,6 @@ def tap_votes(roi_ids=None, voters=None):
     open_ids = {str(i) for i in Beetles.objects.filter(
         id__in={r for r, _, _ in rows}, bbox_is_validated=False, is_deleted=False,
     ).values_list("id", flat=True)}
-    weight = tap_weight()
     return [(uuid.UUID(r), pid, Vote(labels, weight)) for r, pid, labels in rows if r in open_ids]
 
 
@@ -2285,7 +2287,7 @@ def consensus(limit=None, roi_ids=None, voters=None, taps=None):
                 "against": n_against[key],
                 "ruled_out": sorted(display[k] for k in out),
             }
-        verdict = trust.verdict([(p, l) for p, l in entry["votes"] if getattr(l, "weight", 1.0) == 1.0], ranks)
+        verdict = trust.verdict([(p, l) for p, l in entry["votes"] if not isinstance(l, Vote)], ranks)   # names, never taps
         for r in RANKS:
             if ranks[r]:
                 ranks[r].update(verdict["ranks"][r])
@@ -2321,8 +2323,6 @@ class ConsensusPages:
         return len(self.roi_ids)
 
     def __getitem__(self, page):
-        if tap_weight() == 1:   # an expert's taps then count as names, if they named any beetle: that takes all of them
-            return consensus(voters=self.voters)[page]
         ids = set(self.roi_ids[page])
         return consensus(roi_ids=ids, voters=self.voters, taps=[tap for tap in self.taps if tap[0] in ids])
 
