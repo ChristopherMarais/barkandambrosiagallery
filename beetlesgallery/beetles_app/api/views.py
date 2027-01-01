@@ -9,6 +9,7 @@ import uuid
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import FileResponse
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 from beetlesgallery.beetles_app.models import (
     ImageAsset,
@@ -360,7 +361,8 @@ class BeetlesViewSet(viewsets.ModelViewSet):
 
         image_asset_id = self.request.query_params.get('image_asset')
         if image_asset_id:
-            queryset = queryset.filter(image_asset_id=image_asset_id)
+            # As they were drawn. Without an order the box that was changed last came last, and "box 1" was another one each time.
+            queryset = queryset.filter(image_asset_id=image_asset_id).order_by(F('bbox_created_at').asc(nulls_first=True), 'id')
 
         has_bbox = self.request.query_params.get('has_bbox')
         if has_bbox == 'true':

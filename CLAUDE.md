@@ -64,6 +64,8 @@ End every task with a checklist report: one line per step, done or not needed an
 - Tests that open a page use `PageBehaviourCase` (`beetles_app/testing.py`): CI does not run `collectstatic`.
 - Tests share one locmem cache: clear it in a test that reads cached Image Browser counts or filters, or it may see another test's.
 - Django writes invalid SQL for `OpClass` on an expression in a `GinIndex`: write such indexes as `RunSQL` (migration 0058).
+- Annotate opens the next image before the server has answered. A change belongs to `shownImageId()`, read before the first wait, and is
+  sent with `sendInTurn` (`test_annotate_saves.py`; such tests run a page's own functions in Node).
 - Files are stored with LF in git and checked out with CRLF on Windows (`core.autocrlf`); keep a file's line endings when editing it
   (`sed -i` in Git Bash turns CRLF into LF).
 - The species list has rows that are no species or no genus: "Ips sp. undetermined", and "Ipini sp. undetermined" with the tribe in

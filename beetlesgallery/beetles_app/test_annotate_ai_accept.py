@@ -107,5 +107,5 @@ class AcceptAiSuggestionTests(PageBehaviourCase):
         self.assertIn("onclick=\"acceptAiSuggestion(${idx}, ${n})\"", block)
         handler = section(page, "async function acceptAiSuggestion(idx, n)", "\n}\n")
         self.assertIn("/accept-ai-suggestion/", handler)
-        self.assertIn("state.bboxes[idx] = data;", handler)   # the ROI is refreshed from the answer
+        self.assertIn("if (!putBox(data)) return;", handler)   # the ROI is refreshed from the answer
         self.assertIn("await loadGameProposals(state.selectedImageId);", handler)
