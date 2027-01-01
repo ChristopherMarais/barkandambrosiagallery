@@ -2366,7 +2366,7 @@ def answer(player, row_id, pick, text="", seconds=None):
         row = next((one for one in rows if one.pk == row_id and one.player_id == player.pk), None)
         if row is None:
             raise Gone()
-        if row.choice:
+        if row.choice in JUDGED:   # not a skip: it can be saved late, when the player has the statement back
             return row, False
         note = " ".join(str(text).replace("\x00", "").split())[:LONGEST_NOTE]
         update_fields = ["choice", "paid", "text", "flag", "answered_at", "seconds"]

@@ -224,7 +224,7 @@
     <button type="button" class="access-stat-card" data-access-jump="switches" data-testid="overview-card-switches">
       <span class="text-xs font-semibold uppercase tracking-wide text-gray-500">Site defaults</span>
       <span class="text-xl font-bold text-gray-900">{{ stats.switches_total|digit_groups }} <span class="text-sm font-medium text-gray-500">switches</span></span>
-      <span class="text-xs text-gray-500">{{ stats.switches_visitors|digit_groups }} public &middot; {{ stats.switches_accounts|digit_groups }} accounts &middot; {{ stats.switches_ticked|digit_groups }} restricted</span>
+      <span class="text-xs text-gray-500">{{ stats.switches_visitors|digit_groups }} public &middot; {{ stats.switches_accounts|digit_groups }} account{{ stats.switches_accounts|pluralize }} &middot; {{ stats.switches_ticked|digit_groups }} restricted</span>
     </button>
     <button type="button" class="access-stat-card" data-access-jump="who" data-testid="overview-card-who">
       <span class="text-xs font-semibold uppercase tracking-wide text-gray-500">People</span>
@@ -366,7 +366,7 @@
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
             {% if sec.visitors_count %}<span class="access-pill access-pill--visitors">{{ sec.visitors_count }} public</span>{% endif %}
-            {% if sec.accounts_count %}<span class="access-pill access-pill--accounts">{{ sec.accounts_count }} accounts</span>{% endif %}
+            {% if sec.accounts_count %}<span class="access-pill access-pill--accounts">{{ sec.accounts_count }} account{{ sec.accounts_count|pluralize }}</span>{% endif %}
             {% if sec.ticked_count %}<span class="access-pill access-pill--ticked">{{ sec.ticked_count }} restricted</span>{% endif %}
             {% if sec.override_count %}<span class="access-pill access-pill--muted">{{ sec.override_count }} override{{ sec.override_count|pluralize }}</span>{% endif %}
             <i class="fi fi-rr-angle-small-down access-section-chevron text-base ml-1" aria-hidden="true"></i>

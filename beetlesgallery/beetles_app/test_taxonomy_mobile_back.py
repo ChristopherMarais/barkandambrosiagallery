@@ -68,7 +68,7 @@ class TaxonomyMobileBackTests(PageBehaviourCase):
     def test_closing_returns_to_the_tapped_species(self):
         page = self.page()
         self.assertIn('rootEl.querySelector(".tree-species-btn--active")', page)
-        self.assertIn('active.scrollIntoView({ block: "center" })', page)
+        self.assertIn("showInTree(active);", page)
 
     def test_only_phones_open_the_full_screen_page(self):
         page = self.page()

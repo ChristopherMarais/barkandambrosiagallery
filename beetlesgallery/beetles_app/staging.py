@@ -2,8 +2,10 @@
 The staging site: a copy of the site that runs `main` next to production, on its own database, so changes can be
 tried on the server before a release (docs/staging.md). Everything here does nothing unless settings.STAGING is on.
 
-* Only one account can sign in: the shared staging account (stagedtesting / gallerystaging by default). Every page
-  but the sign-in page asks for it, so the site is closed to everyone else and to search engines.
+* Only one account can sign in: the shared staging account (STAGING_ACCOUNT). Every page but the sign-in page asks for it,
+  so the site is closed to everyone else and to search engines.
+* The owner chooses its password, which stands nowhere in this repository: everybody can read that. The lab's samples, which
+  are not public, may only be here when it is such a password (is_public).
 * Every page says it is the staging site, and no email leaves it.
 """
 from django.conf import settings
@@ -13,6 +15,13 @@ from django.http import HttpResponse
 from django.urls import reverse
 
 ROBOTS = "User-agent: *\nDisallow: /\n"
+LONG_ENOUGH = 16                    # letters in a password that nobody guesses. The one that used to stand in the code has fewer
+MADE_UP_SAMPLES = "made-up samples"   # what the files are called that made_up_samples loads
+
+
+def is_public():
+    """Is this a staging site that anybody may get into, because its password is short or was written where everybody can read it?"""
+    return settings.STAGING and len(settings.STAGING_PASSWORD) < LONG_ENOUGH
 
 
 class StagingGateMiddleware:
@@ -38,5 +47,5 @@ class StagingGateMiddleware:
 
 
 def context(request):
-    """Template context processor: {{ staging }} is True on the staging site."""
-    return {"staging": getattr(settings, "STAGING", False)}
+    """Template context processor: {{ staging }} is True on the staging site, {{ staging_is_public }} when anybody may get into it."""
+    return {"staging": getattr(settings, "STAGING", False), "staging_is_public": is_public()}

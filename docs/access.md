@@ -44,7 +44,7 @@ until one presses a button (migration `lab/0004`). A new site starts with all su
 - It is one row of `AccessDefault`, `samples_superusers`: the id of the one superuser, or 0 for none. No row means all of them.
 - It is no secret and no lock: every superuser can open this page and press "Only me". The log says who did.
 - People who were given a switch of Samples have it in any case.
-- On staging `made_up_samples` opens it after every update.
+- On staging it is open for the shared account after every update (`staging_prepare`).
 
 ## The list
 

@@ -59,13 +59,20 @@ End every task with a checklist report: one line per step, done or not needed an
   `docker compose -p bagtest -f docker-compose.yml run --rm web pixi run python manage.py test --noinput <modules>`,
   then `docker compose -p bagtest -f docker-compose.yml down -v`.
 - `manage.py test --parallel` can crash with "cannot pickle 'traceback' object" when a subTest fails; re-run without it to see the failure.
+- What a player's request needs from the whole collection is never counted in it: it uses the last result, and the worker counts again
+  (`game_count_later.count_later`).
 - After changing a template, script or stylesheet, also run every test that reads the site's files as a whole
   (`grep -rlE 'rglob\(|\.glob\(' beetlesgallery --include='test_*.py'`): they hold rules that a page's own tests do not know.
 - Tests that open a page use `PageBehaviourCase` (`beetles_app/testing.py`): CI does not run `collectstatic`.
 - Tests share one locmem cache: clear it in a test that reads cached Image Browser counts or filters, or it may see another test's.
+- The stored pages of the Taxonomy section (`taxonomy_cache.py`): an answer or a pin throws them away only when a page shows it
+  (`people_said_something`); the search and the home page's numbers go only when the facts themselves change. One job at a time makes the
+  pages again, in parts, once nothing changed for a minute (`warm_in_background`): never queue such a job at every change.
 - Django writes invalid SQL for `OpClass` on an expression in a `GinIndex`: write such indexes as `RunSQL` (migration 0058).
 - Files are stored with LF in git and checked out with CRLF on Windows (`core.autocrlf`); keep a file's line endings when editing it
   (`sed -i` in Git Bash turns CRLF into LF).
+- One trip between Cloudflare and the server takes 0.13 s: `--keep-alive 20` keeps connections open and `CompressPagesMiddleware` sends
+  pages compressed (`docs/production_setup.md`). Count the trips of a new page or game before the milliseconds of its code.
 - The species list has rows that are no species or no genus: "Ips sp. undetermined", and "Ipini sp. undetermined" with the tribe in
   the column of the genus. Before counting species or genera, use `review_order.name_of` (or `game_taxa.is_placeholder_genus`).
 - "Most useful first" (`beetles_app/review_order.py`, `docs/review_order.md`) is worked out every night, at the end of
@@ -74,18 +81,22 @@ End every task with a checklist report: one line per step, done or not needed an
 - The site has sections (Images, Taxonomy, AI, the game, Account), each with its pages as tabs. One list drives the
   menus, the phone's title bar, the tab strip and the home buttons: `beetles_app/site_sections.py`. Adding a page to
   a section is one `Tab(...)` entry there, whose `allowed` must repeat the view's own access rule.
+- gunicorn replaces each web process after about every 2,000 requests, and no visitor may notice: `wsgi.py` loads every page's code first,
+  and gunicorn stays at 27.0.1 or newer (older ones lose a visit each time; `test_first_visitor.py`).
 - Every new page, tab or action needs an access switch: one `Switch(...)` line in `beetles_app/areas.py`, checked in
   the view with `@area_required(key)` or `has_area(user, key)` (never only by hiding a link). Superusers set who has
   it on Account -> Access. `test_access_golden.py` fails for an address that is not in its table; `docs/access.md`
   says how to record it again and what the rule is.
-- The lab's sample database (#898) is not public: every table of it starts with `lab_`, and staging never gets those rows
-  (`scripts/staging_refresh.sh` and `staging_prepare`; `test_lab_staging_guard.py`). No other table may start with `lab_`.
+- The lab's sample database (#898) is not public: every table of it starts with `lab_`, and staging never copies those rows from the
+  live site (`scripts/staging_refresh.sh`). It keeps a copy that the owner loaded there only while its password is not public
+  (`staging.is_public`, `staging_prepare`; `test_lab_staging_guard.py`). No other table may start with `lab_`.
+- The password of staging stands nowhere in this repository: it is a GitHub secret (`docs/staging.md`).
 - In Samples (`lab`) a view that sends samples as a file calls `downloads.write_down` first, and a table with an account has `TheirName`
   beside it: the name stays when the account is deleted.
 - The database refuses to change or delete what was written down about samples (`lab_update`, `lab_download`, `lab_historicalname`, a saved
   `lab_load`; `lab` migration 0006). A test that has to do it uses `locking.unlocked()`.
-- Every answer in Fact Check throws away what is stored under the version of the facts (`bump_facts_version`). A page that counts over the
-  whole database shows its last numbers and lets the worker count again, as the home page does (`beetles_app/home_numbers.py`).
+- An answer in Fact Check can throw away what is stored under the version of the facts (`bump_facts_version`). A page that counts over the
+  whole database shows its last numbers and lets the worker count again, as the home page and Coverage do (`beetles_app/last_numbers.py`).
 - GitHub's merge button knows only one common starting point. When pull requests that contain each other are merged one by one, it shows
   conflicts that git does not see: merge `main` into the branch and push, or put them into one branch made from `main`.
 - The species of an image (`Beetles.taxon`) is a Taxon's pk, but that of a lab sample (`Identification.taxon`) is its species ID

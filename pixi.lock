@@ -27,7 +27,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/brotli-python-1.2.0-py311h66f275b_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/bzip2-1.0.8-hda65f42_8.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/cyrus-sasl-2.1.28-hd9c7081_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-64/gunicorn-23.0.0-py311h38be061_3.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/gunicorn-27.0.1-py311h38be061_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/icu-75.1-he02047a_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/keyutils-1.6.3-hb9d3cd8_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/krb5-1.21.3-h659f571_0.conda
@@ -178,7 +178,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/brotli-python-1.2.0-py311h14a79a7_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/bzip2-1.0.8-h4777abc_8.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/cyrus-sasl-2.1.28-h6c5dea3_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/gunicorn-26.2.0-py311hec3470c_1.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/gunicorn-27.0.1-py311hfecb2dc_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/icu-75.1-hf9b3779_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/keyutils-1.6.3-h86ecc28_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/krb5-1.21.3-h50a48e9_0.conda
@@ -416,9 +416,9 @@ packages:
   purls: []
   size: 209774
   timestamp: 1750239039316
-- conda: https://conda.anaconda.org/conda-forge/linux-64/gunicorn-23.0.0-py311h38be061_3.conda
-  sha256: 7680412f0437d40831ab80cfb8d05c3a42a5ddc25efafb63681b729e51f5e4ce
-  md5: 64b0d46e450e7de6242f11c0b1147440
+- conda: https://conda.anaconda.org/conda-forge/linux-64/gunicorn-27.0.1-py311h38be061_0.conda
+  sha256: 44748e6670eede9c6448035476a829539b870f65d3cb47128b9002799cf32d5f
+  md5: 826522b43041ef31ad0f4863743bfeac
   depends:
   - packaging
   - python >=3.11,<3.12.0a0
@@ -428,8 +428,9 @@ packages:
   license_family: MIT
   purls:
   - pkg:pypi/gunicorn?source=hash-mapping
-  size: 187291
-  timestamp: 1762506579170
+  run_exports: {}
+  size: 504661
+  timestamp: 1794566746233
 - conda: https://conda.anaconda.org/conda-forge/linux-64/icu-75.1-he02047a_0.conda
   sha256: 71e750d509f5fa3421087ba88ef9a7b9be11c53174af3aa4d06aff4c18b38e8e
   md5: 8b189310083baabfb622af68fd9d3ae3
@@ -1318,13 +1319,12 @@ packages:
   purls: []
   size: 227295
   timestamp: 1750239141751
-- conda: https://conda.anaconda.org/conda-forge/linux-aarch64/gunicorn-26.2.0-py311hec3470c_1.conda
-  sha256: 1abc9d1d195ba85b36848f306a989d202869338effb812ba006d634f31878003
-  md5: ae07eeee3c6e8df6a06535d5cceb1054
+- conda: https://conda.anaconda.org/conda-forge/linux-aarch64/gunicorn-27.0.1-py311hfecb2dc_0.conda
+  sha256: cff3f0ebeef7dfaea4bb954206a35e974b1ed53d8b3857b021e1dc2475cd4e59
+  md5: 813276b6183754dcdb59356b79db1703
   depends:
   - packaging
   - python >=3.11,<3.12.0a0
-  - python >=3.11,<3.12.0a0 *_cpython
   - python_abi 3.11.* *_cp311
   - setuptools >=3.0
   license: MIT
@@ -1332,8 +1332,8 @@ packages:
   purls:
   - pkg:pypi/gunicorn?source=hash-mapping
   run_exports: {}
-  size: 447763
-  timestamp: 1788522761605
+  size: 504595
+  timestamp: 1794566717612
 - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/icu-75.1-hf9b3779_0.conda
   sha256: 813298f2e54ef087dbfc9cc2e56e08ded41de65cff34c639cc8ba4e27e4540c9
   md5: 268203e8b983fddb6412b36f2024e75c
@@ -1958,7 +1958,7 @@ packages:
   - libtiff >=4.7.2,<4.8.0a0
   license: HPND
   purls:
-  - pkg:pypi/pillow?source=compressed-mapping
+  - pkg:pypi/pillow?source=hash-mapping
   run_exports: {}
   size: 1033067
   timestamp: 1789122640466
@@ -2212,7 +2212,7 @@ packages:
   license: BSD-3-Clause
   license_family: BSD
   purls:
-  - pkg:pypi/click?source=compressed-mapping
+  - pkg:pypi/click?source=hash-mapping
   run_exports: {}
   size: 112341
   timestamp: 1788802215348
@@ -2631,7 +2631,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/setuptools?source=compressed-mapping
+  - pkg:pypi/setuptools?source=hash-mapping
   run_exports: {}
   size: 524488
   timestamp: 1786282924579

@@ -36,7 +36,7 @@ from .cells import (
     AT_ONCE, AT_THE_LAB, CLEAR, FEW, FIELD, GIVEN, HALVES, LABELS, LISTED, NO_EDIT, ONLY_TO_READ, RECORD, SPECIES, VIAL, WHEN,
     Cell, Remarks, Table, a_number, column_called, columns_of, is_of_the_lab, leads_to, no_value, now_in, says_the_same, table_of, texts_of)
 from .loading import Unusable
-from .models import Load, Name, Sample, Update, Vial
+from .models import Event, Load, Name, Sample, Update, Vial
 from .noticing import notice
 from .remembering import remembering
 from .table import COLUMNS
@@ -118,9 +118,9 @@ def _what_is_different(load):
                     different = _different(cells, samples)
                     about["read_only"].update(column for column in different if column in ONLY_TO_READ)
                     different = {column: text for column, text in different.items() if column not in ONLY_TO_READ}
-                    if not different:
+                    if not different and WHEN not in cells:
                         continue
-                    cells = {which: cells[which]} | different
+                    cells = {column: cells[column] for column in (which, WHEN) if column in cells} | different
                 kept.append([line, (when or start).isoformat(), cells])
     except (files.Unknown, sheets.Unreadable) as problem:
         raise Unusable(str(problem)) from problem
@@ -141,9 +141,11 @@ def _columns_of(headings):
 def _as_row(line, texts, headings, columns, about):
     """(Its line, when the table was downloaded, {a column: the text})"""
     cells = texts_of(line, texts, headings, columns, about["not_known"])
-    if (said := cells.pop(WHEN, "")) and not (when := _moment(said, timezone.get_current_timezone())):
-        raise Unusable(f"Row {line}: “{said[:50]}” in the column “{WHEN}” is not a day with a time. Write it like 2026-12-28 14:05.")
-    return line, when if said else None, cells
+    said = cells.pop(WHEN, "")
+    when = _moment(said, timezone.get_current_timezone())
+    if said and not when:
+        cells[WHEN] = said   # take() says that it is wrong
+    return line, when, cells
 
 
 @lru_cache(maxsize=100)   # it is the same in each row
@@ -272,6 +274,7 @@ class _Table(Table):
         self.whose = load.report["whose"]   # who made the table. Somebody else can save it
         self.again = {}   # {a record: what somebody else says that it is}
         self.corrected = 0   # names, of beetles that nobody has looked at again
+        self.lost = {}    # {the line of a row about nothing that is here: what it says}
         self.stays, self.older = Remarks(headings), Remarks(headings)
 
     def take(self, rows):
@@ -281,9 +284,12 @@ class _Table(Table):
             about = [*_about_these(some, self.load.by)]
             since = _Since(min(when for _, when, _ in some), [sample for samples, _ in about for sample in samples])
             for (line, when, cells), (samples, wrong) in zip(some, about):
+                if WHEN in cells:   # else what others did since would be gone without a word
+                    self.errors.add(Cell(line, WHEN, cells[WHEN]), "This is not a day with a time. Write it like 2026-12-28 14:05.")
                 if not samples:
                     which = RECORD if RECORD in cells else VIAL
-                    self.errors.add(Cell(line, which, cells.get(which, ""), None), wrong)
+                    self.errors.add(Cell(line, which, cells.get(which, "")), wrong)
+                    self.lost[line] = cells
                 for column, text in _different(cells, samples).items() if samples else ():
                     self._take(Cell(line, column, text, samples[0].pk), samples, since, when)
 
@@ -320,6 +326,22 @@ class _Table(Table):
                 samples = {sample.pk: sample for sample in read(with_everything(records))}
                 for pk, (record, cells) in some.items():
                     look(pk, samples[record], cells)
+        self._look_at_the_lost()
+
+    def _look_at_the_lost(self):
+        """
+        What else is wrong in a row about nothing that is here, whatever it should be about: people want to know that at once too. Half of a place is
+        no mistake there, and nor are two names: what goes with them can be here.
+        """
+        blank = editing.new_in(Vial(event=Event()))
+        for line, said in self.lost.items():
+            cells = {column: Cell(line, column, text) for column, text in said.items() if text and column not in {VIAL, SPECIES, *NO_EDIT, *ONLY_TO_READ}
+                     and (column not in HALVES or all(map(said.get, HALVES)))}
+            for cell in [*cells.values()]:
+                if why := no_value(cell.text):
+                    self.errors.add(cells.pop(cell.column), why)
+            for table, look in ((Update.VIAL, self.look_at_vial), (Update.BEETLE, self.look_at_beetle)):
+                look(("row", line), blank, {column: cell for column, cell in cells.items() if table_of(column) == table})
 
     def _look_at_beetle(self, pk, sample, cells):
         if when := self.changes[Update.VIAL].get(sample.vial_id, {}).get("eventDate"):

@@ -49,7 +49,6 @@ def samples_data(request):
         **about, "samples": here["count"], "as_of": day(here["newest"]),
         "take_out": {which: samples.count() for which, samples in to_take_out(request.user).items()}, "can_go_back": editing.can_go_back(),
         "touched": old_site.touched(visible_samples(request.user, removed=True)).count(),
-        "staging": settings.STAGING,
     })
 
 
@@ -89,8 +88,9 @@ def take_file(request):
         return JsonResponse({"success": False, "error": f"The file must be under {limit // MB} MB."}, status=400)
     if file is None:
         return JsonResponse({"success": False, "error": "Choose a file first."}, status=400)
+    is_for_tables = not {"adds", "edits"}.isdisjoint(request.POST)   # the window where they chose it
     try:
-        kind, data = files.opened(file.read())
+        kind, data = files.opened(file.read(), files.A_TABLE if is_for_tables else files.WHAT_TO_CHOOSE)
         is_a_copy = kind in files.COPIES
         if not has_area(request.user, SAMPLES_LOAD if is_a_copy else SAMPLES_BULK):
             raise files.Unknown(NOT_THEIRS[is_a_copy])

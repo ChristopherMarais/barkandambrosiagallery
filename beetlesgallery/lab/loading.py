@@ -19,11 +19,11 @@ from collections import Counter
 from copy import copy
 from itertools import chain, islice
 
-from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import connection, transaction
 from django.utils import timezone
 
+from beetlesgallery.beetles_app import staging
 from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 
 from . import dump, files, locking
@@ -60,8 +60,8 @@ def receive(name, data, user, kind=files.SQLITE):
     A file with the lab's database, its name and what files.opened() says about it: keep what we need and put the check in the queue. Says
     Unusable when there is nothing to keep.
     """
-    if settings.STAGING:
-        raise PermissionDenied("The lab's samples never go to the staging site.")
+    if staging.is_public():
+        raise PermissionDenied("The lab's samples never go to a staging site that anybody may get into.")
     content, about_it = take(data, kind)
     with transaction.atomic():
         waiting = (Load.State.CHECKING, Load.State.CHECKED)

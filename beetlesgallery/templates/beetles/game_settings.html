@@ -189,7 +189,7 @@
   </details>
 
   <details class="group mb-8" data-testid="section" id="orientation" {% if request.GET.orient_page %}open{% endif %}>
-  <summary class="cursor-pointer list-none flex items-center gap-2 py-2 mb-2"><i class="fi fi-rr-angle-small-right group-open:rotate-90 transition-transform text-gray-400"></i><h3 class="inline text-lg font-semibold text-gray-900">Aspect proposals &amp; applied aspects <span class="text-sm font-normal text-gray-500">({{ orient_proposals_total|digit_groups }} pending, {{ orient_applied_rows|length|digit_groups }} applied)</span></h3></summary>
+  <summary class="cursor-pointer list-none flex items-center gap-2 py-2 mb-2"><i class="fi fi-rr-angle-small-right group-open:rotate-90 transition-transform text-gray-400"></i><h3 class="inline text-lg font-semibold text-gray-900">Aspect proposals &amp; applied aspects <span class="text-sm font-normal text-gray-500">({{ orient_proposals_total|digit_groups }} pending, {{ orient_applied_total|digit_groups }} applied)</span></h3></summary>
   <p class="text-xs text-gray-500 mb-3">
     Consensus aspects from the Aspect game. Pending proposals can be accepted or dismissed on the annotation page; applied aspects can be reverted here or on the annotation page.
   </p>
@@ -223,7 +223,7 @@
   </div>
   {% include "beetles/includes/pager.html" with page=orient_proposals param="orient_page" anchor="orientation" %}
 
-  <h4 class="text-xs font-semibold uppercase tracking-wider text-gray-500 mt-4 mb-2">Applied aspects</h4>
+  <h4 class="text-xs font-semibold uppercase tracking-wider text-gray-500 mt-4 mb-2">Applied aspects{% if orient_applied_total > orient_applied_rows|length %}: the newest {{ orient_applied_rows|length }}{% endif %}</h4>
   <div class="table-scroll border-t border-b border-gray-200" data-testid="orient-applied-table">
     <table class="w-full text-sm whitespace-nowrap">
       <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wider">

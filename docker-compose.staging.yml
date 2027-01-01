@@ -7,7 +7,8 @@ name: barkandambrosia-staging
 services:
   web:
     build: .
-    command: sh -c "pixi run gunicorn --workers 2"
+    # --keep-alive: as in docker-compose.prod.yml
+    command: sh -c "pixi run gunicorn --workers 2 --keep-alive 20"
     restart: always
     ports:
       - "8080:8000"

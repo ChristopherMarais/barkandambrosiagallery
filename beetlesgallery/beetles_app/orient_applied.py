@@ -18,18 +18,11 @@ AUTO_APPLY_REASON = "Aspect applied from Beetle Detective"
 REVERT_REASON = "Reverted an aspect applied from the game"
 
 
-def _latest_decision():
-    return Subquery(
-        OrientReview.objects.filter(roi=OuterRef("pk")).order_by("-reviewed_at").values("decision")[:1]
-    )
-
-
-def applied_rois():
-    """Beetles whose newest OrientReview applied an orientation (by a curator or automatically)."""
-    return Beetles.objects.annotate(orient_decision=_latest_decision()).filter(
-        orient_decision=OrientReview.Decision.ACCEPTED,
-        is_deleted=False,
-    )
+def newest_applied():
+    """The OrientReviews that applied an orientation (by a curator or automatically) and are the newest of their beetle."""
+    newest = OrientReview.objects.filter(roi=OuterRef("roi")).order_by("-reviewed_at").values("pk")[:1]
+    return (OrientReview.objects.filter(decision=OrientReview.Decision.ACCEPTED, roi__is_deleted=False, pk=Subquery(newest))
+            .select_related("reviewed_by", "roi").order_by("-reviewed_at"))
 
 
 def applied_for(roi_ids):

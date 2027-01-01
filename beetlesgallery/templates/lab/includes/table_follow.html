@@ -1,0 +1,35 @@
+{# The line about the table that the worker makes (making.py). It asks how far that is, and leaves the rest of the page alone: somebody works on it. #}
+{# When it got ready between two pages, this one asks once more as if it were not ready yet: then it downloads by itself here too. #}
+{% if table %}
+<div id="table-line" class="{{ space }}" role="status" data-ask="{% url 'samples_table_line' %}" data-state="{% if table.new and table.state == 'ready' %}making{% else %}{{ table.state }}{% endif %}" data-testid="table-line">{% include "lab/includes/table_line.html" %}</div>
+<script>
+  (function () {
+    const box = document.getElementById('table-line');
+    function follow() {
+      if (['making', 'waiting'].includes(box.dataset.state)) setTimeout(ask, 2000);
+    }
+    function ask() {
+      fetch(box.dataset.ask, { headers: { 'X-Silent-Loading': '1' }, cache: 'no-store' })
+        .then(function (answer) {
+          if (answer.redirected || answer.status === 403) return {};   // it is not for them any more
+          return answer.ok ? answer.json() : Promise.reject(new Error(answer.status));
+        })
+        .then(function (now) {
+          if ((now.state || '') !== box.dataset.state) {
+            box.dataset.state = now.state || '';   // none: they took it in another window
+            box.innerHTML = now.line || '';
+            if (now.state === 'ready') take(box.querySelector('a'));
+          }
+          follow();
+        })
+        .catch(function () { setTimeout(ask, 5000); });
+    }
+    function take(link) {
+      link.download = '';   // no way to another page: who is on one gets both, the page and the file
+      link.click();
+      link.removeAttribute('download');   // who clicks on it later has to see what the site says when there is no file any more
+    }
+    follow();
+  })();
+</script>
+{% endif %}

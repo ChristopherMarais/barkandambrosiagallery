@@ -16,9 +16,11 @@ from django.utils import timezone
 from beetlesgallery.beetles_app.models import Taxon as Species
 
 from . import links, shown
+from .darwin_core import country_code
 from .models import Event, Load, Sample, Update, days_in
 from .names import ALMOST
-from .written import meaning
+from .remembering import asked_once
+from .written import meaning, plain
 
 FILTERS = ("event", "place", "subfamily", "tribe", "genus", "species", "identification", "name", "country", "state", "collector", "host",
            "project", "protocol", "kept", "from", "until", "images", "private", "removed", "mine", "table")
@@ -43,6 +45,7 @@ SEARCHED = ("current__scientificName", "current__verbatimIdentification", "curre
             "current__identificationRemarks", "vial__event__fieldNotes")
 NAMES = SEARCHED[:3]
 IN_SHORT = re.compile(r"[^\W\d_]+\.")   # the "X." of "X. affinis"
+PARTS = {"england", "scotland", "wales", "northernireland"}   # of the United Kingdom. country_code() says it is all of it
 SORTS_FOR_INSIDERS = ("updated",)
 SORTS = {
     "newest": ("Newest vial", (F("vial__number").desc(nulls_last=True), "-id")),
@@ -81,7 +84,7 @@ def search(rows, text, private):
     """
     A number finds the vial and the record with that number ("vial 12" only the vial, "UFFE 12" only the record), and more of them
     all those. Otherwise every word has to be somewhere in the sample; in the lab notes only for who may read them. A year or a day
-    among the words ("georgia 2019", "georgia 7 Jun 2017") finds what was collected then.
+    among the words ("georgia 2019", "georgia 7 Jun 2017") finds what was collected then, and a country is found by all of its names.
     """
     if some := asked_numbers(text):
         kind, numbers = some
@@ -90,9 +93,11 @@ def search(rows, text, private):
     fields = (*SEARCHED, "vial__labNotes") if private else SEARCHED
 
     def somewhere(said):
-        return any_of(fields, icontains=said)
+        """Also as a part of a word, but not a country in short: "USA" is not in "musanus"."""
+        alone = {"iregex": rf"(?<!\w){re.escape(said)}(?!\w)"} if len(plain("", said)) < 4 and country_code(said) else {}
+        return any_of(fields, icontains=said, **alone)
 
-    words, wanted = text.split()[:MOST_WORDS], Q()
+    words, wanted = without_author(tuple(text.split()[:MOST_WORDS])), Q()
     while day := day_in(words):
         start, end, typed, meant = day
         found = somewhere(typed)   # a day can also stand in a note, the way it was typed
@@ -102,7 +107,10 @@ def search(rows, text, private):
             both = r"\W+".join(re.escape(word.strip(",;.")) for word in (words[start - 1], name[1]))
             found |= any_of(fields, iregex=both) & collected(name[2])
         words, wanted = words[:start] + words[end:], wanted & found
-    words = [word.strip(",;") for word in words]   # "Old Mill, Freedonia"
+    countries, words = countries_in([word.strip(",;") for word in words])   # "Old Mill, Freedonia"
+    for said, ways in zip(countries, every_way("country", *countries)):
+        for word in said.split():   # each by itself: as one condition the database looks for all of them, also where the first one is missing
+            wanted &= Q(vial__event__country__in=ways) | somewhere(word)
     for word, after in zip(words, (*words[1:], "")):
         in_short = IN_SHORT.fullmatch(word) and after.islower()
         wanted &= somewhere(word) | (any_of(NAMES, istartswith=word[:-1], icontains=f" {after}") if in_short else Q())
@@ -127,18 +135,57 @@ def collected(when):
     return Q(vial__event__first_day__lte=last, vial__event__last_day__gte=first, vial__event__eventDate__regex=f"^[^/]{{{exact}}}")
 
 
+def runs(words):
+    """All that can be read together in these words, the longest first: (where it starts, where it ends)."""
+    for length in range(len(words), 0, -1):
+        for start in range(len(words) - length + 1):
+            yield start, start + length
+
+
+@asked_once
+def without_author(words):
+    """
+    These words without who described a species, and when, behind its name: "Fictus minor (Nobody, 1900)", or only the first part of that, or the
+    year. Our species list says it, and hardly any sample does. Another year stays: that is when something was collected.
+    """
+    typed = tuple("" if word.casefold() == "and" else plain("", word) for word in words)   # "" for "&" too
+    there = Species.objects.filter(species__in={*typed[1:-1]} - {""}, scientific_name__gt="")   # asks nothing when there are two words
+    for name, author in there.values_list("scientific_name", "scientific_name_authority"):
+        genus, *its = name.casefold().split()
+        names = [(one, *rest) for one in (genus, genus[0]) for rest in (its, dict.fromkeys(its))]   # some are only there as "Fictus albus albus"
+        who = tuple(plain("", word) for word in (author or "").split())
+        parts = {who[:some] + year for some in range(len(who)) for year in ((), who[-1:])} - {()}   # "Nobody & Somebody", "Nobody, 1912", "1912"
+        said = {one + part: len(one) for one in names for part in parts}
+        for start, end in runs(typed):
+            if typed[start:end] in said:
+                return words[:start + said[typed[start:end]]] + words[end:]
+    return words
+
+
+def countries_in(words):
+    """
+    ([each name of a country in these words], [the other words]). The longest first: Papua New Guinea is not Guinea. A part of the United Kingdom
+    is a word like any other: who looks for Scotland does not want all of it.
+    """
+    for start, end in runs(words):
+        said = " ".join(words[start:end])
+        if country_code(said) and plain("", said) not in PARTS:
+            more, others = countries_in(words[:start] + words[end:])
+            return [said, *more], others
+    return [], words
+
+
 def day_in(words):
     """
     The longest run of these words that is a day, a month, a year or a time from one to another: (where it starts, where it ends,
     what was typed, what it can mean), or None.
     """
-    for length in range(len(words), 0, -1):
-        for start in range(len(words) - length + 1):
-            typed = " ".join(words[start:start + length]).strip(" ,;.")
-            if re.match(r"\d\d?,", typed):   # "Plot 3, May 2018": nobody writes a day with that comma
-                continue
-            if meant := shown.readings(typed):
-                return start, start + length, typed, meant
+    for start, end in runs(words):
+        typed = " ".join(words[start:end]).strip(" ,;.")
+        if re.match(r"\d\d?,", typed):   # "Plot 3, May 2018": nobody writes a day with that comma
+            continue
+        if meant := shown.readings(typed):
+            return start, end, typed, meant
     return None
 
 
@@ -150,10 +197,9 @@ def day_note(text):
     return ""
 
 
-def as_a_year(text, visible):
-    """A number alone is that of a vial or a record. The year that it can be too, when there are samples from then; else ""."""
-    years = shown.readings(text) if asked_numbers(text) else []
-    return next((year for year in years if visible.filter(collected(year)).exists()), "")
+def as_a_year(text):
+    """A number alone is that of a vial or a record. The year that it can be too, or ""."""
+    return next(iter(shown.readings(text) if asked_numbers(text) else []), "")
 
 
 def did_you_mean(text, offered):
@@ -255,9 +301,9 @@ def narrow(rows, asked, visible, private, user):
         rows = rows.filter(vial__event__locality__iexact=" ".join(asked["place"].split()))
     for name, field in EXACT.items():
         if name in asked:
-            rows = rows.filter(**{f"{field}__in": every_way(name, asked[name])} if name in PLACES else {field: asked[name]})
+            rows = rows.filter(**{f"{field}__in": every_way(name, asked[name])[0]} if name in PLACES else {field: asked[name]})
     if "species" in asked:
-        rows = rows.filter(of_species(" ".join(asked["species"].split())))
+        rows = rows.filter(of_species(" ".join(without_author(tuple(asked["species"].split())))))
     if asked.get("identification") == "unlisted":   # (said positively: exclude() takes the database 13 seconds)
         rows = rows.filter(Q(current__scientificName__gt="") | Q(current__verbatimIdentification__gt=""),
                            current__taxon__id=None)
@@ -299,11 +345,12 @@ def updated_in(updates):
     return Q(pk__in=updates.filter(table=Update.BEETLE).values("number")) | Q(vial__in=updates.filter(table=Update.VIAL).values("number"))
 
 
-def every_way(name, said):
-    """All that people wrote for the country or the state that somebody asks for: "Jiwaka" and "Jiwaka Province"."""
+@asked_once
+def every_way(name, *asked):
+    """[all that people wrote for it] of each country or state that somebody asks for: "Jiwaka" and "Jiwaka Province"."""
     field = PLACES[name]
-    there = Event.objects.order_by().values_list(field, flat=True).distinct()
-    return [said, *(way for way in there if meaning(field, way) == meaning(field, said))]   # never empty: then it would take less time
+    there = Event.objects.order_by().values_list(field, flat=True).distinct()   # read once, and only when something is asked for
+    return [[said, *(way for way in there if meaning(field, way) == meaning(field, said))] for said in asked]   # never empty: then it would take less time
 
 
 def updated_last():

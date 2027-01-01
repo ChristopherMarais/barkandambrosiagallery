@@ -352,7 +352,7 @@
           </div>
           
           <details id="advanced-filters-details" class="mt-4 group border border-gray-200 rounded-lg relative">
-            <summary class="cursor-pointer px-3 py-2 bg-gray-50 text-xs font-semibold text-gray-700 hover:bg-gray-100 flex items-center justify-between">
+            <summary class="hit-area cursor-pointer px-3 py-2 bg-gray-50 text-xs font-semibold text-gray-700 hover:bg-gray-100 flex items-center justify-between">
               <span class="flex items-center gap-1.5">
                 <span>Advanced filters</span>
                 <span id="annotate-filter-count" class="hidden inline-flex items-center rounded-full bg-gray-200 px-2 py-0.5 text-[10px] font-bold text-gray-800"></span>
@@ -1324,8 +1324,11 @@ function closeAndApplyFilters() {
     resetAndLoadImages();
 }
 
+let listRequest = 0;   // the number of the list that is wanted: an answer for an older one must not reach the page
+
 function resetAndLoadImages() {
   state.pagination.page = 1;
+  state.pagination.next = null;
   state.images = [];
   document.getElementById('image-list').innerHTML = '';
   document.getElementById('end-of-list').classList.add('hidden');
@@ -1338,13 +1341,17 @@ function filterImagesLocal(term) {
 }
 
 async function loadAnnotatedImages(append = false) {
-  if (state.pagination.loading) return;
+  if (append && state.pagination.loading) return;   // one page at a time; a new list replaces what is under way
+  const request = append ? listRequest : ++listRequest;
   state.pagination.loading = true;
 
   const loadingEl = append ? document.getElementById('scroll-loading') : document.getElementById('browser-loading');
   const emptyEl = document.getElementById('browser-empty');
   loadingEl.classList.remove('hidden');
-  if(!append) emptyEl.classList.add('hidden');
+  if (!append) {
+    emptyEl.classList.add('hidden');
+    document.getElementById('scroll-loading').classList.add('hidden');   // that of a next page of the old list
+  }
 
   try {
     const filters = getFilterQueryString();
@@ -1354,6 +1361,7 @@ async function loadAnnotatedImages(append = false) {
       const url = `/api/v1/beetles/images-with-annotations/?page=${state.pagination.page}&page_size=${IMAGES_PER_PAGE}` + filters;
       const res = await fetch(url, { headers: { 'X-CSRFToken': csrftoken } });
       data = await res.json();
+      if (request !== listRequest) return;   // another list was asked for meanwhile
       newImages = (data.results || []).filter(i => !loaded.has(i.image_asset_id));
     } while (append && !newImages.length && data.next && ++state.pagination.page);
 
@@ -1381,8 +1389,10 @@ async function loadAnnotatedImages(append = false) {
     if (!data.next) document.getElementById('end-of-list').classList.remove('hidden');
   } catch(e) { console.error('Failed to load images:', e); }
   finally {
-    loadingEl.classList.add('hidden');
-    state.pagination.loading = false;
+    if (request === listRequest) {   // otherwise the newer one is still loading
+      loadingEl.classList.add('hidden');
+      state.pagination.loading = false;
+    }
   }
 }
 
@@ -1412,11 +1422,13 @@ function nextPageNumber() {
   });
 });
 
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
 // The game proposal on an image, as a small badge: green when proven experts back it, grey otherwise.
 function gameBadgeHtml(g) {
   if (!g) return '';
   const where = g.rank ? `${g.rank}${g.value ? ' ' + escHtml(g.value) : ''}` : 'no agreement yet';
-  const title = `Game proposal: ${where}. ${Math.round(g.support * 100)}% agreement from ${g.players} player(s)` +
+  const title = `Game proposal: ${where}. ${Math.round(g.support * 100)}% agreement from ${plural(g.players, 'player')}` +
     (g.trusted_rank ? `, expert-backed to ${g.trusted_rank}` : '');
   const cls = g.trusted_rank ? 'bg-green-50 text-green-800 border-green-200' : 'bg-gray-50 text-gray-600 border-gray-200';
   return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm border text-[10px] font-semibold ${cls}" title="${title}" data-testid="game-badge">
@@ -1439,16 +1451,27 @@ function updateImageListSelection(prevId, nextId) {
   }
 }
 
+// "Why review it" was worked out for the names the beetles had. The server gives no line for a beetle that got another
+// name today (docs/review_order.md), so the row drops it too.
+function dropWhyIfRenamed() {
+  const renamed = state.bboxes.some(b => state.namesAsOpened?.has(b.id) && state.namesAsOpened.get(b.id) !== String(b.depicts_valid_name_id || ''));
+  const img = renamed && state.images.find(i => i.image_asset_id === state.currentImageDetails?.id);   // not the next one, which may be loading already
+  if (!img) return;
+  img.renamed = img.changed = true;
+  document.querySelector(`#image-list button[data-image-id="${CSS.escape(img.image_asset_id)}"] [data-role="row-why"]`)?.classList.add('hidden');
+}
+
 function patchImageListRow(img) {   // after a change of the image
   if (!img) return;
   img.changed = true;
+  dropWhyIfRenamed();
   const listEl = document.getElementById('image-list');
   if (!listEl) return;
   const btn = listEl.querySelector(`button[data-image-id="${CSS.escape(img.image_asset_id)}"]`);
   if (!btn) return;
   const statusEl = btn.querySelector('[data-role="row-status"]');
   if (statusEl) statusEl.innerHTML = `${img.is_validated ? 'Validated' : 'Not validated'} ${gameBadgeHtml(img.game)}`;
-  btn.querySelector('[data-role="row-why"]')?.classList.toggle('hidden', img.is_validated);   // nothing left to review on it
+  btn.querySelector('[data-role="row-why"]')?.classList.toggle('hidden', img.is_validated || !!img.renamed);   // nothing left to review on it, or another name
   const countEl = btn.querySelector('[data-role="row-count"]');
   if (countEl) {
     countEl.className = `inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${img.annotation_count === 0 ? 'bg-gray-100 text-gray-600 border border-gray-200' : (img.has_unvalidated_boxes ? 'bg-amber-100 text-amber-800 border border-amber-200' : 'bg-green-100 text-green-800 border border-green-200')} shadow-xs`;
@@ -1644,6 +1667,7 @@ async function selectImage(img) {
     populateImageForm();
 
     state.bboxes = beetlesData.results || beetlesData;
+    state.namesAsOpened = new Map(state.bboxes.map(b => [b.id, String(b.depicts_valid_name_id || '')]));
     syncFeaturedSpeciesState(assetData, state.bboxes);
     renderImageFeaturedCard();
     applyGameProposalsData(proposalsData);
@@ -1706,7 +1730,6 @@ async function classifyCurrentImage() {
     const img = state.images.find(i => i.image_asset_id === state.selectedImageId) || { image_asset_id: state.selectedImageId };
     await selectImage(img);
     // e.g. "2 ROIs added, 1 existing ROI got an AI suggestion (nothing validated)."
-    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
     const parts = [`${plural(data.added, 'ROI')} added`];
     if (data.attached) parts.push(`${plural(data.attached, 'existing ROI')} got an AI suggestion`);
     if (data.already_boxed) parts.push(`${data.already_boxed} already there`);
@@ -2003,7 +2026,7 @@ function gameTipText(t) {
     return `${who} confident it is <b>not</b> in ${t.rank} ${name} <span class="text-gray-500">(${digitGroupsText(t.count)} said so${t.against ? `, ${digitGroupsText(t.against)} disagreed` : ''})</span>`;
   }
   const who = t.kind === 'expert' ? (t.count > 1 ? 'Naming experts say' : 'A Naming expert says')
-    : `${digitGroupsText(t.count)} reliable players say`;
+    : (t.count > 1 ? `${digitGroupsText(t.count)} reliable players say` : 'A reliable player says');
   const clash = t.conflicts ? ` <span class="text-amber-800">· the current label says ${escHtml(t.current)}</span>` : '';
   return `${who} ${t.rank} <b>${name}</b> <span class="text-gray-500">(${Math.round(t.support * 100)}%)</span>${clash}`;
 }
@@ -2139,7 +2162,7 @@ function gameProposalHtml(b, i) {
   const cells = ranks.map(r => {
     const v = p.ranks[r];
     if (!v) return `<span class="text-gray-500">—</span>`;
-    const tick = v.trusted ? `<i class="fi fi-rr-shield-check text-green-600" title="Backed by ${v.trusted_votes} Naming expert(s)"></i>` : '';
+    const tick = v.trusted ? `<i class="fi fi-rr-shield-check text-green-600" title="Backed by ${plural(v.trusted_votes, 'Naming expert')}"></i>` : '';
     return `<span class="${r === 'species' ? 'italic' : ''} ${v.trusted ? 'font-semibold text-gray-900' : 'text-gray-700'}">${escHtml(v.value)}</span>
             <span class="text-[10px] text-gray-500">${Math.round(v.support * 100)}%·${v.votes}</span> ${tick}`;
   }).join('<span class="text-gray-300 mx-1">›</span>');
@@ -2149,7 +2172,7 @@ function gameProposalHtml(b, i) {
     : `<span class="bg-gray-100 text-gray-600 border border-gray-200 px-2 py-0.5 rounded-sm text-[10px] font-bold tracking-wide uppercase">Not expert-backed</span>`;
   let reviewed = '';
   if (p.review) {
-    const newer = p.answers > p.review.answers ? ` · ${p.answers - p.review.answers} new answer(s) since` : '';
+    const newer = p.answers > p.review.answers ? ` · ${plural(p.answers - p.review.answers, 'new answer')} since` : '';
     reviewed = `<div class="text-[10px] text-gray-500 mt-2">${p.review.decision === 'accepted' ? 'Accepted' : 'Rejected'} by ${escHtml(p.review.reviewed_by)}${newer}</div>`;
   }
   const locked = state.isLockedByOther ? 'disabled' : '';
@@ -2168,7 +2191,7 @@ function gameProposalHtml(b, i) {
         ${trusted}
       </div>
       <div class="text-xs leading-relaxed flex flex-wrap items-center gap-x-0.5">${cells}</div>
-      <div class="text-[10px] text-gray-500 mt-1">${p.answers} answer(s) from ${p.players} player(s). % = reliability-weighted support · votes.</div>
+      <div class="text-[10px] text-gray-500 mt-1">${plural(p.answers, 'answer')} from ${plural(p.players, 'player')}. % = reliability-weighted support · votes.</div>
       ${reviewed}
       <div class="flex flex-wrap items-center gap-2 mt-3">
         ${acceptBtn}
@@ -2566,6 +2589,7 @@ function renderRoiAccordions() {
   Object.keys(orientSelectorState).forEach((k) => delete orientSelectorState[k]);
   const container = document.getElementById('bbox-list-container');
   const emptyState = document.getElementById('bbox-editor-empty');
+  dropWhyIfRenamed();   // "Use <species>" and the game's labels change a name without patching the row
   container.innerHTML = '';
 
   if (state.bboxes.length === 0) {

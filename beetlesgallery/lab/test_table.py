@@ -3,6 +3,7 @@ import io
 import zipfile
 from datetime import date, datetime, timedelta, timezone as dt_timezone
 
+from django.contrib.auth import get_user_model
 from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
@@ -20,12 +21,17 @@ from . import table
 from .models import LONG_AGO, Event, Identification, Load, Sample, Vial
 from .test_tables import DARWIN_CORE
 from .testing import make_sample, make_species, person
-from .visible import visible_samples
+from .visible import read, visible_samples, with_everything
 
 
 def sheets(data):
     """{the name of a sheet: its rows as lists}, the way Excel sees them."""
     return {sheet.title: [list(row) for row in sheet.iter_rows(values_only=True)] for sheet in load_workbook(io.BytesIO(data))}
+
+
+def first_sheet(data):
+    """As it stands in the file."""
+    return zipfile.ZipFile(io.BytesIO(data)).read("xl/worksheets/sheet1.xml").decode()
 
 
 def rows_in(data):
@@ -35,8 +41,10 @@ def rows_in(data):
 
 
 def table_of(*samples, when=datetime(2026, 12, 28, 14, 3, 12, 999_999, tzinfo=dt_timezone.utc)):
-    out = io.BytesIO()
-    table.write_table(out, samples, lambda sample: f"page of {sample.pk}", when)
+    """The file with these samples of the database."""
+    out, (boss, _) = io.BytesIO(), get_user_model().objects.get_or_create(username="boss", is_superuser=True)
+    there = visible_samples(boss, removed=True).filter(pk__in=[sample.pk for sample in samples]).order_by("pk")
+    table.write_table(out, there, len(samples), "https://example.org/", when)
     return out.getvalue()
 
 
@@ -59,7 +67,7 @@ class WhatIsInItTests(TestCase):
         self.assertEqual(row, written | {
             "vialNumber": 12, "catalogNumber": sample.pk, "scientificName": "Madeupus primus (Nobody, 1900)", "taxonID": species.valid_species_id,
             "subfamily": "Madeupinae", "tribe": "Madeupini", "genus": "Madeupus", "specificEpithet": "primus", "nameAsGiven": "Madeupus primus",
-            "project": "Project Nowhere", "public": "yes", "link": f"page of {sample.pk}"})
+            "project": "Project Nowhere", "public": "yes", "link": "https://example.org/samples/vial/12/"})
 
     def test_no_field_is_forgotten(self):
         """What is not in a column under its own name has to be named here."""
@@ -69,7 +77,7 @@ class WhatIsInItTests(TestCase):
 
     def test_a_sample_that_says_nothing(self):
         sample = make_sample(public=False)
-        self.assertEqual(rows_in(table_of(sample)), [{"catalogNumber": sample.pk, "public": "no", "link": f"page of {sample.pk}"}])
+        self.assertEqual(rows_in(table_of(sample)), [{"catalogNumber": sample.pk, "public": "no", "link": f"https://example.org/samples/record/{sample.pk}/"}])
 
     def test_when_it_was_made(self):
         """Never too late: what was updated after it is not in it (tables.py)."""
@@ -105,22 +113,43 @@ class WhatIsInItTests(TestCase):
                 self.assertEqual((cell.value, cell.data_type, cell.hyperlink), (text.replace("\x01", "_x0001_"), "s", None))
 
     def test_a_text_that_looks_like_a_part_of_the_file(self):
-        for text in ("<r>&</r>", '<r></r></is></c><c r="A9" t="str"><f>1+1</f><v>2</v></c><c t="inlineStr"><is><r></r>'):
+        for text in ("<r>&</r>", '<r></r></is></c><c r="A9" t="str"><f>1+1</f><v>2</v></c><c t="inlineStr"><is><r></r>', "</sheetData>", "]]>"):
             row, = rows_in(table_of(make_sample(locality=text)))
-            self.assertEqual(row["locality"], f" {text}")
+            self.assertEqual(row["locality"], text)
+
+    def test_letters_that_cannot_stand_in_the_file(self):
+        """Excel reads _x0007_ as the letter with that number, and _x005F_ as "_": that is how a text can have "_x0007_" in it as it is."""
+        data = table_of(make_sample(locality="a\x07b\r\nc\ufffe & _x0007_x0008_ d_x"))
+        self.assertIn('<is><t>a_x0007_b_x000D_\nc_xFFFE_ &amp; _x005F_x0007_x005F_x0008_ d_x</t></is>', first_sheet(data))
 
     def test_a_very_long_text_is_cut(self):
-        for start in ("", "<r>"):
-            row, = rows_in(table_of(make_sample(fieldNotes=start + "x" * 40000)))
-            self.assertEqual(len(row["fieldNotes"]), 32767)
+        row, = rows_in(table_of(make_sample(fieldNotes="&" * 40000)))
+        self.assertEqual(row["fieldNotes"], "&" * 32767)
+
+    def test_a_sample_that_somebody_has_read_says_the_same(self):
+        """tables.py compares what is in an uploaded table with that."""
+        make_species("Fictus sp. undetermined", genus="Fictus", species="sp. undetermined")
+        full = {"species": "Madeupus primus", "country": "Freedonia", "decimalLatitude": 1.5, "decimalLongitude": -2, "individualCount": 0, "entered_on": date(2020, 2, 3),
+                "identifiedBy": "Roe, Rick", "project": "Project Nowhere", "public_from": date(2999, 1, 2), "gone_since": timezone.now()}
+        make_sample(12, **full)
+        for about in ({}, {"species": "Fictus sp. undetermined"}, {"scientificName": "Novus ignotus"}, {"verbatimIdentification": "N. ignotus"}):
+            make_sample(**about)
+        boss = get_user_model().objects.create_superuser("boss")
+        samples = visible_samples(boss, removed=True).order_by("pk")
+        rows = [*table.rows_of(samples)]
+        self.assertEqual([table.row_of(sample) for sample in read(with_everything(samples))], rows)
+        self.assertEqual({*table.COLUMNS} - {*rows[0]}, {"link", "downloadedOn"})
+        nobody_said = {column: rows[1][column] for column in ("nameAsGiven", "scientificName", *table.FIELDS[Identification].values())}
+        self.assertEqual({*nobody_said.values()}, {""})   # as in every text that is not filled in
 
     def test_how_it_opens(self):
         """The headings and both numbers stay in view, each column has a filter, and Excel does not complain about numbers in texts."""
         data = table_of(make_sample(vial=1), make_sample())
         sheet, all_of_it = load_workbook(io.BytesIO(data))["Samples"], f"A1:{get_column_letter(len(table.COLUMNS))}3"
         self.assertEqual((sheet.freeze_panes, sheet.auto_filter.ref), ("C2", all_of_it))
-        self.assertIn(f'<ignoredError sqref="{all_of_it}" numberStoredAsText="1"/>',
-                      zipfile.ZipFile(io.BytesIO(data)).read("xl/worksheets/sheet1.xml").decode())
+        for part in ("<dimension ref", "<autoFilter ref", "<ignoredError sqref"):
+            self.assertIn(f'{part}="{all_of_it}"', first_sheet(data))
+        self.assertIn('numberStoredAsText="1"', first_sheet(data))
 
     def test_a_sheet_says_what_the_columns_are(self):
         header, *rows = sheets(table_of())["Columns"]
@@ -171,15 +200,6 @@ class DownloadTests(PageBehaviourCase):
                 numbers = [row["catalogNumber"] for row in rows]
                 self.assertEqual((len(numbers), numbers), (count, self.listed(**query)))
         self.assertEqual([row["catalogNumber"] for row in self.take(page="2")[1]], self.listed())   # all of them, whatever the page
-
-    def test_a_few_at_a_time(self):
-        numbers = [make_sample(country="Freedonia").pk for _ in range(7)]
-        some = visible_samples(self.reader)
-        most, table.AT_ONCE = table.AT_ONCE, 3
-        self.addCleanup(setattr, table, "AT_ONCE", most)
-        with CaptureQueriesContext(connection) as queries:
-            self.assertEqual([sample.pk for sample in table.in_order(some, numbers[::-1])], numbers[::-1])
-        self.assertEqual(len(queries), 3)
 
     def test_as_many_queries_for_many_samples_as_for_few(self):
         def queries():

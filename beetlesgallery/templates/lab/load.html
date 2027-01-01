@@ -2,6 +2,7 @@
 {% load beetle_tags lab_info %}
 
 {% block title %}Load samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+{% block messages_class %} max-w-4xl{% endblock %}
 
 {% block content %}
 <section class="max-w-4xl space-y-6" data-testid="load-page" data-state="{{ load.state }}"{% if load.is_busy %} data-ask="{% url 'samples_load_state' load.pk %}"{% endif %}{% if load.takes_long %} data-takes-long{% endif %}>

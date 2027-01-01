@@ -4,10 +4,12 @@ IBBI-AI's calls, for the AI beetles of the grid games (game._ai_beetles), kept i
 A grid looks for unvalidated beetles IBBI-AI puts in its group (a sure one, an unsure one, more as the player rises).
 Asked in SQL, that joined every prediction and filtered on numbers inside JSON that Postgres can't estimate, so it
 collected and sorted every match before taking a dozen: about a third of a second a query on a large collection, and
-three or four queries a grid. Predictions only change when they are uploaded, so each process reads them once, indexed
-by rank and name, and again when they change (refresh, once per grid build); the first to read them leaves them in the
-cache for the other processes. A draw then takes candidates from memory and checks just those against the beetles the
-grid may use.
+three or four queries a grid. Predictions only change when they are uploaded, so each process keeps them in memory,
+indexed by rank and name, and looks once per grid build whether there are newer ones (refresh). A draw then takes
+candidates from memory and checks just those against the beetles the grid may use.
+
+Reading a large collection's predictions takes seconds, and no player waits for that: the grid is built with the calls
+that were read last, and the background worker reads the new ones and leaves them in the cache for every process.
 
 What counts as a call is what it always was: at each rank above species, what the model said for that rank
 (rank_confidence), or, where it said nothing for it, what its species implies, with the species' confidence; at
@@ -19,10 +21,15 @@ from array import array
 from django.core.cache import cache
 from django.db.models import Count, Max, QuerySet
 
+from .game_count_later import count_later
+
 RANKS = ("subfamily", "tribe", "genus", "species")
 CHUNK = 200   # candidates checked against the grid's pool in one query
-KEY = "game:ai-calls:v1:{}:{}"   # the predictions' count and newest upload: new predictions, a new key
-KEEP = 60 * 60 * 24
+KEY = "game:ai-calls:v2"                   # the calls that were read last. Only those: they can take 10 MB
+KEY_VERSION = "game:ai-calls:v2:version"   # which ones they are, to know without fetching them
+ASKED = "game:ai-calls:asked"              # the worker was asked to read them again
+ASK_AGAIN = 10 * 60                        # s: not more often than this, also while predictions are being uploaded
+AT_ONCE = 5000                             # so many predictions are read in a moment, without the worker
 
 _calls = {"version": None, "rois": [], "by_name": {}, "by_rank": {}}
 
@@ -83,20 +90,52 @@ def _shuffled(index):
     return out
 
 
-def refresh():
-    """Read the calls again if the predictions changed since (one small query). The grid builder calls it per build."""
+def _newest():
+    """What the predictions are now, in one small query: their number and the newest upload."""
     from .models import ModelPrediction
 
     found = ModelPrediction.objects.aggregate(n=Count("id"), last=Max("created_at"))
-    version = (found["n"], found["last"])
-    if version != _calls["version"]:
-        key = KEY.format(found["n"], found["last"].timestamp() if found["last"] else 0)
-        built = cache.get(key)
-        if built is None:
-            built = _load()
-            cache.set(key, built, KEEP)
-        rois, by_name, by_rank = built
-        _calls.update(version=version, rois=rois, by_name=by_name, by_rank=by_rank)
+    return found["n"], found["last"]
+
+
+def _use(kept):
+    """Take calls from the cache into this process. False when there are none."""
+    if kept is None:
+        return False
+    version, rois, by_name, by_rank = kept
+    _calls.update(version=version, rois=rois, by_name=by_name, by_rank=by_rank)
+    return True
+
+
+def refresh():
+    """
+    The grid builder calls it per build: newer calls when there are any. New predictions only add beetles to choose
+    from, so until the worker has read them the grid is built with the last ones.
+    """
+    from .tasks import read_game_ai_calls_task
+
+    newest = _newest()
+    if newest == _calls["version"]:
+        return
+    kept = cache.get(KEY_VERSION)
+    if kept != newest and (newest[0] <= AT_ONCE or not count_later(read_game_ai_calls_task, ASKED, ASK_AGAIN)):
+        read_again()
+        return
+    if kept is not None and kept != _calls["version"]:
+        _use(cache.get(KEY))
+    if _calls["version"] is None:   # none at all yet, here or in the cache
+        read_again()
+
+
+def read_again():
+    """Read the calls from the database and leave them for every process, unless another one just did."""
+    newest = _newest()
+    if cache.get(KEY_VERSION) == newest and _use(cache.get(KEY)):
+        return
+    calls = (newest, *_load())
+    cache.set(KEY, calls, None)
+    cache.set(KEY_VERSION, newest, None)
+    _use(calls)
 
 
 def draw(pool, rank, value, low, high, n, avoid=()):

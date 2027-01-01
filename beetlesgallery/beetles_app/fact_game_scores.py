@@ -545,10 +545,9 @@ def count_again(players):
         FactGameReader.objects.bulk_update(readers, COUNTED, batch_size=500)
         refresh_fact_skills(players, proven_now)
         _sync_player_scores(players)
-    if flipped:
+    if flipped:   # their answers count on the pages from now on, or no longer
         from . import taxonomy_cache
-        taxonomy_cache.bump_facts_version(warm=False)
-        transaction.on_commit(taxonomy_cache.bump_facts_version)
+        taxonomy_cache.people_said_something()
     return flipped
 
 
@@ -581,8 +580,7 @@ def rescore(cause="", *, subjects=None, questions=None, players=None, facts=None
         from . import game_board, taxonomy_cache
         game_board.forget_board_cache()
         if out:
-            taxonomy_cache.bump_facts_version(warm=False)
-            transaction.on_commit(taxonomy_cache.bump_facts_version)
+            taxonomy_cache.people_said_something()
     return out
 
 

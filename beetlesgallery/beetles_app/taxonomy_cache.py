@@ -1,9 +1,11 @@
 """
 Versioned server-side cache, precomputation, and fast search index for the Taxonomy Browser.
 
-Maintains three lightweight version stamps in Django cache:
+Maintains four lightweight version stamps in Django cache:
   - taxonomy:ver:media  (ImageAsset / Beetles changes, bulk validation)
-  - taxonomy:ver:facts  (KnowledgeRelease, KnowledgeEdit, KnowledgeVote, MorphPartConsensus, Fact Check signals)
+  - taxonomy:ver:facts  (what a page shows: the facts, and what people said about them: flags, the answers of proven
+                         readers in Fact Check, the settled parts of Morphology)
+  - taxonomy:ver:texts  (the facts themselves, without what people said about them: the search and the home page)
   - taxonomy:ver:taxa   (Taxon / Synonym changes, draft publishes, taxonomy imports)
 
 All cached payloads use 24-hour TTLs under versioned keys, so updates take effect immediately
@@ -19,6 +21,7 @@ import time
 import uuid
 import zlib
 from collections import defaultdict
+from functools import partial
 from types import SimpleNamespace
 
 from django.conf import settings
@@ -34,6 +37,7 @@ logger = logging.getLogger(__name__)
 
 VER_MEDIA_KEY = "taxonomy:ver:media"
 VER_FACTS_KEY = "taxonomy:ver:facts"
+VER_TEXTS_KEY = "taxonomy:ver:texts"
 VER_TAXA_KEY = "taxonomy:ver:taxa"
 VER_FACT_AVAIL_KEY = "fact_game:ver:avail"
 
@@ -42,8 +46,11 @@ LANDING_STATS_CACHE_KEY = "landing:stats:v3"
 LEGACY_TREE_KEY = "taxonomy:browser_payload:v2"
 LEGACY_OVERVIEW_KEY = "taxonomy:overview:v1"
 
-WARM_DEBOUNCE_KEY = "taxonomy:warm:queued"
-WARM_DEBOUNCE_SECONDS = 30
+WARM_WAITING_KEY = "taxonomy:warm:waiting"   # one job waits to make the pages again: for which versions, if it knows
+WARM_WAITING_SECONDS = 15 * 60               # a job that got lost stands in the way no longer than this
+WARM_COMMIT_SECONDS = 30                     # nor one that was asked for in a transaction that never ended
+WARM_QUIET_SECONDS = 60                      # the long part starts when nothing changed for so long
+WARM_PART_SECONDS = 20                       # and lets other jobs go first after so long
 WARM_PREVIEWS_DEBOUNCE_KEY = "taxonomy:warm_previews:queued"
 WARM_PREVIEWS_DEBOUNCE_SECONDS = 300
 
@@ -162,22 +169,31 @@ def get_taxa_version():
     return get_versions()[2]
 
 
-def get_fact_avail_version():
-    """Version stamp bumped only when models affecting fact_game.available() change."""
+def _version_of(key):
     try:
-        val = cache.get(VER_FACT_AVAIL_KEY)
+        val = cache.get(key)
     except Exception:
         val = None
     if val is None:
         fresh = _new_token()
         try:
-            if cache.add(VER_FACT_AVAIL_KEY, fresh, None):
+            if cache.add(key, fresh, None):
                 val = fresh
             else:
-                val = cache.get(VER_FACT_AVAIL_KEY) or fresh
+                val = cache.get(key) or fresh
         except Exception:
             val = fresh
     return str(val)
+
+
+def get_texts_version():
+    """Version stamp of the facts themselves, without what people said about them (bump_facts_version)."""
+    return _version_of(VER_TEXTS_KEY)
+
+
+def get_fact_avail_version():
+    """Version stamp bumped only when models affecting fact_game.available() change."""
+    return _version_of(VER_FACT_AVAIL_KEY)
 
 
 def bump_fact_avail_version():
@@ -223,14 +239,20 @@ def bump_media_version(*, warm=True):
     return token
 
 
-def bump_facts_version(*, warm=True):
-    """Invalidate cached taxon fact panels, landing page literature counts, and the taxonomy search index."""
+def bump_facts_version(*, warm=True, only_said=False):
+    """
+    Invalidate cached taxon fact panels, landing page literature counts, and the taxonomy search index.
+    ``only_said``: people said something about facts (a flag, an answer), but the facts are the same. Then the counts
+    and the index, which takes many seconds to build, stay.
+    """
     token = _set_version(VER_FACTS_KEY)
-    try:
-        cache.delete(LANDING_STATS_CACHE_KEY)
-    except Exception:
-        pass
-    clear_local_cache(tree=False, overview=False, search=True)
+    if not only_said:
+        _set_version(VER_TEXTS_KEY)
+        try:
+            cache.delete(LANDING_STATS_CACHE_KEY)
+        except Exception:
+            pass
+        clear_local_cache(tree=False, overview=False, search=True)
     if warm:
         schedule_warm()
     return token
@@ -262,31 +284,76 @@ def _warm_enabled():
 
 
 def schedule_warm():
-    """Queue a debounced Celery background warming task after commit when background tasks are enabled."""
+    """
+    Something changed, or a stored page was missing: after commit, ask the background worker to make the pages again
+    (warm_in_background). However often this is called, only one job waits for its turn.
+    """
     if not _warm_enabled():
         return False
     try:
-        if not cache.add(WARM_DEBOUNCE_KEY, 1, WARM_DEBOUNCE_SECONDS):
+        if not cache.add(WARM_WAITING_KEY, "", WARM_COMMIT_SECONDS):
             return False
     except Exception:
         return False
 
-    def _dispatch():
-        try:
-            from .tasks import warm_taxonomy_browser_cache_task
-            warm_taxonomy_browser_cache_task.apply_async(countdown=2, retry=False)
-        except Exception:
-            logger.warning("Could not queue warm_taxonomy_browser_cache_task", exc_info=True)
-            try:
-                cache.delete(WARM_DEBOUNCE_KEY)
-            except Exception:
-                pass
-
     try:
-        transaction.on_commit(_dispatch)
+        transaction.on_commit(_queue_warm)
     except Exception:
-        _dispatch()
+        _queue_warm()
     return True
+
+
+def _queue_warm(versions="", countdown=2):
+    try:
+        from .tasks import warm_taxonomy_browser_cache_task
+        cache.set(WARM_WAITING_KEY, versions, WARM_WAITING_SECONDS)
+        warm_taxonomy_browser_cache_task.apply_async(countdown=countdown, retry=False)
+    except Exception:
+        logger.warning("Could not queue warm_taxonomy_browser_cache_task", exc_info=True)
+        try:
+            cache.delete(WARM_WAITING_KEY)
+        except Exception:
+            pass
+
+
+def warm_in_background(*, include_previews=True):
+    """
+    What the background worker does (tasks.warm_taxonomy_browser_cache_task). First the overview and the tree, which
+    every visitor of the browser needs. The rest takes minutes, and the next change throws it away: it waits until
+    nothing changed for a minute, and then lets the jobs that people wait for go first after every part.
+    """
+    if not _warm_enabled():
+        summary = warm_all()
+        if include_previews:
+            schedule_preview_warm()
+        return summary
+
+    waited_for = cache.get(WARM_WAITING_KEY)   # None: nothing asked for this job but a deploy or a person
+    cache.delete(WARM_WAITING_KEY)             # what changes from here on may ask for the next one
+    get_overview(_trigger_warm=False)
+    get_tree_payload(_trigger_warm=False)
+    versions = get_versions()
+    if waited_for is not None and waited_for != ":".join(versions):
+        _warm_again(versions, WARM_QUIET_SECONDS)
+        return {"finished": False, "waits": "until nothing changed for a minute"}
+
+    n_sp_images, new_lists = _warm_image_lists()
+    if include_previews and (new_lists or waited_for is None):
+        schedule_preview_warm()
+    until = time.monotonic() + WARM_PART_SECONDS
+    summary = warm_all(include_images=False, go_on=lambda: time.monotonic() < until and get_versions() == versions)
+    summary["species_with_images"] = n_sp_images
+    if not summary["finished"]:
+        now = get_versions()
+        _warm_again(now, 0 if now == versions else WARM_QUIET_SECONDS)
+    return summary
+
+
+def _warm_again(versions, countdown):
+    """This job once more, for these versions, unless a change has asked for one meanwhile."""
+    versions = ":".join(versions)
+    if cache.add(WARM_WAITING_KEY, versions, WARM_WAITING_SECONDS):
+        _queue_warm(versions, countdown)
 
 
 def schedule_preview_warm():
@@ -612,6 +679,20 @@ def get_species_images(species_id):
     except Exception:
         pass
     return images
+
+
+def _warm_image_lists():
+    """
+    The image lists of all species, once for each version of the photos: a change of the facts leaves them as they are.
+    Returns (how many species, whether they were made now).
+    """
+    key = f"taxonomy:sp_img_made:{get_media_version()}"
+    made = cache.get(key)
+    if made is not None:
+        return made, False
+    made = warm_species_images()
+    cache.set(key, made, CACHE_TTL // 2)   # made again in time, before the lists themselves end
+    return made, True
 
 
 def warm_species_images(chunk_size=500):
@@ -1049,6 +1130,11 @@ def get_species_panel_data(species_id):
     return data
 
 
+def _group_panel_key(versions, rank, name):
+    media_ver, facts_ver, taxa_ver = versions
+    return f"taxonomy:grp_panel:v3:{taxa_ver}:{media_ver}:{facts_ver}:{rank}:{(name or '').strip().casefold()}"
+
+
 def get_group_panel_data(rank, name):
     """
     Compute or load user-agnostic read-only data for a subfamily / tribe / subtribe / genus panel.
@@ -1060,9 +1146,7 @@ def get_group_panel_data(rank, name):
     if rank not in people.RANKS:
         raise Http404("No such group")
 
-    media_ver, facts_ver, taxa_ver = get_versions()
-    norm_name = (name or "").strip().casefold()
-    cache_key = f"taxonomy:grp_panel:v3:{taxa_ver}:{media_ver}:{facts_ver}:{rank}:{norm_name}"
+    cache_key = _group_panel_key(get_versions(), rank, name)
     try:
         cached = cache.get(cache_key)
         if cached is not None:
@@ -1559,8 +1643,7 @@ def _build_search_index():
 def get_search_index(*, _trigger_warm=True):
     """Return the precomputed search index from process-local RAM or compressed 24h Redis cache."""
     global _local_search
-    _, facts_ver, taxa_ver = get_versions()
-    ver_tag = f"{taxa_ver}:{facts_ver}"
+    ver_tag = f"{get_taxa_version()}:{get_texts_version()}"
     cache_key = f"taxonomy:search_idx:{ver_tag}"
 
     with _local_lock:
@@ -1844,9 +1927,8 @@ def search_all_fast(query, limit=40, flagged_only=False, contentious_only=False)
     if len(cleaned) < 2:
         return []
 
-    _, facts_ver, taxa_ver = get_versions()
     digest = hashlib.sha256(f"{cleaned.lower()}|{limit}".encode("utf-8")).hexdigest()[:16]
-    q_cache_key = f"taxonomy:search_q:{taxa_ver}:{facts_ver}:{digest}"
+    q_cache_key = f"taxonomy:search_q:{get_taxa_version()}:{get_texts_version()}:{digest}"
     try:
         cached = cache.get(q_cache_key)
         if cached is not None:
@@ -1905,10 +1987,12 @@ def taxonomy_search_fast(field, query):
 
 # --- Background & CLI warmer -------------------------------------------------------------------------
 
-def warm_all(*, include_panels=True, include_images=True, include_search=True):
+def warm_all(*, include_panels=True, include_images=True, include_search=True, go_on=None):
     """
     Precompute and cache the finite Taxonomy Browser payloads in Redis:
     overview cards, tree JSON, batch species images, all Subfamily/Tribe/Genus panels, and search index.
+    ``go_on``: asked before each panel that is missing, and before the index, once something was made. When it says no,
+    the rest is left for the next time, and ``finished`` is False.
     """
     from .models import Taxon
 
@@ -1916,29 +2000,38 @@ def warm_all(*, include_panels=True, include_images=True, include_search=True):
     subfamilies = get_overview(_trigger_warm=False)
     get_tree_payload(_trigger_warm=False)
 
-    n_sp_images = warm_species_images() if include_images else 0
+    n_sp_images = _warm_image_lists()[0] if include_images else 0
 
-    n_groups = 0
+    n_groups = made = 0
+    finished = True
     if include_panels:
+        versions = get_versions()
+        ranks = ("subfamily", "tribe", "genus")   # the largest first: a visitor would wait for them the longest
         group_keys = set()
-        for sf, tr, gn in Taxon.objects.values_list("subfamily", "tribe", "genus").distinct():
-            if sf and sf.strip():
-                group_keys.add(("subfamily", sf.strip()))
-            if tr and tr.strip():
-                group_keys.add(("tribe", tr.strip()))
-            if gn and gn.strip():
-                group_keys.add(("genus", gn.strip()))
-        for rank, name in sorted(group_keys):
+        for names in Taxon.objects.values_list(*ranks).distinct():
+            group_keys.update((place, name.strip()) for place, name in enumerate(names) if name and name.strip())
+        for place, name in sorted(group_keys):
+            if go_on is not None:
+                if cache.has_key(_group_panel_key(versions, ranks[place], name)):   # made by the part before
+                    n_groups += 1
+                    continue
+                if made and not go_on():
+                    finished = False
+                    break
             try:
-                get_group_panel_data(rank, name)
+                get_group_panel_data(ranks[place], name)
                 n_groups += 1
+                made += 1
             except Http404:
                 continue
 
     n_search_species = 0
-    if include_search:
-        idx = get_search_index(_trigger_warm=False)
-        n_search_species = len(idx.get("species", ()))
+    if include_search and finished:
+        if go_on is None or not made or go_on():
+            idx = get_search_index(_trigger_warm=False)
+            n_search_species = len(idx.get("species", ()))
+        else:
+            finished = False
 
     elapsed_ms = round((time.monotonic() - t0) * 1000)
     return {
@@ -1946,6 +2039,7 @@ def warm_all(*, include_panels=True, include_images=True, include_search=True):
         "groups": n_groups,
         "species_with_images": n_sp_images,
         "search_species": n_search_species,
+        "finished": finished,
         "elapsed_ms": elapsed_ms,
     }
 
@@ -2052,6 +2146,7 @@ def warm_taxonomy_previews(max_species_thumbs=12, limit=0):
     from .models import ImageAsset
 
     t0 = time.monotonic()
+    cache.delete(WARM_PREVIEWS_DEBOUNCE_KEY)   # photos that come from here on may ask for the next one
     candidates = _collect_taxonomy_preview_targets(max_species_thumbs=max_species_thumbs)
     cap = max(0, int(limit or 0))
 
@@ -2126,7 +2221,10 @@ def warm_taxonomy_previews(max_species_thumbs=12, limit=0):
     built = built_card + built_lead
     if built > 0:
         bump_media_version(warm=False)
-        warm_all(include_panels=True, include_images=True, include_search=False)
+        in_background = _warm_enabled()
+        warm_all(include_panels=not in_background, include_images=True, include_search=False)
+        if in_background:
+            schedule_warm()   # the panels, in parts (warm_in_background)
 
     elapsed_ms = round((time.monotonic() - t0) * 1000)
     return {
@@ -2166,6 +2264,22 @@ def _on_facts_changed(sender, **kwargs):
         pass
 
 
+def people_said_something():
+    """
+    A flag, an answer in Fact Check or a pin in Morphology: the pages show it, the facts are the same. Throws the
+    stored pages away now, and again when it is saved.
+    """
+    bump_facts_version(warm=False, only_said=True)
+    try:
+        transaction.on_commit(partial(bump_facts_version, only_said=True))
+    except Exception:
+        pass
+
+
+def _on_people_said_something(sender, **kwargs):
+    people_said_something()
+
+
 def _on_fact_avail_source_changed(sender, **kwargs):
     bump_fact_avail_version()
     bump_facts_version(warm=False)
@@ -2177,10 +2291,17 @@ def _on_fact_avail_source_changed(sender, **kwargs):
 
 
 def _on_fact_game_answer_changed(sender, instance=None, **kwargs):
-    # Unanswered pending cards never alter proven-reader signals on taxonomy pages.
-    if instance is not None and not getattr(instance, "choice", ""):
-        return
-    _on_facts_changed(sender, **kwargs)
+    # Most answers stand on no page (knowledge.game_signals): then every stored page is still right.
+    from . import knowledge
+
+    if instance is None or knowledge.counts_on_a_page(instance):
+        people_said_something()
+
+
+def _on_part_agreed(sender, instance=None, **kwargs):
+    # A species page shows only the parts that are settled (morph_game.species_pins).
+    if instance is None or instance.settled:
+        people_said_something()
 
 
 def register_signals():
@@ -2228,17 +2349,24 @@ def register_signals():
     fact_only_models = (
         KnowledgeTaxon,
         KnowledgeEdit,
-        KnowledgeVote,
         KnowledgeDescription,
         KnowledgeKey,
         KnowledgeConflict,
-        MorphPartConsensus,
-        FactGameReader,
     )
     for model in fact_only_models:
         label = model.__name__.lower()
         post_save.connect(_on_facts_changed, sender=model, dispatch_uid=f"taxonomy_cache_{label}_save")
         post_delete.connect(_on_facts_changed, sender=model, dispatch_uid=f"taxonomy_cache_{label}_delete")
+
+    said_models = (
+        (KnowledgeVote, _on_people_said_something),
+        (FactGameReader, _on_people_said_something),
+        (MorphPartConsensus, _on_part_agreed),
+    )
+    for model, handler in said_models:
+        label = model.__name__.lower()
+        post_save.connect(handler, sender=model, dispatch_uid=f"taxonomy_cache_{label}_save")
+        post_delete.connect(handler, sender=model, dispatch_uid=f"taxonomy_cache_{label}_delete")
 
     post_save.connect(
         _on_fact_game_answer_changed,
