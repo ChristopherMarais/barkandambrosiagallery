@@ -65,6 +65,7 @@ PARAMS = {
     "fact_comment": lambda f, who: {"fact_id": f["fact"]},
     "fact_card": lambda f, who: {"fact_id": f["fact"]},
     "samples_vial": lambda f, who: {"number": 999999},
+    "samples_scanned": lambda f, who: {"number": 999999},
     "samples_record": lambda f, who: {"number": 999999},
     "samples_add_beetle": lambda f, who: {"number": 999999},
     "samples_edit_vial": lambda f, who: {"number": 999999},

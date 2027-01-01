@@ -44,6 +44,7 @@ ALWAYS_OPEN = {
     "taxonomy_search",
     "image_preview",
     "image_card_preview",
+    "samples_scanned",
     "^media/(?P<path>.*)$",
 }
 

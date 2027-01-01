@@ -6,7 +6,7 @@
 {% block tips %}
 {% info "How adding many samples works" %}
 <div><dt>First look, then save</dt><dd>You see the new samples before anything is saved. Afterwards you can undo all of it. What somebody has updated since then stays, until you remove that too.</dd></div>
-<div><dt>Vial numbers</dt><dd>New vials get the next free numbers when you save. Then write them on the vials. No number is given twice, also not after Undo. <strong>Open in Browse</strong> has all of them, also to download.</dd></div>
+<div><dt>Vial numbers</dt><dd>New vials get the next free numbers when you save. Then write them on the vials, or print <strong>Labels</strong>. No number is given twice, also not after Undo. <strong>Open in Browse</strong> has all of them, also to download.</dd></div>
 <div><dt>The same file again</dt><dd>Rows that are here already are left out. So you can go on with the same file, and upload it again when it has more rows. To add such a row all the same, write a remark in it.</dd></div>
 <div><dt>Owner</dt><dd>Who new vials belong to is filled in the way most vials here have it, unless the table says it.</dd></div>
 <div><dt>Worth a look</dt><dd>What looks like a mistake, but is saved the way you wrote it.</dd></div>
@@ -18,6 +18,7 @@
 {% block then %}
 <a href="{% url 'samples_data' %}#add" class="btn-secondary hit-area">Add more</a>
 {% if what == "loaded" and something %}<a href="{% url 'samples' %}?table={{ load.pk }}&amp;sort=oldest" class="btn-secondary hit-area" data-testid="in-browse">Open in Browse</a>{% endif %}
+{% if what == "loaded" and report.vials %}<a href="{% url 'samples_labels' %}?table={{ load.pk }}" class="btn-secondary hit-area" title="Labels to print for these vials" data-testid="labels">Labels</a>{% endif %}
 {% endblock %}
 
 {% block undo %}

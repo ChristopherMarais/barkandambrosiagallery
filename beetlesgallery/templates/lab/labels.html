@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% load beetle_tags lab_info %}
+
+{% block title %}Labels | Samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+
+{% block extra_css %}{# Sizes in whole pixels, 96 to an inch: a browser also prints boxes only where those begin, and one cut has to go through a whole row #}
+<style>
+  @page { margin: 10mm }
+  .labels { --wide: 114px; --high: 51px; --code: 40px; --left: 5px; --top: 5px; --gap: 4px; border-collapse: separate; border-spacing: 0; color: #000; font-size: 5pt; line-height: 7px }
+  .labels-large { --wide: 178px; --high: 86px; --code: 64px; --left: 10px; --top: 11px; --gap: 7px; font-size: 7pt; line-height: 10px }
+  .labels tr { break-inside: avoid }
+  .labels td { position: relative; padding: 0 }
+  .labels svg { position: absolute; top: var(--top); left: var(--left); width: var(--code); height: var(--code) }
+  .labels .cut { position: static; width: var(--wide); height: var(--high); overflow: visible; fill: none; stroke: #555; stroke-width: .57px }  /* 0.15 mm: a border prints at least 0.26 */
+  .labels div { position: absolute; inset: 0 3px 2px calc(var(--left) + var(--code) + var(--gap)); display: flex; flex-direction: column; justify-content: center; overflow: hidden }
+  .labels b { margin-bottom: .1em; font-size: 2em; line-height: .83; white-space: nowrap }
+  .labels-large b { font-size: 2.25em }
+  .labels b.long { font-size: 1.4em }
+  .labels p { flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; margin-bottom: -1px; padding-bottom: 1px; clip-path: inset(0 0 calc(1px - .105em)); overflow: hidden; overflow-wrap: anywhere }  /* the tails of g and p, but not the tops of a line that is cut off */
+  @media print {  /* only the sheet, and nothing around it takes room */
+    body :not(:has(.labels), .labels, .labels *) { display: none !important }
+    body, body :has(.labels) { all: revert !important; margin: 0 !important }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<section data-testid="labels-page">
+  <div class="page-title-row mb-2">
+    <h1 class="page-title">Labels</h1>
+    {% info "How Labels works" %}
+    <div><dt>Print</dt><dd>Print at 100 %, not “Fit to page”, or the labels get another size. Letter and A4 both fit. When the list has several pages, print each of them.</dd></div>
+    <div><dt>Cut</dt><dd>Along the lines: one cut goes through a whole row. Small labels are 30 × 13 mm, large ones 47 × 23 mm.</dd></div>
+    <div><dt>Vials with alcohol</dt><dd>Use paper and ink that are made for alcohol, and try one label first: some ink comes off.</dd></div>
+    <div><dt>The code</dt><dd>Point the camera of a phone at it to open the page of the vial. Only people who may see the vial can open it.</dd></div>
+    {% endinfo %}
+  </div>
+  <p class="page-intro" data-testid="labels-say">{% if one %}For <a href="{% url 'samples_vial' one.number %}" class="underline hit-area">vial {{ one.number }}</a>.{% else %}{% if page.paginator.num_pages > 1 %}Vials {{ page.start_index|digit_groups }} to {{ page.end_index|digit_groups }} of {{ page.paginator.count|digit_groups }} in{% else %}{{ page.paginator.count|digit_groups }} vial{{ page.paginator.count|pluralize }} of{% endif %} <a href="{% url 'samples' %}{% if here %}?{{ here }}{% endif %}" class="underline hit-area">this list</a>.{% if no_vial %} {{ no_vial|digit_groups }} sample{{ no_vial|pluralize:" is,s are" }} not in a vial and get{{ no_vial|pluralize:"s," }} no label.{% endif %}{% endif %}</p>
+
+  {% if rows %}
+  <div class="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3" id="labels">
+    <button type="button" class="btn-main" onclick="window.print()" data-testid="print">Print</button>
+    <div class="flex items-center gap-2 text-sm text-gray-700" data-testid="sizes">Size
+      <div class="tab-segmented-group" role="group" aria-label="Size">{% for name in sizes %}<a href="{% querystring size=name page=None %}"{% if name == size %} aria-current="page"{% endif %} class="tab-segment hit-area {% if name == size %}tab-segment-active{% else %}tab-segment-inactive{% endif %}">{{ name|capfirst }}</a>{% endfor %}</div>
+    </div>
+    <div class="flex items-center gap-2 text-sm text-gray-700" data-testid="copies">Copies
+      <div class="tab-segmented-group" role="group" aria-label="Copies">{% for times in all_copies %}<a href="{% querystring copies=times page=None %}"{% if times == copies|stringformat:"d" %} aria-current="page"{% endif %} class="tab-segment hit-area {% if times == copies|stringformat:"d" %}tab-segment-active{% else %}tab-segment-inactive{% endif %}">{{ times }}</a>{% endfor %}</div>
+    </div>
+  </div>
+  <div class="table-scroll mt-5 rounded-xl border border-gray-200 bg-white p-4">
+    <table class="labels{% if size == "large" %} labels-large{% endif %}" role="presentation" data-testid="labels"><tbody>
+      {% for row in rows %}<tr>{% for label in row %}<td><svg class="cut" aria-hidden="true"><rect width="100%" height="100%"/></svg>{{ label.code }}<div><b{% if label.number > 99999999 %} class="long"{% endif %}>{{ label.number }}</b>{% if label.place %}<p style="-webkit-line-clamp:{{ label.lines }}">{{ label.place }}</p>{% endif %}{% if label.when %}<p style="-webkit-line-clamp:2">{{ label.when }}</p>{% endif %}{% if label.who %}<p>{{ label.who }}</p>{% endif %}</div></td>{% endfor %}</tr>
+      {% endfor %}
+    </tbody></table>
+  </div>
+  {% include "beetles/includes/pager.html" with page=page param="page" anchor="labels" %}
+  {% else %}
+  {% url 'samples' as all_samples %}
+  {% include "beetles/includes/empty_state.html" with icon="fi-rr-test-tube" text="There is no vial here, so there are no labels." action_url=all_samples action_label="All samples" testid="labels-none" %}
+  {% endif %}
+</section>
+{% endblock %}

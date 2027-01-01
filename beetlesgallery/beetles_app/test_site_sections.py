@@ -86,6 +86,7 @@ class ListTests(SimpleTestCase):
             "/samples/data/load/12/": ("samples", "data"),
             "/samples/data/table/12/": ("samples", "data"),
             "/samples/edit-all/": ("samples", "browse"),
+            "/samples/labels/": ("samples", "browse"),
             "/samples/data/darwin-core/": ("samples", "data"),
             "/my-uploads/": ("account", "data"),
             "/beetles/data/": ("images", "data"),

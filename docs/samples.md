@@ -558,6 +558,27 @@ How good the suggestions are was tried on our own list. Each of the 5 625 older 
 a suggestion, and in 87 in 100 of those the right species was among them. Of 3 000 names with a typing error in it, 96 in 100
 got a suggestion, nearly always the right one. That is why a person looks at them, and nothing is taken over by itself.
 
+## Labels for vials
+
+The page Labels has small labels to print: the vial number, a code to scan that opens the page of the vial, and where, when and by whom it
+was collected. It is for people with "Edit samples". They get there with "Label" on the page of a vial, with "Labels" above the list, for
+all vials that the list finds, and with "Labels" on the page of a table with new samples, once it is saved.
+
+- **To print and cut by hand**, on any printer and any paper. The labels lie side by side with thin lines between them, so one cut goes
+  through a whole row. A small one is 30 × 13 mm, a large one 47 × 23 mm. Both fit on Letter and on A4. They get these sizes only when the
+  browser prints at 100 %, and the page says so.
+- **Which vials.** Each vial once, in the order of the numbers. A sample that is not in a vial has no number and gets no label. One page of
+  the site has up to 456 small or 396 large labels, which are 4 or 9 full sheets of Letter.
+- **The code** holds the short address `https://barkandambrosiagallery.org/V/12345`, also when somebody prints on staging. It leads to the
+  page of the vial, and that one asks who you are, as always.
+- **That address is printed, so it must never go away.** The labels lie in the vials for decades. When the page of a vial gets another
+  address, `/V/<number>` has to lead there, and the gallery has to keep its name on the internet. `test_short_address.py` keeps watch.
+- Somebody who prints labels takes no samples out as a file, so that is not in the list "Downloads".
+
+In the code: `lab/labels.py`, and the sizes in `templates/lab/labels.html`. The library `segno` works out the code. It has 25 squares
+across, as few as possible, so that they are large enough for a cheap printer and a phone. That is enough for 47 capitals and digits, and
+the address with the longest number there can be has just as many: a longer address would make the squares smaller.
+
 ## Taking samples out
 
 | What | Where | Who, and what for |
