@@ -8,9 +8,9 @@ when and by whom it was collected. The samples are not public. Only people a sup
 | Switch (Account, Permissions) | What it gives |
 |---|---|
 | Browse samples | The section, with the samples that are public |
-| See private samples | Also the samples that are not public, and the lab notes. Includes browsing |
+| See private samples | Also the samples that are not public, the lab notes, and where all samples are kept. Includes browsing |
 | Download samples | What a search finds as a table for Excel. Includes seeing private samples, because it has all that is said about them |
-| Edit samples | Correct, identify again and remove samples, and from the switch day on also add and move them. Includes seeing private samples |
+| Edit samples | Correct, identify again and remove samples, and from the switch day on also add and move them. Update the places where they are kept. Includes seeing private samples |
 | Edit many samples | Add or edit many of them at once with a table, or with one new value for all that a search finds, and undo that. Includes editing and downloading samples |
 | Decide names | The page Names: say once which of our species a name of the lab is, for all samples with it. Shows the names of private samples too, and how many there are, but not those samples. Comes with none of the others, and none of them comes with it |
 | Load samples | Load a copy of the lab's database, and take all samples out as a file. Includes downloading and seeing private samples, because those files have all of them |
@@ -68,7 +68,7 @@ list is shown as it was given, marked "not in our list".
   state, collector, host, project, how it was collected, kept in, collected from and until (written like in the forms; a
   sample counts when its own period overlaps, and a day that cannot be read gives the reason, no list and no file), with
   images here or without, and with "See private samples" "Public": not public, or not yet but from a later day
-  (`?private=1`, `?private=later`), and only the removed ones. With "Edit samples" "Only what I entered or updated"
+  (`?private=1`, `?private=later`), "Kept at" (`?storage=Box+13`, see "Storage"), and only the removed ones. With "Edit samples" "Only what I entered or updated"
   (`?mine=1`), and from the page of an uploaded table what it added or updated (`?table=12`). What they offer is only what the person may see. The name of a species in our list finds that species with its
   subspecies, and not another one that begins the same; a part of a name finds everything with those letters.
 - **Countries and states** have more than one name: "Papua New Guinea" and "PNG", "Jiwaka" and "Jiwaka Province". Each is in its filter
@@ -435,6 +435,43 @@ cell stands what to write in it. Texts stay the way somebody types them there: "
 
 Every new sample keeps the key of its row (`lab_update.once`), made of all that the row says. That is how the same row is known again.
 
+## Storage
+
+Where vials and pins are kept. People make a list of places themselves, as exact as they know them, and a vial is in the box that has its
+number. People with "See private samples" see the page **Storage**, and people with "Edit samples" update it.
+
+- **A place** is a room, a freezer, a box or a museum. It can be in another one: `Lab > Freezer 2 > Box 13`. Two places in the same one cannot
+  have the same name.
+- **Vials by number.** A box can have the vials 1201 to 1300, and every vial with such a number is there. Nobody has to write that on each of
+  them. No number is in two places: the database itself sees to that. When somebody gives a number to another place, the page says where it is
+  now, and it goes along when they save again.
+- **One vial somewhere else.** What a vial says itself, under "Kept at" in its own form, counts before its number. When it only says the
+  room or the building that the box is in, it is in the box.
+- **"Kept at" is still a text**, with the whole way to the place. So it goes into every file and comes back with it, and loading a copy, the
+  tables and Undo know it like every other field. In a form and in a table the end of the way is enough, when only one place ends like that.
+  Who types a place that is not on the list puts it there by saving it. Before that the page asks, and offers the one that has nearly the
+  same name.
+- **Another name.** When a place is renamed, or goes into another one, every vial that says it is there says the new way from then on.
+- **Two names for one place**, as the lab's data has for some museums: edit one of them, and give it the name of the other. The page asks, and
+  then they are one place. That goes for a place with nothing in it.
+- **Not on the list yet** is what vials say that is no place here, for example after a copy of the lab's database was loaded. "Add" puts it on
+  the list. Nothing comes there by itself, because some of it is a day or a remark.
+- **Many at once.** A line for each place, `Box 13: 1201 to 1300`, or the cells of a table in Excel. `Box 1 to 200: 1 to 20000` makes 200
+  boxes with 100 vials each. First the page says what it would add.
+- **Removing** a place also removes the ones in it. The samples stay, and so does what the vials say themselves.
+
+The search on the page finds places by their names, and says for the number of a vial where that is. The page of a box shows its vials, the
+numbers that no vial has yet, and the vials with one of its numbers that are somewhere else. It also offers to add the next box, with the
+next numbers. In Browse the filter "Kept at" finds all that is at a place or in something in it, and "No place yet" the rest. On the page of
+a vial each step of the way is a link. The table for Excel has the column `storagePlace` with where each vial is, also when only its number
+says that. It is there to read: `storageLocation` is the column to edit.
+
+Who sees only the public samples sees what a public vial says itself, and nothing of the list. The number of a vial would else tell them
+where it is.
+
+In the code: `storage.py` knows the list and where each vial is, and `storage_forms.py` and `storage_views.py` are the pages. What happens to
+a place is in `lab_update`, like the updates of samples.
+
 ## Loading a copy of the lab's database
 
 Until the switch day (see above) the samples come from the lab's own database. Samples, Data, "Load samples" takes a copy of it, up to
@@ -710,6 +747,7 @@ The section is its own Django app, `beetlesgallery/lab/` (`models.py`):
 | `lab_identification` | What somebody says a sample is. One of them counts, the earlier ones stay |
 | `lab_name`, `lab_historicalname` | A name in the lab's own species list, or one that somebody typed here, which entry of ours it is, and who said so |
 | `lab_project` | A project of the lab |
+| `lab_storageplace`, `lab_storagenumbers` | A place where samples are kept, and which numbers of vials belong there |
 | `lab_packedrows` | Up to 50 rows of the lab's own database, exactly as they last came. The tables above are made from these |
 | `lab_load`, `lab_update` | Which copies and tables were uploaded, and everything that was updated, at the lab and here, with what it was before |
 | `lab_switchday` | Since when samples are entered here. One row, or none |

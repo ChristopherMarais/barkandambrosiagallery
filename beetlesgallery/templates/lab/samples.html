@@ -67,6 +67,7 @@
         {% include "lab/includes/select.html" with name="project" label="Project" value=asked.project options=choices.project pairs=True %}
         <div class="col-span-full border-b border-gray-200 pb-1 mt-2"><h2 class="card-label">Vial</h2></div>
         {% include "lab/includes/select.html" with name="kept" label="Kept in" value=asked.kept options=choices.kept %}
+        {% if private %}{% include "lab/includes/suggest.html" with name="storage" label="Kept at" value=asked.storage options=places example="Room, box or museum" %}{% endif %}
         {% if images %}{% include "lab/includes/select.html" with name="images" label="With images here" value=asked.images options=choices.images pairs=True %}{% endif %}
         {% if private %}{% include "lab/includes/select.html" with name="private" label="Public" value=asked.private options=not_public_choices pairs=True all="All" %}{% endif %}
         {% if private or can_mine %}

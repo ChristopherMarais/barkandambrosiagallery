@@ -93,6 +93,8 @@ End every task with a checklist report: one line per step, done or not needed an
 - The password of staging stands nowhere in this repository: it is a GitHub secret (`docs/staging.md`).
 - In Samples (`lab`) a view that sends samples as a file calls `downloads.write_down` first, and a table with an account has `TheirName`
   beside it: the name stays when the account is deleted.
+- Where a vial is kept it says itself (`Vial.storageLocation`, a text with the whole way), or its number does (`lab_storagenumbers`): ask
+  `storage.places().where(number, text)`. A place that somebody types comes on the list with `storage.keep`, never by itself from a loaded copy.
 - The database refuses to change or delete what was written down about samples (`lab_update`, `lab_download`, `lab_historicalname`, a saved
   `lab_load`; `lab` migration 0006). A test that has to do it uses `locking.unlocked()`.
 - An answer in Fact Check can throw away what is stored under the version of the facts (`bump_facts_version`). A page that counts over the

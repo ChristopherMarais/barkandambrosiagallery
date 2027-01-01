@@ -30,7 +30,7 @@ from django.utils.dateparse import parse_datetime
 
 from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 
-from . import editing, files, locking, sheets, shown
+from . import editing, files, locking, sheets, shown, storage
 from .at_the_lab import RECORDS, WORDS, letters, tidy
 from .cells import (
     AT_ONCE, AT_THE_LAB, CLEAR, FEW, FIELD, GIVEN, HALVES, LABELS, LISTED, NO_EDIT, ONLY_TO_READ, RECORD, SPECIES, VIAL, WHEN,
@@ -384,7 +384,8 @@ def do(load):
     that says what.
     """
     if "rows" not in load.report:   # nobody has read the file yet
-        rows, about = _what_is_different(load)
+        with remembering():   # where each vial is, is only there to read
+            rows, about = _what_is_different(load)
         load.content, load.report = packed(rows), load.report | about
     locking.for_a_load()
     with remembering():
@@ -401,6 +402,7 @@ def do(load):
         report["questions"] = [{"key": "others", "choices": [ALL, THESE], "answer": load.answers.get("others"), "count": len(others),
                                 "where": [*places_of(others[:FEW]).values()]}]
     about = {"load": load, "why": f"Edit all, for {digit_groups_text(report['rows'])} samples" if "for_all" in report else f"Table: {load.file_name}"}
+    report["places"] = storage.keep([its["storageLocation"][1] for its in table.changes[Update.VIAL].values() if "storageLocation" in its], load.by, about["why"])
     editing.save_vials(table.changes[Update.VIAL], load.by, only_these=load.answers.get("others") != ALL, **about)
     editing.save_beetles({pk: changes for pk, changes in table.changes[Update.BEETLE].items() if changes}, load.by, table.named, **about)
     editing.identify_many(table.again, load.by, table.named, **about)

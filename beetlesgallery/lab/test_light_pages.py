@@ -12,7 +12,7 @@ from django.utils.html import strip_tags
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_BULK, SAMPLES_DOWNLOAD, SAMPLES_EDIT, SAMPLES_LOAD, SAMPLES_NAMES, SAMPLES_PRIVATE, UPLOAD
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 
-from . import editing, names
+from . import editing, names, storage
 from .models import Load, Sample, Vial
 from .table import COLUMNS
 from .testing import make_sample, make_species, person
@@ -55,6 +55,9 @@ class LightPagesCase(PageBehaviourCase):
             for state in Load.State.values:
                 if kind in Load.TABLES or state != Load.State.UNDONE:
                     pages.append((name, "", (Load.objects.create(kind=kind, file_name="a file.csv", by=self.superuser, state=state).pk,)))
+        *_, box = storage.add({"Lab > Box 1": [[1, 100]], "Museum of Nowhere": ()}, self.superuser)[:2]
+        pages += [("samples_storage", "", ()), ("samples_storage", "?q=12", ()), ("samples_storage_add", "", ()), ("samples_storage_add", f"?after={box}", ())]
+        pages += [("samples_storage_add_many", "", ()), *((f"samples_storage_{page}", "", (box,)) for page in ("place", "edit", "remove"))]
         for name, asked, args in pages:
             yield f"{name} {args} {asked}", self.get(name, *args, asked=asked)
 

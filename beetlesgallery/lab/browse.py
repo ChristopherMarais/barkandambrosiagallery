@@ -15,7 +15,7 @@ from django.utils import timezone
 
 from beetlesgallery.beetles_app.models import Taxon as Species
 
-from . import links, shown
+from . import links, shown, storage
 from .darwin_core import country_code
 from .models import Event, Load, Sample, Update, days_in
 from .names import ALMOST
@@ -23,13 +23,13 @@ from .remembering import asked_once
 from .written import meaning, plain
 
 FILTERS = ("event", "place", "subfamily", "tribe", "genus", "species", "identification", "name", "country", "state", "collector", "host",
-           "project", "protocol", "kept", "from", "until", "images", "private", "removed", "mine", "table")
-FOR_INSIDERS = ("private", "removed")   # only with "See private samples"
+           "project", "protocol", "kept", "storage", "from", "until", "images", "private", "removed", "mine", "table")
+FOR_INSIDERS = ("storage", "private", "removed")   # only with "See private samples"
 FOR_EDITORS = ("mine", "table")         # only with "Edit samples"
 NOT_PUBLIC = {"1": "Not public", "later": "Not public yet, from a later day"}   # the choices of the filter "private"
 LABELS = {"q": "Text", "event": "Collecting event", "place": "Place", "subfamily": "Subfamily", "tribe": "Tribe", "genus": "Genus", "species": "Species",
           "identification": "Identification", "name": "Name at the lab", "country": "Country", "state": "State or province", "collector": "Collector",
-          "host": "Host", "project": "Project", "protocol": "How it was collected", "kept": "Kept in",
+          "host": "Host", "project": "Project", "protocol": "How it was collected", "kept": "Kept in", "storage": "Kept at",
           "from": "Collected from", "until": "Collected until", "images": "With images here", "private": "Public",
           "removed": "Only removed", "mine": "Only what I entered or updated", "table": "Saved with"}
 EXACT = {"subfamily": "current__taxon__subfamily", "tribe": "current__taxon__tribe", "genus": "current__taxon__genus__iexact",
@@ -319,6 +319,8 @@ def narrow(rows, asked, visible, private, user):
         rows = rows.filter(Q(vial__event__recordedBy__icontains=who) | Q(vial__event__associatedCollectors__icontains=who))
     if "host" in asked:
         rows = rows.filter(vial__associatedTaxa__icontains=asked["host"].strip())
+    if private and "storage" in asked:
+        rows = rows.filter(storage.samples_at(asked["storage"]))
     # A sample matches when its period overlaps the one asked for
     for name, last, column in (("from", False, "vial__event__last_day__gte"), ("until", True, "vial__event__first_day__lte")):
         if name in asked and (when := shown.read_day(asked[name])):

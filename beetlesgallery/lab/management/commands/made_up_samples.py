@@ -21,7 +21,7 @@ from beetlesgallery.beetles_app import staging
 from beetlesgallery.beetles_app.areas import SAMPLES_FOR
 from beetlesgallery.beetles_app.models import AccessDefault, Beetles
 from beetlesgallery.beetles_app.models import Taxon as Species
-from beetlesgallery.lab import editing, loading
+from beetlesgallery.lab import editing, loading, storage
 from beetlesgallery.lab.models import Load, Sample
 from beetlesgallery.lab.testing import lab_file
 
@@ -38,6 +38,8 @@ PROJECTS = ["Example survey", "Example garden project", "Example teaching set"]
 WAYS = ["Trap", "Hand collecting", "Reared from wood"]
 HOSTS = ["Acer", "Persea", "Pinus", "Quercus", None]
 KEPT_IN = ["ethanol 95%", "pinned", "frozen"]
+KEPT_AT = [None, None, "Example museum", "Example institute"]   # the first of these two is on the list of places (storage.py), and the vials with a number of our own are in boxes
+STORAGE = {"Example museum": ()} | {f"Example lab > Freezer {1 + box // 2} > Box {1 + box}": [[OWN_NUMBERS + 50 * box, OWN_NUMBERS + 50 * box + 49]] for box in range(4)}
 
 # What was different when the second copy was made
 LATER = """
@@ -67,6 +69,7 @@ class Command(BaseCommand):
             if load.state != Load.State.LOADED:
                 raise CommandError(load.problem)
         editing.start()
+        storage.add(STORAGE, None)
         for only_for_one in AccessDefault.objects.filter(key=SAMPLES_FOR):
             only_for_one.delete()
         self.stdout.write(self.style.SUCCESS(f"{Sample.objects.count()} made-up samples."))
@@ -158,7 +161,7 @@ def kept(rng):
         "uffeIsPublic": public, "uffeDaysUntilPublic": waiting,
         "uffeLabNotes": rng.choice([None, None, "Made-up note, only for the lab"]),
         "uffeProject": rng.choice([*PROJECTS, None]), "basisOfRecord": "PreservedSpecimen",
-        "storageLocation": f"Example freezer {rng.randint(1, 4)}",
+        "storageLocation": KEPT_AT[rng.randint(1, 4) - 1],
         "enteredByUser": user, "recordEnteredBy": person, "dateEntered": str(entered), "dateLastModified": str(entered),
     }
 

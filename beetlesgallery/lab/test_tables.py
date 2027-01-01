@@ -121,6 +121,7 @@ class IndexTests(TestCase):
                 ("lab_identification", "(taxon_id)"),
                 ("lab_name", "(upper(name))"),   # what somebody types, whatever its capitals
                 ("lab_sample", "(vial_id)"),
+                ("lab_storagenumbers", "(int4range(first, last, '[]'::text))"),   # so the database sees to it that no number is in two places
                 ("lab_update", '("table", number)'),
                 ("lab_vial", "(event_id)"),
                 ("lab_vial", "(public_from)"),   # for who sees only the public samples: they are few

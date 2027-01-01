@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% load beetle_tags lab_info %}
+
+{% block title %}Storage | Samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+{% block messages_class %} max-w-4xl{% endblock %}
+
+{% block content %}
+<section class="max-w-4xl" data-testid="storage-page">
+  <div class="page-title-row mb-2">
+    <h1 class="page-title">Storage</h1>
+    {% info "How Storage works" %}
+    <div><dt>Places</dt><dd>A room, a freezer, a box or a museum. A place can be in another one.</dd></div>
+    <div><dt>Vials by number</dt><dd>A box can have the vials 1201 to 1300. Each of them is in that box, unless it says something else itself, under “Kept at”.</dd></div>
+    <div><dt>Not on the list yet</dt><dd>What vials say under “Kept at” that is not a place here.</dd></div>
+    {% if can_edit %}<div><dt>Two names for one place</dt><dd>Edit one of them, and give it the name of the other. The two become one place.</dd></div>{% endif %}
+    {% endinfo %}
+  </div>
+  <p class="page-intro max-w-2xl">Where vials and pins are kept.</p>
+
+  <div class="mt-5 flex flex-wrap items-center justify-between gap-3">
+    <form method="get" role="search" class="flex w-full sm:w-auto items-center gap-2" autocomplete="off" autocorrect="off" spellcheck="false">
+      <input type="search" name="q" value="{{ asked }}" placeholder="Place or vial number" aria-label="Find a place, or the place of a vial" class="h-11 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900">
+      <button class="btn-secondary h-11" aria-label="Search"><i class="fi fi-rr-search" aria-hidden="true"></i></button>
+    </form>
+    {% if can_edit %}
+    <div class="flex flex-wrap gap-2" data-testid="add">
+      <a href="{% url 'samples_storage_add' %}" class="btn-secondary h-11">Add a place</a>
+      <a href="{% url 'samples_storage_add_many' %}" class="btn-secondary h-11">Add many</a>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if vial %}
+  <p class="mt-4 text-gray-900 break-words" data-testid="of-a-vial">
+    {% if vial.there %}<a href="{% url 'samples_vial' vial.number %}" class="font-bold underline hit-area">Vial {{ vial.number }}</a>: {% if vial.at %}<a href="{% url 'samples_storage_place' vial.at.pk %}" class="underline hit-area">{{ vial.at.way }}</a>{% elif vial.removed %}removed{% else %}{{ vial.there.storageLocation|default:"no place yet" }}{% endif %}
+    {% else %}There is no vial {{ vial.number }}.{% endif %}
+    {% if vial.by_number %}<span class="mt-1 block text-sm text-gray-500" data-testid="by-number">By its number: <a href="{% url 'samples_storage_place' vial.by_number.pk %}" class="underline hover:text-gray-900 hit-area">{{ vial.by_number.way }}</a></span>{% endif %}
+  </p>
+  {% endif %}
+
+  {% if places %}
+  <div class="mt-4">{% include "lab/includes/places.html" %}</div>
+  {% elif asked and not vial %}
+  {% include "beetles/includes/empty_state.html" with icon="fi-rr-search" text="No place has these words." testid="storage-none" %}
+  {% elif not asked %}
+  {% include "beetles/includes/empty_state.html" with icon="fi-rr-test-tube" text="No places yet. Rooms, freezers, boxes and museums appear here." testid="storage-empty" %}
+  {% endif %}
+  {% if asked %}<p class="mt-3 text-sm"><a href="{% url 'samples_storage' %}" class="inline-flex min-h-11 items-center text-gray-700 underline hover:text-gray-900" data-testid="all-places">All places</a></p>
+  {% elif nowhere %}<p class="mt-3 text-sm"><a href="{{ to_nowhere }}" class="inline-flex min-h-11 items-center text-gray-700 underline hover:text-gray-900" data-testid="no-place">{{ nowhere|digit_groups_text }} sample{{ nowhere|pluralize }} with no place yet</a></p>{% endif %}
+
+  {% if written and not asked %}
+  <h2 class="section-heading mt-8">Not on the list yet</h2>
+  <{% if can_edit %}form method="post" action="{% url 'samples_storage_written' %}"{% else %}div{% endif %} class="card" data-testid="written">{% if can_edit %}{% csrf_token %}{% endif %}
+    <ul class="divide-y divide-gray-100 text-sm">
+      {% for text, times, page in written %}
+      <li class="flex items-center justify-between gap-4 py-1">
+        <span class="min-w-0 break-words"><a href="{{ page }}" class="inline-flex min-h-11 max-w-full items-center text-gray-900 underline decoration-gray-300 hover:text-gray-600"><span class="min-w-0 break-words">{{ text }}</span></a> <span class="ml-1 text-xs text-gray-500 whitespace-nowrap">{{ times|digit_groups_text }} sample{{ times|pluralize }}</span></span>
+        {% if can_edit %}<button name="text" value="{{ text }}" class="btn-secondary h-11 shrink-0" aria-label="Add {{ text }}">Add</button>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% if more_written > 0 %}<p class="mt-2 text-sm text-gray-500">And {{ more_written|digit_groups_text }} more.</p>{% endif %}
+    {% if can_edit and written|length > 1 %}<button name="all" value="1" class="btn-secondary mt-3 h-11" data-testid="add-all">Add all</button>{% endif %}
+  </{% if can_edit %}form{% else %}div{% endif %}>
+  {% endif %}
+
+  {% include "lab/includes/updates.html" %}
+</section>
+{% endblock %}

@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import include, path
 
 from . import compare_views, downloads, edit_views, export_views, load_views, making, name_views, table_views, views
 
@@ -21,6 +21,7 @@ urlpatterns = [
     path("written/", edit_views.samples_written, name="samples_written"),
     path("places/", edit_views.samples_places, name="samples_places"),
     path("ready/", edit_views.samples_ready, name="samples_ready"),
+    path("storage/", include("beetlesgallery.lab.storage_urls")),
     path("names/", name_views.samples_names, name="samples_names"),
     path("names/<int:pk>/", name_views.samples_name, name="samples_name"),
     path("names/species/", name_views.samples_species, name="samples_species"),

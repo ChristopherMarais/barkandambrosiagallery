@@ -10,7 +10,7 @@ from beetlesgallery.beetles_app import areas, site_sections
 from beetlesgallery.beetles_app.areas import (
     ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, COVERAGE, FACTS, FACTS_HOSTS,
     GAME_ADMIN, GAME_EXPERTISE, GAME_HISTORY, GAME_PLAY, GAME_STATISTICS, GAME_UNLOCKS, LOAD_DATA, MY_DATA,
-    NOTICE, PREDICTIONS, SAMPLES_BROWSE, SAMPLES_BULK, SAMPLES_DOWNLOADS, SAMPLES_LOAD, SAMPLES_NAMES, SPECIES, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, UPDATE,
+    NOTICE, PREDICTIONS, SAMPLES_BROWSE, SAMPLES_BULK, SAMPLES_DOWNLOADS, SAMPLES_LOAD, SAMPLES_NAMES, SAMPLES_PRIVATE, SPECIES, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, UPDATE,
     UPLOAD,
 )
 from beetlesgallery.beetles_app.models import AreaGrant
@@ -50,7 +50,7 @@ class ListTests(SimpleTestCase):
         known = {site_sections.EVERYONE, site_sections.ACCOUNT, site_sections.SUPERUSER,
                  BROWSE_IMAGES, BOXES, BULK_VALIDATE, COVERAGE, TAXONOMY_BROWSE, FACTS, TAXONOMY_EDIT_AREAS, AI_IDENTIFY,
                  PREDICTIONS, GAME_ADMIN, GAME_PLAY, GAME_STATISTICS, GAME_UNLOCKS, GAME_EXPERTISE, GAME_HISTORY,
-                 SAMPLES_BROWSE, SAMPLES_NAMES, (SAMPLES_BROWSE, SAMPLES_NAMES, SAMPLES_DOWNLOADS), (SAMPLES_BULK, SAMPLES_LOAD, SAMPLES_DOWNLOADS), MY_DATA, ACCESS_REQUESTS, NOTICE, (UPLOAD, UPDATE), (BULK_FACTS, SPECIES, LOAD_DATA)}
+                 SAMPLES_BROWSE, SAMPLES_PRIVATE, SAMPLES_NAMES, (SAMPLES_BROWSE, SAMPLES_NAMES, SAMPLES_DOWNLOADS), (SAMPLES_BULK, SAMPLES_LOAD, SAMPLES_DOWNLOADS), MY_DATA, ACCESS_REQUESTS, NOTICE, (UPLOAD, UPDATE), (BULK_FACTS, SPECIES, LOAD_DATA)}
         for section in SECTIONS:
             self.assertIn(section.access, known)
             for tab in section.tabs:
@@ -81,6 +81,7 @@ class ListTests(SimpleTestCase):
             "/my-uploads/facts/12/": ("taxonomy", "data"),
             "/taxonomy/data/": ("taxonomy", "data"),
             "/taxonomy/load/": ("taxonomy", "data"),
+            "/samples/storage/12/edit/": ("samples", "storage"),
             "/samples/names/12/": ("samples", "names"),
             "/samples/compare/": ("samples", "compare"),
             "/samples/data/load/12/": ("samples", "data"),

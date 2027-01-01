@@ -1,5 +1,5 @@
 """
-The forms to edit samples with (edit_views.py; docs/samples.md, "Editing samples").
+The forms to edit samples with (edit_views.py; docs/samples.md, "Editing samples"). Those for the places where they are kept are in storage_forms.py.
 
 What people type becomes as tidy as what came from the lab (at_the_lab.tidy), and what was written before is spelled the same way
 again (written.py). A form is ready for three surprises. Each time nothing is saved yet, and to save again is the answer to all that the page says (what
@@ -35,7 +35,7 @@ from django.utils.text import get_text_list
 from beetlesgallery.beetles_app.models import Taxon
 from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 
-from . import editing, links, names, places, shown
+from . import editing, links, names, places, shown, storage
 from .at_the_lab import tidy
 from .darwin_core import country_code, full_state, how_many_of_each, share, tidy_sex, ways_to_share, with_a_sex
 from .models import Event, Identification, Project, Sample, Update, Vial, days_in
@@ -53,7 +53,7 @@ EXAMPLES = {
     "scientificName": "Species or genus", "coordinates": "29.6516, -82.3248", "sex": "1 f, 2 m", "lifeStage": "1 adult, 6 larvae",
     "eventDate": "14 Jun 2017, Jun 2017 or 14-28 Jun 2017", "dateIdentified": "14 Jun 2017, Jun 2017 or 2017",
     "public_day": "14 Jun 2030", "recordedBy": "For example: Doe, Jane", "associatedCollectors": "For example: Roe, Rick; Smith, Pat",
-    "identifiedBy": "For example: Doe, Jane", "preparations": "Ethanol, or on a pin", "storageLocation": "The museum or the room",
+    "identifiedBy": "For example: Doe, Jane", "preparations": "Ethanol, or on a pin", "storageLocation": "The museum, the room or the box",
     "rightsHolder": "Who decides about the data", "ownerInstitutionCode": "The institution they belong to",
     "institutionCode": "The institution that keeps them", "collectionCode": "The collection there that they are in",
     "associatedOccurrences": "For example: UFFE 12; UFFE 34"}
@@ -211,6 +211,30 @@ class InProject(Text):
         return value.name if isinstance(value, Project) else value
 
 
+class InPlace(Text):
+    """
+    Where something is kept: the whole way to a place, as storage.py has it. People can leave out what the place is in. One that is not on the list yet
+    is not put on it yet either.
+    """
+
+    @cached_property
+    def there(self):
+        return storage.places()
+
+    def to_python(self, value):
+        text = super().to_python(value)
+        if any(len(name) > storage.LONGEST for name in storage.steps_in(text)):
+            raise ValidationError("That is too long for a name.")
+        ways = self.there.meant(text)
+        if len(ways) > 1:
+            raise ValidationError(f"There are {len(ways)} places with this name.")
+        return ways[0] if ways else ""
+
+    def meant(self, text):
+        ways = self.there.meant(tidy(text, self.is_words))
+        return ways if len(ways) > 1 else []
+
+
 def notes():
     """Here a browser may look at the spelling. In all other boxes it may not: it would do that with names too (edit.html)."""
     return forms.Textarea({"class": INPUT, "rows": 3, "spellcheck": "true", "autocorrect": "on"})
@@ -234,6 +258,8 @@ def field_for(name):
         return Sexes(widget=forms.TextInput(attrs), is_words=True, **options)
     if name == "project":
         return InProject(widget=forms.TextInput(attrs), is_words=True, **options)
+    if name == "storageLocation":
+        return InPlace(widget=forms.TextInput(attrs), is_words=True, **options)
     if name.endswith(("Notes", "Remarks")):
         return Text(widget=notes(), **options)
     if isinstance(COLUMNS[name], models.TextField):
@@ -261,29 +287,26 @@ def fingerprint(*of):
     return sha256(repr(of).encode()).hexdigest()[:16]
 
 
-class SampleForm(forms.Form):
+class AskingForm(forms.Form):
     """
-    A form about a sample. With `edits` it is about something that is there already, and only what the person changes is saved:
-    the page brings back what every field said when they opened it. Without, it is about something new.
+    A form that is ready for the three surprises. With `edits` it is about something that is there already, and only what the person changes
+    is saved: the page brings back what every field said when they opened it. Without, it is about something new.
     """
     edits = True
     sections = ()   # (the title, the fields, and the ones that are rarely filled in)
     only_when = {}  # {a box that is not always asked for: (the field with a choice, the choices that need it)}
     empty_when = {} # {a box that is filled in already: the choice with which that is not right}
-    is_about_the_vial = False   # the one that the sample was in when they opened the page, and not the one that it is in by now
-    gives_a_number = False   # to a vial or a record. That can only be done from the switch day on (editing.py)
-    can_wait = True   # until a sample that is removed is put back
+    subject = {}
     user = None     # who types: what they may not see is not in a question (edit_views.py)
     help_after = "" # the field after which the page has what helps to say which species it is
     stopped = ""    # why nothing can be saved now, whatever they typed
-    then = ""       # what they want to do after this (NewForm)
+    ways_on = ()    # (what the page says that they want to do after this, its button)
+    then = ""       # which of these it is
     button, done = "Save", "saved"
     if_right = "Or save again to keep what you wrote."   # under a question
 
-    def __init__(self, sample, data=None):
+    def __init__(self, data=None):
         super().__init__(data)
-        self.sample, self.vial, self.event, self.said = sample, sample.vial, sample.vial.event, sample.current or Identification()
-        self.alike = {}   # {a field with words that nobody wrote before: what was often written, and is almost the same}
         self.questions = {}   # {a field that is not saved yet: what it could be instead}
         self.sure = self.data.get("sure", "").split()   # the questions that they know already: we ask each only once
         for _, *some in self.sections:
@@ -299,8 +322,11 @@ class SampleForm(forms.Form):
 
     def now(self, name):
         """What this field says now."""
-        thing = {Event: self.event, Vial: self.vial, Sample: self.sample, Identification: self.said}[editing.TABLE_OF[name]]
-        return getattr(thing, name)
+        raise NotImplementedError
+
+    def note(self, name):
+        """What the page says under this field."""
+        return ""
 
     def parts(self):
         """
@@ -313,7 +339,7 @@ class SampleForm(forms.Form):
                 field.is_question, field.only_when = field.name in self.questions, self.only_when.get(field.name)
                 field.empty_when = self.empty_when.get(field.name)
                 field.instead = self.questions.get(field.name) or field.errors and self.meant(field.name)
-                field.who_reads = WHO_READS.get(field.name)
+                field.note = self.note(field.name)
             yield {"title": title, "fields": fields, "more": more, "is_open": any(field.errors for field in more)}
 
     def to_look_at(self):
@@ -364,8 +390,7 @@ class SampleForm(forms.Form):
             self.errors.pop(name, None)
             said[name] = self.initial[name]
             self.data[name] = self.data[first(name)] = self.as_typed(name)
-        for name in AGAIN & {*said} - {"project", "sex"}:
-            said[name], self.alike[name] = as_others_wrote(name, said[name], self.initial[name])
+        self.write_it_the_same_way(said)
         changed = {name for name in said if said[name] != self.initial[name]}
         self.look(said, changed)
         for name in self.changed_data:
@@ -377,19 +402,11 @@ class SampleForm(forms.Form):
         if took_an_offer and not self.errors:
             raise ValidationError("Save again if all is right now.")
 
+    def write_it_the_same_way(self, said):
+        """Words that others wrote too, the way they did."""
+
     def look(self, said, changed):
         """Look for mistakes in what will say something else than it does now."""
-        for name, instead in self.alike.items():
-            if instead and name != "country":   # there is more to know about countries
-                self.ask(name, "Others wrote it another way.", *instead)
-
-    @property
-    def subject(self):
-        """
-        What else it is about, now: {what: a text}. The page brings back what that was when they opened it (seen). For all of them that is
-        from which day everybody can read what they write.
-        """
-        return {"public": self.vial.public_from.isoformat() if self.vial.public_from else ""}
 
     @cached_property
     def seen(self):
@@ -401,9 +418,6 @@ class SampleForm(forms.Form):
         What to tell before this is saved, when `what` of the subject is something else by now. Nothing when that makes no
         difference to what is `changed`, or wrong.
         """
-        if what == "public" and not changed & {"public", "public_day"} and changed - NOT_PUBLIC:   # else they say how public it is
-            if self.subject[what] and self.subject[what] < (self.seen[what] or "9999"):
-                return f"By now {shown.called(self.sample)} is {shown.how_public(self.vial)}, and so is what you write here. Save again if that is right."
         return None
 
     def ask(self, name, question, *instead, hint=""):
@@ -452,6 +466,56 @@ class SampleForm(forms.Form):
         return {name: (self.initial[name], self.cleaned_data[name]) for name in self.to_save}
 
 
+class SampleForm(AskingForm):
+    """A form about a sample."""
+    is_about_the_vial = False   # the one that the sample was in when they opened the page, and not the one that it is in by now
+    gives_a_number = False   # to a vial or a record. That can only be done from the switch day on (editing.py)
+    can_wait = True   # until a sample that is removed is put back
+    ITS_OWN_WAY = {"project", "sex", "storageLocation"}   # these fields see to it themselves that the same is written the same way
+
+    def __init__(self, sample, data=None):
+        self.sample, self.vial, self.event, self.said = sample, sample.vial, sample.vial.event, sample.current or Identification()
+        self.alike = {}   # {a field with words that nobody wrote before: what was often written, and is almost the same}
+        super().__init__(data)
+
+    def now(self, name):
+        thing = {Event: self.event, Vial: self.vial, Sample: self.sample, Identification: self.said}[editing.TABLE_OF[name]]
+        return getattr(thing, name)
+
+    def note(self, name):
+        return WHO_READS.get(name, "")
+
+    def write_it_the_same_way(self, said):
+        for name in AGAIN & {*said} - self.ITS_OWN_WAY:
+            said[name], self.alike[name] = as_others_wrote(name, said[name], self.initial[name])
+
+    def look(self, said, changed):
+        for name, instead in self.alike.items():
+            if instead and name != "country":   # there is more to know about countries
+                self.ask(name, "Others wrote it another way.", *instead)
+
+    @property
+    def subject(self):
+        """
+        What else it is about, now: {what: a text}. The page brings back what that was when they opened it (seen). For all of them that is
+        from which day everybody can read what they write.
+        """
+        return {"public": self.vial.public_from.isoformat() if self.vial.public_from else ""}
+
+    def news(self, what, changed):
+        if what == "public" and not changed & {"public", "public_day"} and changed - NOT_PUBLIC:   # else they say how public it is
+            if self.subject[what] and self.subject[what] < (self.seen[what] or "9999"):
+                return f"By now {shown.called(self.sample)} is {shown.how_public(self.vial)}, and so is what you write here. Save again if that is right."
+        return None
+
+
+def ask_about_a_new_place(form, name):
+    """When the place in this field is not on the list yet, and nobody has written it before."""
+    there, its = form.fields[name].there, form.cleaned_data[name]
+    if its and not there.called(its) and its not in there.others:
+        form.ask(name, "This place is new, and goes on the list.", *there.nearly(its))
+
+
 class VialForm(SampleForm):
     """A vial, with all about the collecting event that it is from."""
     is_about_the_vial = True
@@ -483,6 +547,11 @@ class VialForm(SampleForm):
             return DayToCome(label="Public from", required=False, like=like,
                              widget=forms.TextInput({"class": ONE_LINE, "autocomplete": "off", "placeholder": like}))
         return super().field_for(name)
+
+    def note(self, name):
+        if name == "storageLocation" and (its := self.fields[name].there.with_number(self.vial.number)):
+            return f"By its number: {its.way}"
+        return super().note(name)
 
     def now(self, name):
         if name == "numbered":
@@ -564,6 +633,8 @@ class VialForm(SampleForm):
         self.look_at_place(said, changed)
         if "project" in changed and said["project"] and said["project"]._state.adding:
             self.ask("project", "There is no project with this name yet.", *almost(said["project"].name, written_before("project")))
+        if "storageLocation" in changed:
+            ask_about_a_new_place(self, "storageLocation")
         lowest, highest = said.get("minimumElevationInMeters"), said.get("maximumElevationInMeters")
         if {"minimumElevationInMeters", "maximumElevationInMeters"} & changed and None not in (lowest, highest) and lowest > highest:
             self.add_error("maximumElevationInMeters", "This is lower than the elevation.")
@@ -652,8 +723,14 @@ class VialForm(SampleForm):
                                             "later": said["public_day"]}[said["public"]])
         return changes
 
+    def keep_the_place(self, by):
+        """Where somebody says that the vial is, is on the list from now on."""
+        if "storageLocation" in self.changed_data:
+            storage.keep([self.cleaned_data["storageLocation"]], by)
+
     def save(self, by):
         """Save it, and say what happened."""
+        self.keep_the_place(by)
         count = editing.save_vial(self.vial.pk, self.changes(), by, only_this=self.only_this)
         self.vial.refresh_from_db()
         said = f"Saved for all {count} vials of this event." if count > 1 else "Saved." if count else ""
@@ -788,7 +865,6 @@ class NewForm(WithAKey, BeetleForm):
     is_about_the_vial = gives_a_number = True
     gaps = ("scientificName", "individualCount")   # to ask about when they stay empty: this is the moment that somebody knows
     can_be_blank = False
-    ways_on = ()   # (what the page says that they want to do after this, its button)
 
     def __init__(self, of, data=None):
         self.of = of
@@ -876,9 +952,11 @@ class NewVialForm(NewForm, VialForm):
         """Many vials are from an event that is here already: no question, but save() says so."""
 
     def save(self, by):
+        self.keep_the_place(by)
         said = super().save(by)
         if number := self.sample.vial.number:
             said = f"Saved as vial {number}." + (" Write this number on it." if self.cleaned_data.get("numbered") == editing.NEXT else "")
+            said += where_it_belongs(self.sample.vial)
         others = self.sample.vial.event.vials.count() - 1
         if others and editing.OF_AN_EVENT & {*self.changed_data}:
             said += f" {others} other vial{'s have' if others > 1 else ' has'} the same collecting event."
@@ -923,6 +1001,13 @@ class IdentificationForm(IdentifyingForm):
 def write_on(sample):
     """What belongs on the label of a pin or a slide, so that it can be found again."""
     return f"Write {links.for_a_photo((links.RECORD, sample.pk))} on its label."
+
+
+def where_it_belongs(vial):
+    """The box that a vial goes to, when that follows from the number that it has just got."""
+    there = storage.places()
+    box = there.with_number(vial.number)
+    return f" It belongs in {box.way}." if box and box is there.where(vial.number, vial.storageLocation) else ""
 
 
 def now_it_is_in(vial):
@@ -1051,7 +1136,7 @@ class MoveForm(WithAKey, SampleForm):
         self.sample = editing.move(before.pk, to, by, preparations=said["preparations"], some=self.some, once=self.once)
         moved = f"Moved to vial {self.sample.vial.number}." if to else f"Moved. {write_on(self.sample)}"
         if to == editing.NEXT:
-            moved += " Write this number on it."
+            moved += f" Write this number on it.{where_it_belongs(self.sample.vial)}"
         if self.some:
             left = before.individualCount - self.some[0]
             moved += f" {left} {'is' if left == 1 else 'are'} still in {shown.called(before)}."

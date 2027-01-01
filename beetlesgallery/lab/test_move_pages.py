@@ -293,8 +293,7 @@ class SomeOfThemTests(MovePageCase):
                          [(1, "1 m", None, "point mounted"), (2, "2 f", 5, "ethanol")])
         self.assertEqual((pin.current.taxon, pin.vial.event), (left.current.taxon, left.vial.event))
         page = self.client.get(reverse("samples_record", args=[pin.pk]))
-        self.assertContains(page, "<strong>Taken from</strong>: empty")
-        self.assertContains(page, "Record 1")
+        self.assertContains(page, "<strong>Taken from</strong>: Record 1")
 
     def test_all_of_them(self):
         self.open(MOVE, self.one)

@@ -11,7 +11,7 @@ samples are written here the way they stand in the file. All the rest of the fil
 import io
 import re
 from datetime import UTC
-from functools import cache, lru_cache, reduce
+from functools import cache, lru_cache, partial, reduce
 from urllib.parse import urljoin
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -25,6 +25,7 @@ from beetlesgallery.beetles_app.models import Taxon
 from .darwin_core import DC, DWC, FROM_DUBLIN_CORE, OCCURRENCE, name_of
 from .links import RECORD, VIAL, page
 from .models import Event, Identification, Load, Sample, Vial
+from .storage import places
 
 LAST_ROW = 50_000   # that people can fill in: as many as sheets.py reads
 LONGEST = 32_767    # letters that Excel takes in a cell
@@ -40,7 +41,8 @@ OF_THE_SPECIES = {"scientificName": "Species: the name in the gallery's list, or
                   "specificEpithet": "Second part of the species name"}
 COLUMNS = {"vialNumber": "Vial number", "catalogNumber": "Record number", **OF_THE_SPECIES, "nameAsGiven": "Name as given",
            **{column: str(model._meta.get_field(name).verbose_name) for model, fields in FIELDS.items() for name, column in fields.items()},
-           "project": "Project", "public": "Public: yes, no, or from which day on", "link": "Its page in the gallery",
+           "storagePlace": "Where it is: the place in “storageLocation”, or the one with its vial number", "project": "Project",
+           "public": "Public: yes, no, or from which day on", "link": "Its page in the gallery",
            "downloadedOn": "Downloaded on"}   # {the column: what it is}
 TEXTS = {column for model, fields in FIELDS.items() for name, column in fields.items() if isinstance(model._meta.get_field(name), models.TextField)} - {
     "eventDate", "dateIdentified"}   # Excel turns "7 Jun 2017" into a day, and that is right only there
@@ -65,21 +67,21 @@ def moment():
 
 def rows_of(samples):
     """What the table says about each of these samples, in their order: {a column: the value}. Only its page and the moment are not in it."""
-    return map(_row, samples.values_list(*ASKED).iterator(chunk_size=2000))
+    return map(partial(_row, places()), samples.values_list(*ASKED).iterator(chunk_size=2000))
 
 
 def row_of(sample):
     """The same for one that somebody has read with_everything."""
-    return _row([reduce(lambda thing, name: getattr(thing, name, None), place.split("__"), sample) for place in ASKED])
+    return _row(places(), [reduce(lambda thing, name: getattr(thing, name, None), place.split("__"), sample) for place in ASKED])
 
 
-def _row(values):
+def _row(there, values):
     row, taxon = dict(zip(MADE_FROM, values)), values[len(MADE_FROM):]
     if row["nameAsGiven"] is None:   # nobody has said what it is
         row |= dict.fromkeys(("nameAsGiven", *FIELDS[Identification].values()), "")
-    gone_since, public_from = row["removedOn"], row["public"]
+    gone_since, public_from, place = row["removedOn"], row["public"], there.where(row["vialNumber"], row["storageLocation"])
     return row | (_of_our_list(*taxon) if taxon[0] is not None else dict.fromkeys(OF_THE_SPECIES) | {"scientificName": row["nameAsGiven"]}) | {
-        "removedOn": gone_since and timezone.localdate(gone_since),
+        "removedOn": gone_since and timezone.localdate(gone_since), "storagePlace": place.way if place else row["storageLocation"],
         "public": "no" if public_from is None else "yes" if public_from <= timezone.now().date() else f"from {public_from}"}   # like Vial.is_public
 
 
