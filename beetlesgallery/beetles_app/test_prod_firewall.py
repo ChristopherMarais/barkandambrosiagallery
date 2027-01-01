@@ -83,5 +83,5 @@ class ProdFirewallTests(SimpleTestCase):
 
 class GunicornRecyclingTests(SimpleTestCase):
     def test_workers_are_replaced_after_a_number_of_requests(self):
-        self.assertIn('pixi run gunicorn --workers 9 --timeout 600 --max-requests 2000 --max-requests-jitter 200"',
+        self.assertIn('pixi run gunicorn --workers 9 --timeout 600 --max-requests 2000 --max-requests-jitter 200 ',
                       COMPOSE)
