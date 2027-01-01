@@ -31,6 +31,7 @@ FORMS = PAGE[PAGE.index("const formsAsDrawn = "):PAGE.index("function renderRoiA
 
 STAND_IN = r"""
 const csrftoken = '', CAN_EDIT_RECORDS = true, IS_SCOPED_ANNOTATOR = false, CAN_DELETE_IMAGE = true;
+const handlers = {}, window = { addEventListener: (what, handler) => { handlers[what] = handler; } };
 const state = { images: [], bboxes: [], selectedImageId: null, currentImageDetails: null, isLockedByOther: false, selectedBoxIndex: -1,
                 pagination: {} };
 // The two forms: fields by name, as on the page
@@ -52,6 +53,7 @@ function show(image, boxes) {   // what selectImage does when the details and bo
   state.selectedImageId = image.id; state.currentImageDetails = image; state.bboxes = boxes;
   const f = page['form-image-details'] = form(IMAGE_FIELDS, image);
   f.elements.image_has_multiple_individuals = page['image_has_multiple_individuals'] = { checked: Boolean(image.image_has_multiple_individuals) };
+  detailsAsShown = detailsInForm();
   roiForms().forEach(k => delete page[k]);
   formsAsDrawn.clear();
   boxes.forEach((b, i) => { page[`form-roi-${i}`] = form(ROI_FIELDS, b); formsAsDrawn.set(b.id, getRoiPayloadFromForm(i)); });
@@ -64,8 +66,8 @@ const sent = [], waiting = [], said = [], opened = [];
 const fetch = (url, options) => new Promise(resolve => {
   const body = options && options.body ? JSON.parse(options.body) : null;
   sent.push({ url, method: (options || {}).method || 'GET', body });
-  waiting.push((status = 200, answer = null) => resolve({
-    ok: status < 400, status, json: async () => answer || (Array.isArray(body) ? body.map(b => box(b.id, b)) : { ...state.currentImageDetails, ...body }) }));
+  waiting.push(Object.assign((status = 200, answer = null) => resolve({
+    ok: status < 400, status, json: async () => answer || (Array.isArray(body) ? body.map(b => box(b.id, b)) : { ...state.currentImageDetails, ...body }) }), { url }));
 });
 const rest = () => new Promise(done => setImmediate(done));
 const answer = async (...a) => { await rest(); const next = waiting.shift(); if (!next) throw new Error('the server was not asked'); next(...a); await rest(); await rest(); };
@@ -128,14 +130,14 @@ function drag(handle, dx, dy) {
 """
 
 
-class Saves(SimpleTestCase):
+class PageInNode(SimpleTestCase):
     def run_page(self, script, *names, drag=False, forms=False):
         node = shutil.which("node")
         if not node:
             self.skipTest("node is not available in this environment")
         if forms:
             names = (*names, "renderRoiAccordions", "selectTaxonomy", "escHtml", "updateRoiAccordionInPlace", "syncBboxInputs")
-        names = dict.fromkeys(("isRoiScopedLocked", "getRoiPayloadFromForm", "unsavedInForm", *names))
+        names = dict.fromkeys(("isRoiScopedLocked", "getRoiPayloadFromForm", "unsavedInForm", "detailsInForm", "saveForms", *names))
         parts = [STAND_IN, REAL_FORMS if forms else NO_FORMS, DRAG if drag else "", HELPERS, FORMS, *(function(n) for n in names)]
         code = "\n".join(parts) + "\n(async () => {\nconst out = {};\n" + script + "\nprocess.stdout.write(JSON.stringify(out));\n})();"
         res = subprocess.run([node, "--unhandled-rejections=strict", "-"], input=code, capture_output=True, text=True, encoding="utf-8")
@@ -143,6 +145,8 @@ class Saves(SimpleTestCase):
         self.assertTrue(res.stdout, "the page's functions never finished")
         return json.loads(res.stdout)
 
+
+class Saves(PageInNode):
     # ---- a save and the next image
     def test_a_save_goes_to_the_image_it_was_made_on(self):
         out = self.run_page("""
@@ -188,12 +192,23 @@ class Saves(SimpleTestCase):
         """)
         self.assertEqual((out["before"], out["after"]), (["/first"], ["/first", "/second"]))
 
+    def test_the_second_half_of_a_save_is_not_overtaken(self):
+        # The ROIs go first, then the image's own details. What is changed in the meantime (a second box sets the tick) comes after both.
+        out = self.run_page("""
+            show(image('A'), [box('a1'), box('a2')]);
+            saveImageDetails(); tickMultipleIndividuals(1);
+            for (let i = 0; i < 3; i++) await answer();
+            out.sent = sent.map(s => [s.url, s.body.image_has_multiple_individuals]);
+        """, "saveImageDetails", "tickMultipleIndividuals")
+        self.assertEqual(out["sent"], [["/api/v1/beetles/bulk-update/", None], ["/api/v1/image-assets/A/", False], ["/api/v1/image-assets/A/", True]])
+
     def test_every_change_of_an_image_or_a_box_waits_for_its_turn(self):
         writes = re.findall(r"(\w+)\(([`'](?:/api/v1/(?:beetles|image-assets)|/game/api)/[^`']*[`']), \{\s*method: '(\w+)'", PAGE)
         self.assertGreater(len(writes), 10)
         # Not a change of a record: the lock, and the paid AI, which takes up to a minute
         alone = [(how, url) for how, url, _ in writes if how != "sendInTurn" and not re.search(r"/(heartbeat|classify|resolve)/", url)]
         self.assertEqual(alone, [])
+        self.assertIn("const send = (url, what) => sendInTurn(url, {", function("saveForms"))
 
     # ---- the tick "Image has multiple individuals"
     def tick(self, stored, before, after, more=""):
@@ -359,7 +374,7 @@ class Saves(SimpleTestCase):
             out.place = place(state.bboxes[0]); out.sent = sent.map(s => s.url);
         """, "saveImageDetails", "onMouseMove", "onMouseUp", "saveBoxGeometryAPI", "syncBboxInputs", drag=True)
         self.assertEqual(out["place"], [0.4, 0.4, 0.2, 0.2])
-        self.assertEqual(out["sent"][:2], ["/api/v1/beetles/bulk-update/", "/api/v1/beetles/a1/"])
+        self.assertEqual(out["sent"], ["/api/v1/beetles/bulk-update/", "/api/v1/image-assets/A/", "/api/v1/beetles/a1/"])
 
     # ---- what was typed in the form of a box and is not saved yet
     TYPED = ["2", "Sub > Trib > Testus duo [2]", 'seen "twice"', "dorsal"]
