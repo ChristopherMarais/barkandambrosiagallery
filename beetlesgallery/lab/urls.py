@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import compare_views, downloads, edit_views, export_views, load_views, making, name_views, table_views, views
+from . import compare_views, downloads, edit_views, export_views, labels, load_views, making, name_views, table_views, views
 
 urlpatterns = [
     path("", views.samples, name="samples"),
@@ -26,6 +26,7 @@ urlpatterns = [
     path("names/species/", name_views.samples_species, name="samples_species"),
     path("compare/", compare_views.samples_compare, name="samples_compare"),
     path("edit-all/", table_views.samples_edit_all, name="samples_edit_all"),
+    path("labels/", labels.samples_labels, name="samples_labels"),
     path("data/", load_views.samples_data, name="samples_data"),
     path("data/downloads/", downloads.samples_downloads, name="samples_downloads"),
     path("data/load/", load_views.samples_load_file, name="samples_load_file"),

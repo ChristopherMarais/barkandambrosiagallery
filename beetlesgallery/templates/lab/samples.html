@@ -18,6 +18,7 @@
       {% if areas.samples_download %}<div><dt>Download</dt><dd>All samples of the list, as a table for Excel.</dd></div>
       {% elif private %}<div data-testid="ask-download"><dt>Download</dt><dd>To download the list as a table, ask an administrator for “Download samples”.</dd></div>{% endif %}
       {% if areas.samples_bulk %}<div><dt>Edit all</dt><dd>After a search or a filter, all samples of the list can get the same new value in one field.</dd></div>{% endif %}
+      {% if areas.samples_edit %}<div><dt>Labels</dt><dd>A small label to print for each vial of the list, with its number and a code to scan.</dd></div>{% endif %}
       {% endinfo %}
     </div>
   </div>
@@ -113,6 +114,7 @@
     <div class="flex flex-wrap items-center gap-3">
       {% if areas.samples_download %}<a href="{% url 'samples_table' %}?{{ here }}" class="btn-secondary h-11" title="All samples of this list, as a table for Excel" data-testid="download-table"><i class="fi fi-rr-download" aria-hidden="true"></i> Download</a>{% endif %}
       {% if areas.samples_bulk and asked and not asked.removed %}<a href="{% url 'samples_edit_all' %}?{{ here }}" class="btn-secondary h-11" title="One new value for all samples of this list" data-testid="edit-all"><i class="fi fi-rr-edit" aria-hidden="true"></i> Edit all</a>{% endif %}
+      {% if areas.samples_edit and counts.vials %}<a href="{% url 'samples_labels' %}?{{ here }}" class="btn-secondary h-11" title="Labels to print for the vials of this list" data-testid="labels"><i class="fi fi-rr-test-tube" aria-hidden="true"></i> Labels</a>{% endif %}
       <label class="flex items-center gap-2 text-sm text-gray-700">Sort by
         <select name="sort" form="sample-search" onchange="this.form.submit()" class="select-chevron h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900">
           {% for key, text in sorts %}<option value="{{ key }}"{% if key == sort %} selected{% endif %}>{{ text }}</option>{% endfor %}

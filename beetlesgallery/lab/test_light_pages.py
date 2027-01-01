@@ -49,7 +49,7 @@ class LightPagesCase(PageBehaviourCase):
         editing.start(self.superuser)
         record = self.sample.pk
         pages = [("samples", "", ()), ("samples", "?q=Fictus&country=Norway", ()), ("samples_vial", "", (12,)), ("samples_names", "", ()), ("samples_compare", "", ()),
-                 ("samples_data", "", ()), ("samples_edit_all", "?country=Norway", ()), ("samples_add_vial", "", ()), ("samples_add_vial", f"?like={record}", ())]
+                 ("samples_data", "", ()), ("samples_edit_all", "?country=Norway", ()), ("samples_labels", "", ()), ("samples_labels", "?vial=12", ()), ("samples_add_vial", "", ()), ("samples_add_vial", f"?like={record}", ())]
         pages += [(f"samples_{form}", "", (record,)) for form in ("add_beetle", "edit_vial", "edit_beetle", "identify", "move", "remove")]
         for kind, name in ((Load.Kind.COPY, "samples_load"), (Load.Kind.TABLE, "samples_edits"), (Load.Kind.NEW, "samples_edits")):
             for state in Load.State.values:
@@ -97,7 +97,8 @@ class EveryPageTests(LightPagesCase):
         self.assertEqual(headings(SAMPLES_BROWSE), always)
         self.assertEqual(headings(SAMPLES_PRIVATE), always | {"Download"})
         self.assertEqual(headings(SAMPLES_DOWNLOAD), always | {"Download"})
-        self.assertEqual(headings(SAMPLES_BULK), always | {"Download", "Edit all"})
+        self.assertEqual(headings(SAMPLES_EDIT), always | {"Download", "Labels"})
+        self.assertEqual(headings(SAMPLES_BULK), always | {"Download", "Edit all", "Labels"})
         vial = ("samples_vial", 12)
         self.assertEqual(headings(SAMPLES_BROWSE, page=vial), {"Vials and samples", "Collecting event"})
         self.assertEqual(headings(SAMPLES_BROWSE, UPLOAD, page=vial), {"Vials and samples", "Collecting event", "Images"})

@@ -21,7 +21,7 @@
       let asked = '';   // only what comes after the "?", so it is always our own list
       try {
         if (page === '') asked = from.search;
-        else if (/^(vial|record)\//.test(page)) asked = sessionStorage.getItem('samples-list') || '';
+        else if (/^(vial|record|labels)\//.test(page)) asked = sessionStorage.getItem('samples-list') || '';
         sessionStorage.setItem('samples-list', asked);
       } catch (_) {}   // no storage: then only the first vial knows the list
       if (asked) { link.search = asked; link.textContent = '← Back to the list'; }
@@ -96,10 +96,13 @@
     </article>
     {% endfor %}
   </div>
-  {% if can_add and count %}
-  <div class="mt-4 flex flex-wrap gap-2" data-testid="add">
+  {% if can_add and count or can_edit and vial.number is not None %}
+  <div class="mt-4 flex flex-wrap gap-2">
+    {% if can_add and count %}
     {% if vial.number is not None %}<a href="{% url 'samples_add_beetle' event_record %}" class="btn-secondary h-11">Add a beetle</a>{% endif %}
-    <a href="{% url 'samples_add_vial' %}?like={{ event_record }}" class="btn-secondary h-11">{% if vial.number is not None %}Add a vial like this{% else %}Add one like this{% endif %}</a>
+    <a href="{% url 'samples_add_vial' %}?like={{ event_record }}" class="btn-secondary h-11" data-testid="add">{% if vial.number is not None %}Add a vial like this{% else %}Add one like this{% endif %}</a>
+    {% endif %}
+    {% if vial.number is not None %}<a href="{% url 'samples_labels' %}?vial={{ vial.number }}" class="btn-secondary h-11" title="A label to print for this vial" data-testid="label">Label</a>{% endif %}
   </div>
   {% endif %}
   {% images_of_samples beetles %}
