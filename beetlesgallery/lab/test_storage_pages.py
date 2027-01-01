@@ -449,6 +449,16 @@ class AddTests(StorageCase):
         self.send()
         self.assertSaved("Museum of Nowere is on the list.")
 
+    def test_a_column_from_excel(self):
+        self.open(ADD)
+        self.assertRegex(self.page.content.decode(), r'<textarea name="numbers"[^>]* rows="1"')   # a box for one line would lose the line breaks
+        self.send(name="Box A", inside="Freezr 2", numbers="500\r\n502\r\n504\r\n")
+        self.assertEqual([*self.problems()], ["inside"])
+        self.assertRegex(self.page.content.decode(), r'<textarea name="numbers"[^>]* rows="4"')
+        self.send(inside="Freezer 2")
+        self.assertSaved("Lab > Freezer 2 > Box A is on the list.")
+        self.assertEqual(self.at("Lab > Freezer 2 > Box A").ranges, [[500, 500], [502, 502], [504, 504]])
+
     def test_with_all_that_it_is_in(self):
         self.open(ADD)
         self.send(name="Drawer 3", inside="Annex > Cabinet")
@@ -498,6 +508,7 @@ class ManyTests(StorageCase):
         self.assertEqual(self.problems(), {"places": "This adds 4 places for 202 vials: Lab > Freezer 2 > Box 3: 201 to 300 Lab > Freezer 2 > Box 4: 301 to 400 and 450 "
                                                      "Lab > Freezer 2 > box 5 Lab > Freezer 2 > Shelf > Box 6: 500"})
         self.assertEqual(self.numbers("Lab > Freezer 2 > "), {})
+        self.assertRegex(self.page.content.decode(), r'<textarea name="places"[^>]* rows="12"')   # as large as it was
         self.send()
         self.assertSaved("5 places are new on the list.", reverse(PLACE, args=[self.at("Lab > Freezer 2").pk]))
         self.assertEqual(self.numbers("Lab > Freezer 2 > "), {"Box 3": [[201, 300]], "Box 4": [[301, 400], [450, 450]], "box 5": [], "Shelf": [], "Shelf > Box 6": [[500, 500]]})

@@ -313,8 +313,8 @@ class AskingForm(forms.Form):
                 self.fields[name] = self.field_for(name)
                 self.fields[name].show_hidden_initial = self.edits
                 self.initial[name] = self.now(name)
-                if "\n" in f"{self.initial[name]}{self.data.get(name)}":   # a browser takes the line breaks out of a box for one line
-                    self.fields[name].widget = notes()
+                if "\n" in f"{self.initial[name]}{self.data.get(name)}" and not isinstance(self.fields[name].widget, forms.Textarea):
+                    self.fields[name].widget = notes()   # a browser takes the line breaks out of a box for one line
 
     def field_for(self, name):
         return field_for(name)

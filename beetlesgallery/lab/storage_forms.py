@@ -100,7 +100,8 @@ class AboutPlaces(AskingForm):
 class PlaceForm(AboutPlaces):
     """A place that is on the list."""
     sections = (("Place", "name inside numbers notes"),)
-    tips = (("In", "What the place is in: a box in a freezer, and the freezer in a room. Leave it empty for what stands by itself, like a museum."), BY_NUMBER)
+    tips = (("In", "What the place is in: a box in a freezer, and the freezer in a room. Leave it empty for what stands by itself, like a museum."),
+            ("From Excel", "Copy a column with the numbers of the vials, and paste it under “Vials”."), BY_NUMBER)
     same = None   # the place that it is, by another name
 
     def __init__(self, pk, data=None):
@@ -114,8 +115,11 @@ class PlaceForm(AboutPlaces):
     def field_for(self, name):
         if name == "name":
             return OwnName(label="Name", is_words=True, widget=box("For example: Box 13"), error_messages={"required": "Write the name."})
-        if name == "numbers":
-            return Numbers(label="Vials", required=False, widget=box("For example: 1201 to 1300"))
+        if name == "numbers":   # in a box that keeps the lines of a column from Excel
+            text = self.data.get(name) or in_words(self.now(name))
+            is_long = len(text) > 80 or "\n" in text
+            return Numbers(label="Vials", required=False, widget=forms.Textarea({
+                "class": INPUT if is_long else ONE_LINE, "rows": 4 if is_long else 1, "placeholder": "For example: 1201 to 1300"}))
         return super().field_for(name)
 
     def now(self, name):
