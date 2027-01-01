@@ -366,7 +366,7 @@
                 <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not ref_species.originalGenus %}hidden field-hidden{% endif %}">Original genus</dt>
                 <dd class="sm:col-span-2 text-gray-800 italic min-w-0 break-words mb-1.5 sm:mb-0 {% if not ref_species.originalGenus %}hidden field-hidden{% endif %}">{{ ref_species.originalGenus|default:"—" }}</dd>
               </dl>
-              <button type="button" class="show-all-fields mt-2 text-xs text-gray-500 underline hover:text-gray-700">Show all 11 fields</button>
+              <button type="button" class="show-all-fields hit-area mt-2 text-xs text-gray-500 underline hover:text-gray-700">Show all 11 fields</button>
           </div>
 
           {% if areas.ai_identify and not ai_suggestions and beetle.image_asset and beetle.image_asset.image_file %}
@@ -398,7 +398,7 @@
                 <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not beetle.specimen_notes %}hidden field-hidden{% endif %}">Specimen notes</dt>
                 <dd class="sm:col-span-2 note-box whitespace-pre-wrap min-w-0 break-words mb-1.5 sm:mb-0 {% if not beetle.specimen_notes %}hidden field-hidden{% endif %}">{{ beetle.specimen_notes|default:"—"|linkify }}</dd>
               </dl>
-              <button type="button" class="show-all-fields mt-2 text-xs text-gray-500 underline hover:text-gray-700">Show all 6 fields</button>
+              <button type="button" class="show-all-fields hit-area mt-2 text-xs text-gray-500 underline hover:text-gray-700">Show all 6 fields</button>
           </div>
 
           {% load lab_links %}{% sample_of_image beetle %}
@@ -416,7 +416,7 @@
                 <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words {% if not beetle.image_asset.photo_usage_statement %}hidden field-hidden{% endif %}">Usage license</dt>
                 <dd class="sm:col-span-2 note-box min-w-0 break-words mb-1.5 sm:mb-0 {% if not beetle.image_asset.photo_usage_statement %}hidden field-hidden{% endif %}">{{ beetle.image_asset.photo_usage_statement|default:"—"|linkify }}</dd>
               </dl>
-              <button type="button" class="show-all-fields mt-2 text-xs text-gray-500 underline hover:text-gray-700">Show all 4 fields</button>
+              <button type="button" class="show-all-fields hit-area mt-2 text-xs text-gray-500 underline hover:text-gray-700">Show all 4 fields</button>
           </div>
 
           {# --- VALIDATION --- #}
@@ -463,7 +463,7 @@
                 <dt class="sm:col-span-1 text-xs sm:text-sm font-medium sm:font-normal text-gray-500 sm:text-gray-600 min-w-0 break-words">Multiple individuals</dt>
                 <dd class="sm:col-span-2 min-w-0 break-words mb-1.5 sm:mb-0">{% if beetle.image_asset.image_has_multiple_individuals %}Yes{% else %}No{% endif %}</dd>
               </dl>
-              <button type="button" class="show-all-fields mt-2 text-xs text-gray-500 underline hover:text-gray-700">Show all 4 fields</button>
+              <button type="button" class="show-all-fields hit-area mt-2 text-xs text-gray-500 underline hover:text-gray-700">Show all 4 fields</button>
           </div>
 
           {# --- IDENTIFIERS, last (#618 detail-ids-first / detail-ids-copy): every id in one card, each copyable --- #}
@@ -523,7 +523,7 @@
                   {% else %}—{% endif %}
                 </dd>
               </dl>
-              <button type="button" class="show-all-fields mt-2 text-xs text-gray-500 underline hover:text-gray-700">Show all {% if beetle.image_asset %}6{% else %}5{% endif %} fields</button>
+              <button type="button" class="show-all-fields hit-area mt-2 text-xs text-gray-500 underline hover:text-gray-700">Show all {% if beetle.image_asset %}6{% else %}5{% endif %} fields</button>
           </div>
 
         </div>

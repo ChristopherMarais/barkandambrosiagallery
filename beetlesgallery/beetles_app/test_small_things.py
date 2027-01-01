@@ -257,6 +257,16 @@ class PageTests(SimpleTestCase):
             with self.subTest(name):   # one logo had 1.4 MB, shown 64 px high
                 self.assertLess((STATIC / name).stat().st_size, 200_000)
 
+    def test_a_thumb_reaches_the_small_buttons_of_images(self):
+        words = re.findall(r'<button [^>]*class="show-all-fields ([^"]*)"', read("beetles/detail.html"))
+        self.assertEqual(len(words), 5)
+        self.assertTrue(all("hit-area" in w.split() for w in words), words)   # "Show all 11 fields" is 16 px high
+        for name, tag in (("beetles/includes/bulk_validate_results.html", r'<label class="hit-area [^>]*>\s*<input type="checkbox" id="select-page"'),
+                          ("beetles/tool_annotate.html", r'<summary class="hit-area [^>]*>\s*<span [^>]*>\s*<span>Advanced filters<'),
+                          ("accounts/my_account.html", r'class="btn-secondary hit-area text-xs" data-testid="sign-out-devices-btn"')):
+            with self.subTest(name):
+                self.assertRegex(read(name), tag)
+
     def test_a_link_into_the_taxonomy_browser_moves_the_tree_and_not_the_window(self):
         page = read("beetles/taxonomy_browser.html")
         self.assertIn("rootEl.scrollTop += row.getBoundingClientRect().top", page)
