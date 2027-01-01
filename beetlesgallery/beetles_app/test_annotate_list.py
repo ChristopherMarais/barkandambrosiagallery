@@ -151,7 +151,8 @@ class RenamedRowTests(ReviewCase):
         const document = { querySelector: selector => selector.includes('"one"') ? why : null };
         const CSS = { escape: String };
         const image = { image_asset_id: 'one' };
-        const state = { selectedImageId: 'one', images: [image], bboxes: [{ id: 'b', depicts_valid_name_id: 'T1' }],
+        const state = { selectedImageId: 'two', currentImageDetails: { id: 'one' },       // the next image is loading already
+                        images: [{ image_asset_id: 'two' }, image], bboxes: [{ id: 'b', depicts_valid_name_id: 'T1' }],
                         namesAsOpened: new Map([['b', 'T1']]) };
         """ + script + r"""
         dropWhyIfRenamed();
