@@ -1975,7 +1975,9 @@ def update_upload(request):
 def _hourly_saves(request):
     """The cache key and count of what the AI page kept for this person (or address) this hour."""
     from django.core.cache import cache
-    who = request.user.pk if request.user.is_authenticated else request.META.get("REMOTE_ADDR", "")
+
+    from .auth_sessions import client_ip
+    who = request.user.pk if request.user.is_authenticated else client_ip(request)
     key = f"classifier-saves:{who}"
     return key, cache.get(key, 0)
 

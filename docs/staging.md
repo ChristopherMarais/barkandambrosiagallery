@@ -68,6 +68,8 @@ port. Production would refuse it, because the address is not in its `ALLOWED_HOS
 
 Check it with `curl -sI https://staging.barkandambrosiagallery.org/`. It should answer with a redirect to `/accounts/login/`.
 
+With a Cloudflare Tunnel it needs neither of them: [cloudflare_tunnel.md](cloudflare_tunnel.md).
+
 ### Only Cloudflare reaches staging
 
 Port 8080 is open to the internet, so anyone (in practice, bots scanning addresses) can call
@@ -126,6 +128,8 @@ Staging is down for the few minutes this takes. Production keeps running.
 cd /opt/barkandambrosia_staging/app
 docker compose -f docker-compose.staging.yml -p barkandambrosia-staging down
 ```
+
+(With a tunnel, `sudo bash scripts/tunnel.sh staging stop` comes first.)
 
 Then remove `STAGING_ENABLED`. Staging's data stays in `/opt/barkandambrosia_staging` until you delete that folder.
 Production's folders are not affected.

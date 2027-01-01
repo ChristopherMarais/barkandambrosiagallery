@@ -33,6 +33,8 @@ internet (IPv4 and IPv6). `scripts/prod-firewall.service` applies it again at ev
 `DOCKER-USER` chain because Docker publishes ports underneath ufw, so a ufw rule would not stop them. SSH, staging and
 the server talking to the site locally are untouched. If Cloudflare's list can't be fetched, it changes nothing.
 
+With a Cloudflare Tunnel no port has to be open at all: [cloudflare_tunnel.md](cloudflare_tunnel.md).
+
 Once, on the server (after a release with this script has been deployed):
 
 ```
