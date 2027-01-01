@@ -13,14 +13,15 @@ from django.views.decorators.http import require_GET, require_safe
 from beetlesgallery.beetles_app.areas import SAMPLES_EDIT, area_required
 
 from . import browse, shown
-from .models import Vial
+from .darwin_core import country_code
+from .models import Vial, days_in
 from .views import asked_for
 
 ACROSS = {"small": 6, "large": 4}     # labels next to each other: what fits on A4, which is narrower than Letter
 LINES = {"small": 5, "large": 6}      # of text under the number
 MOST = {"small": 456, "large": 396}   # labels on one page of the site: whole sheets of Letter
 COPIES = ("1", "2", "3")
-ONE_LINE = 16   # letters of a day: "14 Jun 2017 to 28 Jun 2017" takes two lines
+ONE_LINE = 16   # letters of a day: "28 Jun-14 Jul 2017" can take two lines
 
 
 @require_safe
@@ -48,11 +49,31 @@ def code_for(number):
     return mark_safe(code.svg_inline(border=0, omitsize=True, svgclass=None, lineclass=None))
 
 
+def place_on_label(event):
+    """
+    The largest first, as on the labels of insects: of a long one only the end is cut off, and never the country. The county is only there when
+    nothing else says where in the state it is.
+    """
+    country = "USA" if country_code(event.country) == "US" else event.country
+    return ", ".join(dict.fromkeys(filter(None, (country, event.stateProvince, event.locality or event.county))))
+
+
+def day_on_label(when):
+    """"14-28 Jun 2017" and "28 Jun-14 Jul 2017", so that there is more room for the place. Else as everywhere."""
+    days = [day.split(" ") for day in shown.day(when).split(" to ")]
+    if not days_in(when) or len(days) == 1 or len(days[0]) != len(days[1]) or days[0][-1] != days[1][-1]:   # of two years, or "after the rain"
+        return shown.day(when)
+    first, last = days
+    while first[-1] == last[len(first) - 1]:
+        first = first[:-1]
+    return f"{' '.join(first)}-{' '.join(last)}"
+
+
 def label_for(vial, size):
     """What stands on a label. The place gets the lines that the day and the collector leave."""
-    when, who = shown.day(vial.event.eventDate), vial.event.recordedBy
+    when, who = day_on_label(vial.event.eventDate), vial.event.recordedBy
     days = [day if len(day) > ONE_LINE else day.replace(" ", "\N{NO-BREAK SPACE}") for day in when.split(" to ")]   # a line ends between two days, not inside one
-    return {"number": vial.number, "code": code_for(vial.number), "place": shown.place(vial.event), "when": " to ".join(days), "who": who,
+    return {"number": vial.number, "code": code_for(vial.number), "place": place_on_label(vial.event), "when": " to ".join(days), "who": who,
             "lines": LINES[size] - (2 if len(when) > ONE_LINE else bool(when)) - bool(who)}
 
 

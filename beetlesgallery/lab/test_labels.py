@@ -10,8 +10,8 @@ from django.urls import reverse
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_BULK, SAMPLES_DOWNLOAD, SAMPLES_EDIT, SAMPLES_LOAD, SAMPLES_NAMES, SAMPLES_PRIVATE
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 
-from . import editing, labels
-from .models import Download, Load, Sample, Vial
+from . import editing, labels, shown
+from .models import Download, Event, Load, Sample, Vial
 from .test_add_table_pages import AddPageCase
 from .test_light_pages import words
 from .testing import make_sample, person
@@ -175,7 +175,7 @@ class TableTests(AddPageCase):
         address = f"{LABELS}?table={Load.objects.get().pk}"
         self.assertContains(page, f'href="{address}"')
         sheet = self.client.get(address)
-        self.assertEqual(labels_of(sheet), [["41", "Old Mill, Freedonia", "14 Jun 2017"], ["42", "Old Mill, Freedonia", "14 Jun 2017"]])
+        self.assertEqual(labels_of(sheet), [["41", "Freedonia, Old Mill", "14 Jun 2017"], ["42", "Freedonia, Old Mill", "14 Jun 2017"]])
         self.assertNotContains(self.press("undo"), 'data-testid="labels"')
 
     def test_from_one_without_a_vial(self):
@@ -234,9 +234,17 @@ class LabelTests(LabelsCase):
         return label
 
     def test_what_stands_on_it(self):
-        """The number, the place, the day and the collector, as in the rest of Samples. Not the species: that can become another one."""
+        """The number, the place, the day and the collector. Not the species: that can become another one."""
         self.assertEqual(self.label(species="Fictus minor", country="Freedonia", stateProvince="Sylvania", locality="Old Mill", eventDate="2017-06-14", recordedBy="Doe, Jane"),
-                         ["12", "Old Mill, Sylvania, Freedonia", "14 Jun 2017", "Doe, Jane"])
+                         ["12", "Freedonia, Sylvania, Old Mill", "14 Jun 2017", "Doe, Jane"])
+
+    def test_a_long_place_keeps_its_country(self):
+        """That comes first, and what does not fit is cut off at the end. The county only helps when there is no place."""
+        for fields, said in (({"locality": "Old Mill", "county": "Trentino"}, "Freedonia, Sylvania, Old Mill"), ({"county": "Trentino"}, "Freedonia, Sylvania, Trentino"),
+                             ({"stateProvince": "Freedonia", "locality": "Old Mill"}, "Freedonia, Old Mill"),
+                             ({"country": "United States", "locality": "Old Mill"}, "USA, Sylvania, Old Mill")):
+            event = Event(**{"country": "Freedonia", "stateProvince": "Sylvania"} | fields)
+            self.assertEqual(labels.place_on_label(event), said)
 
     def test_nothing_is_known(self):
         self.assertEqual(self.label(), ["12"])
@@ -249,14 +257,24 @@ class LabelTests(LabelsCase):
         for text in ("<script>alert(1)", "<b>more", "<img src=x"):
             self.assertNotContains(page, text)
 
+    def test_a_day_is_short(self):
+        """People can type it like this in the forms too."""
+        for when, said in (("2017-06-14/2017-06-28", "14-28 Jun 2017"), ("2017-06-28/2017-07-14", "28 Jun-14 Jul 2017"), ("2017-06/2017-08", "June-August 2017"),
+                           ("2017-12-20/2018-01-03", "20 Dec 2017 to 3 Jan 2018"), ("2017-06/2017-07-14", "June 2017 to 14 Jul 2017"), ("2017/2018", "2017 to 2018"),
+                           ("2017-06-14", "14 Jun 2017"), ("from rain to rain", "from rain to rain"), ("", "")):
+            self.assertEqual(labels.day_on_label(when), said)
+            if "-" in said:
+                self.assertEqual(shown.read_day(said), when)
+
     def test_the_lines_of_a_label(self):
         """No more of them than fit: the place gets those that the day and the collector leave. A day stays in one line."""
         vial = make_sample(12, locality="Old Mill").vial
-        for day, who, lines in (("2017-06-14", "Doe, Jane", 3), ("2017-06-14/2017-06-28", "Doe, Jane", 2), ("2017-06-14/2017-06-28", "", 3), ("2017", "", 4), ("", "Doe, Jane", 4), ("", "", 5)):
+        for day, who, lines in (("2017-06-14", "Doe, Jane", 3), ("2017-06-14/2017-06-28", "Doe, Jane", 3), ("2017-06-28/2017-07-14", "Doe, Jane", 2), ("2017-06-28/2018-07-14", "", 3), ("2017", "", 4), ("", "Doe, Jane", 4), ("", "", 5)):
             vial.event.eventDate, vial.event.recordedBy = day, who
             small, large = (labels.label_for(vial, size) for size in ("small", "large"))
             self.assertEqual((small["lines"], large["lines"]), (lines, lines + 1), (day, who))
-        for day, when in (("2017-06-14/2017-06-28", "14\u00a0Jun\u00a02017 to 28\u00a0Jun\u00a02017"), ("after the rain in spring", "after the rain in spring")):
+        for day, when in (("2017-06-14/2017-06-28", "14-28\u00a0Jun\u00a02017"), ("2017-12-20/2018-01-03", "20\u00a0Dec\u00a02017 to 3\u00a0Jan\u00a02018"),
+                          ("after the rain in spring", "after the rain in spring")):
             vial.event.eventDate = day
             self.assertEqual(labels.label_for(vial, "small")["when"], when)
 

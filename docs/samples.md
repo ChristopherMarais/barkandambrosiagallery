@@ -567,6 +567,7 @@ all vials that the list finds, and with "Labels" on the page of a table with new
 - **To print and cut by hand**, on any printer and any paper. The labels lie side by side with thin lines between them, so one cut goes
   through a whole row. A small one is 30 × 13 mm, a large one 47 × 23 mm. Both fit on Letter and on A4. They get these sizes only when the
   browser prints at 100 %, and the page says so.
+- **The place** begins with the country, as on the labels of insects: of a long one only the end is cut off.
 - **Which vials.** Each vial once, in the order of the numbers. A sample that is not in a vial has no number and gets no label. One page of
   the site has up to 456 small or 396 large labels, which are 4 or 9 full sheets of Letter.
 - **The code** holds the short address `https://barkandambrosiagallery.org/V/12345`, also when somebody prints on staging. It leads to the
