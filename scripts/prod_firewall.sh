@@ -14,11 +14,14 @@
 #   sudo bash scripts/prod_firewall.sh          # apply (safe to run again: it refreshes Cloudflare's ranges)
 #   sudo bash scripts/prod_firewall.sh --off    # remove the rules
 #   sudo bash scripts/prod_firewall.sh --status # show them
+#   sudo bash scripts/prod_firewall.sh --closed # port 80 not even for Cloudflare: visitors come through the tunnel
+#   sudo bash scripts/prod_firewall.sh --open   # for Cloudflare again (docs/cloudflare_tunnel.md)
 set -euo pipefail
 WEB_PORT="${PROD_PORT:-80}"        # Cloudflare only
 DIRECT_PORT="${PROD_DIRECT_PORT:-8000}"   # nobody from outside
 SET4=cloudflare-v4                 # shared with scripts/staging_firewall.sh: the same ranges
 SET6=cloudflare-v6
+CLOSED="${PROD_CLOSED:-/etc/barkandambrosiagallery-port-closed}"   # while this file is there nobody gets through
 
 [ "$(id -u)" = 0 ] || { echo "Run as root: sudo bash $0 ${1:-}"; exit 1; }
 command -v ipset >/dev/null || { echo "ipset is missing: sudo apt-get install -y ipset"; exit 1; }
@@ -35,6 +38,9 @@ WEB6_IN=(-i "$IFACE6" -p tcp --dport "$WEB_PORT" -m set ! --match-set "$SET6" sr
 DIRECT6_IN=(-i "$IFACE6" -p tcp --dport "$DIRECT_PORT" -j DROP)
 WEB6_FWD=(-i "$IFACE6" -p tcp -m conntrack --ctorigdstport "$WEB_PORT" --ctdir ORIGINAL -m set ! --match-set "$SET6" src -j DROP)
 DIRECT6_FWD=(-i "$IFACE6" -p tcp -m conntrack --ctorigdstport "$DIRECT_PORT" --ctdir ORIGINAL -j DROP)
+NOBODY4=(-i "$IFACE" -p tcp -m conntrack --ctorigdstport "$WEB_PORT" --ctdir ORIGINAL -j DROP)
+NOBODY6_IN=(-i "$IFACE6" -p tcp --dport "$WEB_PORT" -j DROP)
+NOBODY6_FWD=(-i "$IFACE6" -p tcp -m conntrack --ctorigdstport "$WEB_PORT" --ctdir ORIGINAL -j DROP)
 
 docker6() { ip6tables -S DOCKER-USER >/dev/null 2>&1; }   # Docker filters IPv6 itself (newer Docker)
 
@@ -47,7 +53,20 @@ drop() {   # drop <iptables|ip6tables> <chain> <rule...>: every copy
   while "$cmd" -C "$chain" "$@" >/dev/null 2>&1; do "$cmd" -D "$chain" "$@"; done
 }
 
+let_cloudflare_in() {
+  drop iptables DOCKER-USER "${NOBODY4[@]}"
+  drop ip6tables INPUT "${NOBODY6_IN[@]}"
+  if docker6; then drop ip6tables DOCKER-USER "${NOBODY6_FWD[@]}"; fi
+}
+
+close_direct_port() {
+  add iptables DOCKER-USER "${DIRECT4[@]}"
+  add ip6tables INPUT "${DIRECT6_IN[@]}"
+  if docker6; then add ip6tables DOCKER-USER "${DIRECT6_FWD[@]}"; fi
+}
+
 remove_rules() {
+  let_cloudflare_in
   drop iptables DOCKER-USER "${WEB4[@]}"
   drop iptables DOCKER-USER "${DIRECT4[@]}"
   drop ip6tables INPUT "${WEB6_IN[@]}"
@@ -77,9 +96,21 @@ case "${1:-}" in
       echo "$s: $(ipset list "$s" 2>/dev/null | grep -cE '^[0-9a-f:.]+/[0-9]+$' || true) ranges"
     done
     exit 0 ;;
+  --closed) touch "$CLOSED" ;;
+  --open)   rm -f "$CLOSED" ;;
   "") ;;
-  *) echo "Unknown option: $1 (use --off or --status)"; exit 1 ;;
+  *) echo "Unknown option: $1 (use --closed, --open, --off or --status)"; exit 1 ;;
 esac
+
+if [ -e "$CLOSED" ]; then   # needs no list of Cloudflare's
+  iptables -N DOCKER-USER 2>/dev/null || true
+  add iptables DOCKER-USER "${NOBODY4[@]}"
+  add ip6tables INPUT "${NOBODY6_IN[@]}"
+  if docker6; then add ip6tables DOCKER-USER "${NOBODY6_FWD[@]}"; fi
+  close_direct_port
+  echo "Ports $WEB_PORT and $DIRECT_PORT: closed to the internet. (IPv4 and IPv6, on $IFACE)"
+  exit 0
+fi
 
 # Fill a set from one of Cloudflare's lists. A list that can't be fetched, or looks wrong, leaves everything as it was
 # (that matters here: an empty list would shut Cloudflare out too, and with it every visitor).
@@ -102,11 +133,8 @@ load "$SET6" inet6 https://www.cloudflare.com/ips-v6 5
 # DOCKER-USER exists once Docker has started; this runs after it (prod-firewall.service)
 iptables -N DOCKER-USER 2>/dev/null || true
 add iptables DOCKER-USER "${WEB4[@]}"
-add iptables DOCKER-USER "${DIRECT4[@]}"
 add ip6tables INPUT "${WEB6_IN[@]}"
-add ip6tables INPUT "${DIRECT6_IN[@]}"
-if docker6; then
-  add ip6tables DOCKER-USER "${WEB6_FWD[@]}"
-  add ip6tables DOCKER-USER "${DIRECT6_FWD[@]}"
-fi
+if docker6; then add ip6tables DOCKER-USER "${WEB6_FWD[@]}"; fi
+close_direct_port
+let_cloudflare_in   # last, so that there is no moment in which everybody gets through
 echo "Port $WEB_PORT: only Cloudflare gets through. Port $DIRECT_PORT: closed to the internet. (IPv4 and IPv6, on $IFACE)"

@@ -80,6 +80,8 @@ End every task with a checklist report: one line per step, done or not needed an
 - "Most useful first" (`beetles_app/review_order.py`, `docs/review_order.md`) is worked out every night, at the end of
   `recompute_game_scores`. The pages and Naming (`game_useful.py`) only read the stored order. Which species are pests is never
   written in the code.
+- Through the Cloudflare Tunnel (`docs/cloudflare_tunnel.md`) every request has the tunnel's own address: a limit or a note per visitor
+  uses `auth_sessions.client_ip(request)`, never `REMOTE_ADDR`, or all visitors share it.
 - The site has sections (Images, Taxonomy, AI, the game, Account), each with its pages as tabs. One list drives the
   menus, the phone's title bar, the tab strip and the home buttons: `beetles_app/site_sections.py`. Adding a page to
   a section is one `Tab(...)` entry there, whose `allowed` must repeat the view's own access rule.

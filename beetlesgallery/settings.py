@@ -67,6 +67,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    'beetlesgallery.beetles_app.cloudflare.VisitorsSchemeMiddleware',  # An https visitor is one for everything below
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'beetlesgallery.beetles_app.middleware.CompressPagesMiddleware',  # Pages leave the server compressed

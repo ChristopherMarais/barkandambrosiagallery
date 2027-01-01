@@ -11,6 +11,7 @@ from . import access
 from .forms import AccessRequestForm
 from .models import AccessRequest
 from .areas import ACCESS_REQUESTS, area_required
+from .auth_sessions import client_ip
 
 RECENT_DECISIONS = 25
 
@@ -64,7 +65,7 @@ class ResetRequestView(PasswordResetView):
 
     def form_valid(self, form):
         from django.core.cache import cache
-        key = f"password-reset:{self.request.META.get('REMOTE_ADDR', '')}"
+        key = f"password-reset:{client_ip(self.request)}"
         count = cache.get(key, 0)
         if count >= 10:   # an hour's worth is plenty; say nothing different so it cannot be probed
             return redirect(self.success_url)
