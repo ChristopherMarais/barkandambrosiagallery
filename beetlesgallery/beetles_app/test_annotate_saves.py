@@ -99,7 +99,8 @@ page['bbox-list-container'] = {
 state.taxonomyById = new Map([['1', { subfamily: 'Sub', tribe: 'Trib', genus: 'Testus', species: 'unus' }], ['2', { subfamily: 'Sub', tribe: 'Trib', genus: 'Testus', species: 'duo' }]]);
 const orientSelectorState = {}, LABEL_SOURCES = [['expert', 'Expert ID'], ['community', 'Community ID'], ['', 'No ID']], empty = () => '';
 const gameReportsHtml = empty, gameTipsHtml = empty, aiSuggestionHtml = empty, gameAppliedHtml = empty, gameProposalHtml = empty, orientAppliedHtml = empty,
-      orientProposalHtml = empty, roiFeaturedPhotoHtml = empty, labelHistoryHtml = empty, updateRoiFeaturedSlot = nothing, loadLabelHistoryCounts = nothing;
+      orientProposalHtml = empty, roiFeaturedPhotoHtml = empty, labelHistoryHtml = empty, updateRoiFeaturedSlot = nothing, loadLabelHistoryCounts = nothing,
+      dropWhyIfRenamed = nothing;
 const orientSelectorHtml = (b) => `<input type="hidden" name="aspect" value="${b.aspect || ''}">`;
 const refreshOrientSelector = (i, value) => { page[`form-roi-${i}`].elements.aspect.value = value; };
 const fields = (i) => page[`form-roi-${i}`].elements;
