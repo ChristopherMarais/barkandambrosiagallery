@@ -601,7 +601,7 @@
             <label class="block text-xs font-semibold text-gray-700 mb-2 uppercase">Technical</label>
             <div class="space-y-3">
               <div class="flex items-center gap-2 mt-2">
-                <input type="checkbox" id="image_has_multiple_individuals" name="image_has_multiple_individuals" class="rounded-sm text-gray-600 accent-gray-600 w-4 h-4 cursor-pointer border-gray-300">
+                <input type="checkbox" id="image_has_multiple_individuals" name="image_has_multiple_individuals" onchange="state.ownTick = null" class="rounded-sm text-gray-600 accent-gray-600 w-4 h-4 cursor-pointer border-gray-300">
                 <label for="image_has_multiple_individuals" class="text-xs text-gray-700 font-medium cursor-pointer">Image has multiple individuals</label>
               </div>
               <div>
@@ -748,6 +748,31 @@ const CAN_AI_RECOMMEND = {{ can_ai_recommend|yesno:"true,false" }};
 const CAN_DELETE_IMAGE = {{ can_delete_image|yesno:"true,false" }};
 const CAN_FEATURE_PHOTO = {{ can_feature_photo|yesno:"true,false" }};
 const IS_SCOPED_ANNOTATOR = {{ is_scoped_annotator|yesno:"true,false" }};
+// The image whose details and boxes are on the page. While the next one is loading that is still the image before it, although the
+// list has moved on (state.selectedImageId). What a person does belongs to the image it was done on, also when the answer comes later.
+const shownImageId = () => (state.currentImageDetails ? state.currentImageDetails.id : null);
+const imageIsReady = () => Boolean(state.selectedImageId) && shownImageId() === state.selectedImageId;
+const imageRow = (imageId) => state.images.find(i => i.image_asset_id === imageId);
+// A box as the server sent it takes the place of the same box on the page. False when another image is open by now: nothing to show.
+function putBox(fresh) {
+  const at = state.bboxes.findIndex(b => b.id === fresh.id);
+  if (at > -1) state.bboxes[at] = fresh;
+  return at > -1;
+}
+// Changes go to the server one after the other. Two at the same time would both start from the record as it was, and the later one
+// would undo the earlier one (a name saved with A, and Space right after it).
+let changesSent = Promise.resolve();
+function sendInTurn(url, options) {
+  const sent = changesSent.then(() => fetch(url, options));
+  changesSent = sent.catch(() => {});   // a failed one does not hold up the next
+  return sent;
+}
+// Why the server refused, in its own words when it gives some
+async function refusal(res) {
+  const said = await res.json().catch(() => ({}));
+  const texts = Object.values((said.details && said.details.errors) || said).flat().filter(v => typeof v === 'string');
+  return new Error(texts[0] || `The server answered ${res.status}.`);
+}
 function isRoiScopedLocked(b) {
   return Boolean(IS_SCOPED_ANNOTATOR && b && (b.bbox_is_validated || b.can_edit === false));
 }
@@ -1511,20 +1536,38 @@ function renderImageList(imagesToRender, append = false) {
 }
 
 // ---------------------------------------------------------
-// SYNC MULTIPLE INDIVIDUALS CHECKBOX
+// THE TICK "IMAGE HAS MULTIPLE INDIVIDUALS"
+// The page sets it when an image gets its second box, and for an image with several boxes about which nobody has said yes or no yet.
+// After that only a person takes it away. The page takes back only its own tick, when the second box goes again while the image is open.
+// Nothing else is saved with it.
 // ---------------------------------------------------------
-function syncMultipleIndividualsCheckbox() {
+async function tickMultipleIndividuals(boxesBefore) {
     const checkbox = document.getElementById('image_has_multiple_individuals');
-    if (!checkbox || state.isLockedByOther) return;
-    
-    // Checkbox is ticked ONLY if there are 2 or more boxes.
-    const shouldBeChecked = state.bboxes.length > 1;
-    
-    if (checkbox.checked !== shouldBeChecked) {
-        checkbox.checked = shouldBeChecked;
-        if (state.selectedImageId) {
-            saveImageDetails();
-        }
+    const image = state.currentImageDetails;
+    if (!checkbox || !image || state.isLockedByOther || !CAN_EDIT_RECORDS) return;
+    const several = state.bboxes.length > 1;
+    const own = state.ownTick && state.ownTick.image === image.id ? state.ownTick : null;
+    let value;
+    if (several && boxesBefore < 2 && !checkbox.checked) {
+        value = true;
+        state.ownTick = { image: image.id, before: image.image_has_multiple_individuals };
+    } else if (!several && own && checkbox.checked) {
+        value = own.before;
+        state.ownTick = null;
+    } else {
+        return;
+    }
+    checkbox.checked = Boolean(value);
+    try {
+        const res = await sendInTurn(`/api/v1/image-assets/${image.id}/`, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
+            body: JSON.stringify({ image_has_multiple_individuals: value })
+        });
+        if (!res.ok) throw new Error(`The server answered ${res.status}`);
+        image.image_has_multiple_individuals = value;
+    } catch (e) {
+        console.error('The tick for several individuals was not saved', e);
+        if (state.currentImageDetails === image) checkbox.checked = Boolean(image.image_has_multiple_individuals);   // as it is stored
     }
 }
 
@@ -1535,13 +1578,7 @@ function updateMainStatusIndicator() {
     const pill = document.getElementById('canvas-status-pill');
     if (!pill) return; // Fail gracefully if the DOM element isn't found
 
-    if (!state.selectedImageId) {
-        pill.classList.add('hidden');
-        return;
-    }
-
-    const currentIndex = state.images.findIndex(i => i.image_asset_id === state.selectedImageId);
-    if (currentIndex === -1) {
+    if (!imageIsReady() || !imageRow(state.selectedImageId)) {
         pill.classList.add('hidden');
         return;
     }
@@ -1584,9 +1621,7 @@ async function selectImage(img) {
     document.getElementById('canvas-subtitle').textContent = 'Select an image to begin';
     document.getElementById('canvas-meta').classList.add('hidden');
     state.selectedImageId = null;
-    state.currentImageDetails = null;
-    state.featuredSpecies = {};
-    renderImageFeaturedCard();
+    clearDetails();
     updateImageListSelection(prevId, null);
     updateMainStatusIndicator();
     return;
@@ -1652,6 +1687,7 @@ async function selectImage(img) {
       fetchOrientProposalsData(wanted),
     ]);
     if (reqId !== state.selectRequestId || state.selectedImageId !== wanted) return;
+    if (!assetData || !assetData.id) throw new Error('The details of this image did not come.');
 
     const validatedLocked = prelocked || (assetData && assetData.can_edit === false);
     if (validatedLocked) {
@@ -1680,8 +1716,8 @@ async function selectImage(img) {
     // Auto-select first ROI if any annotations exist, otherwise deselect
     selectBox(state.bboxes.length > 0 ? 0 : -1);
 
-    // Sync the checkbox on load
-    syncMultipleIndividualsCheckbox();
+    if (state.ownTick && state.ownTick.image !== assetData.id) state.ownTick = null;
+    if (assetData.image_has_multiple_individuals == null) tickMultipleIndividuals(0);   // nobody has said yes or no
     updateMainStatusIndicator();
 
     // The small thumbnail first, stretched to the photo's full size, then the full photo drawn over it when it has
@@ -1705,7 +1741,29 @@ async function selectImage(img) {
       // Full image already arrived before the API calls finished: redraw now that bboxes are loaded
       drawCanvas();
     }
-  } catch(e) { console.error('Image load error', e); }
+  } catch(e) {
+    console.error('Image load error', e);
+    if (reqId !== state.selectRequestId) return;
+    document.getElementById('canvas-loading').classList.add('hidden');
+    clearDetails();   // not the details and boxes of the image before it
+    const failed = 'This image could not be loaded. Choose it again.';
+    document.getElementById('canvas-subtitle').textContent = failed;   // on a phone the details are on another tab
+    document.getElementById('canvas-meta').classList.add('hidden');
+    setLockState(true, failed);
+  }
+}
+
+function clearDetails() {
+  state.currentImageDetails = {};
+  populateImageForm();                // everything empty
+  state.currentImageDetails = null;
+  state.bboxes = [];
+  state.selectedBoxIndex = -1;
+  state.featuredSpecies = {};
+  renderImageFeaturedCard();
+  renderRoiAccordions();
+  document.getElementById('tab-bbox-count').textContent = '0';
+  drawCanvas();
 }
 
 async function classifyCurrentImage() {
@@ -1715,20 +1773,29 @@ async function classifyCurrentImage() {
   const show = (text) => { status.textContent = text; status.classList.remove('hidden'); };
   const pill = document.getElementById('classify-processing');
   const idle = btn.innerHTML;
+  const imageId = state.selectedImageId, boxesBefore = state.bboxes.length;
   btn.disabled = true;
   btn.setAttribute('aria-busy', 'true');
   btn.innerHTML = '<span class="loading-spinner loading-spinner-xs loading-spinner-light" aria-hidden="true"></span><span>Processing…</span>';
   pill.classList.remove('hidden');
   show('The first request can take a minute while the AI wakes up.');
   try {
-    const res = await fetch(`/api/v1/image-assets/${state.selectedImageId}/classify/`, {
+    const res = await fetch(`/api/v1/image-assets/${imageId}/classify/`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
       body: JSON.stringify({ architecture: document.getElementById('classify-model').value })
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'The AI recommendation failed.');
-    const img = state.images.find(i => i.image_asset_id === state.selectedImageId) || { image_asset_id: state.selectedImageId };
+    const img = imageRow(imageId) || { image_asset_id: imageId };
+    if (data.added) {
+      img.annotation_count = (img.annotation_count || 0) + data.added;
+      img.has_unvalidated_boxes = true;
+      img.is_validated = false;
+      patchImageListRow(img);
+    }
+    if (state.selectedImageId !== imageId) return status.classList.add('hidden');   // it took up to a minute: another image is open
     await selectImage(img);
+    if (shownImageId() === imageId) tickMultipleIndividuals(boxesBefore);   // the AI may have found the second beetle
     // e.g. "2 ROIs added, 1 existing ROI got an AI suggestion (nothing validated)."
     const parts = [`${plural(data.added, 'ROI')} added`];
     if (data.attached) parts.push(`${plural(data.attached, 'existing ROI')} got an AI suggestion`);
@@ -1744,21 +1811,23 @@ async function classifyCurrentImage() {
   }
 }
 
-async function acquireLock(imageId, applyUi = true) {
+async function acquireLock(imageId, showIt = true) {
+    const applyUi = () => showIt && state.selectedImageId === imageId;   // the answer may come after the next image was opened
     try {
         const res = await fetch(`/api/v1/image-assets/${imageId}/heartbeat/`, {
             method: 'POST', headers: { 'X-CSRFToken': csrftoken, 'X-Silent-Loading': '1' }
         });
         if (res.status === 409) {
             const data = await res.json();
-            if (applyUi) setLockState(true, data.error);
+            if (applyUi()) setLockState(true, data.error);
             return { acquired: false, lockedByOther: true, error: data.error };
         } else if (res.status === 403) {
             const msg = 'Validated and locked. Only curators can edit validated images.';
-            if (applyUi) setLockState(true, msg);
+            if (applyUi()) setLockState(true, msg);
             return { acquired: false, lockedByOther: true, error: msg };
         } else if (res.ok) {
-            if (applyUi) setLockState(false);
+            // Every minute. Nothing changes on the page, unless somebody else had the image in the meantime: then it is loaded again
+            if (applyUi() && state.isLockedByOther) selectImage(imageRow(imageId) || { image_asset_id: imageId });
             return { acquired: true, lockedByOther: false, error: '' };
         }
     } catch (e) { /* network error */ }
@@ -1835,49 +1904,20 @@ function populateImageForm() {
 function cancelImageChanges() { populateImageForm(); }
 
 async function saveImageDetails() {
-    if (!state.selectedImageId || state.isLockedByOther) return;
+    const imageId = shownImageId();
+    if (!imageId || state.isLockedByOther) return;
     const f = document.getElementById('form-image-details');
     const btn = document.getElementById('btn-save-image');
     
     btn.disabled = true;
     btn.innerHTML = '<span class="loading-spinner loading-spinner-xs loading-spinner-light" aria-hidden="true"></span> Saving...';
 
-    // 1. Bulk Save all ROIs in a single transaction
-    try {
-        if (state.bboxes && state.bboxes.length > 0) {
-            // Build the array of partial updates (skipping validated ROIs locked for scoped users)
-            const payloads = [];
-            state.bboxes.forEach((b, i) => {
-                if (isRoiScopedLocked(b)) return;
-                const payload = getRoiPayloadFromForm(i);
-                payload.id = b.id; // Attach UUID for the backend mapping
-                payloads.push(payload);
-            });
-            if (payloads.length > 0) {
-                const res = await fetch('/api/v1/beetles/bulk-update/', {
-                    method: 'PATCH', 
-                    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
-                    body: JSON.stringify(payloads)
-                });
-                
-                if (res.ok) {
-                    const updatedBoxes = await res.json();
-                    // Merge database truth back into local state silently
-                    updatedBoxes.forEach(ub => {
-                        const index = state.bboxes.findIndex(bx => bx.id === ub.id);
-                        if (index > -1) state.bboxes[index] = ub;
-                    });
-                    patchImageListRow(state.images.find(i => i.image_asset_id === state.selectedImageId));
-                } else {
-                    console.error("Bulk ROI save rejected by server.");
-                }
-            }
-        }
-    } catch(e) {
-        console.error("Failed executing bulk ROI update network request", e);
-    }
-
-    // 2. Execute final save for the Main Image Details
+    // Both forms are read before the first wait: when the server answers, the next image may be open already.
+    // Left out: ROIs that are locked for this account, and a box that is being saved at this moment.
+    const roiPayloads = [];
+    state.bboxes.forEach((b, i) => {
+        if (!isRoiScopedLocked(b) && !b.is_syncing) roiPayloads.push({ ...getRoiPayloadFromForm(i), id: b.id });
+    });
     const payload = {
         image_institution: f.elements['image_institution'].value || null,
         photographer: f.elements['photographer'].value || null,
@@ -1888,39 +1928,67 @@ async function saveImageDetails() {
         resolution_in_ppmm: f.elements['resolution_in_ppmm'].value || null,
         image_notes: f.elements['image_notes'].value || null,
     };
+    const notSaved = [];
 
+    // 1. All ROIs in a single transaction
+    if (roiPayloads.length > 0) {
+        try {
+            const res = await sendInTurn('/api/v1/beetles/bulk-update/', {
+                method: 'PATCH', 
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
+                body: JSON.stringify(roiPayloads)
+            });
+            if (!res.ok) throw await refusal(res);
+            (await res.json()).forEach(putBox);   // as the database has them now
+            if (shownImageId() === imageId) roiPayloads.forEach(formSaved);
+            patchImageListRow(imageRow(imageId));
+        } catch(e) {
+            console.error('The ROIs were not saved', e);
+            notSaved.push(`The ROIs were not saved. ${e.message}`);
+        }
+    }
+
+    // 2. The image's own details
     try {
-        const res = await fetch(`/api/v1/image-assets/${state.selectedImageId}/`, {
+        const res = await sendInTurn(`/api/v1/image-assets/${imageId}/`, {
             method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
             body: JSON.stringify(payload)
         });
-        if(res.ok) {
-            state.currentImageDetails = await res.json();
+        if (!res.ok) throw await refusal(res);
+        const saved = await res.json();
+        if (shownImageId() === imageId) {
+            state.currentImageDetails = saved;
             syncFeaturedSpeciesState(state.currentImageDetails, state.bboxes);
             renderImageFeaturedCard();
-            btn.innerHTML = '<i class="fi fi-rr-check"></i> Saved All!';
-            setTimeout(() => { btn.innerHTML = '<i class="fi fi-rr-disk"></i> Save'; btn.disabled = false; }, 2000);
-            
             // Re-render accordions to show any updated taxonomy text from the ROI saves
             renderRoiAccordions();
         }
-    } catch(e) { btn.innerHTML = 'Error'; btn.disabled = false; }
+    } catch(e) {
+        console.error('The image details were not saved', e);
+        notSaved.push(`The image details were not saved. ${e.message}`);
+    }
+
+    btn.innerHTML = notSaved.length ? 'Not saved' : '<i class="fi fi-rr-check"></i> Saved All!';
+    setTimeout(() => { btn.innerHTML = '<i class="fi fi-rr-disk"></i> Save'; btn.disabled = false; }, 2000);
+    if (notSaved.length) alert(notSaved.join('\n'));
 }
 
 async function deleteImage() {
-    if (!state.selectedImageId || state.isLockedByOther || !CAN_DELETE_IMAGE) return;
+    const imageId = shownImageId();
+    if (!imageIsReady() || state.isLockedByOther || !CAN_DELETE_IMAGE) return;
     if (!confirm("Are you sure you want to delete this image and all its regions of interest?\n\n(This action can be reversed later via the admin panel).")) return;
     try {
-        const res = await fetch(`/api/v1/image-assets/${state.selectedImageId}/`, { method: 'DELETE', headers: { 'X-CSRFToken': csrftoken } });
-        if(res.ok) {
-            const idx = state.images.findIndex(i => i.image_asset_id === state.selectedImageId);
-            if(idx > -1) {
-                state.images.splice(idx, 1);
-                if(state.images.length > 0) selectImage(state.images[idx] || state.images[0]);
-                else { resetAndLoadImages(); selectImage(null); }
-            }
+        const res = await sendInTurn(`/api/v1/image-assets/${imageId}/`, { method: 'DELETE', headers: { 'X-CSRFToken': csrftoken } });
+        if (!res.ok) throw await refusal(res);
+        const idx = state.images.findIndex(i => i.image_asset_id === imageId);
+        if(idx > -1) {
+            state.images.splice(idx, 1);
+            document.querySelector(`button[data-image-id="${imageId}"]`)?.remove();
+            if (state.selectedImageId !== imageId) return;   // another image is open by now
+            if(state.images.length > 0) selectImage(state.images[idx] || state.images[0]);
+            else { resetAndLoadImages(); selectImage(null); }
         }
-    } catch (e) { alert("Failed to delete image."); }
+    } catch (e) { alert(`The image was not deleted. ${e.message}`); }
 }
 
 
@@ -2098,13 +2166,13 @@ async function acceptAiSuggestion(idx, n) {
   if (!top) return;
   if (!confirm(`Set this ROI's species to ${top.name}, the IBBI-AI suggestion?` + (b.bbox_is_validated ? '' : ' (It stays unvalidated until you validate it.)'))) return;
   try {
-    const res = await fetch(`/api/v1/beetles/${b.id}/accept-ai-suggestion/`, {
+    const res = await sendInTurn(`/api/v1/beetles/${b.id}/accept-ai-suggestion/`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
       body: JSON.stringify({ valid_species_id: top.valid_species_id })
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || data.detail || 'Could not use the AI suggestion.');
-    state.bboxes[idx] = data;   // the ROI as saved
+    if (!putBox(data)) return;   // the ROI as saved
     syncFeaturedSpeciesState(null, state.bboxes);
     renderImageFeaturedCard();
     await loadGameProposals(state.selectedImageId);   // the ticks and buttons follow the new label
@@ -2140,11 +2208,11 @@ async function revertGameLabel(idx) {
   const b = state.bboxes[idx];
   if (!confirm('Put back the label this ROI had before the game set it?')) return;
   try {
-    const res = await fetch(`/game/api/applied/${b.id}/revert/`, { method: 'POST', headers: { 'X-CSRFToken': csrftoken } });
+    const res = await sendInTurn(`/game/api/applied/${b.id}/revert/`, { method: 'POST', headers: { 'X-CSRFToken': csrftoken } });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Could not revert the label.');
     const fresh = await fetch(`/api/v1/beetles/${b.id}/`, { headers: { 'X-CSRFToken': csrftoken } });
-    if (fresh.ok) state.bboxes[idx] = await fresh.json();
+    if (fresh.ok && !putBox(await fresh.json())) return;
     syncFeaturedSpeciesState(null, state.bboxes);
     renderImageFeaturedCard();
     await loadGameProposals(state.selectedImageId);
@@ -2208,7 +2276,7 @@ async function reviewGameProposal(idx, decision) {
   const b = state.bboxes[idx];
   if (decision === 'accept' && !confirm('Set this ROI\'s species to the game proposal? (It stays unvalidated until you validate it.)')) return;
   try {
-    const res = await fetch(`/game/api/proposals/${b.id}/review/`, {
+    const res = await sendInTurn(`/game/api/proposals/${b.id}/review/`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
       body: JSON.stringify({ decision })
     });
@@ -2216,7 +2284,7 @@ async function reviewGameProposal(idx, decision) {
     if (!res.ok) throw new Error(data.error || 'Could not save the decision.');
     if (decision === 'accept') {
       const fresh = await fetch(`/api/v1/beetles/${b.id}/`, { headers: { 'X-CSRFToken': csrftoken } });
-      if (fresh.ok) state.bboxes[idx] = await fresh.json();
+      if (fresh.ok && !putBox(await fresh.json())) return;
       syncFeaturedSpeciesState(null, state.bboxes);
       renderImageFeaturedCard();
     }
@@ -2505,11 +2573,11 @@ async function revertOrientApplied(idx) {
   const b = state.bboxes[idx];
   if (!confirm('Restore the aspect this ROI had before the game set it?')) return;
   try {
-    const res = await fetch(`/game/api/orient-applied/${b.id}/revert/`, { method: 'POST', headers: { 'X-CSRFToken': csrftoken } });
+    const res = await sendInTurn(`/game/api/orient-applied/${b.id}/revert/`, { method: 'POST', headers: { 'X-CSRFToken': csrftoken } });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Could not revert the aspect.');
     const fresh = await fetch(`/api/v1/beetles/${b.id}/`, { headers: { 'X-CSRFToken': csrftoken } });
-    if (fresh.ok) state.bboxes[idx] = await fresh.json();
+    if (fresh.ok && !putBox(await fresh.json())) return;
     delete orientSelectorState[idx];
     await loadOrientProposals(state.selectedImageId);
     renderRoiAccordions();
@@ -2564,7 +2632,7 @@ async function reviewOrientProposal(idx, decision) {
   const label = p ? (p.label || formatAnnotOrientationLabel(p.aspect)) : 'the proposed aspect';
   if (decision === 'accept' && !confirm(`Set this ROI's aspect to ${label}?`)) return;
   try {
-    const res = await fetch(`/game/api/orient-proposals/${b.id}/review/`, {
+    const res = await sendInTurn(`/game/api/orient-proposals/${b.id}/review/`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
       body: JSON.stringify({ decision })
     });
@@ -2572,7 +2640,7 @@ async function reviewOrientProposal(idx, decision) {
     if (!res.ok) throw new Error(data.error || 'Could not save the aspect decision.');
     if (decision === 'accept') {
       const fresh = await fetch(`/api/v1/beetles/${b.id}/`, { headers: { 'X-CSRFToken': csrftoken } });
-      if (fresh.ok) state.bboxes[idx] = await fresh.json();
+      if (fresh.ok && !putBox(await fresh.json())) return;
       delete orientSelectorState[idx];
       syncFeaturedSpeciesState(null, state.bboxes);
       renderImageFeaturedCard();
@@ -2585,7 +2653,55 @@ async function reviewOrientProposal(idx, decision) {
   }
 }
 
+// The forms are drawn again when a box is drawn or deleted, for example. What a person typed or chose in one of them and has not saved
+// yet is put back, except in a field in which the database has something newer.
+const formsAsDrawn = new Map();   // ROI -> what its form held when it was drawn, or saved last
+const sameText = (a, b) => String(a ?? '') === String(b ?? '');
+
+// What a person typed or chose in the form of a ROI and has not saved yet (not the geometry: see b.geometryTyped)
+function typedInForm(idx) {
+    const form = document.getElementById(`form-roi-${idx}`), asDrawn = form && formsAsDrawn.get(form.dataset.box), typed = {};
+    if (asDrawn) Object.entries(getRoiPayloadFromForm(idx)).forEach(([field, value]) => {
+        if (!field.startsWith('bbox_') && !sameText(value, asDrawn[field])) typed[field] = value;
+    });
+    return typed;
+}
+
+function typedInForms() {
+    return [...document.querySelectorAll('#bbox-list-container form')].map((form, i) => ({
+        box: form.dataset.box, asDrawn: formsAsDrawn.get(form.dataset.box), typed: typedInForm(i),
+        species: document.getElementById(`search-tax-${i}`).dataset.currentDisplay,
+    }));
+}
+
+function putTypedBack({ box, asDrawn, typed, species }) {
+    const idx = state.bboxes.findIndex(b => String(b.id) === box), now = formsAsDrawn.get(box);
+    if (idx < 0 || !now) return;
+    Object.entries(typed).forEach(([field, value]) => {
+        if (!sameText(now[field], asDrawn[field])) return;   // the database has something newer
+        if (field === 'depicts_valid_name_id') selectTaxonomy(idx, value || '', species);
+        else if (field === 'aspect') refreshOrientSelector(idx, value || '');
+        else document.getElementById(`form-roi-${idx}`).elements[field].value = value ?? '';
+    });
+}
+
+// Saved: what is typed from now on is new again
+function formSaved(sent) {
+    const asDrawn = formsAsDrawn.get(String(sent.id));
+    if (asDrawn) Object.assign(asDrawn, sent);
+}
+
+// "Undo" in the form of one ROI: as it is stored
+function undoRoiForm(idx) {
+    const b = state.bboxes[idx];
+    if (b.geometryTyped) { Object.assign(b, b.storedPlace); b.geometryTyped = false; drawCanvas(); }
+    formsAsDrawn.set(String(b.id), getRoiPayloadFromForm(idx));   // nothing typed to put back
+    renderRoiAccordions();
+}
+
 function renderRoiAccordions() {
+  const typed = typedInForms();
+  formsAsDrawn.clear();
   Object.keys(orientSelectorState).forEach((k) => delete orientSelectorState[k]);
   const container = document.getElementById('bbox-list-container');
   const emptyState = document.getElementById('bbox-editor-empty');
@@ -2650,7 +2766,7 @@ function renderRoiAccordions() {
         </button>
 
         <div class="accordion-body p-4 border-t border-gray-200 bg-white">
-          <form id="form-roi-${i}" onsubmit="event.preventDefault(); saveRoiMetadata(${i});" class="space-y-4">
+          <form id="form-roi-${i}" data-box="${b.id}" onsubmit="event.preventDefault(); saveRoiMetadata(${i});" class="space-y-4">
             ${isScopedLocked ? '<p class="text-xs text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2" data-testid="roi-validated-locked-note">Validated and locked.</p>' : ''}
             ${gameReportsHtml(b)}
             ${gameTipsHtml(b)}
@@ -2662,9 +2778,9 @@ function renderRoiAccordions() {
             <div class="">
               <label class="block text-[11px] font-bold text-gray-500 mb-1 uppercase tracking-wide">Taxonomy</label>
               <div class="relative taxonomy-dropdown-container">
-                <input type="hidden" name="depicts_valid_name_id" id="hidden-tax-${i}" value="${b.depicts_valid_name_id || ''}">
+                <input type="hidden" name="depicts_valid_name_id" id="hidden-tax-${i}" value="${escHtml(b.depicts_valid_name_id)}">
                 
-                <input type="text" id="search-tax-${i}" placeholder="Search taxonomy..." value="${taxDisplay}" data-current-display="${taxDisplay}"
+                <input type="text" id="search-tax-${i}" placeholder="Search taxonomy..." value="${escHtml(taxDisplay)}" data-current-display="${escHtml(taxDisplay)}"
                        class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm bg-white"
                        onfocus="openTaxonomyDropdown(${i})" oninput="debouncedFilterTaxonomy(${i}, this.value)" autocomplete="off" ${disabledAttr}>
                 
@@ -2694,11 +2810,11 @@ function renderRoiAccordions() {
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
                 <div>
                   <label class="block text-[10px] text-gray-500 mb-1 uppercase tracking-wide">Described name ID</label>
-                  <input type="text" name="depicts_described_name_id" value="${b.depicts_described_name_id || ''}" class="w-full rounded-sm border border-gray-300 px-2 py-1.5 text-xs" ${disabledAttr}>
+                  <input type="text" name="depicts_described_name_id" value="${escHtml(b.depicts_described_name_id)}" class="w-full rounded-sm border border-gray-300 px-2 py-1.5 text-xs" ${disabledAttr}>
                 </div>
                 <div>
                   <label class="block text-[10px] text-gray-500 mb-1 uppercase tracking-wide">Name verbatim</label>
-                  <input type="text" name="depicts_name_verbatim" value="${b.depicts_name_verbatim || ''}" class="w-full rounded-sm border border-gray-300 px-2 py-1.5 text-xs" ${disabledAttr}>
+                  <input type="text" name="depicts_name_verbatim" value="${escHtml(b.depicts_name_verbatim)}" class="w-full rounded-sm border border-gray-300 px-2 py-1.5 text-xs" ${disabledAttr}>
                 </div>
               </div>
             </div>
@@ -2710,42 +2826,42 @@ function renderRoiAccordions() {
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label class="block text-xs text-gray-600 mb-1">Specimen ID</label>
-                    <input type="text" name="depicts_specimen" value="${b.depicts_specimen || ''}" class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm" ${disabledAttr}>{% if areas.samples_browse %}
+                    <input type="text" name="depicts_specimen" value="${escHtml(b.depicts_specimen)}" class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm" ${disabledAttr}>{% if areas.samples_browse %}
                     <lab-sample class="mt-1 block text-xs text-gray-600 break-words" role="status" data-url="{% url 'samples_of' %}"></lab-sample>{% endif %}
                   </div>
                   <div>
                     <label class="block text-xs text-gray-600 mb-1" title="Your own ID for this record, e.g. a catalogue number or file name from your database. Optional; we keep it unchanged and include it in every download so you can link our records back to yours.">Alias ID</label>
-                    <input type="text" name="alias_id" value="${b.alias_id || ''}" class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm" ${disabledAttr}>
+                    <input type="text" name="alias_id" value="${escHtml(b.alias_id)}" class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm" ${disabledAttr}>
                   </div>
                 </div>
                 ${orientSelectorHtml(b, i, disabledAttr)}
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label class="block text-xs text-gray-600 mb-1">Sex</label>
-                    <input type="text" name="specimen_sex" value="${b.specimen_sex || ''}" class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm" ${disabledAttr}>
+                    <input type="text" name="specimen_sex" value="${escHtml(b.specimen_sex)}" class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm" ${disabledAttr}>
                   </div>
                   <div>
                     <label class="block text-xs text-gray-600 mb-1">Type status</label>
-                    <input type="text" name="specimen_type_status" value="${b.specimen_type_status || ''}" class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm" ${disabledAttr}>
+                    <input type="text" name="specimen_type_status" value="${escHtml(b.specimen_type_status)}" class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm" ${disabledAttr}>
                   </div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label class="block text-xs text-gray-600 mb-1">Country</label>
-                    <input type="text" name="collection_country" value="${b.collection_country || ''}" class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm" ${disabledAttr}>
+                    <input type="text" name="collection_country" value="${escHtml(b.collection_country)}" class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm" ${disabledAttr}>
                   </div>
                   <div>
                     <label class="block text-xs text-gray-600 mb-1">State/province</label>
-                    <input type="text" name="collection_stateProvince" value="${b.collection_stateProvince || ''}" class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm" ${disabledAttr}>
+                    <input type="text" name="collection_stateProvince" value="${escHtml(b.collection_stateProvince)}" class="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm" ${disabledAttr}>
                   </div>
                 </div>
                 <div>
                   <label class="block text-xs text-gray-600 mb-1">Specimen notes</label>
-                  <textarea name="specimen_notes" rows="1" class="w-full rounded-sm border border-gray-300 px-3 py-1.5 text-sm" ${disabledAttr}>${b.specimen_notes || ''}</textarea>
+                  <textarea name="specimen_notes" rows="1" class="w-full rounded-sm border border-gray-300 px-3 py-1.5 text-sm" ${disabledAttr}>${escHtml(b.specimen_notes)}</textarea>
                 </div>
                 <div>
                   <label class="block text-xs text-gray-600 mb-1">Update notes</label>
-                  <textarea name="update_notes" rows="1" class="w-full rounded-sm border border-gray-300 px-3 py-1.5 text-sm" ${disabledAttr}>${b.update_notes || ''}</textarea>
+                  <textarea name="update_notes" rows="1" class="w-full rounded-sm border border-gray-300 px-3 py-1.5 text-sm" ${disabledAttr}>${escHtml(b.update_notes)}</textarea>
                 </div>
               </div>
             </div>
@@ -2774,7 +2890,7 @@ function renderRoiAccordions() {
 
             <div class="pt-4 border-t border-gray-200 mt-4 flex flex-col gap-2">
               <div class="flex gap-2">
-                <button type="button" onclick="renderRoiAccordions()" class="btn-secondary flex-1" ${disabledAttr}>
+                <button type="button" onclick="undoRoiForm(${i})" class="btn-secondary flex-1" ${disabledAttr}>
                   Undo
                 </button>
                 <button type="submit" id="btn-save-roi-${i}" class="btn-primary flex-1" ${disabledAttr}>
@@ -2800,7 +2916,9 @@ function renderRoiAccordions() {
       </div>
     `;
     container.insertAdjacentHTML('beforeend', html);
+    formsAsDrawn.set(String(b.id), getRoiPayloadFromForm(i));
   });
+  typed.forEach(putTypedBack);
 
   if (state.selectedBoxIndex >= 0) {
     const activeAcc = document.getElementById(`roi-accordion-${state.selectedBoxIndex}`);
@@ -2899,7 +3017,7 @@ function selectBox(idx) {
 
 // Deletes the selected box from the canvas toolbar; the red "X" on the box does the same (r7 E5)
 function deleteSelectedBox() {
-  if (state.selectedBoxIndex >= 0 && !state.isLockedByOther) deleteBoxUi(state.selectedBoxIndex);
+  if (state.selectedBoxIndex >= 0 && !state.isLockedByOther && imageIsReady()) deleteBoxUi(state.selectedBoxIndex);
 }
 
 // Ensure DOM inputs sync instantly when moving/resizing on canvas
@@ -2915,6 +3033,8 @@ function syncBboxInputs(idx) {
   }
 }
 
+const boxPlace = (b) => ({ bbox_x: b.bbox_x, bbox_y: b.bbox_y, bbox_width: b.bbox_width, bbox_height: b.bbox_height });
+
 // Instantly update the canvas when the user types coordinates manually
 function updateBboxFromInput(idx) {
   if (state.isLockedByOther) return;
@@ -2925,12 +3045,14 @@ function updateBboxFromInput(idx) {
   const by = parseFloat(form.elements['bbox_y'].value);
   const bw = parseFloat(form.elements['bbox_width'].value);
   const bh = parseFloat(form.elements['bbox_height'].value);
+  b.storedPlace = b.storedPlace || boxPlace(b);
 
   // Only apply numbers if they are valid floats
   if (!isNaN(bx)) b.bbox_x = bx;
   if (!isNaN(by)) b.bbox_y = by;
   if (!isNaN(bw)) b.bbox_width = bw;
   if (!isNaN(bh)) b.bbox_height = bh;
+  b.geometryTyped = true;   // shown already, not saved yet
 
   drawCanvas(); // Force canvas redraw instantly
 }
@@ -2966,6 +3088,14 @@ function getRoiPayloadFromForm(idx) {
     };
 }
 
+// What a person changed in the form of a ROI and has not saved yet, as it goes to the server
+function unsavedInForm(idx) {
+    const b = state.bboxes[idx];
+    if (!CAN_EDIT_RECORDS || b.is_syncing || isRoiScopedLocked(b)) return {};
+    const { bbox_x, bbox_y, bbox_width, bbox_height } = getRoiPayloadFromForm(idx);
+    return { ...typedInForm(idx), ...(b.geometryTyped ? { bbox_x, bbox_y, bbox_width, bbox_height } : {}) };
+}
+
 function updateRoiAccordionInPlace(idx) {
     const b = state.bboxes[idx];
     if (!b) return;
@@ -2981,6 +3111,7 @@ function updateRoiAccordionInPlace(idx) {
         if (form.elements['label_source_detail']) form.elements['label_source_detail'].value = b.label_source_detail || '';
         delete orientSelectorState[idx];
         refreshOrientSelector(idx, b.aspect || '');
+        formSaved({ id: b.id, label_source: b.label_source, label_source_detail: b.label_source_detail, aspect: b.aspect });
     }
     const valBtn = document.getElementById(`btn-val-roi-${idx}`);
     if (valBtn) {
@@ -2998,12 +3129,12 @@ function updateRoiAccordionInPlace(idx) {
             valBtn.innerHTML = '<i class="fi fi-rr-check-circle"></i> Validate';
         }
     }
-    const currentIndex = state.images.findIndex(i => i.image_asset_id === state.selectedImageId);
-    if (currentIndex > -1) {
+    const row = imageRow(shownImageId());
+    if (row) {
         const remainingUnval = state.bboxes.filter(box => !box.bbox_is_validated).length;
-        state.images[currentIndex].has_unvalidated_boxes = (remainingUnval > 0);
-        state.images[currentIndex].is_validated = (state.bboxes.length > 0 && remainingUnval === 0);
-        patchImageListRow(state.images[currentIndex]);
+        row.has_unvalidated_boxes = (remainingUnval > 0);
+        row.is_validated = (state.bboxes.length > 0 && remainingUnval === 0);
+        patchImageListRow(row);
     }
     loadLabelHistoryCounts();
 }
@@ -3013,7 +3144,7 @@ async function saveRoiMetadata(idx, isValidating = false, isGlobalSave = false) 
     
     const btn = document.getElementById(isValidating ? `btn-val-roi-${idx}` : `btn-save-roi-${idx}`);
     const b = state.bboxes[idx];
-    if (isRoiScopedLocked(b)) return;
+    if (b.is_syncing || isRoiScopedLocked(b)) return;
     
     const payload = getRoiPayloadFromForm(idx);
     if (isValidating) {
@@ -3024,12 +3155,13 @@ async function saveRoiMetadata(idx, isValidating = false, isGlobalSave = false) 
     btn.innerHTML = isValidating ? '<span class="loading-spinner loading-spinner-xs" aria-hidden="true"></span>' : '<span class="loading-spinner loading-spinner-xs loading-spinner-light" aria-hidden="true"></span>';
 
     try {
-        const res = await fetch(`/api/v1/beetles/${b.id}/`, {
+        const res = await sendInTurn(`/api/v1/beetles/${b.id}/`, {
             method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
             body: JSON.stringify(payload)
         });
         if(res.ok) {
-            state.bboxes[idx] = await res.json();
+            if (!putBox(await res.json())) return;
+            formSaved({ ...payload, id: b.id });
             syncFeaturedSpeciesState(null, state.bboxes);
             renderImageFeaturedCard();
             const hiddenTax = document.getElementById(`hidden-tax-${idx}`);
@@ -3046,52 +3178,54 @@ async function saveRoiMetadata(idx, isValidating = false, isGlobalSave = false) 
                 }
             }
         } else {
-            throw new Error('API rejection');
+            throw await refusal(res);
         }
     } catch(e) { 
-        if (!isGlobalSave) { btn.innerHTML = 'Error'; btn.disabled = false; }
+        if (!isGlobalSave) { btn.innerHTML = 'Not saved'; btn.disabled = false; }
+        alert(`The ROI was not saved. ${e.message}`);
     }
 }
 
 async function validateRoi(idx) {
   if (state.isLockedByOther) return;
-  await saveRoiMetadata(idx, true);
+  const boxes = state.bboxes;
+  await state.boxOnItsWay;   // drawn a moment ago: it gets its number first
+  if (state.bboxes === boxes && boxes[idx]) await saveRoiMetadata(idx, true);
 }
 
 async function deleteBoxUi(idx) {
   if (state.isLockedByOther) return;
-  const b = state.bboxes[idx];
-  if (isRoiScopedLocked(b)) return;
+  const boxes = state.bboxes, b = boxes[idx], imageId = shownImageId();
+  if (b.is_syncing || isRoiScopedLocked(b)) return;
 
-  if (state.bboxes.length === 1) {
+  if (boxes.length === 1) {
     const msg = "This is the last bounding box for this image.\n\nThe coordinates will be removed, but the ROI metadata (taxonomy, notes, etc.) will be kept as a template for any future boxes you draw.\n\nProceed?";
     if (!confirm(msg)) return;
   }
 
   try {
-    if (state.bboxes.length === 1) {
-      await fetch(`/api/v1/beetles/${b.id}/`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
-        body: JSON.stringify({ bbox_x: null, bbox_y: null, bbox_width: null, bbox_height: null, bbox_is_validated: false })
-      });
-    } else {
-      await fetch(`/api/v1/beetles/${b.id}/`, { method: 'DELETE', headers: { 'X-CSRFToken': csrftoken } });
-    }
-    
-    state.bboxes.splice(idx, 1);
-    document.getElementById('tab-bbox-count').textContent = digitGroupsText(state.bboxes.length);
-    
-    const currentIndex = state.images.findIndex(i => i.image_asset_id === state.selectedImageId);
-    if(currentIndex > -1) {
-      state.images[currentIndex].annotation_count--;
-      const remainingUnval = state.bboxes.filter(box => !box.bbox_is_validated).length;
-      state.images[currentIndex].has_unvalidated_boxes = (remainingUnval > 0);
-      state.images[currentIndex].is_validated = (state.bboxes.length > 0 && remainingUnval === 0);
-      patchImageListRow(state.images[currentIndex]);
-    }
+    const boxesBefore = boxes.length;
+    const res = boxesBefore === 1
+      ? await sendInTurn(`/api/v1/beetles/${b.id}/`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
+          body: JSON.stringify({ bbox_x: null, bbox_y: null, bbox_width: null, bbox_height: null, bbox_is_validated: false })
+        })
+      : await sendInTurn(`/api/v1/beetles/${b.id}/`, { method: 'DELETE', headers: { 'X-CSRFToken': csrftoken } });
+    if (!res.ok) throw await refusal(res);
 
-    // Auto-untick checkbox if we now have 1 or 0
-    syncMultipleIndividualsCheckbox();
+    boxes.splice(boxes.findIndex(box => box.id === b.id), 1);
+    const row = imageRow(imageId);
+    if (row) {
+      row.annotation_count--;
+      const remainingUnval = boxes.filter(box => !box.bbox_is_validated).length;
+      row.has_unvalidated_boxes = (remainingUnval > 0);
+      row.is_validated = (boxes.length > 0 && remainingUnval === 0);
+      patchImageListRow(row);
+    }
+    if (state.bboxes !== boxes) return;   // another image is open by now
+
+    document.getElementById('tab-bbox-count').textContent = digitGroupsText(boxes.length);
+    tickMultipleIndividuals(boxesBefore);
 
     // Automatically re-check the image validation status and update the UI dot
     updateMainStatusIndicator();
@@ -3101,7 +3235,10 @@ async function deleteBoxUi(idx) {
     renderImageFeaturedCard();
     renderRoiAccordions(); 
     drawCanvas(); 
-  } catch(e) { console.error('Delete failed', e); }
+  } catch(e) {
+    console.error('Delete failed', e);
+    alert(`The box was not deleted. ${e.message}`);
+  }
 }
 
 // ---------------------------------------------------------
@@ -3723,7 +3860,7 @@ function onMouseDown(e) {
     return;
   }
 
-  if (state.isLockedByOther) return;
+  if (state.isLockedByOther || !imageIsReady()) return;
   primaryCanvasPointerId = e.pointerId;
   const ptr = getPointer(e);
   const hit = hitTest(ptr.x, ptr.y);
@@ -3801,10 +3938,14 @@ function onMouseMove(e) {
       b.bbox_x = Math.max(0, Math.min(1 - b.bbox_width, orig.x + dx));
       b.bbox_y = Math.max(0, Math.min(1 - b.bbox_height, orig.y + dy));
     } else if (state.interactionMode === 'resizing') {
-      if (state.dragHandle.includes('w')) { b.bbox_x = Math.max(0, orig.x + dx); b.bbox_width = orig.w - dx; }
-      if (state.dragHandle.includes('e')) { b.bbox_width = orig.w + dx; }
-      if (state.dragHandle.includes('n')) { b.bbox_y = Math.max(0, orig.y + dy); b.bbox_height = orig.h - dy; }
-      if (state.dragHandle.includes('s')) { b.bbox_height = orig.h + dy; }
+      // The edge under the pointer moves, no further than the image goes; the other edges stay where they are
+      const edge = (at, by, moves) => (moves ? Math.max(0, Math.min(1, at + by)) : at);
+      const left = edge(orig.x, dx, state.dragHandle.includes('w')), right = edge(orig.x + orig.w, dx, state.dragHandle.includes('e'));
+      const top = edge(orig.y, dy, state.dragHandle.includes('n')), bottom = edge(orig.y + orig.h, dy, state.dragHandle.includes('s'));
+      b.bbox_x = Math.min(left, right);   // a corner may be pulled over the opposite one
+      b.bbox_y = Math.min(top, bottom);
+      b.bbox_width = Math.abs(right - left);
+      b.bbox_height = Math.abs(bottom - top);
     }
     drawCanvas();
     syncBboxInputs(state.selectedBoxIndex); // Sync form text inputs while dragging
@@ -3872,7 +4013,8 @@ async function onMouseUp(e) {
       
       // --- OPTIMISTIC UI UPDATE ---
       // 1. Create a temporary box with an explicit is_syncing lock
-      const tempIndex = state.bboxes.length;
+      const boxes = state.bboxes, imageId = state.selectedImageId;
+      const tempIndex = boxes.length;
       const tempBox = { 
           ...payload, 
           id: 'temp_' + Date.now(), 
@@ -3888,7 +4030,7 @@ async function onMouseUp(e) {
       renderRoiAccordions(); // Render the disabled accordion immediately
 
       // 3. Perform the network save silently in the background
-      fetch('/api/v1/beetles/', {
+      const saved = sendInTurn('/api/v1/beetles/', {
         method: 'POST', 
         headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
         body: JSON.stringify(payload)
@@ -3899,71 +4041,80 @@ async function onMouseUp(e) {
       })
       .then(async (newBox) => {
         // 4. Once the server responds, seamlessly swap the temp box with the real database box
-        state.bboxes[tempIndex] = newBox;
-        document.getElementById('tab-bbox-count').textContent = digitGroupsText(state.bboxes.length);
-        
-        const currentIndex = state.images.findIndex(i => i.image_asset_id === state.selectedImageId);
-        if (currentIndex > -1) {
-            state.images[currentIndex].annotation_count++;
-            state.images[currentIndex].has_unvalidated_boxes = true;
-            state.images[currentIndex].is_validated = false;
-            patchImageListRow(state.images[currentIndex]);
+        const at = boxes.indexOf(tempBox);
+        if (at > -1) boxes[at] = newBox;
+        const row = imageRow(imageId);
+        if (row) {
+            row.annotation_count++;
+            row.has_unvalidated_boxes = true;
+            row.is_validated = false;
+            patchImageListRow(row);
         }
+        if (state.bboxes !== boxes) return;   // another image is open by now; this one shows the box when it is opened again
+        document.getElementById('tab-bbox-count').textContent = digitGroupsText(boxes.length);
 
         // Render the DOM FIRST to populate inputs with server metadata
         syncFeaturedSpeciesState(null, state.bboxes);
         renderImageFeaturedCard();
         renderRoiAccordions();
-        selectBox(tempIndex);
+        selectBox(at);
 
-        // THEN execute syncing logic which reads those newly rendered inputs
-        syncMultipleIndividualsCheckbox();
+        tickMultipleIndividuals(tempIndex);   // so many boxes there were before this one
         updateMainStatusIndicator();
       })
       .catch(err => {
         console.error('Error saving drawn box', err);
         // If the server fails, remove the temporary box and alert the user
-        state.bboxes.splice(tempIndex, 1);
-        state.selectedBoxIndex = -1;
-        drawCanvas();
+        const at = boxes.indexOf(tempBox);
+        if (at > -1) boxes.splice(at, 1);
+        if (state.bboxes === boxes) {
+          state.selectedBoxIndex = -1;
+          renderRoiAccordions();
+          drawCanvas();
+        }
         alert("Failed to save the bounding box. Please check your connection.");
       });
+      state.boxOnItsWay = Promise.all([state.boxOnItsWay, saved]);
 
       return; // Exit early because we already reset interactionMode and drew the canvas
     }
   } else {
     // Handling resizing and moving (which is already optimistic)
-    if (state.selectedBoxIndex >= 0) {
-        const b = state.bboxes[state.selectedBoxIndex];
-        
-        // --- FIX FOR INVERTED BOXES ---
-        // If the user drags a corner over itself, normalize the negative dimensions into true positive bounds
-        if (b.bbox_width < 0) {
-            b.bbox_x = b.bbox_x + b.bbox_width;
-            b.bbox_width = Math.abs(b.bbox_width);
-        }
-        if (b.bbox_height < 0) {
-            b.bbox_y = b.bbox_y + b.bbox_height;
-            b.bbox_height = Math.abs(b.bbox_height);
-        }
-        
-        saveBoxGeometryAPI(state.selectedBoxIndex);
-        syncBboxInputs(state.selectedBoxIndex);
-    }
+    if (state.selectedBoxIndex >= 0) saveBoxGeometryAPI(state.selectedBoxIndex, state.startBoxState);
   }
 
   state.interactionMode = 'idle';
   drawCanvas();
 }
 
-async function saveBoxGeometryAPI(idx) {
+// The box is shown in its new place at once and saved after that. What is not saved goes back to where the database has it.
+async function saveBoxGeometryAPI(idx, before) {
   const b = state.bboxes[idx];
+  const place = boxPlace(b);
+  const old = { bbox_x: before.x, bbox_y: before.y, bbox_width: before.w, bbox_height: before.h };
+  const isAt = (p) => Object.keys(p).every(k => Math.abs(b[k] - p[k]) < 1e-9);
+  const show = (p) => {
+    const at = state.bboxes.findIndex(x => x.id === b.id);
+    if (at > -1) { Object.assign(state.bboxes[at], p); syncBboxInputs(at); drawCanvas(); }
+  };
+  if (isAt(old)) return;   // only clicked
+  b.storedPlace = b.storedPlace || old;
+  // Squeezed to nothing: as with drawing, a box of a few pixels is none
+  const tooSmall = (size, was, pixels) => size < was && size * pixels <= 10;
+  if (tooSmall(place.bbox_width, old.bbox_width, canvas.width) || tooSmall(place.bbox_height, old.bbox_height, canvas.height)) return show(b.storedPlace);
   try {
-    await fetch(`/api/v1/beetles/${b.id}/`, {
+    const res = await sendInTurn(`/api/v1/beetles/${b.id}/`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
-      body: JSON.stringify({ bbox_x: b.bbox_x, bbox_y: b.bbox_y, bbox_width: b.bbox_width, bbox_height: b.bbox_height })
+      body: JSON.stringify(place)
     });
-  } catch(e) { console.error('Error saving resize/move', e); }
+    if (!res.ok) throw await refusal(res);
+    b.storedPlace = place;
+    if (isAt(place)) show(place);   // the answer to a save just before this one may have put the old place back
+  } catch(e) {
+    console.error('The new place of the box was not saved', e);
+    if (isAt(place)) show(b.storedPlace);   // otherwise it was moved again in the meantime
+    alert(`The box was not moved. ${e.message}`);
+  }
 }
 
 let _drawCanvasRaf = null;
@@ -3988,8 +4139,9 @@ function _renderCanvas() {
   const coarse = window.matchMedia('(pointer: coarse)').matches;
   const badgeR = (coarse ? 14 : 9) / state.zoom;
 
-  // Draw unselected boxes first, then draw the selected box last so it sits on top
-  const boxIndices = state.bboxes.map((_, i) => i);
+  // Draw unselected boxes first, then draw the selected box last so it sits on top. While the boxes of this image are still
+  // on their way there are none to draw: the ones on the page belong to the image before it.
+  const boxIndices = imageIsReady() ? state.bboxes.map((_, i) => i) : [];
   boxIndices.sort((a, b) => {
       if (a === state.selectedBoxIndex) return 1;
       if (b === state.selectedBoxIndex) return -1;
@@ -4066,7 +4218,7 @@ function _renderCanvas() {
   }
 
   const delBtn = document.getElementById('btn-delete-box');
-  if (delBtn) delBtn.classList.toggle('hidden', state.selectedBoxIndex < 0 || state.isLockedByOther);
+  if (delBtn) delBtn.classList.toggle('hidden', state.selectedBoxIndex < 0 || state.isLockedByOther || !imageIsReady());
 }
 
 // Where the selected box's floating delete button sits (canvas units): just outside its top-right corner,
@@ -4129,41 +4281,46 @@ function handleZoomWheel(e) {
 // ---------------------------------------------------------
 async function validateAllBoundingBoxes() {
     if (!state.selectedImageId || state.isLockedByOther) return alert('Select an unlocked image first.');
-    
-    const unval = state.bboxes.filter(b => !b.bbox_is_validated);
+    const imageId = shownImageId(), boxes = state.bboxes, drawn = boxes.length;
+    if (!imageId) return;
     const btn = document.getElementById('validate-all-btn');
     btn.innerHTML = '<span class="loading-spinner loading-spinner-xs" aria-hidden="true"></span>';
+    // Each ROI is validated as it stands in its form: what was chosen there and not saved yet goes along
+    const unsaved = {};
+    boxes.forEach((b, i) => { unsaved[b.id] = unsavedInForm(i); });
     
     try {
-        // 1. Bulk validate all ROIs in one request
-        if (unval.length > 0) {
-            const payloads = unval.map(b => ({ id: b.id, bbox_is_validated: true }));
-            
-            const res = await fetch('/api/v1/beetles/bulk-update/', {
+        await state.boxOnItsWay;   // a box that was drawn a moment ago is validated too
+        if (boxes.length < drawn) return;   // it could not be saved, and the person was told
+        // 1. Validate all ROIs in one request
+        const payloads = boxes.filter(b => !b.bbox_is_validated).map(b => ({ ...unsaved[b.id], id: b.id, bbox_is_validated: true }));
+        boxes.forEach(b => {
+            if (b.bbox_is_validated && Object.keys(unsaved[b.id] || {}).length) payloads.push({ ...unsaved[b.id], id: b.id });
+        });
+        if (payloads.length > 0) {
+            const res = await sendInTurn('/api/v1/beetles/bulk-update/', {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
                 body: JSON.stringify(payloads)
             });
             
-            if (!res.ok) throw new Error("Bulk validation failed");
-            
-            const updatedBoxes = await res.json();
-            updatedBoxes.forEach(ub => {
-                const index = state.bboxes.findIndex(bx => bx.id === ub.id);
-                if (index > -1) state.bboxes[index] = ub;
-            });
+            if (!res.ok) throw await refusal(res);
+            (await res.json()).forEach(putBox);
+            if (state.bboxes === boxes) payloads.forEach(formSaved);
         }
 
-        drawCanvas();
-        renderRoiAccordions(); // Update validation badges in accordions
-        
-        const currentIndex = state.images.findIndex(i => i.image_asset_id === state.selectedImageId);
-        if(currentIndex > -1) {
+        const currentIndex = state.images.findIndex(i => i.image_asset_id === imageId);
+        if (currentIndex > -1 && boxes.length > 0) {   // without a box there was nothing to validate
             state.images[currentIndex].is_validated = true;
             state.images[currentIndex].has_unvalidated_boxes = false;
             patchImageListRow(state.images[currentIndex]); 
-            
-            // Auto-advance to next image if possible
+        }
+        if (state.bboxes === boxes) {
+            drawCanvas();
+            renderRoiAccordions(); // Update validation badges in accordions
+        }
+        // Auto-advance to next image if possible, unless the person has gone on already
+        if (currentIndex > -1 && state.selectedImageId === imageId) {
             if (currentIndex + 1 < state.images.length) {
                 selectImage(state.images[currentIndex + 1]);
                 // If we reached the end of loaded images, load more
@@ -4176,7 +4333,7 @@ async function validateAllBoundingBoxes() {
         
     } catch(e) { 
         console.error(e); 
-        alert("An error occurred during bulk validation.");
+        alert(`Not validated. ${e.message}`);
     } finally { 
         btn.innerHTML = '<i class="fi fi-rr-check-circle"></i> Validate All'; 
     }
@@ -4189,11 +4346,13 @@ async function unvalidateWholeImage() {
         return;
     }
 
+    const imageId = shownImageId(), boxes = state.bboxes;
+    if (!imageId) return;
     const btn = document.getElementById('unvalidate-image-btn');
     if (btn) btn.innerHTML = '<span class="loading-spinner loading-spinner-xs" aria-hidden="true"></span>';
     
     try {
-        const res = await fetch(`/api/v1/image-assets/${state.selectedImageId}/unvalidate/`, {
+        const res = await sendInTurn(`/api/v1/image-assets/${imageId}/unvalidate/`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
         });
@@ -4201,19 +4360,19 @@ async function unvalidateWholeImage() {
         if (!res.ok) throw new Error("Unvalidate failed");
         
         // Update local state: all boxes become unvalidated
-        state.bboxes.forEach(b => {
+        boxes.forEach(b => {
             b.bbox_is_validated = false;
         });
+        const row = imageRow(imageId);
+        if (row) {
+            row.is_validated = false;
+            row.has_unvalidated_boxes = (boxes.length > 0);
+            patchImageListRow(row);
+        }
+        if (state.bboxes !== boxes) return;   // another image is open by now
 
         drawCanvas();
         renderRoiAccordions();
-        
-        const currentIndex = state.images.findIndex(i => i.image_asset_id === state.selectedImageId);
-        if (currentIndex > -1) {
-            state.images[currentIndex].is_validated = false;
-            state.images[currentIndex].has_unvalidated_boxes = (state.bboxes.length > 0);
-            patchImageListRow(state.images[currentIndex]);
-        }
         updateMainStatusIndicator();
         
     } catch(e) {
@@ -4228,7 +4387,7 @@ async function unvalidateRoi(idx) {
     if (state.isLockedByOther) return;
 
     const btn = document.getElementById(`btn-val-roi-${idx}`);
-    const b = state.bboxes[idx];
+    const b = state.bboxes[idx], boxes = state.bboxes, imageId = shownImageId();
 
     if (btn) {
         btn.disabled = true;
@@ -4236,7 +4395,7 @@ async function unvalidateRoi(idx) {
     }
 
     try {
-        const res = await fetch(`/api/v1/beetles/${b.id}/unvalidate/`, {
+        const res = await sendInTurn(`/api/v1/beetles/${b.id}/unvalidate/`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
         });
@@ -4245,12 +4404,13 @@ async function unvalidateRoi(idx) {
         b.bbox_is_validated = false;
 
         // One unvalidated ROI makes the whole image unvalidated
-        const currentIndex = state.images.findIndex(i => i.image_asset_id === state.selectedImageId);
-        if (currentIndex > -1) {
-            state.images[currentIndex].is_validated = false;
-            state.images[currentIndex].has_unvalidated_boxes = true;
-            patchImageListRow(state.images[currentIndex]);
+        const row = imageRow(imageId);
+        if (row) {
+            row.is_validated = false;
+            row.has_unvalidated_boxes = true;
+            patchImageListRow(row);
         }
+        if (state.bboxes !== boxes) return;   // another image is open by now
 
         drawCanvas();
         renderRoiAccordions();

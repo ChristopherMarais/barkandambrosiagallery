@@ -148,7 +148,8 @@ class AnnotateTests(ReviewCase):
         self.assertIn("const gone = state.images.filter(i => i.changed).length;", js)
         redraw = js[js.index("function patchImageListRow(img)"):js.index("function renderImageList(")]
         self.assertIn("img.changed = true;", redraw)
-        self.assertEqual(js.count("patchImageListRow(state.images"), 7)     # every way to change a box, "Save" of the whole image too
+        # Every way to change a box, "Save" of the whole image and the AI's boxes too
+        self.assertEqual(len(re.findall(r"^\s+patchImageListRow\(", js, re.M)), 8)
 
     def test_the_other_orders_are_as_before_and_give_no_reasons(self):
         got = self.feed()

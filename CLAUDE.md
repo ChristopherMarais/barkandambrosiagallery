@@ -69,6 +69,8 @@ End every task with a checklist report: one line per step, done or not needed an
   (`people_said_something`); the search and the home page's numbers go only when the facts themselves change. One job at a time makes the
   pages again, in parts, once nothing changed for a minute (`warm_in_background`): never queue such a job at every change.
 - Django writes invalid SQL for `OpClass` on an expression in a `GinIndex`: write such indexes as `RunSQL` (migration 0058).
+- Annotate opens the next image before the server has answered. A change belongs to `shownImageId()`, read before the first wait, and is
+  sent with `sendInTurn` (`test_annotate_saves.py`; such tests run a page's own functions in Node).
 - Files are stored with LF in git and checked out with CRLF on Windows (`core.autocrlf`); keep a file's line endings when editing it
   (`sed -i` in Git Bash turns CRLF into LF).
 - One trip between Cloudflare and the server takes 0.13 s: `--keep-alive 20` keeps connections open and `CompressPagesMiddleware` sends
