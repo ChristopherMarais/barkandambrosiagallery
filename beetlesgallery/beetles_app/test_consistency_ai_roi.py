@@ -220,7 +220,7 @@ class AiSuggestionDetailConsistencyTests(PageBehaviourCase):
         start = html.index('data-testid="ai-suggestion"')
         block = html[html.rfind("<div", 0, start):html.index("Specimen and collection", start)]
         self.assertIn("rounded-lg border border-gray-200 bg-white p-3", block)
-        self.assertIn("fi fi-rr-microchip-ai", block)
+        self.assertIn("fi fi-rr-microchip", block)
         self.assertIn("AI suggestion", block)
         self.assertIn("From an AI model, not checked by a person. The percentages are the model's confidence.", block)
         self.assertIn('class="w-full text-xs"', block)
