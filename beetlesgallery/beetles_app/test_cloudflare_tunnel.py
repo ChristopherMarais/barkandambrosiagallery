@@ -149,6 +149,8 @@ class TunnelScriptTests(JobOnTheServerCase):
                 self.assertEqual(code, 1)
                 self.assertIn(words, said)
                 self.assertIn(f"edit {LIVE} www.{LIVE}: type A, content 192.0.2.10, proxy on.", said.split(words)[1])
+        self.program("hostname", "exit 1")
+        self.assertIn("content the IP address of this server, proxy on.", self.tunnel("live switch", "n")[1])
 
     def test_a_form_refused_before_says_nothing_about_the_tunnel(self):
         (self.state / "refuses forms").touch()   # Cloudflare itself may refuse a form that no browser sent

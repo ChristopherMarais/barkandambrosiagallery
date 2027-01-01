@@ -57,7 +57,8 @@ sign_in() {        # to Cloudflare, in your browser. It leaves cert.pem here, wi
   cloudflare login
 }
 way_back() {
-  echo "The way back: at Cloudflare, DNS, Records, edit ${ADDRESSES[*]}: type A, content $(hostname -I | awk '{ print $1 }'), proxy on."
+  local ip; ip="$(hostname -I 2>/dev/null | awk '{ print $1 }')" || true
+  echo "The way back: at Cloudflare, DNS, Records, edit ${ADDRESSES[*]}: type A, content ${ip:-the IP address of this server}, proxy on."
   if [ "$WHICH" = staging ]; then echo "Then turn its rule at Rules, Origin Rules (port 8080) on again."; fi
 }
 
