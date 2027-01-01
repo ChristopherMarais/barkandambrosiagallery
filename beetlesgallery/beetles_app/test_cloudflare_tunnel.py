@@ -265,8 +265,13 @@ esac""")
                     self.assertEqual(self.firewall(which, "--open").returncode, 0)
                     self.assertEqual(self.for_nobody(port), [])
                     self.assertTrue(self.rules())
+                    self.firewall(which, "--closed")
                     self.assertEqual(self.firewall(which, "--off").returncode, 0)
                     self.assertEqual(self.rules(), [])
+                    self.firewall(which)   # systemctl restart: --off, then without an option
+                    self.assertEqual(self.for_nobody(port), closed)
+                    self.firewall(which, "--open")
+                    self.firewall(which, "--off")
 
     def test_when_it_opens_cloudflares_rule_is_there_first(self):
         for which, port in self.SCRIPTS.items():
