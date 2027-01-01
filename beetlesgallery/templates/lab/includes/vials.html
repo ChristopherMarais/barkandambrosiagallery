@@ -1,0 +1,9 @@
+{% comment %}Vials and pins with what is in each, every one on a line. Needs vials: a list of samples for each.{% endcomment %}
+{% load lab_names %}<ul class="divide-y divide-gray-100 text-sm">
+  {% for some in vials %}
+  <li class="flex flex-wrap items-center gap-x-4 py-1">
+    {% with number=some.0.vial.number %}<a href="{% if number is not None %}{% url 'samples_vial' number %}{% else %}{% url 'samples_record' some.0.pk %}{% endif %}" class="inline-flex min-h-11 sm:min-h-0 items-center font-bold text-gray-900 underline whitespace-nowrap hit-area">{% if number is not None %}Vial {{ number }}{% else %}Record {{ some.0.pk }}{% endif %}</a>{% endwith %}
+    <span class="min-w-0 break-words text-gray-700">{% for sample in some %}{{ sample.current|species|default:"Not identified" }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
+  </li>
+  {% endfor %}
+</ul>

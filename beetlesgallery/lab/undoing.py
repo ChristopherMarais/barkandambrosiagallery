@@ -18,7 +18,7 @@ from django.db.models.functions import Concat
 from beetlesgallery.beetles_app.models import Taxon
 from beetlesgallery.beetles_app.player_names import shown_name
 
-from . import editing, locking, shown
+from . import editing, locking, shown, storage
 from .cells import LISTED
 from .editing import AGAIN, TABLE_OF, readable
 from .models import LONG_AGO, Event, Identification, Load, Name, Project, Sample, Update, Vial
@@ -37,6 +37,7 @@ def undo(pk, by, rest=False):
             return None
         with editing.saving():
             about = {"by": shown_name(by.username)} | (_take_out(load, by, rest) if load.kind == Load.Kind.NEW else _turn_back(load, by))
+            storage.take_back(load.report.get("places", []), by, f"Undone: {load.file_name}")
         report = load.report | {"undone": about}
         if about["stays"].get("samples"):
             Load.objects.filter(pk=pk).update(report=report)

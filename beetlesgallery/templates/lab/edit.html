@@ -21,6 +21,7 @@
     </div>
     {% info "How this form works" %}
     {% if this_beetle and form.help_after %}<div><dt>Edit, or identify again</dt><dd>When what is written is wrong, use <strong>Edit</strong>. When somebody looked at the beetle again, use <strong>Identify again</strong>: the name before stays under “Before”.</dd></div>{% endif %}
+    {% for what, how in form.tips %}<div><dt>{{ what }}</dt><dd>{{ how|safe }}</dd></div>{% endfor %}{# of places (storage_forms.py) #}
     <div><dt>Amber and red</dt><dd>Amber is a question: correct it, or click <strong>{{ form.button }}</strong> again when it is right. Red has to be corrected.</dd></div>
     {% if like %}<div><dt>The same event</dt><dd>The new vial has the collecting event of {{ like }}. When you write something else about it, the new vial gets an event of its own.</dd></div>{% endif %}
     {% if form.fields.locality %}<div><dt>Places</dt><dd>When there are samples from a place already, its county, state and country are filled in as soon as you go to the next field. When there are more places with that name, you choose one.</dd></div>{% endif %}

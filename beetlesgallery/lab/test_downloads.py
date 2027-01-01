@@ -19,10 +19,10 @@ from beetlesgallery.beetles_app.areas import (
 from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 
-from . import downloads, editing, export_views, making, names, tasks, urls
+from . import downloads, editing, export_views, making, names, tasks
 from .locking import unlocked
 from .models import Download, HistoricalName, Load, Name, SwitchDay, TheirName, Update, Vial
-from .testing import make_sample, person
+from .testing import every_address, make_sample, person
 
 User = get_user_model()
 FILES = (   # each view that sends samples, what it is asked for, and its line: the kind, how many samples, how many of them private
@@ -65,7 +65,7 @@ class WrittenDownTests(PageBehaviourCase):
                 self.assertTrue(before <= line.made_at <= timezone.now())
 
     def test_a_new_file_needs_a_line_too(self):
-        views = {pattern.name for pattern in urls.urlpatterns if pattern.callback.__module__ == export_views.__name__}
+        views = {pattern.name for pattern in every_address() if pattern.callback.__module__ == export_views.__name__}
         self.assertEqual(views, {name for name, *_ in FILES} | {"samples_empty_table"})   # that one has no samples in it
         sends = re.compile(r"FileResponse|StreamingHttpResponse|Content-Disposition|as_attachment")
         code = [file for file in Path(export_views.__file__).parent.rglob("*.py") if not file.name.startswith("test_")]

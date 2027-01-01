@@ -432,6 +432,20 @@ samples_scanned,GET,to samples_vial,to samples_vial,to samples_vial,to samples_v
 samples_scanned,POST,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method,wrong method
 samples_species,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
 samples_species,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_storage,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+samples_storage,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_storage_add,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+samples_storage_add,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+samples_storage_add_many,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+samples_storage_add_many,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page
+samples_storage_edit,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to samples_storage
+samples_storage_edit,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to samples_storage
+samples_storage_place,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to samples_storage
+samples_storage_place,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_storage_remove,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to samples_storage
+samples_storage_remove,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to samples_storage
+samples_storage_written,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,wrong method
+samples_storage_written,POST,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,to samples_storage
 samples_switch_day,GET,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,wrong method
 samples_switch_day,POST,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,sign in,to samples_data
 samples_table,GET,sign in,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,no access,page

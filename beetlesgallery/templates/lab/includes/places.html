@@ -1,0 +1,14 @@
+{% comment %}A list of places where samples are kept, each with a link to its page. Needs places (storage_views.in_rows).{% endcomment %}
+{% load beetle_tags %}<ul class="divide-y divide-gray-200 rounded-xl border border-gray-200 bg-white overflow-hidden" data-testid="places">
+  {% for place in places %}
+  <li>
+    <a href="{{ place.page }}" class="flex min-h-11 items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-gray-50 transition">
+      <span class="min-w-0">
+        <span class="block font-medium text-gray-900 break-words">{{ place.name }}</span>
+        {% if place.about %}<span class="block text-xs text-gray-500 break-words">{{ place.about }}</span>{% endif %}
+      </span>
+      <span class="shrink-0 text-xs text-gray-500">{% if place.samples %}{{ place.samples|digit_groups_text }} sample{{ place.samples|pluralize }}{% else %}Empty{% endif %}</span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>

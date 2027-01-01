@@ -67,7 +67,7 @@ class WhatIsInItTests(TestCase):
         self.assertEqual(row, written | {
             "vialNumber": 12, "catalogNumber": sample.pk, "scientificName": "Madeupus primus (Nobody, 1900)", "taxonID": species.valid_species_id,
             "subfamily": "Madeupinae", "tribe": "Madeupini", "genus": "Madeupus", "specificEpithet": "primus", "nameAsGiven": "Madeupus primus",
-            "project": "Project Nowhere", "public": "yes", "link": "https://example.org/samples/vial/12/"})
+            "storagePlace": "what storageLocation says", "project": "Project Nowhere", "public": "yes", "link": "https://example.org/samples/vial/12/"})
 
     def test_no_field_is_forgotten(self):
         """What is not in a column under its own name has to be named here."""

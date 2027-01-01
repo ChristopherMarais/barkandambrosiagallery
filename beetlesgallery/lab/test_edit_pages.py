@@ -16,7 +16,7 @@ from beetlesgallery.beetles_app.testing import PageBehaviourCase
 
 from . import editing, forms, shown
 from .locking import BUSY, SAVE_KEY, Busy
-from .models import LONG_AGO, Event, Identification, Name, Project, Sample, SwitchDay, Update, Vial
+from .models import LONG_AGO, Event, Identification, Name, Project, Sample, StoragePlace, SwitchDay, Update, Vial
 from .name_views import in_list
 from .testing import Form, make_sample, make_species, person
 
@@ -39,7 +39,7 @@ TYPED = {   # what somebody types, and what is kept of it. The other fields keep
     "project": ("old Survey", "Old survey"), "public": ("no", "no"), "public_day": ("", None), "numbered": ("this", "this"), "number": ("7", 7),
     "scientificName": ("Fictus minor", "Fictus minor"), "dateIdentified": ("vii.2018", "2018-07"), "individualCount": ("12", 12),
     "sex": ("3 males, 2F", "2 f, 3 m"),
-    "associatedTaxa": ("  Pinus   sylvestris ", "Pinus sylvestris"),
+    "associatedTaxa": ("  Pinus   sylvestris ", "Pinus sylvestris"), "storageLocation": ("old cabinet", "Old cabinet"),
 }
 
 
@@ -179,6 +179,7 @@ class EveryFieldTests(EditPageCase):
 
     def test_all_can_be_filled_in_and_made_empty_again(self):
         Project.objects.create(name="Old survey")
+        StoragePlace.objects.create(name="Old cabinet")
         minor = make_species("Fictus minor")
         sample = make_sample(vial=1, public=False)
         for page, form in ((VIAL, forms.VialForm), (BEETLE, forms.BeetleForm)):

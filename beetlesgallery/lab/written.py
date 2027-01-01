@@ -20,6 +20,7 @@ COLUMNS = {field.name: field for model in (Event, Vial, Sample, Identification) 
 # What people write again and again
 AGAIN = {name for name in COLUMNS if OTHER_NAMES.get(name, name) in WORDS} - {"scientificName"} | {"project"}
 PEOPLE = ("recordedBy", "associatedCollectors", "identifiedBy")   # the same names are in all of these, more than one with ";" in between
+LONGEST_LINE = 500   # letters. In the lab's records the longest one has 178, and each is compared with all that others wrote
 OFTEN = 3   # what was written this many times is right. Something almost the same, that was not, may be a typing mistake
 ALIKE = 0.85   # and almost is this much (difflib). Tried with the lab's own data: most of what this finds is a mistake
 KIND_OF_PLACE = re.compile(r"\b(province|provincia|prov|state|estado|district|dist|region|prefecture|department|departamento|county|co)\b"

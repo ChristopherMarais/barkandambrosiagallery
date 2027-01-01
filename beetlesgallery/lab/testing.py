@@ -14,6 +14,13 @@ from .at_the_lab import RECORDS, TABLES
 from .models import LONG_AGO, Event, Identification, Project, Sample, Vial
 
 
+def every_address(patterns=None):
+    """Each address of Samples, also those in a file of their own (storage_urls.py)."""
+    if patterns is None:
+        from .urls import urlpatterns as patterns   # only here: who makes up samples needs no pages
+    return [one for each in patterns for one in (every_address(each.url_patterns) if hasattr(each, "url_patterns") else [each])]
+
+
 def make_species(name="Madeupus exemplum", **fields):
     """A row in the gallery's species list."""
     found = Species.objects.filter(scientific_name=name).first()

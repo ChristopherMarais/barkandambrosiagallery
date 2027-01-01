@@ -7,13 +7,14 @@ from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils.html import format_html_join
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from beetlesgallery.beetles_app.areas import (
     SAMPLES_BROWSE, SAMPLES_BULK, SAMPLES_EDIT, SAMPLES_PRIVATE, TAXONOMY_BROWSE, area_required, has_area)
 
-from . import browse, editing, elsewhere, links, shown
+from . import browse, editing, elsewhere, links, shown, storage
 from .at_the_lab import RECORDS
 from .models import Identification, Load, Sample, Update, Vial
 from .remembering import remembering
@@ -148,7 +149,7 @@ def samples(request):
         "sorts": [(key, label) for key, (label, _) in sorts_for(private).items()], "sort": sort,
         "about": elsewhere.of_filters(asked, request.user), "unread": unread, "day_note": browse.day_note(asked.get("q", "")),
         "no_vial": no_such_vial(request.user, asked, private), "year": year and year["samples"] and year, "not_public_choices": list(browse.NOT_PUBLIC.items()),
-        "can_mine": has_area(request.user, SAMPLES_EDIT),
+        "can_mine": has_area(request.user, SAMPLES_EDIT), "places": [storage.NOT_YET, *storage.to_choose_from()] if private else [],
     })
 
 
@@ -207,6 +208,14 @@ def came_from(found):
     return said
 
 
+def kept_at(vial):
+    """Where a vial or a pin is, for its page: each step on the way there leads to what else is in it."""
+    there = storage.places()
+    if place := there.where(vial.number, vial.storageLocation):
+        return format_html_join(f" {storage.STEP} ", '<a href="{1}" class="underline decoration-gray-300 hover:text-gray-600 hit-area">{0}</a>', there.steps_to(place))
+    return vial.storageLocation
+
+
 def vial_page(request, vial, rows, title):
     """
     A vial with its beetles, where it is from, and what else was brought home then. Only what the person may see. The beetles that
@@ -228,7 +237,7 @@ def vial_page(request, vial, rows, title):
         beetle["before"] = earlier[beetle["sample"].pk]
     others, listed = other_vials(request, vial)
     context = {"title": title, "vial": vial, "not_public": shown.not_public(vial), "beetles": beetles, "where": shown.where_when_who(vial.event),
-               "event": shown.of_event(vial.event), "own": shown.of_vial(vial, private),
+               "event": shown.of_event(vial.event), "own": shown.of_vial(vial, private, kept_at(vial) if private else ""),
                "others": listed, "other_count": others, "count": len(there), "event_record": there[0] if there else None,
                "link": has_area(request.user, TAXONOMY_BROWSE), "can_edit": has_area(request.user, SAMPLES_EDIT), "can_add": may_add(request.user)}
     if private:

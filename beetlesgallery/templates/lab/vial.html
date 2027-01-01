@@ -116,14 +116,7 @@
   {% if others %}
   <h2 class="section-heading mt-8">Other vials from this event</h2>
   <div class="card" data-testid="other-vials">
-    <ul class="divide-y divide-gray-100 text-sm">
-      {% for other in others %}
-      <li class="flex flex-wrap items-center gap-x-4 py-1">
-        {% with number=other.0.vial.number %}<a href="{% if number is not None %}{% url 'samples_vial' number %}{% else %}{% url 'samples_record' other.0.pk %}{% endif %}" class="inline-flex min-h-11 sm:min-h-0 items-center font-bold text-gray-900 underline whitespace-nowrap hit-area">{% if number is not None %}Vial {{ number }}{% else %}Record {{ other.0.pk }}{% endif %}</a>{% endwith %}
-        <span class="min-w-0 break-words text-gray-700">{% for sample in other %}{{ sample.current|species|default:"Not identified" }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
-      </li>
-      {% endfor %}
-    </ul>
+    {% include "lab/includes/vials.html" with vials=others %}
     {% if count %}<a href="{% url 'samples' %}?event={{ event_record }}" class="mt-2 inline-flex min-h-11 items-center text-sm text-gray-700 underline hit-area" data-testid="whole-event">All samples of this event ({{ other_count }} other vial{{ other_count|pluralize }})</a>{% endif %}
   </div>
   {% endif %}
@@ -136,21 +129,7 @@
   </div>
   {% endif %}
 
-  {% if updates %}
-  <details class="card group mt-4" data-testid="updates">
-    <summary class="flex min-h-11 cursor-pointer items-center justify-between text-sm font-semibold text-gray-700">Updates <i class="fi fi-rr-angle-small-down text-gray-400 transition-transform group-open:rotate-180" aria-hidden="true"></i></summary>
-    <ul class="divide-y divide-gray-100 text-sm">
-      {% for update in updates %}
-      <li class="py-2">
-        <p class="text-gray-500">{% if update.at_the_lab %}In the copy that was loaded on {{ update.when|date:"j M Y" }}{% else %}{{ update.when|date:"j M Y H:i" }}{% if update.by %}, {{ update.by }}{% endif %}{% endif %}{% if update.record %}, record {{ update.record }}{% endif %}: {{ update.kind }}{% if update.why %}. {% if update.page %}<a href="{{ update.page }}" class="underline hit-area">{{ update.why }}</a>{% else %}{{ update.why }}{% endif %}{% endif %}</p>
-        {% for label, was, became in update.values %}
-        <p class="whitespace-pre-line break-words text-gray-900"><strong>{{ label }}</strong>: {{ was|default:"empty" }} <i class="fi fi-rr-arrow-right text-xs text-gray-400" aria-label="became" role="img"></i> {{ became|default:"empty" }}</p>
-        {% endfor %}
-      </li>
-      {% endfor %}
-    </ul>
-  </details>
-  {% endif %}
+  {% include "lab/includes/updates.html" %}
 
   {% if at_the_lab %}
   <details class="card group mt-4" data-testid="at-the-lab">

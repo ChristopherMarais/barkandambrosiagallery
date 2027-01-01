@@ -36,6 +36,7 @@ OURS = dict.fromkeys(("taken", "vial", "moved"))   # in the order in which an up
 OURS |= {"coordinates" if field.name == "decimalLatitude" else field.name: str(field.verbose_name)
          for model in (Event, Vial, Sample, Identification) for field in model._meta.concrete_fields}
 OURS |= {"coordinates": "Coordinates", "project": "Project", "public_from": "Public", "vial": "Vial", "moved": "Moved", "taken": "Taken from"}
+OF_A_PLACE = {"way": "Place", "numbers": "Vials", "notes": "Notes"}   # what an update of a place says (storage.py)
 
 
 def _one_day(part):
@@ -264,9 +265,13 @@ def of_event(event):
     return [(label, value) for label, value in said if value not in ("", None)]
 
 
-def of_vial(vial, private):
-    """The vial's own fields; the lab notes, and from when it is public, only for who may see private samples."""
-    said = filled(vial, "fieldNumber", "associatedTaxa", "preparations", "storageLocation")
+def of_vial(vial, private, kept_at=""):
+    """
+    The vial's own fields; the lab notes, and from when it is public, only for who may see private samples. They also see `kept_at`: where it is, which
+    its number can say as well (storage.py).
+    """
+    said = filled(vial, "fieldNumber", "associatedTaxa", "preparations", *([] if private else ["storageLocation"]))
+    said += [(OURS["storageLocation"], kept_at)] if kept_at else []
     if vial.project:
         said.append(("Project", to_list(vial.project.name, project=vial.project_id)))
     # Nearly the same on every vial, and often the same twice: one line, each different text once
@@ -314,7 +319,7 @@ def updates(found, pages=None):
     """What happened to a vial and its beetles, at the lab and here. `pages` has the addresses of the tables that somebody may open, {its id: the page}."""
     return [{"when": update.made_at, "at_the_lab": not update.is_here, "by": update.by_name,
              "kind": "Identified again" if "again" in update.values else update.get_kind_display(),
-             "record": update.number if update.table != update.VIAL else None, "values": _what_changed(update), "why": update.why,
+             "record": update.number if update.table not in (update.VIAL, update.STORAGE) else None, "values": _what_changed(update), "why": update.why,
              "page": pages.get(update.load_id) if pages else None}
             for update in found]
 
@@ -364,7 +369,7 @@ def _what_changed(update):
     [(what people call the field, what it was, what it became)], as text; "" for what was not filled in. Of what happened at the
     lab, that is as the lab wrote it.
     """
-    labels, said, not_told = OURS if update.is_here else FIELDS, [], {"again", "name"}
+    labels, said, not_told = OF_A_PLACE if update.table == update.STORAGE else OURS if update.is_here else FIELDS, [], {"again", "name"}
     if update.is_here and is_only_the_species(update.values):
         not_told |= {"scientificName"}
     for name in sorted(update.values.keys() - not_told, key=[*labels, *update.values].index):   # the database does not keep them in order

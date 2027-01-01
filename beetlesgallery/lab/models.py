@@ -7,6 +7,7 @@ one kind of beetle in a vial, and an identification says which species it is and
     Event  1-n  Vial  1-n  Sample  1-n  Identification  n-1  the gallery's own species list
 
 What came from the lab's own database has a name of the lab's species list. A Name says which entry of ours that is.
+Where a vial is kept it says itself, or its number does: see StoragePlace.
 
 The fields are called what Darwin Core calls them, the standard for collections (https://dwc.tdwg.org/terms/), wherever it has
 a word for it. That is why they are not written the way Python names usually are. A text that is not filled in is "", a number
@@ -24,7 +25,7 @@ from datetime import date, timedelta
 
 from django.conf import settings
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, Q
 from django.db.models.functions import Lower, Upper
 from django.urls import reverse
 from django.utils import timezone
@@ -326,6 +327,39 @@ class Identification(models.Model):
         return self.scientificName or "Not identified"
 
 
+class StoragePlace(models.Model):
+    """
+    Where vials and pins are kept: a room, a freezer, a box, or a museum (storage.py). One can be in another. A vial that says itself where
+    it is has the way there as a text in storageLocation, "Freezer 2 > Box 13": so it goes along with every file, and comes back with it.
+    """
+    name = models.CharField("Name", max_length=100)
+    inside = models.ForeignKey("self", models.PROTECT, null=True, blank=True, related_name="places", db_index=False, verbose_name="In")
+    notes = text("Notes")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(Lower("name"), "inside", name="lab_storage_place_once", nulls_distinct=False),
+                       models.CheckConstraint(name="lab_storage_place_has_a_name", condition=~Q(name="") & ~Q(name__contains=">"))]
+
+    def __str__(self):
+        return self.name
+
+
+class StorageNumbers(models.Model):
+    """
+    The vials that belong in a place by their numbers, from the first to the last one. The database itself sees to it that no number is in
+    two places (migration 0007: Django has no words for that without another app).
+    """
+    place = models.ForeignKey(StoragePlace, models.CASCADE, related_name="numbers", db_index=False)
+    first = models.PositiveIntegerField()
+    last = models.PositiveIntegerField()
+
+    class Meta:
+        constraints = [models.CheckConstraint(name="lab_storage_numbers_in_order", condition=Q(first__gte=1, last__gte=F("first")))]
+
+    def __str__(self):
+        return f"{self.first} to {self.last}"
+
+
 class SwitchDay(models.Model):
     """
     From when samples are entered and edited here (editing.py), and not at the lab's own site any more. There is one, or none for
@@ -437,10 +471,12 @@ class Load(models.Model):
 class Update(models.Model):
     """
     One thing that happened, kept for good. At the lab: to one of its rows, as far as a copy that was loaded shows it. Or here
-    (is_here), when somebody saved something (editing.py): to a vial with all about its collecting event, or to a beetle in it.
+    (is_here), when somebody saved something (editing.py): to a vial with all about its collecting event, or to a beetle in it. Or to a place
+    where they are kept (storage.py).
     A row that is new at the lab gets none: the report of the load counts those, and the row says who entered it and when.
     """
     VIAL, BEETLE = HERE = "vial", "beetle"
+    STORAGE = "storage"
     TAKEN_OUT = "undone "   # goes before these two when the table that added it was undone (undoing.py): "undone vial"
     class Kind(models.TextChoices):
         ADDED = "added", "Added"
@@ -448,8 +484,8 @@ class Update(models.Model):
         GONE = "gone", "Removed"
         BACK = "back", "Put back"
 
-    table = models.CharField(max_length=40)        # as in PackedRows; or VIAL or BEETLE
-    number = models.PositiveIntegerField()         # the lab's number of the row; or the id of our Vial or Sample
+    table = models.CharField(max_length=40)        # as in PackedRows; or VIAL, BEETLE or STORAGE
+    number = models.PositiveIntegerField()         # the lab's number of the row; or the id of our Vial, Sample or StoragePlace
     kind = models.CharField(max_length=10, choices=Kind.choices)
     values = models.JSONField(default=dict)        # {the lab's name of a column, or our field: [what it was, what it became]}
     why = models.TextField(blank=True, default="") # it was removed here, or updated with a table
@@ -468,7 +504,7 @@ class Update(models.Model):
 
     @property
     def is_here(self):
-        return self.table in self.HERE
+        return self.table in (*self.HERE, self.STORAGE)
 
 
 class Download(models.Model):

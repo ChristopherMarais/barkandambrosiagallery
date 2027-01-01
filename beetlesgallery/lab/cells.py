@@ -22,14 +22,14 @@ FEW = 5        # rows or vials, of what is the same for many
 
 RECORD, VIAL, WHEN = "catalogNumber", "vialNumber", "downloadedOn"
 GENUS, EPITHET = "genus", "specificEpithet"
-ONLY_TO_READ = {"taxonID", "subfamily", "tribe", GENUS, EPITHET, "enteredBy", "enteredOn", "removedOn"}
+ONLY_TO_READ = {"taxonID", "subfamily", "tribe", GENUS, EPITHET, "enteredBy", "enteredOn", "removedOn", "storagePlace"}
 NO_EDIT = {RECORD, WHEN, "link"}   # they say which sample it is
 HALVES = ("decimalLatitude", "decimalLongitude")   # a place on Earth is one thing everywhere else
 SPECIES, GIVEN = "scientificName", "nameAsGiven"   # what the gallery calls it, and what somebody said that it is
 DAYS = {"eventDate", "dateIdentified", "enteredOn", "removedOn"}
 # The field that a column is about, when that has another name (editing.TABLE_OF)
 FIELD = {**dict.fromkeys(HALVES, "coordinates"), GIVEN: "scientificName", "public": "public_from", VIAL: "number"}
-LABELS = COLUMNS | {SPECIES: "Species", "coordinates": "Coordinates", "public": "Public"}
+LABELS = COLUMNS | {SPECIES: "Species", "coordinates": "Coordinates", "public": "Public", "storagePlace": "Where it is"}
 AN_ERROR = re.compile(r"#(?:N/A|REF!|VALUE!|NAME\?|DIV/0!|NUM!|NULL!|SPILL!|CALC!)")
 DITTO = re.compile(r"""["”“„〃]|''|’’|,,|(?:ditto|dito|idem|same|(?:the )?same as above|as above|see above)\.?""", re.IGNORECASE)
 NOT_A_VALUE = "This is an error of Excel. Write the value, or leave the cell empty."

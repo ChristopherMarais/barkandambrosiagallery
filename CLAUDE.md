@@ -84,7 +84,8 @@ End every task with a checklist report: one line per step, done or not needed an
   uses `auth_sessions.client_ip(request)`, never `REMOTE_ADDR`, or all visitors share it.
 - The site has sections (Images, Taxonomy, AI, the game, Account), each with its pages as tabs. One list drives the
   menus, the phone's title bar, the tab strip and the home buttons: `beetles_app/site_sections.py`. Adding a page to
-  a section is one `Tab(...)` entry there, whose `allowed` must repeat the view's own access rule.
+  a section is one `Tab(...)` entry there, whose `allowed` must repeat the view's own access rule. Two tests have a list of all tabs:
+  `test_sidebar_hover_submenus.py` and `test_per_tab_permissions.py`.
 - gunicorn replaces each web process after about every 2,000 requests, and no visitor may notice: `wsgi.py` loads every page's code first,
   and gunicorn stays at 27.0.1 or newer (older ones lose a visit each time; `test_first_visitor.py`).
 - Every new page, tab or action needs an access switch: one `Switch(...)` line in `beetles_app/areas.py`, checked in
@@ -97,6 +98,8 @@ End every task with a checklist report: one line per step, done or not needed an
 - The password of staging stands nowhere in this repository: it is a GitHub secret (`docs/staging.md`).
 - In Samples (`lab`) a view that sends samples as a file calls `downloads.write_down` first, and a table with an account has `TheirName`
   beside it: the name stays when the account is deleted.
+- Where a vial is kept it says itself (`Vial.storageLocation`, a text with the whole way), or its number does (`lab_storagenumbers`): ask
+  `storage.places().where(number, text)`. A place that somebody types comes on the list with `storage.keep`, never by itself from a loaded copy.
 - The database refuses to change or delete what was written down about samples (`lab_update`, `lab_download`, `lab_historicalname`, a saved
   `lab_load`; `lab` migration 0006). A test that has to do it uses `locking.unlocked()`.
 - An answer in Fact Check can throw away what is stored under the version of the facts (`bump_facts_version`). A page that counts over the

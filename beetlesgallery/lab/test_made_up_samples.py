@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from beetlesgallery.beetles_app.models import Beetles
 from beetlesgallery.beetles_app.models import Taxon as Species
+from beetlesgallery.lab import storage
 from beetlesgallery.lab.models import Event, Load, Name, Sample, Update, Vial
 from beetlesgallery.lab.rows import all_rows
 from beetlesgallery.lab.testing import make_sample, person
@@ -77,7 +78,17 @@ class OnStagingTests(TestCase):
         fill()
         for field in ("vial__event__recordedBy", "identifications__identifiedBy", "entered_by", "vial__event__locality",
                       "vial__event__stateProvince", "vial__storageLocation"):
-            self.assertEqual([value for value in Sample.objects.values_list(field, flat=True) if "xample" not in value], [], field)
+            self.assertEqual([value for value in Sample.objects.values_list(field, flat=True) if value and "xample" not in value], [], field)
+
+    def test_there_is_something_to_see_in_storage(self):
+        """A box with vials, one that is empty, a museum, a name that is not on the list yet, and samples without a place."""
+        for n, letter in enumerate("bcdfghjklmnp", 1):   # vials with a small number, which is in none of the boxes
+            image(f"Vial_{n:05}", f"Madeupus species{letter}")
+        fill()
+        here, others, nowhere = storage.count(Sample.objects.filter(gone_since=None))
+        boxes = {place.name: here[pk] for pk, place in storage.Places().all.items()}
+        self.assertEqual(([*others], boxes["Box 4"]), (["Example institute"], 0))
+        self.assertTrue(all((boxes["Box 1"], boxes["Box 3"], boxes["Freezer 2"], boxes["Example museum"], nowhere)), boxes)
 
     def test_preparing_staging_takes_them_away_and_they_come_back_the_same(self):
         def numbers():
