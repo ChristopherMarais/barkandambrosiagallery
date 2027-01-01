@@ -163,7 +163,7 @@ class SectionMenuTabsHelperTests(PageBehaviourCase):
         expected = {
             "images": ["browse", "annotate", "bulk_validate", "coverage", "data"],
             "taxonomy": ["browse", "edit", "data"],
-            "samples": ["browse", "names", "compare", "data"],
+            "samples": ["browse", "storage", "names", "compare", "data"],
             "ai": ["identify", "key", "predictions"],
         }
         for key, tab_keys in expected.items():

@@ -3,7 +3,9 @@ The forms for the places where samples are kept (storage_views.py; docs/samples.
 the forms for samples do (forms.py). storage.py saves what they say.
 """
 import re
+from bisect import insort
 from itertools import chain
+from string import digits
 from urllib.parse import urlencode
 
 from django import forms
@@ -14,7 +16,7 @@ from django.utils.html import format_html, format_html_join
 
 from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 
-from . import storage
+from . import shown, storage
 from .forms import INPUT, ONE_LINE, AskingForm, InPlace, Text, ask_about_a_new_place, notes
 from .storage import Places, Unreadable, how_many, in_both, in_words, page_of, read_numbers, steps_in, way
 from .written import written_before
@@ -135,7 +137,10 @@ class PlaceForm(AboutPlaces):
         outside, its = self.there.called(way(around)), self.place if self.edits else None
         beside = {one.name: one for one in self.there.all.values() if one.inside_id == (outside and outside.pk) and one != its} if outside or not around else {}
         same = self.there.called(way([*around, name]))
-        if same and same != its:
+        deeper = max(len(one.way) for one in self.there.inside(its)) - len(its.way) if its else 0   # the longest way on from here
+        if wrong := storage.too_long(way([*around, name]), deeper):
+            self.add_error("name", wrong)
+        elif same and same != its:
             if its and len(self.there.inside(its)) == 1:
                 self.same = same
                 self.ask("name", format_html("{} is there already. The two become one place.", link_to(same)))
@@ -148,7 +153,7 @@ class PlaceForm(AboutPlaces):
         if taken := self.there.with_some_of(ranges, but=self.place.pk if self.edits else None):
             count = how_many([one for _, its in taken for one in its])
             self.ask("numbers", format_html("In another place now: {}. {} will be here from now on.", format_html_join(
-                ", ", "{} in {}", ((in_words(its), link_to(place)) for place, its in taken)), are(count, "It", "They")))
+                ", ", "{} in {}", ((shown.ranges_in_words(its), link_to(place)) for place, its in taken)), are(count, "It", "They")))
         if how_many(ranges) > MANY:
             self.ask("numbers", f"That is {digit_groups_text(how_many(ranges))} vials.")
 
@@ -231,7 +236,7 @@ class RemovePlaceForm(AboutPlaces):
         return " ".join(filter(None, (
             "The samples stay.",
             others and f"{are(others, 'The place', f'The {digit_groups_text(others)} places')} in it {are(others, 'goes', 'go')} too.",
-            ranges and f"{are(how_many(ranges), 'Vial', 'Vials')} {in_words(ranges)} {are(how_many(ranges), 'has', 'have')} no place by number then.",
+            ranges and f"{are(how_many(ranges), 'Vial', 'Vials')} {shown.ranges_in_words(ranges)} {are(how_many(ranges), 'has', 'have')} no place by number then.",
             still and f"{digit_groups_text(still)} vial{are(still, ' says', 's say')} this place by name. That stays too, and is under “Not on the list yet” then.")))
 
     def save(self, by):
@@ -242,8 +247,9 @@ class RemovePlaceForm(AboutPlaces):
 
 # Many places at once
 
-SERIES = re.compile(r"(.*?)(\d{1,6}) to (\D*)(\d{1,6})")   # "Box 14 to 20", "Box 14 to Box 20" or "Drawer A1 to A9"
-NUMBERS_IN_A_CELL = re.compile(r"(?i)(?:vials? )?\d[\d ,&#-]*(?:(?:to|and|vials?) ?[\d ,&#-]+)*")
+NOT_IN_WORDS = re.compile(r"[\d ,&#-]+")
+AROUND_NUMBERS = {"to", "until", "through", "and", "vial", "vials"}
+LONGEST_NUMBER = 6   # digits, of a box in a row of them
 
 
 class ManyPlacesForm(AboutPlaces):
@@ -290,7 +296,7 @@ class ManyPlacesForm(AboutPlaces):
     def in_short(self):
         """What it adds, with the first and the last ones: a mistake in the lines shows there."""
         vials, count = sum(map(how_many, self.wanted.values())), len(self.wanted)
-        lines = [f"{text}{f': {in_words(ranges)}' if ranges else ''}" for text, ranges in self.wanted.items()]
+        lines = [f"{text}{f': {shown.ranges_in_words(ranges)}' if ranges else ''}" for text, ranges in self.wanted.items()]
         return format_html("This adds {} place{}{}:{}", digit_groups_text(count), are(count, "", "s"), f" for {digit_groups_text(vials)} vial{are(vials, '', 's')}" if vials else "",
                            format_html_join("", ' <span class="block break-words">{}</span>', ((one,) for one in (lines if count < 6 else [*lines[:3], "…", lines[-1]]))))
 
@@ -313,23 +319,38 @@ def read_lines(text, around, there):
                 here, its = there.called(its_way), its_way.casefold()
                 if others:
                     raise Unreadable(f"There are {len(others) + 1} places called “{way(names)}”. Write what it is in too.")
+                if problem := storage.too_long(its_way):
+                    raise Unreadable(problem)
                 if its in line_of:
                     raise Unreadable(f"{its_way} is in line {line_of[its]} too.")
                 if twice := in_both(ranges, given):
-                    raise Unreadable(f"{in_words(twice)} {are(how_many(twice))} in another place here too.")
+                    raise Unreadable(f"{shown.ranges_in_words(twice)} {are(how_many(twice))} in another place here too.")
                 if here and here.ranges and ranges and here.ranges != ranges:
-                    raise Unreadable(f"{here.way} is there already, with {in_words(here.ranges)}.")
+                    raise Unreadable(f"{here.way} is there already, with {shown.ranges_in_words(here.ranges)}.")
                 for place, taken in there.with_some_of(ranges, but=here and here.pk):
-                    raise Unreadable(f"{in_words(taken)} {are(how_many(taken))} in {place.way} already.")
+                    raise Unreadable(f"{shown.ranges_in_words(taken)} {are(how_many(taken))} in {place.way} already.")
                 line_of[its] = line
-                given += ranges
+                for one in ranges:
+                    insort(given, one)
                 if not here or ranges and not here.ranges:
                     wanted[its_way] = ranges
-                if len(wanted) > AT_MOST:
-                    return {}, [f"That is more than {digit_groups_text(AT_MOST)} places at once."]
         except Unreadable as problem:
             wrong.append(f"Line {line}: {problem}")
+        if max(len(wanted), len(wrong)) > AT_MOST:
+            return {}, [f"That is more than {digit_groups_text(AT_MOST)} places at once."]
     return wanted, wrong
+
+
+def _says_which_vials(cell):
+    """Whether there are numbers of vials in a cell, like "1201 to 1300", and not what a place is called."""
+    text = cell.translate(shown.MARKS).casefold()
+    return (text[0].isdigit() or text.startswith("vial") and any(map(str.isdigit, text))) and {*NOT_IN_WORDS.sub(" ", text).split()} <= AROUND_NUMBERS
+
+
+def _with_its_number(name):
+    """("Box ", "14") for "Box 14"."""
+    without = name.rstrip(digits)
+    return without, name[len(without):]
 
 
 def _in_a_line(said):
@@ -339,7 +360,7 @@ def _in_a_line(said):
     """
     if "\t" in said.strip():
         cells, numbers = [cell for cell in map(str.strip, said.split("\t")) if cell], []
-        while len(cells) > 1 and len(numbers) < 2 and NUMBERS_IN_A_CELL.fullmatch(cells[-1]):
+        while len(cells) > 1 and len(numbers) < 2 and _says_which_vials(cells[-1]):
             numbers.insert(0, cells.pop())
         if len(numbers) == 2 and not all(map(str.isdigit, numbers)):
             cells.append(numbers.pop(0))
@@ -353,18 +374,18 @@ def _in_a_line(said):
         if ranges:
             raise Unreadable("Write the name of the place before its vials.")
         return []
-    if any(len(name) > storage.LONGEST for name in names):
-        raise Unreadable("That is too long for a name.")
-    series = SERIES.fullmatch(names[-1])
-    if not series or not series[1].casefold().endswith(series[3].casefold()):
+    if problem := storage.too_long(way(names)):
+        raise Unreadable(problem)
+    begin, _, end = names[-1].rpartition(" to ")   # "Box 14 to 20", "Box 14 to Box 20" or "Drawer A1 to A9"
+    (name, first), (again, last) = _with_its_number(begin), _with_its_number(end)
+    if not first or not last or max(len(first), len(last)) > LONGEST_NUMBER or not name.casefold().endswith(again.casefold()):
         return [(names, ranges)]
-    first, last, vials = int(series[2]), int(series[4]), how_many(ranges)
-    count = last - first + 1
+    count, vials = int(last) - int(first) + 1, how_many(ranges)
     if count < 2:
         raise Unreadable(f"In “{names[-1]}” the last number is not higher than the first.")
     if count > AT_MOST:
         raise Unreadable(f"“{names[-1]}” makes {digit_groups_text(count)} places.")
     if vials % count or len(ranges) > 1:
-        raise Unreadable(f"{in_words(ranges)} cannot be shared evenly by {digit_groups_text(count)} places.")
+        raise Unreadable(f"{shown.ranges_in_words(ranges)} cannot be shared evenly by {digit_groups_text(count)} places.")
     each, start = vials // count, ranges[0][0] if ranges else 0
-    return [([*names[:-1], f"{series[1]}{first + at:0{len(series[2])}}"], [[start + at * each, start + (at + 1) * each - 1]] if ranges else []) for at in range(count)]
+    return [([*names[:-1], f"{name}{int(first) + at:0{len(first)}}"], [[start + at * each, start + (at + 1) * each - 1]] if ranges else []) for at in range(count)]

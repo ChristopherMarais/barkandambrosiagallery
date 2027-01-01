@@ -3,6 +3,8 @@ import re
 from unittest import mock
 
 from django.contrib.messages import get_messages
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_EDIT, SAMPLES_NAMES, SAMPLES_PRIVATE
@@ -226,6 +228,20 @@ class PlacePageTests(StorageCase):
         self.assertContains(self.page, "No samples here.")
         self.assertIsNone(self.part("missing"))
 
+    def test_a_box_with_vials_from_all_over(self):
+        """The database gets no more questions about it than about one with vials in a row."""
+        storage.add({"Box A": [[500, 520]], "Box B": [[number, number] for number in range(601, 700, 2)]}, self.ann)
+        for number in (510, 601, 605):
+            make_sample(vial=number)
+        self.open(PLACE, "Box A")
+        asked = []
+        for way in ("Box A", "Box B"):
+            with CaptureQueriesContext(connection) as queries:
+                self.open(PLACE, way)
+            asked.append(len(queries))
+        self.assertEqual(*asked)
+        self.assertContains(self.page, "603, 607, 609, 611, 613, 615, 617, 619, 621, 623 and others")   # not in use
+
     def test_more_than_fits(self):
         for vial in range(1, 8):
             make_sample(vial=vial)
@@ -291,6 +307,20 @@ class EditTests(StorageCase):
                 self.assertEqual(self.problems(), said)
                 self.send()   # again is no answer to these
                 self.assertEqual(self.problems(), said)
+
+    def test_what_gets_too_long(self):
+        """Every vial in it says the whole way, and that has to fit in its form."""
+        storage.keep([" > ".join(["Lab", "Freezer 2", *["x" * 95] * 4, "y" * 83])], self.ann)   # 493 letters
+        for typed, problem in (({"name": "Laboratory1"}, {"name": "That is too long: with all that it is in, it can have 500 letters."}),
+                               ({"name": "L" * 101}, {"name": "That is too long for a name."})):
+            with self.subTest(typed=typed):
+                self.open(EDIT, "Lab")
+                self.send(**typed)
+                self.assertEqual(self.problems(), problem)
+        self.open(EDIT, "Lab")
+        self.send(name="Laboratory")
+        self.assertSaved("Saved.")
+        self.assertEqual(max(map(len, self.ways())), 500)
 
     def test_a_name_that_two_places_have(self):
         storage.add({"Lab > Freezer 2 > Box 1": ()}, self.ann)
@@ -477,7 +507,8 @@ class ManyTests(StorageCase):
                 ("Annex\tBox 3\t201\t300", "Annex > Box 3", [[201, 300]]), ("Annex\tBox 4\t301 to 400", "Annex > Box 4", [[301, 400]]),
                 ("Annex\t13\t401\t500", "Annex > 13", [[401, 500]]), ("Annex\t14\t501 to 600", "Annex > 14", [[501, 600]]), ("Annex\tBox 5\t\t", "Annex > Box 5", []),
                 ("\tAnnex\tBox 6\t601\t", "Annex > Box 6", [[601, 601]]), ("Annex\tBox 7: 701 to 800", "Annex > Box 7", [[701, 800]]),
-                ("Annex > Box 8\tVials 801-900", "Annex > Box 8", [[801, 900]]))):
+                ("Annex > Box 8\tVials 801-900", "Annex > Box 8", [[801, 900]]), ("Annex\tBox 9\t901–950, 960 and 970", "Annex > Box 9", [[901, 950], [960, 960], [970, 970]]),
+                ("Annex\t2 left", "Annex > 2 left", []), ("Annex\tVial rack", "Annex > Vial rack", []))):
             with self.subTest(line=line):
                 self.add(line)
                 self.send()
@@ -485,19 +516,43 @@ class ManyTests(StorageCase):
                 self.assertEqual(self.at(way).ranges, ranges)
 
     def test_many_of_a_kind(self):
-        self.add(["Box 1 to 200: 1001 to 21000", "Drawer 08 to 11", "Tray A1 to A3: 21001 to 21003", "Rack 1 to Rack 2"], inside="Annex")
-        self.assertRegex(self.problems()["places"], r"This adds 209 places for 20 003 vials: Annex > Box 1: 1001 to 1100 Annex > Box 2: 1101 to 1200 Annex > Box 3: 1201 to 1300 … Annex > Rack 2")
+        self.add(["Box 1 to 200: 1001 to 21000", "Drawer 08 to 11", "Tray A1 to A3: 21001 to 21003", "Case to 7", "Case 1 to Shelf 3", "Row 2 Rack 1 to row 2 Rack 2"], inside="Annex")
+        self.assertRegex(self.problems()["places"], r"This adds 211 places for 20 003 vials: Annex > Box 1: 1001 to 1100 Annex > Box 2: 1101 to 1200 Annex > Box 3: 1201 to 1300 … Annex > Row 2 Rack 2")
         self.send()
-        self.assertSaved("210 places are new on the list.", reverse(PLACE, args=[self.at("Annex").pk]))
+        self.assertSaved("212 places are new on the list.", reverse(PLACE, args=[self.at("Annex").pk]))
         its = self.numbers("Annex > ")
         self.assertEqual((its["Box 200"], its["Tray A3"]), ([[20901, 21000]], [[21003, 21003]]))
         self.assertEqual([name for name in its if name.startswith("Drawer")], ["Drawer 08", "Drawer 09", "Drawer 10", "Drawer 11"])
+        self.assertEqual([name for name in its if name.startswith("Case")], ["Case 1 to Shelf 3", "Case to 7"])   # no rows: what they are called
+
+    def test_boxes_with_vials_from_all_over(self):
+        """All that it says about them is short, also when a box has a hundred numbers."""
+        odd, even = (", ".join(map(str, range(start, 400, 2))) for start in (301, 302))
+        self.add([f"Box 3: {odd}", f"Box 4\t{even}"])
+        said = self.problems()["places"]
+        self.assertEqual(said, "This adds 2 places for 99 vials: Box 3: 301, 303, 305, 307, 309, 311, 313, 315, 317, 319 and others "
+                               "Box 4: 302, 304, 306, 308, 310, 312, 314, 316, 318, 320 and others")
+        self.send()
+        self.assertSaved("2 places are new on the list.", reverse("samples_storage"))
+        self.assertEqual((self.at("Box 3").ranges[-1], len(self.at("Box 4").ranges)), ([399, 399], 49))
+        self.add(f"Box 5: {odd}")
+        self.assertEqual(self.problems(), {"places": "Line 1: 301, 303, 305, 307, 309, 311, 313, 315, 317, 319 and others are in Box 3 already."})
+
+    def test_odd_long_texts_are_read_at_once(self):
+        """Patterns that look for these things would take years for some of them."""
+        for odd in ("Annex\t1" + " to 1" * 20_000 + "x", "Annex\tBox " + "1" * 50_000 + " to 5", "-" * 200_000 + "x", "1 to " * 40_000 + "1", "a > " * 50_000 + "b", "a\t" * 50_000 + "b"):
+            with self.subTest(odd=odd[:12]):
+                self.add(odd)
+                self.assertIn("too long", self.problems()["places"])
+        self.add("\n".join(["Box 3: some"] * 1001))
+        self.assertEqual(self.problems(), {"places": "That is more than 1 000 places at once."})
 
     def test_what_cannot_be_read(self):
         for lines, said in (
                 ("Box 3: some", "Line 1: Write “some” like 1201 to 1300, or 1350."), (["", ": 1 to 5"], "Line 2: Write the name of the place before its vials."),
                 ("Box 1 to 3: 1000 to 1100", "Line 1: 1000 to 1100 cannot be shared evenly by 3 places."), ("Box 5 to 3", "Line 1: In “Box 5 to 3” the last number is not higher than the first."),
                 ("Box 1 to 5000", "Line 1: “Box 1 to 5000” makes 5 000 places."), ("x" * 101, "Line 1: That is too long for a name."),
+                (" > ".join(["x" * 100] * 5), "Line 1: That is too long: with all that it is in, it can have 500 letters."),
                 (["Box 7", "Box 8", "box  7"], "Line 3: box 7 is in line 1 too."), (["Box 7: 300 to 400", "Box 8: 400"], "Line 2: 400 is in another place here too."),
                 ("Box 1: 300 to 400", "Line 1: Lab > Freezer 1 > Box 1 is there already, with 1 to 100."), ("Shelf: 5 to 7", "Line 1: 5 to 7 are in Lab > Freezer 1 > Box 1 already."),
                 ("", "Write at least one place."), ("Lab > Freezer 1 > Box 1: 1 to 100", "All of these are on the list already."), (["Box 1", "Museum of Nowhere"], "All of these are on the list already."),

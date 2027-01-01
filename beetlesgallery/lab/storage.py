@@ -9,8 +9,10 @@ In a form people can leave out what a place is in ("Box 13"). What is saved alwa
 another Box 13 one day. When a place gets another name, or goes somewhere else, all vials that say that they are there say the new way.
 """
 import re
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
+from itertools import chain
+from operator import itemgetter
 
 from django.db.models import Count, Q
 from django.urls import reverse
@@ -20,15 +22,16 @@ from . import editing, shown
 from .at_the_lab import letters, one_line
 from .models import StorageNumbers, StoragePlace, Update, Vial
 from .remembering import asked_once
-from .written import almost, written_before
+from .written import LONGEST_LINE, almost, written_before
 
 STEP = ">"   # between a place and what is in it
-ANY_STEP = re.compile(r"[-=]*>+|[→›»]")
-OTHER_STEPS = re.compile(r"\s*[,;/\\|]\s*")   # "Freezer 2, Box 13". But that can also be one name: "Museum of Nowhere, Norway"
+ANY_STEP = re.compile(r">+|[→›»]")
+OTHER_STEPS = re.compile(r"[,;/\\|]")   # "Freezer 2, Box 13". But that can also be one name: "Museum of Nowhere, Norway"
 LONGEST = StoragePlace._meta.get_field("name").max_length
 NOT_YET = "No place yet"   # what to ask for instead of a place, to find the samples without one
 OFFERS = 3   # at most, when somebody types a place that is not on the list
 AT_ONCE = 500
+A_FEW = 500   # numbers in a row: a filter for samples has them one by one
 
 
 class Gone(Exception):
@@ -41,13 +44,21 @@ def page_of(place):
 
 
 def steps_in(text):
-    """The names in "Freezer 2 > Box 13", from the outside to the inside."""
-    return [name for name in map(one_line, ANY_STEP.split(text)) if name]
+    """The names in "Freezer 2 > Box 13", or in "Freezer 2 -> Box 13", from the outside to the inside."""
+    *around, last = ANY_STEP.split(text)
+    return [name for name in map(one_line, (*(name.rstrip("-=") for name in around), last)) if name]
 
 
 def way(names):
     """The opposite."""
     return f" {STEP} ".join(names)
+
+
+def too_long(text, more=0):
+    """What is wrong with the length of the way to a place, in words, or "". With the longest one in it (`more` letters) it has to fit in what a vial says."""
+    if any(len(name) > LONGEST for name in steps_in(text)):
+        return "That is too long for a name."
+    return f"That is too long: with all that it is in, it can have {LONGEST_LINE} letters." if len(text) + more > LONGEST_LINE else ""
 
 
 def _in_order(name):
@@ -153,7 +164,10 @@ class Places:
 
     def with_some_of(self, ranges, but=None):
         """The places that have some of these numbers, without the one with the id `but`: [(the place, which ones it has)]."""
-        return [(place, its) for place in self.all.values() if place.pk != but and (its := in_both(place.ranges, ranges))]
+        its = defaultdict(list)
+        for first, last, (_, _, pk) in _overlaps(ranges, self._numbers):
+            its[pk].append([first, last])
+        return [(place, joined(its[pk])) for pk, place in self.all.items() if pk in its and pk != but]
 
     def _ending_with(self, names):
         """The place that these names are the whole way to. Or else all places of which the way ends with them."""
@@ -183,7 +197,7 @@ class Places:
             found += [place.way for place in self.inside(known) if place.letters[-len(new):] == _letters(new)]
         beside = {place.name: place for place in self.all.values() if known is None or place.inside_id == known.pk}
         found += [way([*beside[name].names, *new[1:]]) for name in nearly_called(new[0], beside)]
-        parts = OTHER_STEPS.split(text)
+        parts = [*map(one_line, OTHER_STEPS.split(text))]
         if len(parts) > 1 and all(parts):   # "Freezer 2, Box 13", or "Box 13, Freezer 2"
             both = [one for order in (parts, parts[::-1]) if self._ending_with(order[:1]) for one in self.meant(way(order))]
             found += [one for one in both if self.called(one)] or both
@@ -263,13 +277,25 @@ def joined(ranges):
     return found
 
 
+def _overlaps(ranges, others):
+    """
+    (the first, the last, which one of the others) for all that is in both. The `others` have the lowest first, and no number twice: boxes with
+    vials from all over, the ones of a species each, can have many thousands of them.
+    """
+    for first, last in ranges:
+        at = bisect_left(others, first, key=itemgetter(1))   # the first one that does not end before this
+        while at < len(others) and others[at][0] <= last:
+            yield max(first, others[at][0]), min(last, others[at][1]), others[at]
+            at += 1
+
+
 def in_both(ranges, others):
-    """The numbers that are in both."""
-    return joined([max(first, its_first), min(last, its_last)] for first, last in ranges for its_first, its_last in others if first <= its_last and its_first <= last)
+    """The numbers that are in both. For the others, see _overlaps()."""
+    return joined([first, last] for first, last, _ in _overlaps(ranges, others))
 
 
 def without(ranges, others):
-    """These numbers, but not the others."""
+    """These numbers, but not the others. For those, see _overlaps()."""
     left = []
     for first, last in ranges:
         for its_first, its_last in in_both([[first, last]], others):
@@ -363,10 +389,10 @@ def save(pk, by, *, name, inside, ranges, notes):
 
 def _give_numbers(given, by):
     """These numbers, {the id of a place: its ranges}, are there from now on and nowhere else: the database refuses a number that is in two places."""
-    now, different = dict(given), {}
-    for place, _ in Places().with_some_of([one for ranges in given.values() for one in ranges]):
+    now, different, all_of_them = dict(given), {}, joined(chain.from_iterable(given.values()))
+    for place, _ in Places().with_some_of(all_of_them):
         if place.pk not in given:
-            now[place.pk] = without(place.ranges, [one for ranges in given.values() for one in ranges])
+            now[place.pk] = without(place.ranges, all_of_them)
             different[place.pk] = _about(place), _about(place) | {NUMBERS: in_words(now[place.pk])}
     StorageNumbers.objects.filter(place__in=now).delete()
     StorageNumbers.objects.bulk_create(StorageNumbers(place_id=pk, first=first, last=last) for pk, ranges in now.items() for first, last in ranges)
@@ -446,12 +472,15 @@ def count(samples):
     return with_all, dict(sorted(others.items(), key=lambda one: (-one[1], one[0].casefold()))), nowhere
 
 
-def by_number(ranges):
-    """Which samples are in a vial with one of these numbers, to filter samples with."""
-    found = Q(pk__in=[])
+def by_number(ranges, number="vial__number"):
+    """Which samples are in a vial with one of these numbers, to filter samples with. For a filter of vials the `number` is only "number"."""
+    found, one_by_one = Q(), []
     for first, last in joined(ranges):
-        found |= Q(vial__number__range=(first, last))
-    return found
+        if last - first < A_FEW:   # the database is quicker with one long list of numbers than with very many ranges
+            one_by_one += range(first, last + 1)
+        else:
+            found |= Q((f"{number}__range", (first, last)))
+    return found | Q((f"{number}__in", one_by_one))
 
 
 def samples_in(there, place):

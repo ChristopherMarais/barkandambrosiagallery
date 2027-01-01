@@ -1,8 +1,10 @@
 """The list of places where vials are kept (storage.py): what it makes of texts and numbers, and how it is updated."""
+from random import Random
+
 from django.db import IntegrityError, transaction
 from django.test import SimpleTestCase, TestCase
 
-from . import storage
+from . import shown, storage
 from .models import Sample, StorageNumbers, StoragePlace, Update, Vial
 from .storage import NOTES, NUMBERS, WAY, Places, Unreadable, read_numbers
 from .testing import make_sample, person
@@ -31,6 +33,15 @@ class NumbersTests(SimpleTestCase):
 
     def test_how_many_there_are(self):
         self.assertEqual(storage.how_many([[1, 50], [60, 60]]), 51)
+
+    def test_what_is_in_both_and_what_is_only_in_the_one(self):
+        """The same as with the numbers one by one, for boxes with vials from all over."""
+        some = Random(7)
+        for _ in range(300):
+            one, other = (storage.joined([number, number + some.randrange(5)] for number in some.sample(range(1, 90), some.randrange(14))) for _ in range(2))
+            with self.subTest(one=one, other=other):
+                self.assertEqual(storage.in_both(one, other), shown.in_ranges(shown.of_ranges(one) & shown.of_ranges(other)))
+                self.assertEqual(storage.without(one, other), shown.in_ranges(shown.of_ranges(one) - shown.of_ranges(other)))
 
 
 class ListCase(TestCase):
@@ -74,6 +85,20 @@ class ReadingTheListTests(ListCase):
             self.assertEqual(there.with_number(number).way, way)
         for number in (0, 301, None, "next"):
             self.assertIsNone(there.with_number(number))
+
+    def test_which_places_have_some_of_these_numbers(self):
+        there, one, two, three = Places(), "Lab > Freezer 1 > Box 1", "Lab > Freezer 1 > Box 2", "Lab > Freezer 2 > Box 1"
+        for ranges, found in (([[90, 110]], {one: [[90, 100]], two: [[101, 110]]}), ([[1, 1], [3, 4], [250, 900]], {one: [[1, 1], [3, 4]], three: [[250, 300]]}),
+                              ([[1, 999]], {one: [[1, 100]], two: [[101, 200]], three: [[201, 300]]}), ([[301, 400]], {}), ([], {})):
+            with self.subTest(ranges=ranges):
+                self.assertEqual({place.way: its for place, its in there.with_some_of(ranges)}, found)
+        self.assertEqual([place.way for place, _ in there.with_some_of([[90, 110]], but=self.at(one).pk)], [two])
+
+    def test_the_way_to_a_place_has_to_fit_in_what_a_vial_says(self):
+        for text, more, said in (("x" * 100, 0, ""), ("x" * 101, 0, "That is too long for a name."), (" > ".join(["x" * 100] * 4), 0, ""), (" > ".join(["x" * 100] * 5), 0, "500 letters"),
+                                 ("Lab", 497, ""), ("Lab", 498, "500 letters"), ("", 0, "")):
+            with self.subTest(text=text, more=more):
+                self.assertIn(said, storage.too_long(text, more)) if said else self.assertEqual(storage.too_long(text, more), "")
 
     def test_where_a_vial_is(self):
         there = Places()
@@ -272,6 +297,18 @@ class CountingTests(ListCase):
             with self.subTest(text=text):
                 found = {*Sample.objects.filter(storage.samples_at(text)).values_list("pk", flat=True)}
                 self.assertEqual({name for name, sample in self.samples.items() if sample.pk in found}, {*names})
+
+    def test_a_box_with_vials_from_all_over(self):
+        """All of one species, for example. The database gets one list of their numbers, and not a question about each."""
+        storage.add({"Shelf > Box A": [[number, number] for number in range(8, 3000, 2)], "Shelf > Box B": [[3001, 4000]]}, self.ann)
+        for sample, number in (("more", 2998), ("other", 2999), ("last", 4000)):
+            self.samples[sample] = make_sample(vial=number)
+        there = Places()
+        for way, names in {"Shelf > Box A": {"no number in a box", "more"}, "Shelf > Box B": {"last"}, "Shelf": {"no number in a box", "more", "last"}}.items():
+            with self.subTest(way=way):
+                found = Sample.objects.filter(storage.samples_in(there, there.called(way)))
+                self.assertEqual({name for name, sample in self.samples.items() if sample in found}, names)
+                self.assertLess(str(found.query).count(" OR "), 5)
 
     def test_right_there_and_not_in_something_in_it(self):
         for way, names in {

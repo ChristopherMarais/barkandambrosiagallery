@@ -80,7 +80,8 @@ End every task with a checklist report: one line per step, done or not needed an
   written in the code.
 - The site has sections (Images, Taxonomy, AI, the game, Account), each with its pages as tabs. One list drives the
   menus, the phone's title bar, the tab strip and the home buttons: `beetles_app/site_sections.py`. Adding a page to
-  a section is one `Tab(...)` entry there, whose `allowed` must repeat the view's own access rule.
+  a section is one `Tab(...)` entry there, whose `allowed` must repeat the view's own access rule. Two tests have a list of all tabs:
+  `test_sidebar_hover_submenus.py` and `test_per_tab_permissions.py`.
 - gunicorn replaces each web process after about every 2,000 requests, and no visitor may notice: `wsgi.py` loads every page's code first,
   and gunicorn stays at 27.0.1 or newer (older ones lose a visit each time; `test_first_visitor.py`).
 - Every new page, tab or action needs an access switch: one `Switch(...)` line in `beetles_app/areas.py`, checked in

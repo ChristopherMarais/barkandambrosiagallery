@@ -442,9 +442,9 @@ number. People with "See private samples" see the page **Storage**, and people w
 
 - **A place** is a room, a freezer, a box or a museum. It can be in another one: `Lab > Freezer 2 > Box 13`. Two places in the same one cannot
   have the same name.
-- **Vials by number.** A box can have the vials 1201 to 1300, and every vial with such a number is there. Nobody has to write that on each of
-  them. No number is in two places: the database itself sees to that. When somebody gives a number to another place, the page says where it is
-  now, and it goes along when they save again.
+- **Vials by number.** A box can have the vials 1201 to 1300, or single ones like 1201, 1305 and 1410, and every vial with such a number is
+  there. Nobody has to write that on each of them. No number is in two places: the database itself sees to that. When somebody gives a
+  number to another place, the page says where it is now, and it goes along when they save again.
 - **One vial somewhere else.** What a vial says itself, under "Kept at" in its own form, counts before its number. When it only says the
   room or the building that the box is in, it is in the box.
 - **"Kept at" is still a text**, with the whole way to the place. So it goes into every file and comes back with it, and loading a copy, the

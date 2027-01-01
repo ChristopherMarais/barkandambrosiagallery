@@ -91,7 +91,7 @@ def samples_storage_place(request, pk):
     away = samples.filter(storage.by_number(place.ranges) & ~storage.samples_in(there, place))
     missing = ""
     if place.ranges and vials:   # a box that is not in use yet has none of them
-        known = [number for first, last in place.ranges for number in Vial.objects.filter(number__range=(first, last)).values_list("number", flat=True)]
+        known = Vial.objects.filter(storage.by_number(place.ranges, "number")).values_list("number", flat=True)
         missing = shown.ranges_in_words(storage.without(place.ranges, shown.in_ranges(known)))
     return render(request, "lab/storage_place.html", {
         "place": place, "steps": there.steps_to(place)[:-1], "numbers": shown.ranges_in_words(place.ranges), "samples": counts[pk], "to_samples": to_browse(place.way),
@@ -175,7 +175,7 @@ def samples_storage_written(request):
         with editing.saving():
             _, others, _ = storage.count(visible_samples(request.user))
             wanted = [text for text in others if "all" in request.POST or text == request.POST.get("text")]
-            fine = [text for text in wanted if (steps := storage.steps_in(text)) and all(len(name) <= storage.LONGEST for name in steps)]
+            fine = [text for text in wanted if storage.steps_in(text) and not storage.too_long(text)]
             new = len(storage.keep(fine, request.user))
     except Busy:
         messages.error(request, BUSY)

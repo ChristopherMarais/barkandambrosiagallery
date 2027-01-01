@@ -40,10 +40,9 @@ from .at_the_lab import tidy
 from .darwin_core import country_code, full_state, how_many_of_each, share, tidy_sex, ways_to_share, with_a_sex
 from .models import Event, Identification, Project, Sample, Update, Vial, days_in
 from .templatetags.lab_names import scientific, species
-from .written import AGAIN, COLUMNS, PEOPLE, almost, as_others_wrote, written_before
+from .written import AGAIN, COLUMNS, LONGEST_LINE, PEOPLE, almost, as_others_wrote, written_before
 
 LONGEST = Project._meta.get_field("name").max_length
-LONGEST_LINE = 500   # letters. In the lab's records the longest one has 178, and each is compared with all that others wrote
 MOST = 9_999_999   # for a number that somebody types. After the largest vial number that a column can hold there is no next one
 LIMITS = {"minimumElevationInMeters": (-500, 9000), "maximumElevationInMeters": (-500, 9000), "individualCount": (1, MOST)}
 NOT_A_COUNT = {"min_value": "At least 1, or empty when nobody counted them. When none is left, write that in the remarks.",   # 0 would be no beetle
@@ -222,13 +221,13 @@ class InPlace(Text):
         return storage.places()
 
     def to_python(self, value):
-        text = super().to_python(value)
-        if any(len(name) > storage.LONGEST for name in storage.steps_in(text)):
-            raise ValidationError("That is too long for a name.")
-        ways = self.there.meant(text)
+        ways = self.there.meant(super().to_python(value))
         if len(ways) > 1:
             raise ValidationError(f"There are {len(ways)} places with this name.")
-        return ways[0] if ways else ""
+        its_way = ways[0] if ways else ""
+        if wrong := storage.too_long(its_way):
+            raise ValidationError(wrong)
+        return its_way
 
     def meant(self, text):
         ways = self.there.meant(tidy(text, self.is_words))
