@@ -1455,7 +1455,7 @@ function updateImageListSelection(prevId, nextId) {
 // name today (docs/review_order.md), so the row drops it too.
 function dropWhyIfRenamed() {
   const renamed = state.bboxes.some(b => state.namesAsOpened?.has(b.id) && state.namesAsOpened.get(b.id) !== String(b.depicts_valid_name_id || ''));
-  const img = renamed && state.images.find(i => i.image_asset_id === state.selectedImageId);
+  const img = renamed && state.images.find(i => i.image_asset_id === state.currentImageDetails?.id);   // not the next one, which may be loading already
   if (!img) return;
   img.renamed = img.changed = true;
   document.querySelector(`#image-list button[data-image-id="${CSS.escape(img.image_asset_id)}"] [data-role="row-why"]`)?.classList.add('hidden');
