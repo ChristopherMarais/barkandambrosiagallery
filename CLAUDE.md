@@ -66,6 +66,8 @@ End every task with a checklist report: one line per step, done or not needed an
 - Django writes invalid SQL for `OpClass` on an expression in a `GinIndex`: write such indexes as `RunSQL` (migration 0058).
 - Files are stored with LF in git and checked out with CRLF on Windows (`core.autocrlf`); keep a file's line endings when editing it
   (`sed -i` in Git Bash turns CRLF into LF).
+- One trip between Cloudflare and the server takes 0.13 s: `--keep-alive 20` keeps connections open and `CompressPagesMiddleware` sends
+  pages compressed (`docs/production_setup.md`). Count the trips of a new page or game before the milliseconds of its code.
 - The species list has rows that are no species or no genus: "Ips sp. undetermined", and "Ipini sp. undetermined" with the tribe in
   the column of the genus. Before counting species or genera, use `review_order.name_of` (or `game_taxa.is_placeholder_genus`).
 - "Most useful first" (`beetles_app/review_order.py`, `docs/review_order.md`) is worked out every night, at the end of

@@ -3,6 +3,7 @@ import os
 import re
 import zoneinfo
 
+from django.middleware.gzip import GZipMiddleware
 from django.utils import timezone
 
 # Set in the browser by static/js/timezone_cookie.js
@@ -166,3 +167,19 @@ class UserTimezoneMiddleware:
         else:
             timezone.deactivate()
         return self.get_response(request)
+
+
+class CompressPagesMiddleware(GZipMiddleware):
+    """
+    Send pages and JSON compressed to Cloudflare, which is a long way from the server.
+
+    The start of an answer leaves in small batches, one per trip there and back (0.13 s to Florida), so a page of 50 KB
+    took two trips more than a compressed one. Photos and Excel files are compressed already, and a file that is sent in
+    pieces keeps its size and starts at once: they pass as they are.
+    """
+
+    def process_response(self, request, response):
+        kind = response.get("Content-Type", "").partition(";")[0]
+        if response.streaming or not (kind.startswith("text/") or kind == "application/json"):
+            return response
+        return super().process_response(request, response)
