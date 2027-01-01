@@ -207,4 +207,4 @@ class TaxonomyBrowserPageLoadTests(TaxonomyTestCase):
     def test_icon_fonts_are_preloaded_and_shown_together(self):
         page = self.page()
         self.assertIn('rel="preload" as="font"', page)
-        self.assertIn("icons-ready", page)
+        self.assertIn("css/icons.css", page)  # our own font, invisible until it is there (test_own_icons.py)

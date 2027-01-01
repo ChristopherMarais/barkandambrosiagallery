@@ -106,7 +106,7 @@ Always pick button classes from `beetlesgallery/static/css/input.css` by **role*
 ## 8. Cross-Page Consistency & Guardrails
 
 - **Same concept = same presentation:** if the same entity appears in two places (AI suggestions, bounding boxes, status pills, card metadata, upload modals), render it with the exact same shared partial/component and styling.
-- **Canonical icon set (Flaticon `uicons-regular-rounded`):** always use `<i class="fi fi-rr-*" aria-hidden="true"></i>` for UI icons — never hand-code inline Heroicon/Feather `<svg>` UI icons (inline SVGs are reserved for brand social logos, maps/diagrams, and photo overlay masks). Use one consistent icon per concept across the entire site:
+- **Canonical icon set (Flaticon `uicons-regular-rounded`):** always use `<i class="fi fi-rr-*" aria-hidden="true"></i>` for UI icons — never hand-code inline Heroicon/Feather `<svg>` UI icons (inline SVGs are reserved for brand social logos, maps/diagrams, and photo overlay masks). The icons come from our own server: a small font with only the icons in use (Flaticon 2.2.0, and Lucide for the few it lacks: the table in the script), so after using a new one run `scripts/make_icons.py` (how: at the top of the script). Use one consistent icon per concept across the entire site:
   - Flag: `fi-rr-flag` · Lock / Unlock: `fi-rr-lock` / `fi-rr-unlock` · Info / Help: `fi-rr-info`
   - Copy / Copied check: `fi-rr-copy` / `fi-rr-check` · Close modal: `fi-rr-cross`
   - Edit: `fi-rr-edit` · Search: `fi-rr-search` · Upload / Download: `fi-rr-upload` / `fi-rr-download`

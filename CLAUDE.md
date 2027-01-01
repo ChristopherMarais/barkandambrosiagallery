@@ -105,6 +105,8 @@ End every task with a checklist report: one line per step, done or not needed an
   conflicts that git does not see: merge `main` into the branch and push, or put them into one branch made from `main`.
 - The species of an image (`Beetles.taxon`) is a Taxon's pk, but that of a lab sample (`Identification.taxon`) is its species ID
   (`valid_species_id`): compare them by `current__taxon__id`.
+- Icons and charts come from our own server, never a CDN; the icon font only from the sources in `scripts/make_icons.py` (licences). After using an icon that is new to the site, run `scripts/make_icons.py`
+  (it needs a throwaway container: see its top); `test_own_icons.py` fails until then.
 
 ## Lessons learned
 <!-- One line per repeated mistake, newest first: date, the mistake, the rule. -->

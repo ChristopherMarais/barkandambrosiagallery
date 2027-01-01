@@ -2,7 +2,7 @@
 One person card on the Team and partners page: initials, name, role on its own line, profile icons along the bottom.
 24px icons in 44px hit areas, no "|" separators, each with its own aria-label (#618 home-team, home-team-icons).
 Needs ``name``, ``initials`` and ``role``; any of ``github_url``, ``linkedin_url``, ``lab_url`` (with ``lab_label``
-and ``lab_icon``, a flaticon class, defaulting to a bugs icon).
+and ``lab_icon``, a flaticon class, defaulting to a bug icon).
 {% endcomment %}
 <li class="flex flex-col h-full p-4 bg-white border border-gray-200 rounded-2xl" data-testid="team-person">
   <div class="flex items-center gap-3 min-w-0">
@@ -29,7 +29,7 @@ and ``lab_icon``, a flaticon class, defaulting to a bugs icon).
     {% if lab_url %}
       <a href="{{ lab_url }}" target="_blank" rel="noopener" aria-label="{{ name }}: {{ lab_label|default:'Lab webpage' }}" title="{{ lab_label|default:'Lab webpage' }}"
          class="flex items-center justify-center w-11 h-11 rounded-lg text-gray-600 hover:text-black hover:bg-gray-50">
-        <i class="fi {{ lab_icon|default:'fi-rr-bugs' }} flex text-2xl" aria-hidden="true"></i>
+        <i class="fi {{ lab_icon|default:'fi-rr-bug' }} flex text-2xl" aria-hidden="true"></i>
       </a>
     {% endif %}
   </div>
