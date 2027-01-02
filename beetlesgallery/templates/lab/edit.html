@@ -2,8 +2,15 @@
 {% load static beetle_tags lab_info lab_names %}
 
 {% block title %}{{ title }} | Samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+{% block messages_class %} max-w-4xl{% endblock %}
 
-{% block extra_css %}<style>html { scroll-padding-bottom: 11rem }</style>{% endblock %}{# the field somebody goes to is not behind the buttons #}
+{% block extra_css %}{% url 'taxonomy_browser' as browser %}{# The field somebody goes to is not behind the buttons. And the Taxonomy browser stands there once: what there is about the species in the box has its page already #}
+<style>
+  html { scroll-padding-bottom: 11rem }
+  [data-about]:has(a[href^="{{ browser }}"]) + p a[href^="{{ browser }}"],
+  [data-about]:has(a[href^="{{ browser }}"]) + p:not(:has(a:not([href^="{{ browser }}"]))) { display: none }
+</style>
+{% endblock %}
 
 {% block content %}
 <section class="max-w-4xl" data-testid="edit-page">
@@ -14,6 +21,7 @@
     </div>
     {% info "How this form works" %}
     {% if this_beetle and form.help_after %}<div><dt>Edit, or identify again</dt><dd>When what is written is wrong, use <strong>Edit</strong>. When somebody looked at the beetle again, use <strong>Identify again</strong>: the name before stays under “Before”.</dd></div>{% endif %}
+    {% for what, how in form.tips %}<div><dt>{{ what }}</dt><dd>{{ how|safe }}</dd></div>{% endfor %}{# of places (storage_forms.py) #}
     <div><dt>Amber and red</dt><dd>Amber is a question: correct it, or click <strong>{{ form.button }}</strong> again when it is right. Red has to be corrected.</dd></div>
     {% if like %}<div><dt>The same event</dt><dd>The new vial has the collecting event of {{ like }}. When you write something else about it, the new vial gets an event of its own.</dd></div>{% endif %}
     {% if form.fields.locality %}<div><dt>Places</dt><dd>When there are samples from a place already, its county, state and country are filled in as soon as you go to the next field. When there are more places with that name, you choose one.</dd></div>{% endif %}

@@ -1,14 +1,14 @@
 """
-Fill the tables of the lab's samples with made-up ones, to try the Samples section with: on the staging site, where the
-lab's own samples never go (docs/staging.md), or on your own computer.
+Fill the tables of the lab's samples with made-up ones, to try the Samples section with: on a staging site that anybody may get
+into, where the lab's own samples never go (docs/staging.md), or on your own computer.
 
 Some have the number of a specimen that has images here, so that there is something to see where samples and images meet.
 Most of these are the species of the image, a few are another species or only a genus. A few names have a typing error, or are
 of a species that does not exist, so that there is something to decide in Samples, Names. Everything else is invented.
 
 They come in as two copies of the lab's database, through the same loader as real ones, so they have a history too. After that
-the switch day is there (editing.py), so that editing them can be tried as well, and every superuser sees them: on staging that is
-the account that everybody shares, whoever they are for on the live site (areas.py, SAMPLES_FOR).
+the switch day is there (editing.py), so that editing them can be tried as well, and every superuser sees them (areas.py,
+SAMPLES_FOR).
 """
 import random
 from datetime import date, datetime, timedelta
@@ -17,10 +17,11 @@ from itertools import count
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
+from beetlesgallery.beetles_app import staging
 from beetlesgallery.beetles_app.areas import SAMPLES_FOR
 from beetlesgallery.beetles_app.models import AccessDefault, Beetles
 from beetlesgallery.beetles_app.models import Taxon as Species
-from beetlesgallery.lab import editing, loading
+from beetlesgallery.lab import editing, loading, storage
 from beetlesgallery.lab.models import Load, Sample
 from beetlesgallery.lab.testing import lab_file
 
@@ -37,6 +38,8 @@ PROJECTS = ["Example survey", "Example garden project", "Example teaching set"]
 WAYS = ["Trap", "Hand collecting", "Reared from wood"]
 HOSTS = ["Acer", "Persea", "Pinus", "Quercus", None]
 KEPT_IN = ["ethanol 95%", "pinned", "frozen"]
+KEPT_AT = [None, None, "Example museum", "Example institute"]   # the first of these two is on the list of places (storage.py), and the vials with a number of our own are in boxes
+STORAGE = {"Example museum": ()} | {f"Example lab > Freezer {1 + box // 2} > Box {1 + box}": [[OWN_NUMBERS + 50 * box, OWN_NUMBERS + 50 * box + 49]] for box in range(4)}
 
 # What was different when the second copy was made
 LATER = """
@@ -52,10 +55,13 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         if not (settings.STAGING or settings.DEBUG):
             raise CommandError("Made-up samples are for the staging site or your own computer: nothing was changed.")
+        if settings.STAGING and not staging.is_public():
+            self.stdout.write("No made-up samples: this staging site may hold a copy of the lab's own (Samples, Data, Load samples).")
+            return
         if Sample.objects.exists():
             raise CommandError("There are samples here already: nothing was changed.")
         tables = make_up(random.Random(898))   # the same ones every time
-        for name, change in [("made-up samples 1.sqlite", None), ("made-up samples 2.sqlite", LATER)]:
+        for name, change in [(f"{staging.MADE_UP_SAMPLES} 1.sqlite", None), (f"{staging.MADE_UP_SAMPLES} 2.sqlite", LATER)]:
             content, report = loading.take(lab_file(tables, change))
             load = Load.objects.create(file_name=name, state=Load.State.LOADING, content=content, report=report)
             loading.bring_in(load.pk)
@@ -63,6 +69,7 @@ class Command(BaseCommand):
             if load.state != Load.State.LOADED:
                 raise CommandError(load.problem)
         editing.start()
+        storage.add(STORAGE, None)
         for only_for_one in AccessDefault.objects.filter(key=SAMPLES_FOR):
             only_for_one.delete()
         self.stdout.write(self.style.SUCCESS(f"{Sample.objects.count()} made-up samples."))
@@ -154,7 +161,7 @@ def kept(rng):
         "uffeIsPublic": public, "uffeDaysUntilPublic": waiting,
         "uffeLabNotes": rng.choice([None, None, "Made-up note, only for the lab"]),
         "uffeProject": rng.choice([*PROJECTS, None]), "basisOfRecord": "PreservedSpecimen",
-        "storageLocation": f"Example freezer {rng.randint(1, 4)}",
+        "storageLocation": KEPT_AT[rng.randint(1, 4) - 1],
         "enteredByUser": user, "recordEnteredBy": person, "dateEntered": str(entered), "dateLastModified": str(entered),
     }
 

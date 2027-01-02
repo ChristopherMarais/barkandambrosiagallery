@@ -15,6 +15,7 @@ COPIES = (SQLITE, DUMP)   # of the lab's database. The others are tables
 LARGEST = 200_000_000     # bytes, when it is out of its zip. A dump of the lab has a tenth of that
 KNOWN = (".sql", ".sqlite", ".sqlite3", ".db", ".xlsx", ".csv", ".tsv", ".txt")
 WHAT_TO_CHOOSE = "Choose a copy of the lab's database (.sql or .sqlite) or a table (.xlsx or .csv)."
+A_TABLE = "Choose a table (.xlsx or .csv)."
 OTHER_TABLES = "This kind of table cannot be read here. Save it as .xlsx first."
 
 
@@ -26,8 +27,8 @@ class Unknown(Exception):
         self.text = text
 
 
-def opened(data):
-    """(which kind of file it is, its bytes)"""
+def opened(data, what_to_choose=WHAT_TO_CHOOSE):
+    """(which kind of file it is, its bytes). `what_to_choose` is said about a file that is none of them."""
     for _ in range(3):   # a zip can have another one in it
         if data.startswith(b"\x1f\x8b"):
             data = _unpacked(lambda packed=data: gzip.GzipFile(fileobj=io.BytesIO(packed)))
@@ -48,7 +49,7 @@ def opened(data):
     if not data.strip():
         raise Unknown("The file is empty.")
     if b"\0" in data[:10_000]:
-        raise Unknown(f"This kind of file cannot be read here. {WHAT_TO_CHOOSE}")
+        raise Unknown(f"This kind of file cannot be read here. {what_to_choose}")
     return (DUMP if dump.looks_like_one(data) else TEXT), data
 
 

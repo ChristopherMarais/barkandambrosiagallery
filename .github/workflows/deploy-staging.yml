@@ -35,7 +35,11 @@ jobs:
     steps:
       - name: Deploy main to the staging site
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          # The password of the shared account, when the owner chose one (docs/staging.md). GitHub hides it in this log.
+          STAGING_PASSWORD: ${{ secrets.STAGING_PASSWORD }}
         with:
+          envs: STAGING_PASSWORD
           host: ${{ secrets.SERVER_IP }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}

@@ -27,7 +27,7 @@ backup-notice = "python manage.py backup_notice"
 cleanup-storage = "python manage.py cleanup_storage"
 import-interactions = "python manage.py import_pathogen_interactions"
 collectstatic = "python manage.py collectstatic --noinput"
-gunicorn = "gunicorn beetlesgallery.wsgi:application --bind 0.0.0.0:8000 --workers 4 --threads 4 --worker-class gthread"
+gunicorn = "gunicorn beetlesgallery.wsgi:application --bind 0.0.0.0:8000 --workers 4 --threads 4 --worker-class gthread --no-control-socket"
 
 
 [dependencies]
@@ -52,7 +52,7 @@ django-redis = "*"
 celery = ">=5.5.3,<6"
 python-multipart = ">=0.0.31,<0.1"
 django-treebeard = ">=4.8.0,<5"
-gunicorn = "*"
+gunicorn = ">=27.0.1"   # older ones lose visits each time a process is replaced (--max-requests, docker-compose.prod.yml)
 sentry-sdk = ">=2,<3"
 
 [pypi-dependencies]
@@ -60,3 +60,4 @@ modal = ">=1.3.1, <2"
 fastapi = "*"
 uvicorn = "*"
 requests = "*"
+segno = ">=1.6.6, <2"   # the codes to scan on the labels of vials

@@ -12,7 +12,7 @@ from django.utils.html import strip_tags
 from beetlesgallery.beetles_app.areas import SAMPLES_BROWSE, SAMPLES_BULK, SAMPLES_DOWNLOAD, SAMPLES_EDIT, SAMPLES_LOAD, SAMPLES_NAMES, SAMPLES_PRIVATE, UPLOAD
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 
-from . import editing, names
+from . import editing, names, storage
 from .models import Load, Sample, Vial
 from .table import COLUMNS
 from .testing import make_sample, make_species, person
@@ -49,12 +49,15 @@ class LightPagesCase(PageBehaviourCase):
         editing.start(self.superuser)
         record = self.sample.pk
         pages = [("samples", "", ()), ("samples", "?q=Fictus&country=Norway", ()), ("samples_vial", "", (12,)), ("samples_names", "", ()), ("samples_compare", "", ()),
-                 ("samples_data", "", ()), ("samples_edit_all", "?country=Norway", ()), ("samples_add_vial", "", ()), ("samples_add_vial", f"?like={record}", ())]
+                 ("samples_data", "", ()), ("samples_edit_all", "?country=Norway", ()), ("samples_labels", "", ()), ("samples_labels", "?vial=12", ()), ("samples_add_vial", "", ()), ("samples_add_vial", f"?like={record}", ())]
         pages += [(f"samples_{form}", "", (record,)) for form in ("add_beetle", "edit_vial", "edit_beetle", "identify", "move", "remove")]
         for kind, name in ((Load.Kind.COPY, "samples_load"), (Load.Kind.TABLE, "samples_edits"), (Load.Kind.NEW, "samples_edits")):
             for state in Load.State.values:
                 if kind in Load.TABLES or state != Load.State.UNDONE:
                     pages.append((name, "", (Load.objects.create(kind=kind, file_name="a file.csv", by=self.superuser, state=state).pk,)))
+        *_, box = storage.add({"Lab > Box 1": [[1, 100]], "Museum of Nowhere": ()}, self.superuser)[:2]
+        pages += [("samples_storage", "", ()), ("samples_storage", "?q=12", ()), ("samples_storage_add", "", ()), ("samples_storage_add", f"?after={box}", ())]
+        pages += [("samples_storage_add_many", "", ()), *((f"samples_storage_{page}", "", (box,)) for page in ("place", "edit", "remove"))]
         for name, asked, args in pages:
             yield f"{name} {args} {asked}", self.get(name, *args, asked=asked)
 
@@ -97,7 +100,8 @@ class EveryPageTests(LightPagesCase):
         self.assertEqual(headings(SAMPLES_BROWSE), always)
         self.assertEqual(headings(SAMPLES_PRIVATE), always | {"Download"})
         self.assertEqual(headings(SAMPLES_DOWNLOAD), always | {"Download"})
-        self.assertEqual(headings(SAMPLES_BULK), always | {"Download", "Edit all"})
+        self.assertEqual(headings(SAMPLES_EDIT), always | {"Download", "Labels"})
+        self.assertEqual(headings(SAMPLES_BULK), always | {"Download", "Edit all", "Labels"})
         vial = ("samples_vial", 12)
         self.assertEqual(headings(SAMPLES_BROWSE, page=vial), {"Vials and samples", "Collecting event"})
         self.assertEqual(headings(SAMPLES_BROWSE, UPLOAD, page=vial), {"Vials and samples", "Collecting event", "Images"})

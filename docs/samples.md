@@ -8,9 +8,9 @@ when and by whom it was collected. The samples are not public. Only people a sup
 | Switch (Account, Permissions) | What it gives |
 |---|---|
 | Browse samples | The section, with the samples that are public |
-| See private samples | Also the samples that are not public, and the lab notes. Includes browsing |
+| See private samples | Also the samples that are not public, the lab notes, and where all samples are kept. Includes browsing |
 | Download samples | What a search finds as a table for Excel. Includes seeing private samples, because it has all that is said about them |
-| Edit samples | Correct, identify again and remove samples, and from the switch day on also add and move them. Includes seeing private samples |
+| Edit samples | Correct, identify again and remove samples, and from the switch day on also add and move them. Update the places where they are kept. Includes seeing private samples |
 | Edit many samples | Add or edit many of them at once with a table, or with one new value for all that a search finds, and undo that. Includes editing and downloading samples |
 | Decide names | The page Names: say once which of our species a name of the lab is, for all samples with it. Shows the names of private samples too, and how many there are, but not those samples. Comes with none of the others, and none of them comes with it |
 | Load samples | Load a copy of the lab's database, and take all samples out as a file. Includes downloading and seeing private samples, because those files have all of them |
@@ -45,7 +45,8 @@ list is shown as it was given, marked "not in our list".
 
 - **The search box.** A number finds the vial with that number and the record with that number, the vial first.
   `vial 12` means only the vial, `UFFE 12` only the record. When no vial that they may see has the number, the list says so
-  first, and in which vial the record with it is. When the number can be a year too, a link leads to the samples of that year.
+  first, and in which vial the record with it is. When the number can be a year too, a link leads to the samples of that year. It says
+  how many they are when nothing has that number.
   Several numbers (`12, 13` or `vials 12, 13`) find all of them, and the list says which ones are not there. A vial that was
   looked for by its number opens at the top of its page, and the row of another list at its beetle, with a line around it.
 - **Words.** Otherwise every word has to be found somewhere: the name (ours, and as given or on the label), tribe, subfamily, country,
@@ -53,6 +54,11 @@ list is shown as it was given, marked "not in our list".
   the lab notes. It looks for the first 20 words; commas between them do not matter. `X. affinis` is every *affinis* of a genus
   that begins with X. When nothing is found, a word that is nowhere in what the filters offer is most likely a typing mistake: the page
   then asks "Did you mean ...?", when that does find something.
+- **A species with its author** ("Fictus minor (Nobody, 1900)", as the list shows it) finds all samples of the species: the author and the
+  year of a species in our list are left out when they stand behind its name. A year that is not the one of the species is when something was
+  collected.
+- **A country** in the search box finds its samples by all of its names, "USA" also those from the "United States". A short one like that
+  has to be a word of its own, and is not looked for inside other words.
 - **A day in the search box.** A day, a month, a year or a time from one to another among the words ("7 Jun 2017",
   `6/14/2017`, `June 2017`, `2017`) finds what was collected then. It is the longest run of words that reads as one. When it
   can be two days (`6/7/2017`), both count, and the list says so. A sample of which only the month is known is found by the
@@ -62,7 +68,7 @@ list is shown as it was given, marked "not in our list".
   state, collector, host, project, how it was collected, kept in, collected from and until (written like in the forms; a
   sample counts when its own period overlaps, and a day that cannot be read gives the reason, no list and no file), with
   images here or without, and with "See private samples" "Public": not public, or not yet but from a later day
-  (`?private=1`, `?private=later`), and only the removed ones. With "Edit samples" "Only what I entered or updated"
+  (`?private=1`, `?private=later`), "Kept at" (`?storage=Box+13`, see "Storage"), and only the removed ones. With "Edit samples" "Only what I entered or updated"
   (`?mine=1`), and from the page of an uploaded table what it added or updated (`?table=12`). What they offer is only what the person may see. The name of a species in our list finds that species with its
   subspecies, and not another one that begins the same; a part of a name finds everything with those letters.
 - **Countries and states** have more than one name: "Papua New Guinea" and "PNG", "Jiwaka" and "Jiwaka Province". Each is in its filter
@@ -82,6 +88,8 @@ samples are in it, each of them with what it is said to be and was said to be be
 from that event and the vial's own fields. People with "See private samples" also get where a beetle was before ("Was in
 vial 5", "Taken from record 12"), the "Updates", at the lab and here, and "As the lab wrote it", the lab's own row as it last
 came. What came with a copy of the lab's database has the day on which the copy was loaded, not the lab's own time.
+The link at the top leads back to the list that somebody came from, with its search, filters, order and page. A script takes them from the
+address of the page before, and the browser keeps them while somebody goes on to other vials or edits one.
 `/samples/record/<number>/` is the address of one record: it goes to the record on its vial's page, and shows it by itself
 when it is not in a vial with a number.
 
@@ -309,7 +317,8 @@ pin".
   is there, the page first says what is in it and what becomes different for this beetle: another collecting event, and whether it
   will be public, now or from a later day. A new vial gets all that is said about the old one; only how it is kept is asked for. For a
   pin or a slide that starts empty: it is not in ethanol any more.
-- **Some of them.** One record can be about several beetles. When not all of them go, the page asks how many, and of which sex. Those get
+- **Some of them.** One record can be about several beetles. When not all of them go, the page asks how many, and of which sex (when that is
+  the number of all of them, the whole record goes). Those get
   a record of their own with all that is known about them, also what they were said to be before. The old record has fewer beetles then,
   and the updates of both say what happened. The page names what can be wrong for one of the two now: a sex or a life stage with numbers
   in it that nobody can divide ("2 f, 1 m?"), or a type status. Sent twice, they go once: the page then says which record they are.
@@ -356,7 +365,8 @@ For both kinds of tables:
 - **A vial has one of everything.** What is said about a vial or its collecting event goes for every beetle in it, so one row that says
   it is enough. Two rows that say different things about it are a mistake.
 - **Mistakes.** The forms look at every value as if somebody had typed it there. What a form refuses stops the whole table, and the page
-  says in which rows that is and what it could be instead.
+  says in which rows that is and what it could be instead, for all mistakes at once. Only a table that cannot be read as it is, such as one
+  with two columns about the same, says that first.
 - **Worth a look.** What a form would only ask about is saved as it is, and listed. So is what looks wrong next to the other rows: a
   name that most of them write another way, or a value that goes up by one from row to row, because Excel does that when somebody drags
   a cell down.
@@ -425,6 +435,43 @@ cell stands what to write in it. Texts stay the way somebody types them there: "
 
 Every new sample keeps the key of its row (`lab_update.once`), made of all that the row says. That is how the same row is known again.
 
+## Storage
+
+Where vials and pins are kept. People make a list of places themselves, as exact as they know them, and a vial is in the box that has its
+number. People with "See private samples" see the page **Storage**, and people with "Edit samples" update it.
+
+- **A place** is a room, a freezer, a box or a museum. It can be in another one: `Lab > Freezer 2 > Box 13`. Two places in the same one cannot
+  have the same name.
+- **Vials by number.** A box can have the vials 1201 to 1300, or single ones like 1201, 1305 and 1410, and every vial with such a number is
+  there. Nobody has to write that on each of them. No number is in two places: the database itself sees to that. When somebody gives a
+  number to another place, the page says where it is now, and it goes along when they save again.
+- **One vial somewhere else.** What a vial says itself, under "Kept at" in its own form, counts before its number. When it only says the
+  room or the building that the box is in, it is in the box.
+- **"Kept at" is still a text**, with the whole way to the place. So it goes into every file and comes back with it, and loading a copy, the
+  tables and Undo know it like every other field. In a form and in a table the end of the way is enough, when only one place ends like that.
+  Who types a place that is not on the list puts it there by saving it. Before that the page asks, and offers the one that has nearly the
+  same name.
+- **Another name.** When a place is renamed, or goes into another one, every vial that says it is there says the new way from then on.
+- **Two names for one place**, as the lab's data has for some museums: edit one of them, and give it the name of the other. The page asks, and
+  then they are one place. That goes for a place with nothing in it.
+- **Not on the list yet** is what vials say that is no place here, for example after a copy of the lab's database was loaded. "Add" puts it on
+  the list. Nothing comes there by itself, because some of it is a day or a remark.
+- **Many at once.** A line for each place, `Box 13: 1201 to 1300`, or the cells of a table in Excel. `Box 1 to 200: 1 to 20000` makes 200
+  boxes with 100 vials each. First the page says what it would add.
+- **Removing** a place also removes the ones in it. The samples stay, and so does what the vials say themselves.
+
+The search on the page finds places by their names, and says for the number of a vial where that is. The page of a box shows its vials, the
+numbers that no vial has yet, and the vials with one of its numbers that are somewhere else. It also offers to add the next box, with the
+next numbers. In Browse the filter "Kept at" finds all that is at a place or in something in it, and "No place yet" the rest. On the page of
+a vial each step of the way is a link. The table for Excel has the column `storagePlace` with where each vial is, also when only its number
+says that. It is there to read: `storageLocation` is the column to edit.
+
+Who sees only the public samples sees what a public vial says itself, and nothing of the list. The number of a vial would else tell them
+where it is.
+
+In the code: `storage.py` knows the list and where each vial is, and `storage_forms.py` and `storage_views.py` are the pages. What happens to
+a place is in `lab_update`, like the updates of samples.
+
 ## Loading a copy of the lab's database
 
 Until the switch day (see above) the samples come from the lab's own database. Samples, Data, "Load samples" takes a copy of it, up to
@@ -449,8 +496,8 @@ A new file takes the place of one that is still waiting for an answer.
 - Every load makes all samples again, and Postgres keeps the room that the old ones took. So right after it the tables are made
   small again (`tidy_up()` in `tasks.py`), and a page that needs one of them just then waits a moment. While somebody takes samples
   out, which can take longer than that, the room stays until the next load.
-- Nothing can be loaded on the staging site. It has made-up samples instead (`docs/staging.md`). To get the same ones on your
-  own computer: `python manage.py made_up_samples`, while there are no samples yet.
+- On the staging site a copy can only be loaded when its password is not public. Else it has made-up samples
+  (`docs/staging.md`). To get those on your own computer: `python manage.py made_up_samples`, while there are no samples yet.
 - Tables and columns that we do not copy are listed under "Also in the file, but not copied", or as a warning. To copy one,
   add it to `TABLES` in `at_the_lab.py`. A column we leave out on purpose goes in `left_out` there.
 - `dateLastModified` is in UTC in the lab's own exports; its other times are local time.
@@ -548,6 +595,28 @@ How good the suggestions are was tried on our own list. Each of the 5 625 older 
 a suggestion, and in 87 in 100 of those the right species was among them. Of 3 000 names with a typing error in it, 96 in 100
 got a suggestion, nearly always the right one. That is why a person looks at them, and nothing is taken over by itself.
 
+## Labels for vials
+
+The page Labels has small labels to print: the vial number, a code to scan that opens the page of the vial, and where, when and by whom it
+was collected. It is for people with "Edit samples". They get there with "Label" on the page of a vial, with "Labels" above the list, for
+all vials that the list finds, and with "Labels" on the page of a table with new samples, once it is saved.
+
+- **To print and cut by hand**, on any printer and any paper. The labels lie side by side with thin lines between them, so one cut goes
+  through a whole row. A small one is 30 × 13 mm, a large one 47 × 23 mm. Both fit on Letter and on A4. They get these sizes only when the
+  browser prints at 100 %, and the page says so.
+- **The place** begins with the country, as on the labels of insects: of a long one only the end is cut off.
+- **Which vials.** Each vial once, in the order of the numbers. A sample that is not in a vial has no number and gets no label. One page of
+  the site has up to 456 small or 396 large labels, which are 4 or 9 full sheets of Letter.
+- **The code** holds the short address `https://barkandambrosiagallery.org/V/12345`, also when somebody prints on staging. It leads to the
+  page of the vial, and that one asks who you are, as always.
+- **That address is printed, so it must never go away.** The labels lie in the vials for decades. When the page of a vial gets another
+  address, `/V/<number>` has to lead there, and the gallery has to keep its name on the internet. `test_short_address.py` keeps watch.
+- Somebody who prints labels takes no samples out as a file, so that is not in the list "Downloads".
+
+In the code: `lab/labels.py`, and the sizes in `templates/lab/labels.html`. The library `segno` works out the code. It has 25 squares
+across, as few as possible, so that they are large enough for a cheap printer and a phone. That is enough for 47 capitals and digits, and
+the address with the longest number there can be has just as many: a longer address would make the squares smaller.
+
 ## Taking samples out
 
 | What | Where | Who, and what for |
@@ -556,8 +625,8 @@ got a suggestion, nearly always the right one. That is why a person looks at the
 | A Darwin Core Archive | Samples, Data | People with "Load samples": for GBIF, iDigBio and other collections |
 | A file for the lab's old site | Samples, Data | People with "Load samples": see "The lab's old site" |
 
-Each of them is made while you wait, from what the samples say at that one moment, and it is not kept. For all samples of the lab
-that takes 10 to 15 seconds. That somebody took it is kept: see "Downloads".
+Each of them is made when somebody asks for it, from what the samples say at that one moment. The last two are made while you wait: for all
+samples of the lab that takes 10 to 15 seconds. That somebody took it is kept: see "Downloads".
 
 ### A table for Excel
 
@@ -575,7 +644,20 @@ its own, because a file gets around more easily than a page.
 - A number is a number. Everything else is a text, also when it looks like a formula, a link or a date.
 - Samples that were removed are in it only when the list shows those.
 
-In the code: `lab/table.py`. A field that is added to one of the tables gets a column by itself.
+A table of up to 10 000 samples comes at once: that takes about a second. A longer one is made in the background while people go on working,
+and all samples of the lab take a few seconds. A line on Samples and on Data says how far it is, and when it is ready it downloads by itself
+if one of these pages is still open. Else "Download" is there for a day.
+
+- It is private, so it is kept in the cache only (Redis, which is in no backup), and never in a folder, a bucket or the database. Each person
+  has one: the next one takes its place. It stays for a day, and for ten minutes after they took it.
+- Only the person who asked for it gets it. What they may do is looked at again then: who may not download samples any more gets nothing, and
+  the table is thrown away.
+- It goes through the queue of the loads, one job at a time. The line says so when it waits for another job, and when the table could not be
+  made or nobody has made it: after an hour of waiting, or five minutes of work. Asking again while it waits starts a new job in its place.
+- Without a background worker, as when developing (`TAXONOMY_WARM_IN_BACKGROUND`), each table is made at once.
+
+In the code: `lab/table.py`, and `lab/making.py` for what goes on in the background. A field that is added to one of the tables gets a column
+by itself.
 
 ### A Darwin Core Archive
 
@@ -616,7 +698,8 @@ What goes in which column (`darwin_core.py`; a new field is not exported until i
 Samples, Data, "Downloads" lists every time that somebody took samples out as one of these files: when, who, what they searched for, how
 many samples that were, and how many of them were not public on that day. It is for people with "See downloads".
 
-- The line is written before the file goes. Without the line there is no file.
+- The line is written before the file goes. Without the line there is no file. A table that was made in the background gets its line when it
+  goes to the person, each time that they take it, with the numbers from when it was made.
 - It has the search and the numbers, not the samples one by one: the same search can find others by now.
 - What somebody reads or prints from a page is not in it, and neither is the empty table for new samples.
 - Nobody can edit or delete a line on the site, and bringing back the samples from a backup leaves the list as it is.
@@ -686,6 +769,7 @@ The section is its own Django app, `beetlesgallery/lab/` (`models.py`):
 | `lab_identification` | What somebody says a sample is. One of them counts, the earlier ones stay |
 | `lab_name`, `lab_historicalname` | A name in the lab's own species list, or one that somebody typed here, which entry of ours it is, and who said so |
 | `lab_project` | A project of the lab |
+| `lab_storageplace`, `lab_storagenumbers` | A place where samples are kept, and which numbers of vials belong there |
 | `lab_packedrows` | Up to 50 rows of the lab's own database, exactly as they last came. The tables above are made from these |
 | `lab_load`, `lab_update` | Which copies and tables were uploaded, and everything that was updated, at the lab and here, with what it was before |
 | `lab_switchday` | Since when samples are entered here. One row, or none |
@@ -697,8 +781,9 @@ also when a table with new samples is undone.
 
 Rules for these tables:
 
-1. **Every table starts with `lab_`, and no other table does.** That is what keeps the samples off the staging site
-   (`docs/staging.md`). Tables outside this app never point to one of these.
+1. **Every table starts with `lab_`, and no other table does.** That is how the staging site leaves the live site's samples
+   behind, and how it empties its own when anybody may get in there (`docs/staging.md`). Tables outside this app never point to
+   one of these.
 2. **The fields are called what [Darwin Core](https://dwc.tdwg.org/terms/) calls them**, the standard for collections, wherever
    it has a word for it. A test knows the terms, and the few names that are our own.
 3. **There is one species list, the gallery's.** An identification holds the species ID, like the images do. When only the

@@ -31,7 +31,7 @@ Where things live. Paths are relative to the repository root.
 | **Accounts & permissions** | `access.py`, `access_views.py` (request access, approval), `areas.py` (which parts of the site an account may use), `auth_backends.py`. |
 | **Interactions database** | `interaction_*.py`. |
 | **The game (Beetle Detective)** | `game.py` (rounds), `game_views.py` (pages and JSON API), `game_scoring.py`, `game_levels.py` (levels, perks, unlocks), `game_rewards.py` (streaks, goals, badges), `game_board.py` (leaderboard), `game_queue.py` (what to show next), `game_taxa.py` (names players can choose), `game_trust.py`, `game_feedback.py`, `game_tips.py` ... one module per job. The design is in `docs/beetle_id_game_spec.md`. |
-| **Site-wide bits** | `context_processors.py`, `middleware.py` (time zones), `site_notice.py`, `staging.py`, `templatetags/`. |
+| **Site-wide bits** | `context_processors.py`, `middleware.py` (time zones, compressed pages), `site_notice.py`, `staging.py`, `templatetags/`. |
 | **Management commands** | `management/commands/`: imports, thumbnails, downloads, `recompute_game_scores`, `audit_taxa`, `remind_access_requests` ... |
 | **API** | `api/` (Django REST Framework, `/api/v1/`). |
 | **Test helpers** | `testing.py` (`make_image`, `make_beetle`, `make_taxon`, `PageBehaviourCase`). |

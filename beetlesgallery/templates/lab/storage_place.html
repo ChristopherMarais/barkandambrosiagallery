@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% load beetle_tags lab_info lab_names %}
+
+{% block title %}{{ place.way }} | Samples | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+{% block messages_class %} max-w-4xl{% endblock %}
+
+{% block content %}
+<section class="max-w-4xl" data-testid="place-page">
+  <nav class="flex flex-wrap items-center gap-x-2 text-sm text-gray-500" aria-label="Where it is" data-testid="steps">
+    <a href="{% url 'samples_storage' %}" class="inline-flex min-h-11 items-center underline hover:text-gray-900">Storage</a>
+    {% for name, page in steps %}<span aria-hidden="true">›</span> <a href="{{ page }}" class="inline-flex min-h-11 min-w-0 items-center underline hover:text-gray-900"><span class="min-w-0 break-words">{{ name }}</span></a> {% endfor %}
+  </nav>
+  <div class="page-title-row mb-2">
+    <div class="min-w-0 break-words"><h1 class="page-title">{{ place.name }}</h1></div>
+    {% info "How this page works" %}
+    <div><dt>What is here</dt><dd>Vials that say so themselves, under “Kept at”, and vials that only have one of its numbers.</dd></div>
+    <div><dt>Kept elsewhere</dt><dd>These have one of its numbers, but say that they are somewhere else.</dd></div>
+    {% if can_edit %}<div><dt>Another name</dt><dd>When you give the place another name, or put it in another one, every vial that says it is here says the new name.</dd></div>{% endif %}
+    {% endinfo %}
+  </div>
+  {% if numbers %}<p class="break-words text-gray-900" data-testid="numbers">Vial{% if numbers|length > 9 or " " in numbers %}s{% endif %} {{ numbers }}</p>{% endif %}
+  {% if place.notes %}<p class="mt-1 whitespace-pre-line break-words text-gray-700" data-testid="notes">{{ place.notes }}</p>{% endif %}
+  <p class="page-intro">{% if samples %}<a href="{{ to_samples }}" class="underline hover:text-gray-900 hit-area" data-testid="samples">{{ samples|digit_groups_text }} sample{{ samples|pluralize }}</a>{% else %}No samples here.{% endif %}</p>
+
+  {% if can_edit %}
+  <div class="mt-4 flex flex-wrap gap-2" data-testid="update">
+    <a href="{% url 'samples_storage_edit' place.pk %}" class="btn-secondary h-11">Edit</a>
+    <a href="{% url 'samples_storage_add' %}?in={{ place.pk }}" class="btn-secondary h-11">Add a place in it</a>
+    {% if next %}<a href="{% url 'samples_storage_add' %}?after={{ place.pk }}" class="btn-secondary h-11">Add {{ next }}</a>{% endif %}
+  </div>
+  {% endif %}
+
+  {% if places %}
+  <h2 class="section-heading mt-8">In it</h2>
+  {% include "lab/includes/places.html" %}
+  {% endif %}
+
+  {% if vials or missing %}
+  <h2 class="section-heading mt-8">{% if places %}In none of these{% else %}Vials{% endif %}</h2>
+  <div class="card" data-testid="vials">
+    {% include "lab/includes/vials.html" %}
+    {% if more_vials %}<a href="{{ to_samples }}" class="mt-2 inline-flex min-h-11 items-center text-sm text-gray-700 underline hover:text-gray-900">All {{ samples|digit_groups_text }} samples</a>{% endif %}
+    {% if missing %}<p class="mt-2 text-sm text-gray-500 break-words" data-testid="missing">No vials yet with these numbers: {{ missing }}</p>{% endif %}
+  </div>
+  {% endif %}
+
+  {% if away %}
+  <h2 class="section-heading mt-8">Kept elsewhere</h2>
+  <div class="card" data-testid="away">
+    <ul class="divide-y divide-gray-100 text-sm">
+      {% for some, at in away %}
+      <li class="flex flex-wrap items-center gap-x-4 py-1">
+        <a href="{% url 'samples_vial' some.0.vial.number %}" class="inline-flex min-h-11 sm:min-h-0 items-center font-bold text-gray-900 underline whitespace-nowrap hit-area">Vial {{ some.0.vial.number }}</a>
+        <span class="min-w-0 break-words text-gray-700">{% if at.way %}<a href="{% url 'samples_storage_place' at.pk %}" class="underline decoration-gray-300 hover:text-gray-900 hit-area">{{ at.way }}</a>{% else %}{{ at }}{% endif %}</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% if can_edit %}
+  <details class="card group mt-8" data-testid="more">
+    <summary class="flex min-h-11 cursor-pointer items-center justify-between text-sm font-semibold text-gray-700">More <i class="fi fi-rr-angle-small-down text-gray-400 transition-transform group-open:rotate-180" aria-hidden="true"></i></summary>
+    <div class="mt-2 flex flex-wrap gap-2">
+      <a href="{% url 'samples_storage_add_many' %}?in={{ place.pk }}" class="btn-secondary h-11">Add many places in it</a>
+      <a href="{% url 'samples_storage_remove' place.pk %}" class="btn-secondary h-11">Remove</a>
+    </div>
+  </details>
+  {% endif %}
+  {% include "lab/includes/updates.html" %}
+</section>
+{% endblock %}

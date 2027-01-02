@@ -9,7 +9,7 @@ Reverting puts that earlier label back (species, label source and its detail) an
 by the curator. The newest review then says dismissed, so the beetle drops out of the "applied from the game" list,
 and the game never writes a label onto it again by itself (auto-apply skips beetles that have any review).
 """
-from django.db.models import OuterRef, Subquery
+from django.db.models import Case, OuterRef, Subquery, When
 
 from .models import Beetles, LabelReview
 
@@ -23,7 +23,9 @@ def _latest_decision():
 
 def applied_rois():
     """Beetles whose newest game review applied a label (accepted by a curator, or automatically)."""
-    return Beetles.objects.annotate(game_decision=_latest_decision()).filter(
+    # the newest one is only looked up for beetles with such a review at all, not for every beetle in the database
+    accepted = LabelReview.objects.filter(decision=LabelReview.Decision.ACCEPTED).values("roi_id")
+    return Beetles.objects.annotate(game_decision=Case(When(id__in=accepted, then=_latest_decision()))).filter(
         game_decision=LabelReview.Decision.ACCEPTED, is_deleted=False)
 
 

@@ -251,7 +251,7 @@ class RecapTests(RewardsCase):
         from beetlesgallery.beetles_app import game_levels
         from beetlesgallery.beetles_app.test_icon_names import NOT_IN_THE_FONT
 
-        missing_in_uicons = set(NOT_IN_THE_FONT) | {"fi-rr-compass"}
+        missing_in_uicons = set(NOT_IN_THE_FONT)
         for key, (_name, _how, icon, _tier) in rewards.BADGES.items():
             with self.subTest(badge=key, icon=icon):
                 self.assertTrue(icon.startswith("fi-rr-"))

@@ -66,7 +66,7 @@
       </div>
       <form action="{% url 'sign_out_devices' %}" method="post" data-testid="sign-out-devices-form">
         {% csrf_token %}
-        <button type="submit" class="btn-secondary text-xs" data-testid="sign-out-devices-btn">
+        <button type="submit" class="btn-secondary hit-area text-xs" data-testid="sign-out-devices-btn">
           Sign out other devices
         </button>
       </form>

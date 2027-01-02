@@ -27,6 +27,7 @@ from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
+from .auth_sessions import client_ip
 from .models import AccessRequest
 
 logger = logging.getLogger(__name__)
@@ -72,7 +73,7 @@ def throttled(request):
     from django.core.cache import cache
 
     keys = {
-        f"access-request:ip:{request.META.get('REMOTE_ADDR', '')}": THROTTLE_PER_IP,
+        f"access-request:ip:{client_ip(request)}": THROTTLE_PER_IP,
         "access-request:all": THROTTLE_IN_TOTAL,
     }
     counts = {key: cache.get(key, 0) for key in keys}

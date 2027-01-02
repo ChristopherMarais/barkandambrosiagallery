@@ -8,5 +8,5 @@ compact=True is the smaller form for a card or a table cell; testid sets a data-
 <div class="flex flex-col items-center text-center {% if compact %}gap-2 py-4{% else %}gap-3 py-10{% endif %} px-4 text-gray-500" data-empty-state{% if testid %} data-testid="{{ testid }}"{% endif %}>
   <i class="fi {{ icon|default:"fi-rr-folder" }} {% if compact %}text-2xl{% else %}text-3xl{% endif %} text-gray-300" aria-hidden="true"></i>
   <p class="text-sm max-w-sm">{{ text }}</p>
-  {% if action_url %}<a href="{{ action_url }}" class="btn-secondary">{{ action_label }}</a>{% endif %}
+  {% if action_url %}<a href="{{ action_url }}" class="btn-secondary hit-area">{{ action_label }}</a>{% endif %}
 </div>

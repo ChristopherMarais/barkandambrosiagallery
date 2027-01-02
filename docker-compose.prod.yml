@@ -3,9 +3,11 @@ services:
     build: .
     # --max-requests: each worker is replaced after about 2000 requests (the jitter staggers them), so a worker with
     # stuck threads can't sit there for weeks; gunicorn's --timeout doesn't see stuck threads in gthread workers.
+    # --keep-alive: a connection of Cloudflare's stays open for 20 s after a visit, not gunicorn's 2 s. Opening a new one
+    # costs a player 0.13 s at every tap (docs/production_setup.md). A quiet one takes no thread.
     # Only Cloudflare should reach this port: scripts/prod_firewall.sh (docs/production_setup.md).
     command: >
-      sh -c "pixi run gunicorn --workers 9 --timeout 600 --max-requests 2000 --max-requests-jitter 200"
+      sh -c "pixi run gunicorn --workers 9 --timeout 600 --max-requests 2000 --max-requests-jitter 200 --keep-alive 20"
     restart: always
     ports:
       - "80:8000"

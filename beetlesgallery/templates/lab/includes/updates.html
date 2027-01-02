@@ -1,0 +1,17 @@
+{% comment %}What happened to a vial or to a place, the latest first. Needs updates (shown.updates). One on the page of all places can say which of them it is about: place, or what it was called.{% endcomment %}
+{% if updates %}
+<details class="card group mt-4" data-testid="updates">
+  <summary class="flex min-h-11 cursor-pointer items-center justify-between text-sm font-semibold text-gray-700">Updates <i class="fi fi-rr-angle-small-down text-gray-400 transition-transform group-open:rotate-180" aria-hidden="true"></i></summary>
+  <ul class="divide-y divide-gray-100 text-sm">
+    {% for update in updates %}
+    <li class="py-2">
+      <p class="text-gray-500">{% if update.at_the_lab %}In the copy that was loaded on {{ update.when|date:"j M Y" }}{% else %}{{ update.when|date:"j M Y H:i" }}{% if update.by %}, {{ update.by }}{% endif %}{% endif %}{% if update.record %}, record {{ update.record }}{% endif %}: {{ update.kind }}{% if update.why %}. {% if update.page %}<a href="{{ update.page }}" class="underline hit-area">{{ update.why }}</a>{% else %}{{ update.why }}{% endif %}{% endif %}</p>
+      {% if update.place %}<p class="break-words"><a href="{% url 'samples_storage_place' update.place.pk %}" class="text-gray-900 underline decoration-gray-300 hover:text-gray-600 hit-area">{{ update.place.way }}</a></p>{% elif update.was %}<p class="break-words text-gray-900">{{ update.was }}</p>{% endif %}
+      {% for label, was, became in update.values %}
+      <p class="whitespace-pre-line break-words text-gray-900"><strong>{{ label }}</strong>: {% if was or update.kind != "Added" %}{{ was|default:"empty" }} <i class="fi fi-rr-arrow-right text-xs text-gray-400" aria-label="became" role="img"></i> {% endif %}{{ became|default:"empty" }}</p>
+      {% endfor %}
+    </li>
+    {% endfor %}
+  </ul>
+</details>
+{% endif %}

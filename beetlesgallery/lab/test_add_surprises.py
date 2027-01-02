@@ -210,7 +210,7 @@ class TypedNumbersTests(AddPageCase):
             self.add_page()
             for _ in range(2):
                 self.send(**ALL_OF_IT, numbered="this", number=number)
-                self.assertEqual(self.problems(), {"number": "Ensure this value is less than or equal to 9999999."})
+                self.assertEqual(self.problems(), {"number": "Write a number from 1 to 9\u202f999\u202f999."})
         self.send(number="9999999")
         self.send()
         self.assertSaved("Saved as vial 9999999.")

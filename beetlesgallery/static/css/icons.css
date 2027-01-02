@@ -1,0 +1,164 @@
+/* Made by scripts/make_icons.py: do not edit by hand. Flaticon UIcons 2.2.0 and a few icons of Lucide,
+   only those the site uses.
+   Licence: ../fonts/uicons/LICENSE.txt */
+@font-face {
+  font-family: "uicons-regular-rounded";
+  src: url("../fonts/uicons/uicons-regular-rounded.woff2") format("woff2");
+  font-display: block;
+}
+i[class^="fi-rr-"]:before, i[class*=" fi-rr-"]:before, span[class^="fi-rr-"]:before, span[class*="fi-rr-"]:before {
+  font-family: uicons-regular-rounded !important;
+  font-style: normal;
+  font-weight: normal !important;
+  font-variant: normal;
+  text-transform: none;
+  line-height: 1;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+i[class^="fi-rr-"]:before, i[class*=" fi-rr-"]:before, span[class^="fi-rr-"]:before, span[class*="fi-rr-"]:before {
+  display: inline-block;
+  min-width: 1em;
+  height: 1em;
+  contain: layout;
+}
+.fi-rr-angle-double-left:before { content: "\f12b"; }
+.fi-rr-angle-double-right:before { content: "\f12c"; }
+.fi-rr-angle-left:before { content: "\f132"; }
+.fi-rr-angle-right:before { content: "\f133"; }
+.fi-rr-angle-small-down:before { content: "\f134"; }
+.fi-rr-angle-small-right:before { content: "\f136"; }
+.fi-rr-angle-small-up:before { content: "\f137"; }
+.fi-rr-apps:before { content: "\f147"; }
+.fi-rr-arrow-right:before { content: "\f170"; }
+.fi-rr-arrow-small-up:before { content: "\f174"; }
+.fi-rr-arrow-up-right-from-square:before { content: "\f186"; }
+.fi-rr-arrows-repeat:before { content: "\f195"; }
+.fi-rr-badge-check:before { content: "\f1ac"; }
+.fi-rr-binoculars:before { content: "\f1ea"; }
+.fi-rr-bolt:before { content: "\f1f9"; }
+.fi-rr-book-alt:before { content: "\f1fe"; }
+.fi-rr-book-open-cover:before { content: "\f209"; }
+.fi-rr-bookmark:before { content: "\f212"; }
+.fi-rr-brain:before { content: "\f241"; }
+.fi-rr-brain-circuit:before { content: "\f240"; }
+.fi-rr-brightness:before { content: "\f249"; }
+.fi-rr-bug:before { content: "\f254"; }
+.fi-rr-bug-slash:before { content: "\f253"; }
+.fi-rr-bulb:before { content: "\f256"; }
+.fi-rr-bullseye:before { content: "\f25b"; }
+.fi-rr-bullseye-arrow:before { content: "\f259"; }
+.fi-rr-calculator:before { content: "\f26a"; }
+.fi-rr-calendar:before { content: "\f27c"; }
+.fi-rr-calendar-check:before { content: "\f26d"; }
+.fi-rr-calendar-day:before { content: "\f26f"; }
+.fi-rr-calendar-star:before { content: "\f279"; }
+.fi-rr-camera:before { content: "\f28a"; }
+.fi-rr-camera-rotate:before { content: "\f286"; }
+.fi-rr-camera-viewfinder:before { content: "\f289"; }
+.fi-rr-chart-histogram:before { content: "\f2c8"; }
+.fi-rr-chart-tree:before { content: "\f2d7"; }
+.fi-rr-check:before { content: "\f2de"; }
+.fi-rr-check-circle:before { content: "\f2dc"; }
+.fi-rr-comment-alt:before { content: "\f397"; }
+.fi-rr-compass:before { content: "\fa00"; }
+.fi-rr-compress-alt:before { content: "\f3b4"; }
+.fi-rr-copy:before { content: "\f3be"; }
+.fi-rr-copy-alt:before { content: "\f3bc"; }
+.fi-rr-cross:before { content: "\f3cc"; }
+.fi-rr-cross-circle:before { content: "\f3c9"; }
+.fi-rr-cross-small:before { content: "\f3cb"; }
+.fi-rr-crown:before { content: "\f3cd"; }
+.fi-rr-database:before { content: "\f3df"; }
+.fi-rr-diamond:before { content: "\f3fe"; }
+.fi-rr-diploma:before { content: "\f40c"; }
+.fi-rr-disk:before { content: "\f40f"; }
+.fi-rr-document:before { content: "\f417"; }
+.fi-rr-download:before { content: "\f423"; }
+.fi-rr-edit:before { content: "\f43d"; }
+.fi-rr-egg:before { content: "\f43f"; }
+.fi-rr-expand:before { content: "\f459"; }
+.fi-rr-eye:before { content: "\f45d"; }
+.fi-rr-eye-crossed:before { content: "\f45a"; }
+.fi-rr-filter:before { content: "\f4cd"; }
+.fi-rr-fire-flame-curved:before { content: "\f4d0"; }
+.fi-rr-flag:before { content: "\f4d8"; }
+.fi-rr-flag-alt:before { content: "\f4d5"; }
+.fi-rr-flame:before { content: "\f4d9"; }
+.fi-rr-folder:before { content: "\f4ef"; }
+.fi-rr-gamepad:before { content: "\f505"; }
+.fi-rr-globe:before { content: "\f520"; }
+.fi-rr-graduation-cap:before { content: "\f523"; }
+.fi-rr-grid:before { content: "\f52a"; }
+.fi-rr-hourglass:before { content: "\f5a9"; }
+.fi-rr-house-tree:before { content: "\f5b5"; }
+.fi-rr-images:before { content: "\f5c6"; }
+.fi-rr-inbox:before { content: "\f5c9"; }
+.fi-rr-inbox-in:before { content: "\f5c7"; }
+.fi-rr-incognito:before { content: "\f5cb"; }
+.fi-rr-info:before { content: "\f5d0"; }
+.fi-rr-key:before { content: "\f5e6"; }
+.fi-rr-layers:before { content: "\f604"; }
+.fi-rr-leaf:before { content: "\f609"; }
+.fi-rr-link:before { content: "\f624"; }
+.fi-rr-list:before { content: "\f62c"; }
+.fi-rr-list-check:before { content: "\f628"; }
+.fi-rr-location-crosshairs:before { content: "\f631"; }
+.fi-rr-lock:before { content: "\f635"; }
+.fi-rr-map:before { content: "\f64e"; }
+.fi-rr-map-marker:before { content: "\f64c"; }
+.fi-rr-marker:before { content: "\f650"; }
+.fi-rr-medal:before { content: "\fa01"; }
+.fi-rr-megaphone:before { content: "\f65b"; }
+.fi-rr-menu-burger:before { content: "\f664"; }
+.fi-rr-microchip:before { content: "\f679"; }
+.fi-rr-microscope:before { content: "\f67d"; }
+.fi-rr-minus:before { content: "\f683"; }
+.fi-rr-moon:before { content: "\f698"; }
+.fi-rr-moon-stars:before { content: "\f697"; }
+.fi-rr-mushroom:before { content: "\f6a7"; }
+.fi-rr-paper-plane:before { content: "\f6e1"; }
+.fi-rr-paw:before { content: "\f6f2"; }
+.fi-rr-pickaxe:before { content: "\fa02"; }
+.fi-rr-picture:before { content: "\f72b"; }
+.fi-rr-play:before { content: "\f740"; }
+.fi-rr-plus:before { content: "\f745"; }
+.fi-rr-rabbit:before { content: "\fa03"; }
+.fi-rr-refresh:before { content: "\f78d"; }
+.fi-rr-rotate-left:before { content: "\f7a3"; }
+.fi-rr-route:before { content: "\f7a7"; }
+.fi-rr-running:before { content: "\f7b0"; }
+.fi-rr-search:before { content: "\f7d5"; }
+.fi-rr-search-alt:before { content: "\f7d1"; }
+.fi-rr-settings:before { content: "\f7e1"; }
+.fi-rr-settings-sliders:before { content: "\f7e0"; }
+.fi-rr-shield:before { content: "\f7eb"; }
+.fi-rr-shield-check:before { content: "\f7e6"; }
+.fi-rr-shuffle:before { content: "\f7fa"; }
+.fi-rr-sign-in-alt:before { content: "\f801"; }
+.fi-rr-sign-out-alt:before { content: "\f802"; }
+.fi-rr-sitemap:before { content: "\f80f"; }
+.fi-rr-sparkles:before { content: "\f84e"; }
+.fi-rr-split:before { content: "\f854"; }
+.fi-rr-star:before { content: "\f89d"; }
+.fi-rr-stats:before { content: "\f8a0"; }
+.fi-rr-sun:before { content: "\f8bb"; }
+.fi-rr-sunrise:before { content: "\f8bd"; }
+.fi-rr-test-tube:before { content: "\f8f6"; }
+.fi-rr-time-forward:before { content: "\f916"; }
+.fi-rr-time-past:before { content: "\f919"; }
+.fi-rr-tool-crop:before { content: "\f92b"; }
+.fi-rr-trash:before { content: "\f956"; }
+.fi-rr-triangle-warning:before { content: "\f95e"; }
+.fi-rr-trophy:before { content: "\f961"; }
+.fi-rr-undo:before { content: "\f97b"; }
+.fi-rr-unlock:before { content: "\f97e"; }
+.fi-rr-upload:before { content: "\f982"; }
+.fi-rr-user:before { content: "\f995"; }
+.fi-rr-user-add:before { content: "\f986"; }
+.fi-rr-user-robot:before { content: "\f991"; }
+.fi-rr-users:before { content: "\f999"; }
+.fi-rr-vector:before { content: "\f9a1"; }
+.fi-rr-worm:before { content: "\fa04"; }
+.fi-rr-zoom-in:before { content: "\f9ef"; }
+.fi-rr-zoom-out:before { content: "\f9f0"; }

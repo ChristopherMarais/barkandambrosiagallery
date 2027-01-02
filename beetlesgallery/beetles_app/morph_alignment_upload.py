@@ -880,7 +880,7 @@ def process_upload(raw_bytes, *, filename="", user=None, dry_run=False, default_
     morph_game.clear_cache()
     if to_create or to_update:
         from . import taxonomy_cache
-        taxonomy_cache.bump_facts_version(warm=False)
+        taxonomy_cache.people_said_something()
 
     return {
         "success": True,

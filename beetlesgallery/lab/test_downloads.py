@@ -8,7 +8,7 @@ from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, connection, transaction
 from django.db.models import Q
-from django.test import TestCase
+from django.test import RequestFactory, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
@@ -19,14 +19,14 @@ from beetlesgallery.beetles_app.areas import (
 from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 
-from . import downloads, editing, export_views, names, urls
+from . import downloads, editing, export_views, making, names, tasks
 from .locking import unlocked
 from .models import Download, HistoricalName, Load, Name, SwitchDay, TheirName, Update, Vial
-from .testing import make_sample, person
+from .testing import every_address, make_sample, person
 
 User = get_user_model()
 FILES = (   # each view that sends samples, what it is asked for, and its line: the kind, how many samples, how many of them private
-    ("samples_table", "", "table", 3, 1), ("samples_darwin_core", "samples=public", "public", 2, 0),
+    ("samples_table", "", "table", 3, 1), ("samples_table_made", "", "table", 3, 1), ("samples_darwin_core", "samples=public", "public", 2, 0),
     ("samples_darwin_core", "samples=all", "all", 3, 1), ("samples_old_site", "", "old site", 1, 1),
 )
 
@@ -45,12 +45,16 @@ class WrittenDownTests(PageBehaviourCase):
     def ask(self, name, query=""):
         return self.client.get(f"{reverse(name)}?{query}")
 
-    def edit_one(self):
-        """So that there is something to tell the lab's old site."""
+    def prepare(self):
+        """So that there is something to tell the lab's old site, and a table that the worker has made."""
         editing.save_vial(Vial.objects.get(number=2).pk, {"county": ("", "Acorn")}, self.loader)
+        request = RequestFactory().get("/")
+        request.user = self.loader
+        with mock.patch.object(tasks.make_table_task, "apply_async", lambda job, **_: making.make(*job)), override_settings(TAXONOMY_WARM_IN_BACKGROUND=True):
+            self.assertTrue(making.later(request, 3))
 
     def test_every_file(self):
-        self.edit_one()
+        self.prepare()
         for count, (name, query, kind, samples, private) in enumerate(FILES, 1):
             with self.subTest(name, query=query):
                 before = timezone.now()
@@ -61,14 +65,14 @@ class WrittenDownTests(PageBehaviourCase):
                 self.assertTrue(before <= line.made_at <= timezone.now())
 
     def test_a_new_file_needs_a_line_too(self):
-        views = {pattern.name for pattern in urls.urlpatterns if pattern.callback.__module__ == export_views.__name__}
+        views = {pattern.name for pattern in every_address() if pattern.callback.__module__ == export_views.__name__}
         self.assertEqual(views, {name for name, *_ in FILES} | {"samples_empty_table"})   # that one has no samples in it
         sends = re.compile(r"FileResponse|StreamingHttpResponse|Content-Disposition|as_attachment")
         code = [file for file in Path(export_views.__file__).parent.rglob("*.py") if not file.name.startswith("test_")]
         self.assertEqual([file.name for file in code if sends.search(file.read_text(encoding="utf-8"))], ["export_views.py"])
 
     def test_without_the_line_there_is_no_file(self):
-        self.edit_one()
+        self.prepare()
         self.client.raise_request_exception = False
         for name, query, *_ in FILES:
             with self.subTest(name, query=query), mock.patch.object(downloads, "write_down", side_effect=RuntimeError):

@@ -67,8 +67,10 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    'beetlesgallery.beetles_app.cloudflare.VisitorsSchemeMiddleware',  # An https visitor is one for everything below
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
+    'beetlesgallery.beetles_app.middleware.CompressPagesMiddleware',  # Pages leave the server compressed
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -213,8 +215,9 @@ ACCESS_REQUEST_RECIPIENTS = [
     for address in os.environ.get("ACCESS_REQUEST_RECIPIENTS", "gmarais@ufl.edu").split(",")
     if address.strip()
 ]
-# The address people use, for links in emails sent when nobody is making a request (the reminder command)
-SITE_URL = os.environ.get("SITE_URL", "https://barkandambrosiagallery.org")
+LIVE_URL = "https://barkandambrosiagallery.org"
+# The address people use, for links in emails sent when nobody is making a request (the reminder command). Staging has its own
+SITE_URL = os.environ.get("SITE_URL", LIVE_URL)
 # Google Analytics (GA4) Measurement ID, e.g. G-XXXXXXXXXX. Only the live server sets it (in .env.prod). When it is
 # empty (local, staging, tests) no analytics code and no cookie notice are rendered. See docs/analytics.md.
 GA_MEASUREMENT_ID = os.environ.get("GA_MEASUREMENT_ID", "").strip()
@@ -345,13 +348,17 @@ CELERY_TASK_ROUTES = {
     "beetlesgallery.beetles_app.tasks.import_predictions_task": {"queue": HEAVY_QUEUE},
     "beetlesgallery.beetles_app.tasks.precut_game_crops_task": {"queue": HEAVY_QUEUE},
     "beetlesgallery.beetles_app.tasks.warm_game_batches_task": {"queue": HEAVY_QUEUE},
+    "beetlesgallery.beetles_app.tasks.count_model_precision_task": {"queue": HEAVY_QUEUE},
+    "beetlesgallery.beetles_app.tasks.read_game_ai_calls_task": {"queue": HEAVY_QUEUE},
     "beetlesgallery.beetles_app.tasks.load_knowledge_release_task": {"queue": HEAVY_QUEUE},
     "beetlesgallery.beetles_app.tasks.count_home_numbers_task": {"queue": HEAVY_QUEUE},
+    "beetlesgallery.beetles_app.tasks.count_coverage_task": {"queue": HEAVY_QUEUE},
     "beetlesgallery.beetles_app.tasks.warm_taxonomy_browser_cache_task": {"queue": HEAVY_QUEUE},
     "beetlesgallery.beetles_app.tasks.warm_taxonomy_previews_task": {"queue": HEAVY_QUEUE},
     "beetlesgallery.beetles_app.tasks.warm_taxonomy_key_cache_task": {"queue": HEAVY_QUEUE},
     "beetlesgallery.lab.tasks.check_load_task": {"queue": HEAVY_QUEUE},
     "beetlesgallery.lab.tasks.bring_in_task": {"queue": HEAVY_QUEUE},
+    "beetlesgallery.lab.tasks.make_table_task": {"queue": HEAVY_QUEUE},
 }
 
 # --- Logging ---
@@ -407,10 +414,12 @@ CSRF_COOKIE_DOMAIN = os.environ.get('SESSION_COOKIE_DOMAIN', None)
 # --- Staging site (docs/staging.md) ---
 # A copy of the site running `main` on its own database. Only the shared account below can sign in, nothing is
 # emailed, and its cookies are its own, so a production sign-in never mixes with a staging one.
+# Its password is only on the server, in .env.staging: everybody can read this repository.
 STAGING = os.environ.get("STAGING", "0") == "1"
 STAGING_ACCOUNT = os.environ.get("STAGING_ACCOUNT", "stagedtesting")
-STAGING_PASSWORD = os.environ.get("STAGING_PASSWORD", "gallerystaging")
+STAGING_PASSWORD = os.environ.get("STAGING_PASSWORD", "").strip()
 if STAGING:
+    GA_MEASUREMENT_ID = ""   # its visits do not belong in the numbers of the live site
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
     SESSION_COOKIE_NAME = "staging_sessionid"
     CSRF_COOKIE_NAME = "staging_csrftoken"

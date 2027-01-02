@@ -1,11 +1,13 @@
-from django.urls import path
+from django.urls import include, path
 
-from . import compare_views, downloads, edit_views, export_views, load_views, name_views, table_views, views
+from . import compare_views, downloads, edit_views, export_views, labels, load_views, making, name_views, table_views, views
 
 urlpatterns = [
     path("", views.samples, name="samples"),
     path("vial/<int:number>/", views.vial, name="samples_vial"),
     path("download/", export_views.samples_table, name="samples_table"),
+    path("download/line/", making.samples_table_line, name="samples_table_line"),
+    path("download/made/", export_views.samples_table_made, name="samples_table_made"),
     path("of/", views.samples_of, name="samples_of"),
     path("record/<int:number>/", views.record, name="samples_record"),
     path("add/", edit_views.samples_add_vial, name="samples_add_vial"),
@@ -19,11 +21,13 @@ urlpatterns = [
     path("written/", edit_views.samples_written, name="samples_written"),
     path("places/", edit_views.samples_places, name="samples_places"),
     path("ready/", edit_views.samples_ready, name="samples_ready"),
+    path("storage/", include("beetlesgallery.lab.storage_urls")),
     path("names/", name_views.samples_names, name="samples_names"),
     path("names/<int:pk>/", name_views.samples_name, name="samples_name"),
     path("names/species/", name_views.samples_species, name="samples_species"),
     path("compare/", compare_views.samples_compare, name="samples_compare"),
     path("edit-all/", table_views.samples_edit_all, name="samples_edit_all"),
+    path("labels/", labels.samples_labels, name="samples_labels"),
     path("data/", load_views.samples_data, name="samples_data"),
     path("data/downloads/", downloads.samples_downloads, name="samples_downloads"),
     path("data/load/", load_views.samples_load_file, name="samples_load_file"),

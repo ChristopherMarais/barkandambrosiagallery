@@ -13,8 +13,7 @@ from beetlesgallery.beetles_app.areas import NOBODY, SAMPLES_AREAS, SAMPLES_BROW
 from beetlesgallery.beetles_app.models import AccessChange, AccessDefault
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
 
-from . import urls
-from .testing import person
+from .testing import every_address, person
 
 PAGE = reverse("access_switches")
 first = import_module("beetlesgallery.lab.migrations.0004_for_one_superuser_at_first")
@@ -92,7 +91,7 @@ class ForOneSuperuserTests(PageBehaviourCase):
     def test_no_address_of_samples_answers_the_others(self):
         self.choose("me", self.owner)
         self.client.force_login(self.other)
-        for one in urls.urlpatterns:
+        for one in every_address():
             address = reverse(one.name, kwargs=dict.fromkeys(one.pattern.converters, 1))
             for ask in (self.client.get, self.client.post):
                 with self.subTest(address, how=ask.__name__):

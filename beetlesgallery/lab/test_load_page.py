@@ -282,7 +282,7 @@ class FromFileToSamplesTests(LoadPageCase):
         """It has the lab's passwords in it, and the folder for uploads goes into the backups."""
         there = []
         with tempfile.TemporaryDirectory() as folder, override_settings(FILE_UPLOAD_MAX_MEMORY_SIZE=10, FILE_UPLOAD_TEMP_DIR=folder):
-            def look(data):
+            def look(data, _):
                 there.append((len(data), [path.name for path in Path(folder).iterdir()]))
                 raise files.Unknown("stop here")
 

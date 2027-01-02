@@ -16,7 +16,7 @@ from beetlesgallery.beetles_app.areas import SAMPLES_EDIT, SAMPLES_LOAD, area_re
 from beetlesgallery.beetles_app.templatetags.beetle_tags import digit_groups_text
 from beetlesgallery.beetles_app.views import superuser_required
 
-from . import browse, editing, elsewhere, forms, links, places, shown, written
+from . import browse, editing, elsewhere, forms, links, places, shown, storage, written
 from .locking import BUSY, Busy
 from .models import Vial
 from .templatetags.lab_names import species
@@ -211,6 +211,10 @@ def samples_put_back(request, number):
 def samples_written(request):
     """What people wrote in a field before, to choose from."""
     name = request.GET.get("field")
+    if name == "storageLocation":
+        return JsonResponse(storage.to_choose_from(), safe=False)
+    if name == "inside":   # of a place (storage_forms.py)
+        return JsonResponse([place.way for place in storage.places().all.values()], safe=False)
     if name not in written.AGAIN:
         return HttpResponseBadRequest("There is nothing to choose from for this field.")
     return JsonResponse(written.to_choose_from(name), safe=False)

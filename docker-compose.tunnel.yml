@@ -1,0 +1,34 @@
+# The way from Cloudflare to the site without an open port: this server calls Cloudflare, and visitors come in through that
+# line (docs/cloudflare_tunnel.md). scripts/tunnel.sh starts it, once for staging and once for the live site. Each is a Compose
+# project of its own, so no deploy of the site stops or changes it.
+services:
+  cloudflared:
+    # Cloudflare keeps a version working for a year. For a newer one: change this line, then `scripts/tunnel.sh <site> setup`.
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    # --url: the site's own container, which both networks call "web".
+    # --proxy-keepalive-timeout: a quiet connection to the site is closed from this side, long before gunicorn does it
+    #   (--keep-alive). Otherwise an answer could be sent just when gunicorn hangs up, and be lost.
+    # --metrics: only the network below can read it. scripts/tunnel.sh counts there how many requests came through.
+    command: >
+      tunnel --no-autoupdate --metrics 0.0.0.0:2000 --url http://web:8000 --proxy-keepalive-timeout 1s
+      run ${TUNNEL_ID:?start it with scripts/tunnel.sh}
+    environment:
+      TUNNEL_CRED_FILE: /tunnel/credentials.json
+    volumes:
+      - ${TUNNEL_FOLDER:?start it with scripts/tunnel.sh}:/tunnel:ro
+    networks:
+      - site
+    restart: always
+    healthcheck:   # does Cloudflare have a line to it? (the image has no shell)
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:2000", "ready"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+networks:
+  site:
+    external: true
+    name: ${SITE_NETWORK:?start it with scripts/tunnel.sh}

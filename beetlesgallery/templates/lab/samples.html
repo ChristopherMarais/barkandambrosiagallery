@@ -18,15 +18,17 @@
       {% if areas.samples_download %}<div><dt>Download</dt><dd>All samples of the list, as a table for Excel.</dd></div>
       {% elif private %}<div data-testid="ask-download"><dt>Download</dt><dd>To download the list as a table, ask an administrator for “Download samples”.</dd></div>{% endif %}
       {% if areas.samples_bulk %}<div><dt>Edit all</dt><dd>After a search or a filter, all samples of the list can get the same new value in one field.</dd></div>{% endif %}
+      {% if areas.samples_edit %}<div><dt>Labels</dt><dd>A small label to print for each vial of the list, with its number and a code to scan.</dd></div>{% endif %}
       {% endinfo %}
     </div>
   </div>
-  {% if staging %}<p class="mb-5 text-xs text-gray-600" data-testid="made-up">The samples on this staging site are made up.</p>{% endif %}
+  {% if staging_is_public %}<p class="mb-5 text-xs text-gray-600" data-testid="made-up">The samples on this staging site are made up.</p>{% endif %}
 
   {% if nothing_loaded %}
   {% include "beetles/includes/empty_state.html" with icon="fi-rr-test-tube" text="No samples yet. They will appear here once the lab's data is loaded." testid="samples-empty" %}
   {% else %}
-  <form method="get" action="{% url 'samples' %}" id="sample-search" autocorrect="off" spellcheck="false" data-testid="sample-search">
+  {# autocomplete: after Back the box has the words of this list, and not those of the next one #}
+  <form method="get" action="{% url 'samples' %}" id="sample-search" autocomplete="off" autocorrect="off" spellcheck="false" data-testid="sample-search">
     <div class="flex flex-col gap-4">
       <input type="search" name="q" value="{{ asked.q }}" aria-label="Search samples" placeholder="Vial, species, place, person or year" class="w-full rounded-lg border border-gray-200 bg-white px-6 py-4 text-base text-gray-900 shadow-md transition">
       <div class="flex flex-wrap items-center justify-between gap-4">
@@ -66,6 +68,7 @@
         {% include "lab/includes/select.html" with name="project" label="Project" value=asked.project options=choices.project pairs=True %}
         <div class="col-span-full border-b border-gray-200 pb-1 mt-2"><h2 class="card-label">Vial</h2></div>
         {% include "lab/includes/select.html" with name="kept" label="Kept in" value=asked.kept options=choices.kept %}
+        {% if private %}{% include "lab/includes/suggest.html" with name="storage" label="Kept at" value=asked.storage options=places example="Room, box or museum" %}{% endif %}
         {% if images %}{% include "lab/includes/select.html" with name="images" label="With images here" value=asked.images options=choices.images pairs=True %}{% endif %}
         {% if private %}{% include "lab/includes/select.html" with name="private" label="Public" value=asked.private options=not_public_choices pairs=True all="All" %}{% endif %}
         {% if private or can_mine %}
@@ -87,16 +90,20 @@
       this.setAttribute('aria-expanded', is_open);
       this.querySelector('i').classList.toggle('rotate-180', is_open);
     });
+    window.addEventListener('pageshow', function (event) {   // the browser kept the page, with what was typed in it
+      if (event.persisted) document.getElementById('sample-search').reset();
+    });
   </script>
 
   {% for problem in problems %}<p class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800" data-testid="search-problem">{{ problem }}</p>{% endfor %}
   {% include "lab/includes/more_about.html" with space="mt-3" %}
+  {% if areas.samples_download %}{% table_being_made user space="mt-3" %}{% endif %}
 
   {% if not unread %}
   {% if no_vial %}
   <p class="mt-3 text-sm text-gray-700" data-testid="no-vial">{% if no_vial.url %}<a href="{{ no_vial.url }}" class="inline-flex min-h-11 sm:min-h-0 items-center underline hover:text-gray-900">{{ no_vial.vial }}</a>{% else %}{{ no_vial.vial }}{% endif %} {{ no_vial.record }}</p>
   {% endif %}
-  {% if year %}<p class="mt-3 text-sm text-gray-700" data-testid="as-a-year"><a href="?from={{ year }}&amp;until={{ year }}" class="inline-flex min-h-11 sm:min-h-0 items-center underline hover:text-gray-900">Samples collected in {{ year }}</a></p>{% endif %}
+  {% if year %}<p class="mt-3 text-sm text-gray-700" data-testid="as-a-year"><a href="?{{ year.address }}" class="{% if lines %}inline-flex min-h-11 sm:min-h-0 items-center underline hover:text-gray-900{% else %}btn-secondary h-11{% endif %}">{% if lines %}Samples{% else %}{{ year.samples|digit_groups_text }} sample{{ year.samples|pluralize }}{% endif %} collected in {{ year.year }}</a></p>{% endif %}
   {% if among_meant %}<p class="mt-3 text-sm text-gray-700" data-testid="did-you-mean">Did you mean <a href="?{{ among_meant }}" class="inline-flex min-h-11 sm:min-h-0 items-center underline hover:text-gray-900">{{ meant }}</a>?</p>{% endif %}
   {% if day_note %}<p class="mt-3 text-sm text-gray-700" data-testid="day-note">{{ day_note }}</p>{% endif %}
   {% endif %}
@@ -108,6 +115,7 @@
     <div class="flex flex-wrap items-center gap-3">
       {% if areas.samples_download %}<a href="{% url 'samples_table' %}?{{ here }}" class="btn-secondary h-11" title="All samples of this list, as a table for Excel" data-testid="download-table"><i class="fi fi-rr-download" aria-hidden="true"></i> Download</a>{% endif %}
       {% if areas.samples_bulk and asked and not asked.removed %}<a href="{% url 'samples_edit_all' %}?{{ here }}" class="btn-secondary h-11" title="One new value for all samples of this list" data-testid="edit-all"><i class="fi fi-rr-edit" aria-hidden="true"></i> Edit all</a>{% endif %}
+      {% if areas.samples_edit and counts.vials %}<a href="{% url 'samples_labels' %}?{{ here }}" class="btn-secondary h-11" title="Labels to print for the vials of this list" data-testid="labels"><i class="fi fi-rr-test-tube" aria-hidden="true"></i> Labels</a>{% endif %}
       <label class="flex items-center gap-2 text-sm text-gray-700">Sort by
         <select name="sort" form="sample-search" onchange="this.form.submit()" class="select-chevron h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900">
           {% for key, text in sorts %}<option value="{{ key }}"{% if key == sort %} selected{% endif %}>{{ text }}</option>{% endfor %}
@@ -137,9 +145,11 @@
   </div>
   {% include "beetles/includes/pager.html" with page=page param="page" anchor="sample-search" %}
   {% else %}
+  {% if not no_vial or not year %}
   {% url 'samples' as all_samples %}
   {% include "beetles/includes/empty_state.html" with icon="fi-rr-search" text="Nothing found." action_url=all_samples action_label="Clear the search" testid="samples-none" %}
-  {% if among_removed %}<p class="mt-3 text-center text-sm text-gray-700">But there is something <a href="?{{ among_removed }}" class="underline hit-area" data-testid="among-removed">among the samples that were removed</a>.</p>{% endif %}
+  {% endif %}
+  {% if among_removed %}<p class="mt-3{% if not no_vial or not year %} text-center{% endif %} text-sm text-gray-700">But there is something <a href="?{{ among_removed }}" class="underline hit-area" data-testid="among-removed">among the samples that were removed</a>.</p>{% endif %}
   {% endif %}
   {% endif %}
 </section>

@@ -1,4 +1,5 @@
 """Images -> Coverage: who may open it, what it counts, where its links lead, and the pests a superuser adds."""
+import re
 from datetime import timedelta
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
@@ -147,6 +148,17 @@ class ListsTests(CoverageCase):
                          [("Betus", True, 1), ("Gammus", False, 3)])
         self.assertContains(page, "Betini, a tribe without one too")
 
+    def test_how_many_of_those_that_wait_are_ready_for_multi_validate(self):
+        fact("T2", "regulated_in")
+        for aspect in ("dorsal", "lateral", None):
+            self.beetle(self.duo, aspect=aspect)
+        self.beetle(self.betus)
+        page = self.open()
+        self.assertEqual([(row["name"], row["waiting"], row["ready"]) for row in page.context["pests"] + page.context["genera"]],
+                         [("Alphus duo", 3, 2), ("Betus", 1, 0)])
+        text = " ".join(strip_tags(page.content.decode()).split())
+        self.assertEqual(("3 2 ready" in text, "1 none ready" in text), (True, True))
+
     def test_pests_the_least_validated_first_and_those_without_an_image_last(self):
         for key in ("T1", "T2", "T4"):
             fact(key, "regulated_in", label="Atlantis")
@@ -201,6 +213,12 @@ class WhereToReviewTests(CoverageCase):
         self.check(page.context["multi_url"], "bulk_validate", sort="most_useful")
         self.check(page.context["annotate_url"], "tool_annotate", ordering="most_useful")
 
+    def test_a_genus_with_an_image_that_is_ready(self):
+        self.beetle(self.betus, aspect="dorsal")
+        review_order.refresh()
+        _, _, genus = self.links(areas.BULK_VALIDATE, areas.BOXES)
+        self.check(genus, "bulk_validate", genus="Betus", sort="most_useful")
+
     def test_an_image_that_got_another_name_today_is_not_behind_the_link(self):
         self.beetle(self.duo)     # not ready
         Beetles.objects.filter(pk=self.ready.pk).update(taxon=self.unus)
@@ -226,11 +244,11 @@ class WhereToReviewTests(CoverageCase):
 
     def test_what_waits_and_since_when(self):
         def now():
-            order = self.open().context["order"]
-            return order["to_validate"], order["to_finish"]
+            counts = self.open().context["counts"]
+            return counts["to_validate"], counts["to_finish"]
         self.assertEqual(now(), (1, 1))
         page = self.open()
-        self.assertEqual(page.context["order"]["at"], ReviewOrder.objects.first().worked_out_at)
+        self.assertEqual(page.context["order_of"], ReviewOrder.objects.first().worked_out_at)
         self.assertIn("1 is ready for Multi-validate, 1 still needs a box, a name or an aspect in Annotate.", strip_tags(page.content.decode()))
         self.beetle(aspect="dorsal")               # without a name it has no place in the order, but it waits too
         make_image()                               # no box yet
@@ -250,9 +268,14 @@ class PestsPeopleAddTests(CoverageCase):
         self.client.force_login(self.superuser)
 
     def send(self, **data):
+        """What the page says after it: about the pests in their own section, which is open then."""
+        pests = data["do"] in ("add", "remove")
         response = self.client.post(self.address, data, follow=True)
-        self.assertRedirects(response, self.address)
-        return [str(message) for message in response.context["messages"]]
+        self.assertRedirects(response, self.address + ("?open=pests#pests" if pests else ""))
+        self.assertEqual(bool(re.search(r'<details id="pests"[^>]* open>', response.content.decode())), pests)
+        above, inside = ([str(message) for message in response.context.get(where) or []] for where in ("messages", "said"))
+        self.assertEqual(above if pests else inside, [])
+        return inside if pests else above
 
     def test_names_one_per_line_old_names_too(self):
         Synonym.objects.create(taxon=self.betus, name_id="S9", described_scientific_name="Oldus unus")
@@ -267,8 +290,9 @@ class PestsPeopleAddTests(CoverageCase):
         self.assertContains(self.open(), "Added by super")
 
     def test_nothing_to_add(self):
-        for names in ("", "\n \n", "No such beetle"):
-            self.send(do="add", names=names)
+        for names in ("", "\n \n"):
+            self.assertEqual(self.send(do="add", names=names), ["No name was given."])
+        self.assertEqual(self.send(do="add", names="No such beetle"), ["Not a species in our list, so not added: No such beetle."])
         self.assertFalse(ReviewPest.objects.exists())
         self.later.assert_not_called()
 

@@ -27,7 +27,7 @@ from django.db import connection
 from django.db.models import Max
 from django.utils import timezone
 
-from . import editing, files, links, locking, sheets, shown
+from . import editing, files, links, locking, sheets, shown, storage
 from .at_the_lab import letters
 from .cells import (
     AT_ONCE, CLEAR, DAYS, EPITHET, FEW, GENUS, GIVEN, HALVES, LABELS, LISTED, NO_EDIT, ONLY_TO_READ, RECORD, SPECIES, THE_SAME, VIAL,
@@ -187,9 +187,9 @@ class _New(Table):
         for line, cells in rows:
             for column, why in [(column, why) for column, text in cells.items() if (why := no_value(text))]:
                 self.errors.add(Cell(line, column, cells.pop(column)), WHICH_NEW_ONE if column == VIAL and why == THE_SAME else why)
-            if RECORD in cells:   # there is no use in looking any further
-                self.errors.add(Cell(line, RECORD, cells[RECORD]), WITH_A_RECORD, text="")
-            elif cells.keys() - {VIAL}:
+            if RECORD in cells:
+                self.errors.add(Cell(line, RECORD, cells.pop(RECORD)), WITH_A_RECORD, text="")
+            if cells.keys() - {VIAL}:
                 number, same = self._its_vial(Cell(line, VIAL, cells.pop(VIAL, "")))
                 vials.setdefault(same, _Vial(number)).rows.append(_Row(line, *(
                     {column: Cell(line, column, text) for column, text in cells.items() if table_of(column) == about} for about in (Update.VIAL, Update.BEETLE))))
@@ -342,10 +342,7 @@ class _New(Table):
         """What rows say about a vial that is here has to be the same. Else nobody knows which of the two is right."""
         sample = editing.new_in(vial)
         now = now_in(sample)
-        found = self.boxes_of_vial(sample, {column: cell for column, cell in cells.items() if not agree(column, cell.text, now[column])})
-        if not found:
-            return
-        boxes, of = found
+        boxes, of = self.boxes_of_vial(sample, {column: cell for column, cell in cells.items() if not agree(column, cell.text, now[column])})
         said = self.judge.look(Update.VIAL, sample, boxes)
         for box, (why, instead, was) in said.errors.items():
             self.errors.add(of.get(box) or next(iter(of.values()))._replace(column=box, text=was), why, instead)
@@ -538,8 +535,9 @@ def do(load):
         if table.errors.found:
             raise Unusable("Please correct the table, and upload it again.", report)
         new, owners = table.to_add(), Counter("; ".join(dict.fromkeys(filter(None, table.owner_of(vial).values()))) for vial in table.vials if not vial.here)
-    last_project = Project.objects.aggregate(last=Max("pk"))["last"] or 0
-    editing.add_many([*new.values()], load.by, table.named, load=load, why=f"Table: {load.file_name}")
+    last_project, why = Project.objects.aggregate(last=Max("pk"))["last"] or 0, f"Table: {load.file_name}"
+    new_places = storage.keep([changes["storageLocation"][1] for _, changes, _ in new.values() if "storageLocation" in changes], load.by, why)
+    editing.add_many([*new.values()], load.by, table.named, load=load, why=why)
     made = {line: sample for line, (sample, _, _) in new.items()}
     table.look_for_twins(made)
     if corrected := table.look_for_corrections(made):
@@ -556,7 +554,8 @@ def do(load):
     [(owner, count)] = owners.most_common(1) or [("", 0)]
     return report | {
         "look_at": table.questions.as_report(), "seen": table.seen, "owner": {"says": owner, "count": count},
-        "projects": [*Project.objects.filter(pk__gt=last_project).values_list("pk", flat=True)], **_what_is_new(table, made, is_undone)}
+        "projects": [*Project.objects.filter(pk__gt=last_project).values_list("pk", flat=True)], "places": new_places,
+        **_what_is_new(table, made, is_undone)}
 
 
 def _give_back(first):

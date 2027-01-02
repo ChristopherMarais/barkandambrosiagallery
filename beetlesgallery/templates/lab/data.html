@@ -2,6 +2,7 @@
 {% load beetle_tags lab_info %}
 
 {% block title %}Sample data | Bark &amp; Ambrosia Beetle Gallery{% endblock %}
+{% block messages_class %} max-w-4xl{% endblock %}
 
 {% block content %}
 <section class="max-w-4xl space-y-6" data-testid="samples-data-page">
@@ -22,6 +23,7 @@
     <p class="page-intro max-w-2xl">{% if not areas.samples_load and not areas.samples_bulk %}See who downloaded samples.{% elif not areas.samples_load %}{% if switch_day %}Add or edit{% else %}Edit{% endif %} many samples at once.{% elif switch_day and areas.samples_bulk %}Add or edit many samples at once, or download them.{% elif switch_day %}Download the samples.{% elif areas.samples_bulk %}Load the samples, edit many of them at once, or download them.{% else %}Load the samples, or download them.{% endif %}</p>
   </div>
 
+  {% if areas.samples_download %}{% table_being_made user %}{% endif %}
   {% for load in open_loads %}
   <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3" data-testid="open-load">
     <p class="min-w-0 text-sm text-amber-900 break-words"><strong>{{ load.file_name }}</strong>: {{ load.says|lower }}.</p>
@@ -128,8 +130,8 @@
         </button>
       </div>
       <div class="p-4 sm:p-6 overflow-y-auto space-y-5">
-        {% if staging %}
-        <p class="text-sm text-gray-700" data-testid="not-on-staging">The samples on this staging site are made up. The lab's own are never loaded here.</p>
+        {% if staging_is_public %}
+        <p class="text-sm text-gray-700" data-testid="not-on-staging">The samples on this staging site are made up. The lab's own can be loaded here once the site has a private password.</p>
         {% elif switch_day %}
         <p class="text-sm text-gray-700" data-testid="loading-ended">Samples are entered here since {{ switch_day.since|date:"j M Y" }}, so no more copies are loaded.</p>
         {% else %}
@@ -147,7 +149,7 @@
       </div>
       <div class="px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50 flex flex-wrap justify-end gap-2 shrink-0">
         <button type="button" onclick="closeModal('modal-load-samples')" class="btn-secondary hit-area">Close</button>
-        {% if not staging and not switch_day %}<button type="submit" id="btn-load-samples" class="btn-primary hit-area">Check the file</button>{% endif %}
+        {% if not staging_is_public and not switch_day %}<button type="submit" id="btn-load-samples" class="btn-primary hit-area">Check the file</button>{% endif %}
       </div>
     </form>
   </div>

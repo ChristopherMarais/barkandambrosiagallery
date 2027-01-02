@@ -227,8 +227,8 @@ class TaxonomyColdMissWarmAndPreviewWarmerTests(MediaTempMixin, PageBehaviourCas
                             fn()
                         self.assertEqual(mock_async.call_count, 1)
 
-                        # Warm hit does NOT re-trigger schedule_warm even if debounce key expires
-                        cache.delete(taxonomy_cache.WARM_DEBOUNCE_KEY)
+                        # Warm hit does NOT re-trigger schedule_warm even when no job waits
+                        cache.delete(taxonomy_cache.WARM_WAITING_KEY)
                         with self.captureOnCommitCallbacks(execute=True):
                             fn()
                         self.assertEqual(mock_async.call_count, 1)

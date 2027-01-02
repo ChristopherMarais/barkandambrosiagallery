@@ -46,9 +46,11 @@ from beetlesgallery.beetles_app import (
 )
 from beetlesgallery.beetles_app.views import LoginViewWithRedirectMessage, PostOnlyLogoutView
 from beetlesgallery.beetles_app import species_draft_views
+from beetlesgallery.lab.labels import samples_scanned
 
 urlpatterns = [
     path("samples/", include("beetlesgallery.lab.urls")),   # the lab's samples (docs/samples.md)
+    re_path(r"^[vV]/(?P<number>[0-9]{1,10})/?$", samples_scanned, name="samples_scanned"),   # printed on labels: it has to stay
     path("admin/tools/valid-species/", beetles_views.admin_valid_species, name="admin_valid_species"),
     path("admin/tools/described-names/", beetles_views.admin_described_names, name="admin_described_names"),
     path('admin/', admin.site.urls),

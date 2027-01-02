@@ -274,7 +274,7 @@ def answer(request):
                 .only("pk", "source_shown", "choice")
                 .first()
             )
-            if pending_row is not None and pending_row.source_shown and not pending_row.choice:
+            if pending_row is not None and pending_row.source_shown and pending_row.choice not in JUDGED:
                 return JsonResponse(
                     {"ok": False, "error": SOURCE_OPEN_REQUIRED, "requires_source": True},
                     status=400,

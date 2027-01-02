@@ -33,6 +33,8 @@ internet (IPv4 and IPv6). `scripts/prod-firewall.service` applies it again at ev
 `DOCKER-USER` chain because Docker publishes ports underneath ufw, so a ufw rule would not stop them. SSH, staging and
 the server talking to the site locally are untouched. If Cloudflare's list can't be fetched, it changes nothing.
 
+With a Cloudflare Tunnel no port has to be open at all: [cloudflare_tunnel.md](cloudflare_tunnel.md).
+
 Once, on the server (after a release with this script has been deployed):
 
 ```
@@ -55,6 +57,19 @@ Once it is on, a one-off block for a single address is no longer needed:
 `sudo systemctl restart prod-firewall` fetches Cloudflare's ranges again (so does a reboot).
 To undo: `sudo systemctl disable --now prod-firewall` (it runs `--off`), then
 `sudo rm /etc/systemd/system/prod-firewall.service`.
+
+## The long way between Cloudflare and the server
+
+Cloudflare answers visitors from a place near them, but it fetches every page from the server, which is far from most of
+them: one trip there and back takes 0.13 s between Florida and the server. Two things save trips:
+
+- `--keep-alive 20` in the Compose files: a connection of Cloudflare's stays open for 20 s after a visit. Gunicorn's own
+  2 s are shorter than the time a player looks at the photos, so nearly every tap paid for a new connection. A quiet
+  connection takes none of the 36 request slots. Much longer is no better: what stays open after a rush is shared
+  unevenly among the processes. Never make gunicorn end connections early (`Connection: close`): in 27.0.1 the whole
+  process waits until the other side has closed too, up to 2 s for each.
+- `CompressPagesMiddleware` (`beetles_app/middleware.py`): pages and JSON leave the server compressed, so a page of 50 KB
+  fits into the first trip.
 
 ## If the site hangs but the server is idle
 

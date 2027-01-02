@@ -17,11 +17,11 @@ from beetlesgallery.beetles_app.areas import (
 from beetlesgallery.beetles_app.models import AreaGrant
 from beetlesgallery.beetles_app.site_sections import BY_KEY, menu_sections, section_url, visible_tabs
 from beetlesgallery.beetles_app.testing import PageBehaviourCase
-from beetlesgallery.lab import name_views, names, urls
+from beetlesgallery.lab import name_views, names
 from beetlesgallery.lab.models import Name
 from beetlesgallery.lab.rows import Row, put_rows
 from beetlesgallery.lab.test_names import ID, ours
-from beetlesgallery.lab.testing import make_sample, person
+from beetlesgallery.lab.testing import every_address, make_sample, person
 from beetlesgallery.lab.visible import visible_samples
 
 URL = "/samples/names/"
@@ -91,7 +91,7 @@ class AccessTests(NamesPageCase):
         """Each address, also one that is added later: it is refused, unless somebody writes it down here."""
         make_sample(id=1, vial=1, species="Fictus minor")
         self.assertEqual(visible_samples(self.decider).count(), 0)
-        refused = [one for one in urls.urlpatterns if one.name not in ("samples_names", "samples_name", "samples_species")]
+        refused = [one for one in every_address() if one.name not in ("samples_names", "samples_name", "samples_species")]
         self.assertGreater(len(refused), 15)
         for one in refused:
             address = reverse(one.name, args=[1] * len(one.pattern.converters))

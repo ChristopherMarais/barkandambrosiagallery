@@ -145,7 +145,10 @@ class InWordsTests(SimpleTestCase):
             (0, False, PEST): "Pest: no validated photo of its genus yet",
             (0, True, PEST): "Pest: no validated photo yet",
             (3, True, PEST): "Pest: 3 validated specimens so far",
-            (ENOUGH, True, PEST): "",
+            (ENOUGH, True, PEST): f"Pest: {ENOUGH} validated specimens so far",   # it is a pest however many photos it has
+            (ENOUGH, True, STOPPED): f"Intercepted at a border: {ENOUGH} validated specimens so far",
+            (1234, True, PEST): "Pest: 1\u202f234 validated specimens so far",
+            (None, True, PEST): "",
             (0, True, STOPPED): "Intercepted at a border: no validated photo yet",
         }
         for (have, begun, pest), text in cases.items():
@@ -463,9 +466,14 @@ class TheStoredOrderTests(SiteCase):
         self.assertEqual([image.pk for image in everything.order_by(*review_order.most_useful_first(without_ai=True))][:3],
                          [roi.image_asset_id for roi in (self.gap, self.pest, self.common)])
 
-    def test_a_species_with_enough_needs_no_reason(self):
+    def test_a_species_with_enough_needs_no_reason_unless_it_is_a_pest(self):
         for n in range(ENOUGH):
             self.beetle(self.duo, "validated", depicts_specimen=f"D{n}")
         review_order.refresh()
-        self.assertEqual(review_order.explain([self.pest.image_asset_id]), {})
+        pest = self.pest.image_asset_id
+        self.assertEqual(review_order.explain([pest]), {pest: f"Pest: {ENOUGH} validated specimens so far"})
+        self.assertTrue(review_order.because(ImageAsset.objects.all(), "pest").filter(pk=pest).exists())
+        KnowledgeFact.objects.all().delete()
+        review_order.refresh()
+        self.assertEqual(review_order.explain([pest]), {})
         self.assertEqual(review_order.explain([]), {})

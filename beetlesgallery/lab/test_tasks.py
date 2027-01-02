@@ -39,10 +39,13 @@ class TidyUpTests(TestCase):
         self.assertEqual(self.setting(), "0")    # so other work of the worker waits as long as it has to
 
     def test_a_table_that_somebody_reads_is_left_as_it_is(self):
-        """Everybody who opens a page would have to wait."""
+        """
+        Everybody who opens a page would have to wait. AT_MOST stays as it is here: Postgres may be tidying up another table at the
+        same moment, and gives way after a second. With a shorter wait that table would be left as it is too, once in a while.
+        """
         Sample.objects.exists()   # until this test is over, we are somebody who reads it
         before = self.files()
-        with mock.patch.object(tasks, "AT_MOST", "50ms"), self.assertLogs(tasks.logger, "WARNING") as said:
+        with self.assertLogs(tasks.logger, "WARNING") as said:
             tasks.tidy_up("VACUUM (FULL, ANALYZE)")
         self.assertEqual([record.getMessage() for record in said.records],
                          ["lab_sample was not tidied up after a load: somebody was reading it"])

@@ -18,7 +18,7 @@ from django.urls import reverse
 from .areas import (
     ACCESS_REQUESTS, AI_IDENTIFY, BOXES, BROWSE_IMAGES, BULK_FACTS, BULK_VALIDATE, COVERAGE, GAME_ADMIN,
     GAME_HISTORY, GAME_PLAY, GAME_STATISTICS, GAME_UNLOCKS, LOAD_DATA, MY_DATA, NOTICE,
-    PREDICTIONS, SAMPLES_BROWSE, SAMPLES_BULK, SAMPLES_DOWNLOADS, SAMPLES_LOAD, SAMPLES_NAMES, SPECIES, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, UPDATE, UPLOAD,
+    PREDICTIONS, SAMPLES_BROWSE, SAMPLES_BULK, SAMPLES_DOWNLOADS, SAMPLES_LOAD, SAMPLES_NAMES, SAMPLES_PRIVATE, SPECIES, TAXONOMY_BROWSE, TAXONOMY_EDIT_AREAS, UPDATE, UPLOAD,
     has_area,
 )
 
@@ -103,6 +103,7 @@ SECTIONS = (
     # The lab's samples (docs/samples.md): selected people only, so nobody else sees the section in a menu either
     Section("samples", "Samples", "fi-rr-test-tube", "Look up the lab's vials and their beetles.", (
         Tab("browse", "Browse", "samples", ("/samples/",), SAMPLES_BROWSE),
+        Tab("storage", "Storage", "samples_storage", ("/samples/storage/",), SAMPLES_PRIVATE),
         Tab("names", "Names", "samples_names", ("/samples/names/",), SAMPLES_NAMES),
         Tab("compare", "Compare", "samples_compare", ("/samples/compare/",), SAMPLES_BROWSE),
         Tab("data", "Data", "samples_data", ("/samples/data/",), (SAMPLES_BULK, SAMPLES_LOAD, SAMPLES_DOWNLOADS)),

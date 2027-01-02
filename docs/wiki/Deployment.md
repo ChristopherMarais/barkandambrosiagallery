@@ -54,7 +54,8 @@ Services:
 - `db`: Postgres 15;
 - `redis`;
 - `worker`: quick jobs such as game re-scoring;
-- `worker-heavy`: uploads and downloads, one at a time, at low priority.
+- `worker-heavy`: uploads and downloads, one at a time, at low priority;
+- `cloudflared`, in a project of its own, once the site has its tunnel (`docs/cloudflare_tunnel.md`).
 
 ## Scheduled workflows
 

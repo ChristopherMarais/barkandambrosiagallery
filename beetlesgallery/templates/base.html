@@ -13,37 +13,13 @@
   <link id="site-favicon" rel="icon" type="image/png" href="{% static 'img/IMG_5557.PNG' %}" />
 
   <link href="{% static 'css/style.css' %}" rel="stylesheet" />
+  {# The icons: our own small font (scripts/make_icons.py). It stays invisible while it is on its way (font-display). #}
+  <link href="{% static 'css/icons.css' %}" rel="stylesheet" />
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="{% static 'fonts/uicons/uicons-regular-rounded.woff2' %}">
 
   <script src="{% static 'js/timezone_cookie.js' %}" defer></script>
 
-  <script>
-    // The icon stylesheet does not hold up the page: it loads as print styles and switches to screen when it arrives
-    // (onload below). The icons show once the icon font is in; a 2.5 s fallback means they never stay hidden.
-    (function () {
-      var root = document.documentElement;
-      var shown = false;
-      function show() { if (!shown) { shown = true; root.classList.add("icons-ready"); } }
-      window.uiconsCssLoaded = function () {
-        try {
-          document.fonts.load('1em "uicons-regular-rounded"').then(show, show);
-        } catch (e) { show(); }
-      };
-      setTimeout(show, 2500);  // never leave the icons hidden if the CDN is slow or blocked
-    })();
-  </script>
-  <link rel="stylesheet" media="print" onload="this.media='all'; window.uiconsCssLoaded()"
-    href="https://cdn-uicons.flaticon.com/2.2.0/uicons-regular-rounded/css/uicons-regular-rounded.css" />
-  <noscript>
-    <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.2.0/uicons-regular-rounded/css/uicons-regular-rounded.css" />
-  </noscript>
-  <link rel="preconnect" href="https://cdn-uicons.flaticon.com" crossorigin>
-  <link rel="preload" as="font" type="font/woff2" crossorigin
-    href="https://cdn-uicons.flaticon.com/2.2.0/uicons-regular-rounded/webfonts/uicons-regular-rounded.woff2">
   <style>
-    /* The icon fonts load from a CDN. Until they are in, the icons would show as empty boxes and then swap in,
-       so keep them invisible (they keep their space) and show them all at once. */
-    html:not(.icons-ready) i[class*="fi-"] { visibility: hidden; }
-
     /* Touch screens: controls big enough for a finger, and text fields that do not make iPhones zoom in */
     @media (pointer: coarse) {
       input[type="checkbox"], input[type="radio"] { width: 1.25rem; height: 1.25rem; }
@@ -741,7 +717,7 @@
       {% block section_tabs %}{% section_tabs as tabs %}{% if tabs|length > 1 %}<div class="section-tabs-bar hidden lg:block max-w-7xl mx-auto px-6 pt-6 -mb-4" data-testid="section-tabs-bar">{% include "beetles/includes/page_tabs.html" with tabs=tabs %}</div>{% endif %}{% endblock %}
       <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 min-h-[80vh]">
         {% if messages %}
-        <div class="mb-6 space-y-2">
+        <div class="mb-6 space-y-2{% block messages_class %}{% endblock %}">{# a page that is not so wide says so here #}
           {% for message in messages %}
           <div
             class="p-4 rounded-lg border {% if message.tags == 'error' %}bg-red-50 border-red-200 text-red-700{% else %}bg-gray-50 border-gray-200 text-gray-800{% endif %}">
@@ -756,6 +732,7 @@
       <footer class="max-w-7xl mx-auto px-4 sm:px-6 pb-8 flex flex-wrap gap-x-5 gap-y-2 text-sm text-gray-500" data-testid="site-footer">
         {# site-targets, #618: py-3 -my-3 gives each small text link a 44px-tall hit area without moving it #}
         <a href="{% url 'privacy' %}" class="underline hover:text-gray-800 py-3 -my-3">Privacy notice</a>
+        <a href="https://www.flaticon.com/uicons" target="_blank" rel="noopener" class="underline hover:text-gray-800 py-3 -my-3">Icons by Flaticon</a>
         {% if ga_measurement_id %}<button type="button" class="underline hover:text-gray-800 bg-transparent p-0 py-3 -my-3" data-open-consent>Cookie settings</button>{% endif %}
       </footer>
     </div>
